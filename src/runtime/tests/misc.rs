@@ -735,7 +735,6 @@ mod bootstrap {
             reducer_caller.clone(),
             settled_identity.clone(),
             clock,
-            "bootstrap-test-host".to_string(),
             data_dir,
         );
         StoreParts {
@@ -743,21 +742,20 @@ mod bootstrap {
             rows,
             connector,
             settled_identity,
-            reducer_caller,
             store_identity: |_| None,
         }
     }
 
     /// One scripted answer: a connect beyond the one startup makes panics,
     /// which is the point — startup makes exactly one attempt.
-    fn test_store(data_dir: &Path, _host: &str) -> StoreParts {
+    fn test_store(data_dir: &Path) -> StoreParts {
         test_store_with(
             data_dir,
             ScriptedConnector::new(vec![accepted("c0ffee", "token")]),
         )
     }
 
-    fn unreachable_store(data_dir: &Path, _host: &str) -> StoreParts {
+    fn unreachable_store(data_dir: &Path) -> StoreParts {
         test_store_with(
             data_dir,
             ScriptedConnector::new(vec![refused("connection refused")]),
@@ -788,17 +786,17 @@ mod bootstrap {
     const OTHER_DB: &str = "c200a1ada23f68e494f28f6a791a2afe105f5a0056e01e6762e3d3618a893ccb";
 
     /// A reachable store whose database is PINNED_DB.
-    fn store_holding_pinned_db(data_dir: &Path, host: &str) -> StoreParts {
+    fn store_holding_pinned_db(data_dir: &Path) -> StoreParts {
         StoreParts {
             store_identity: |_| Some(PINNED_DB.to_string()),
-            ..test_store(data_dir, host)
+            ..test_store(data_dir)
         }
     }
 
     /// A store whose database is OTHER_DB, behind a connector with no scripted
     /// answers: any connection attempt panics, so a test that passes proves
     /// the launch never connected.
-    fn store_holding_other_db_never_connect(data_dir: &Path, _host: &str) -> StoreParts {
+    fn store_holding_other_db_never_connect(data_dir: &Path) -> StoreParts {
         StoreParts {
             store_identity: |_| Some(OTHER_DB.to_string()),
             ..test_store_with(data_dir, ScriptedConnector::new(vec![]))
@@ -806,10 +804,10 @@ mod bootstrap {
     }
 
     /// A reachable store whose database is OTHER_DB.
-    fn store_holding_other_db(data_dir: &Path, host: &str) -> StoreParts {
+    fn store_holding_other_db(data_dir: &Path) -> StoreParts {
         StoreParts {
             store_identity: |_| Some(OTHER_DB.to_string()),
-            ..test_store(data_dir, host)
+            ..test_store(data_dir)
         }
     }
 
@@ -1028,9 +1026,6 @@ mod bootstrap {
                 "/nonexistent-test-path/orchestrator-context",
             ),
         };
-        // The host file `--db`'s directory holds, already named.
-        crate::host_file::resolve_for_launch(dir.path()).unwrap();
-        crate::host_file::rename_host(dir.path(), "bootstrap-test-host").unwrap();
         (dir, data_dir, paths)
     }
 
@@ -1144,58 +1139,6 @@ mod bootstrap {
             !epics.iter().any(|e| e.title == "Dependabot"),
             "startup must not create a Dependabot epic: {epics:?}"
         );
-    }
-
-    /// docs/specs/startup.allium: `NameHostFromStartupPrompt`'s failure
-    /// branch — the second face of the broken-settings-store condition
-    /// `AbortWhenTheHostFileIsUnusable` names for its own (read/mint)
-    /// face. Here the identity read fine, the machine is unnamed, and the
-    /// label `host.allium: RenameHost` was just handed could not be
-    /// persisted. Before this change `bootstrap` let that write's error
-    /// propagate raw (`database.rename_host(&new_label).await?`), with no
-    /// named remedy — this is the gap `startup.allium`'s open question asked
-    /// about, and `NameHostFromStartupPrompt` now aborts on it directly with
-    /// the same `host_identity_unavailable` reason the read/mint face uses,
-    /// on the recorded reasoning that both failures share one remedy (repair
-    /// the settings store) and so do not earn a second `StartupAbortReason` —
-    /// nor a widened guard on the other rule: see both rules' guidance for
-    /// why this is two rules sharing one reason rather than one rule with a
-    /// guard spanning both.
-    ///
-    /// Exercised against `persist_host_label` directly rather than through
-    /// the full interactive prompt: `resolve_host_label_interactively`
-    /// decides whether to prompt from
-    /// `std::io::IsTerminal::is_terminal(&stdin())`, which `cargo test`'s
-    /// stdin never reports true for, so there is no way to drive `bootstrap`
-    /// into "the operator answered" through its public entry point in a
-    /// test. `persist_host_label` is the unit `bootstrap` calls once an
-    /// answer is in hand, factored out for exactly this reason.
-    ///
-    /// The label write is isolated from the identity read by making
-    /// `host.json` unusable to write after a mint: here it is replaced by a
-    /// directory, which no whole-file replacement can rename over. (The first
-    /// face — an identity that cannot be read or minted — is
-    /// `host_file_bootstrap`'s unparseable-host-file test.)
-    #[tokio::test]
-    async fn persist_host_label_maps_a_failed_persist_to_host_identity_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        crate::host_file::resolve_for_launch(dir.path()).unwrap();
-        let db = crate::store::Store::in_memory_with_host_file(dir.path());
-        let host_file = crate::host_file::host_file_path(dir.path());
-        std::fs::remove_file(&host_file).unwrap();
-        std::fs::create_dir(&host_file).unwrap();
-
-        match persist_host_label(&db, "my-new-name").await {
-            Ok(()) => {
-                panic!("a label write that fails at the store must not be reported as persisted")
-            }
-            Err(abort) => assert_eq!(
-                abort,
-                crate::startup::StartupAbort::HostIdentityUnavailable,
-                "a failed label persist must abort through the same reason a failed \
-                 mint does, not propagate as an unclassified error"
-            ),
-        }
     }
 
     /// The trust store is the other operator-owned file bootstrap wires up.

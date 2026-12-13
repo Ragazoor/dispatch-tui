@@ -291,17 +291,11 @@ impl StartupAbort {
                  board. Another dispatch board is probably still holding it — close it, \
                  or start this one with `--port <n>`."
             ),
-            Self::HostUnnamed => String::from(
-                "This machine has not been named yet, and nothing could ask for a name \
-                 (no terminal to prompt on). Run `dispatch tui` interactively once to name \
-                 it; every scripted launch after that will proceed on its own.",
-            ),
             Self::HostIdentityUnavailable => String::from(
-                "This machine's identity could not be read or created — dispatch could not \
+                "This install's identity could not be read or created — dispatch could not \
                  read or write its identity file, host.json, in its data directory. Check that \
                  host.json and the directory are readable and writable (a damaged host.json is \
-                 never overwritten: repair or remove it), then run `dispatch tui` again; there \
-                 is no name to type here, the problem is lower down than that.",
+                 never overwritten: repair or remove it), then run `dispatch tui` again.",
             ),
             Self::SpacetimeCliMissing => String::from(
                 "The `spacetime` command is not installed, and dispatch needs it to run its \

@@ -39,8 +39,8 @@ impl IdentityVerdict {
 /// Decide what an offered identity means, given what this install already
 /// stores.
 ///
-/// `stored` is `core/Host.owner` for the local row — the one and only place an
-/// install remembers who it is (see `core.allium`'s `LocalOwnerIsWrittenOnce`).
+/// `stored` is `core/Install.owner` — the one and only place an install
+/// remembers who it is (see `core.allium`'s `LocalOwnerIsWrittenOnce`).
 pub fn settle_identity(stored: Option<&str>, offered: &str) -> IdentityVerdict {
     match stored {
         None => IdentityVerdict::Adopt(offered.to_string()),

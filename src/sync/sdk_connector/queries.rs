@@ -16,8 +16,9 @@ use anyhow::anyhow;
 /// changes it live.
 ///
 /// Beside the views sit the tables that stay public because they carry
-/// nothing a card draws from: the host registry, the directory of people
-/// and the shared repo lists.
+/// nothing a card draws from: the directory of people and the shared repo
+/// lists. The hosts table is not asked for: nothing on the board reads it
+/// (`core.allium: Host`).
 ///
 /// **A table absent from this list renders empty.** The board keeps no second
 /// copy, so an unasked-for table does not degrade to stale data; it degrades to
@@ -38,24 +39,9 @@ pub(in crate::sync) fn subscription_queries(
         ));
     }
 
-    let host = &request.host;
-    // A minted host id is a UUID (`uuid::Uuid::new_v4().to_string()`), not
-    // hex-only like the store identity above — hyphens are part of the
-    // alphabet here. Still a closed alphabet, so still validated rather than
-    // escaped, for the same reason `owner` is.
-    if host.is_empty() || !host.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Err(anyhow!(
-            "a host id must be non-empty and alphanumeric, got {host:?}"
-        ));
-    }
-
     Ok(vec![
         // Public tables.
         //
-        // The host registry. Unfiltered on purpose: a task carrying a `host`
-        // needs that host to resolve to something, and which machines those
-        // are is not knowable in advance.
-        "SELECT * FROM hosts".to_string(),
         // The directory of people (`people.allium: UserProfile`).
         // Unfiltered: a card names its creator.
         "SELECT * FROM user_profiles".to_string(),

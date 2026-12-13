@@ -179,9 +179,6 @@ impl StoreReads for Tables {
     fn all_learnings(&self) -> Vec<module::Learning> {
         self.learnings.values().cloned().collect()
     }
-    fn hosts_owned_by(&self, owner: &str) -> Vec<module::Host> {
-        keep(self.hosts.values().cloned(), |h| h.owner == owner)
-    }
     fn all_settings(&self) -> Vec<module::Setting> {
         self.settings.values().cloned().collect()
     }

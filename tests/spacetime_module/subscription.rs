@@ -47,10 +47,7 @@ fn a_cold_start_reaches_a_live_subscription_promptly() {
         // allow-test-sleep: see above.
         let before_subscribe = Instant::now();
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-cold-start",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("cold-start subscribe: {e}"));
         // allow-test-sleep: see above.
@@ -93,7 +90,7 @@ fn a_released_connection_is_acknowledged_and_stays_down() {
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity, "host-release"))
+            .subscribe(&SubscriptionRequest::new(accepted.identity))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -134,7 +131,7 @@ fn a_connect_in_flight_when_the_board_releases_is_not_installed() {
             assert!(e.to_string().contains("released"), "{e}");
         }
         let error = connector
-            .subscribe(&SubscriptionRequest::new("c0ffee", "host-release"))
+            .subscribe(&SubscriptionRequest::new("c0ffee"))
             .await
             .expect_err("a released connector holds no connection");
         assert!(error.to_string().contains("before connecting"), "{error}");
@@ -163,7 +160,7 @@ fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
             "connected, not applied"
         );
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity, "host-seeded"))
+            .subscribe(&SubscriptionRequest::new(accepted.identity))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         assert!(rows.orchestrator_tick(&[], "").is_some());
@@ -212,10 +209,7 @@ fn a_write_waits_for_the_applied_subscription_not_the_installed_transport() {
         assert!(!text.contains("connection refused"), "{text}");
 
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity,
-                "host-write-gate",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         caller
@@ -264,10 +258,7 @@ fn a_row_written_elsewhere_arrives_through_the_subscription() {
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         follow(&instance, &accepted.identity, 1);
@@ -333,10 +324,7 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
         }
 
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -387,10 +375,7 @@ fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
         );
 
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -484,7 +469,7 @@ fn unfollowing_one_epic_keeps_the_deep_rows_of_another() {
         );
 
         connector
-            .subscribe(&SubscriptionRequest::new(me.clone(), "host-a"))
+            .subscribe(&SubscriptionRequest::new(me.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         wait_for(&rows, |rows| {
@@ -581,10 +566,7 @@ fn a_learning_recorded_elsewhere_is_retrievable_and_rag_ranked_from_here() {
             serde_json::json!([task_json(1, "source", "backlog", 1, "host-a")]),
         );
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-b",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 

@@ -358,8 +358,6 @@ struct FlakyAdopt {
     fail: AtomicBool,
     /// Fail the stored-identity read the session makes after `connect`.
     fail_read: AtomicBool,
-    /// Fail the host-id read the session makes before it subscribes.
-    fail_host: AtomicBool,
     /// Fail the credential read the session makes before `connect`.
     fail_token: AtomicBool,
 }
@@ -370,7 +368,6 @@ impl FlakyAdopt {
             inner: store().await,
             fail: AtomicBool::new(false),
             fail_read: AtomicBool::new(false),
-            fail_host: AtomicBool::new(false),
             fail_token: AtomicBool::new(false),
         }
     }
@@ -378,18 +375,6 @@ impl FlakyAdopt {
 
 #[async_trait::async_trait]
 impl HostStore for FlakyAdopt {
-    fn host_id(&self) -> &str {
-        self.inner.host_id()
-    }
-    async fn ensure_host_identity(&self) -> anyhow::Result<(String, Option<String>)> {
-        if self.fail_host.load(Ordering::SeqCst) {
-            anyhow::bail!("host file unreadable");
-        }
-        self.inner.ensure_host_identity().await
-    }
-    async fn rename_host(&self, label: &str) -> anyhow::Result<()> {
-        self.inner.rename_host(label).await
-    }
     async fn user_identity(&self) -> anyhow::Result<Option<String>> {
         if self.fail_read.load(Ordering::SeqCst) {
             anyhow::bail!("host file unreadable");
@@ -549,30 +534,17 @@ async fn an_adoption_that_keeps_failing_is_backed_off() {
     );
 }
 
-#[tokio::test]
-async fn a_host_id_read_that_keeps_failing_is_backed_off() {
-    let db = FlakyAdopt::new().await;
-    db.fail_host.store(true, Ordering::SeqCst);
-    let connector = ScriptedConnector::new(vec![accepted("user-a", "token-a"); 3]);
-    let mut session = SyncSession::open("store.example", connector);
-
-    assert_eq!(
-        waits_over_failed_come_ups(&mut session, &db, 3).await,
-        growing_waits()
-    );
-}
-
 /// The other half: once a connection comes all the way up, the outage is over,
 /// and the next one starts from the base again.
 #[tokio::test]
 async fn a_connection_that_comes_all_the_way_up_ends_the_outage() {
     let db = FlakyAdopt::new().await;
-    db.fail_host.store(true, Ordering::SeqCst);
+    db.fail.store(true, Ordering::SeqCst);
     let connector = ScriptedConnector::new(vec![accepted("user-a", "token-a"); 4]);
     let mut session = SyncSession::open("store.example", connector);
     waits_over_failed_come_ups(&mut session, &db, 3).await;
 
-    db.fail_host.store(false, Ordering::SeqCst);
+    db.fail.store(false, Ordering::SeqCst);
     let now = Instant::now();
     assert_eq!(session.step(&db, now).await, StepOutcome::Connected);
     assert_eq!(session.connection().attempts(), 0);

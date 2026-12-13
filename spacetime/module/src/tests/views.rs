@@ -19,7 +19,6 @@ struct Store {
     bookmarks: Vec<Bookmark>,
     poll_owners: Vec<PollOwner>,
     learnings: Vec<Learning>,
-    hosts: Vec<Host>,
     settings: Vec<Setting>,
     usage_events: Vec<UsageEvent>,
     archived_tasks: Vec<ArchivedTask>,
@@ -159,9 +158,6 @@ impl StoreReads for Store {
     }
     fn all_learnings(&self) -> Vec<Learning> {
         self.learnings.clone()
-    }
-    fn hosts_owned_by(&self, owner: &str) -> Vec<Host> {
-        keep(&self.hosts, |h| h.owner == owner)
     }
     fn all_settings(&self) -> Vec<Setting> {
         self.settings.clone()
@@ -496,11 +492,6 @@ fn every_learning_is_served_to_everyone() {
 #[test]
 fn every_setting_is_served_whatever_host_it_names() {
     let mut store = tree();
-    store.hosts = vec![Host {
-        id: "h1".into(),
-        label: String::new(),
-        owner: "ann".into(),
-    }];
     let setting = |id: &str, host: &str| Setting {
         id: id.into(),
         host: host.into(),

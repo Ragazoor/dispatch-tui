@@ -34,10 +34,7 @@ fn memory_caller_matches_the_real_reducers() {
         // matched against `owner`/`created_by`); this scenario never relies on
         // those two subscriptions, so any valid-looking hex string does.
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
@@ -2095,32 +2092,6 @@ fn memory_caller_matches_the_real_reducers() {
         wait_for!(rows_real.work_packages().len() == 1);
         mem.delete_work_package(with_links_mem).await.unwrap();
         assert_eq!(package_shapes(&rows_real), package_shapes(&rows_mem));
-
-        // -- host registry (agent_state) -----------------------------------------
-        // No board-visible reader on either side (see `SharedRows`'s own
-        // comment on `hosts`), so only outcome parity is comparable here.
-        let real_host = real
-            .register_host("conformance-host".into(), "label".into(), String::new())
-            .await
-            .unwrap();
-        let mem_host = mem
-            .register_host("conformance-host".into(), "label".into(), String::new())
-            .await
-            .unwrap();
-        assert_eq!(real_host.won(), mem_host.won(), "register_host");
-        let real_host_empty = real
-            .register_host(String::new(), "label".into(), String::new())
-            .await
-            .unwrap();
-        let mem_host_empty = mem
-            .register_host(String::new(), "label".into(), String::new())
-            .await
-            .unwrap();
-        assert_eq!(
-            real_host_empty.won(),
-            mem_host_empty.won(),
-            "register_host with an empty id"
-        );
 
         // -- feed ingestion + repo-group/managed-role epics (agent_state) --------
         // `title` (not just `feed_command`) must differ from every other epic

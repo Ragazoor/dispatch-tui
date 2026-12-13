@@ -53,8 +53,6 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
 /// alice's. Returns the epic and the task ids.
 fn wrappable(statuses: &[&str]) -> (Store, i64, Vec<i64>) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    store.register_host_for(HOST_B, "alice");
     let epic = store.create_epic("alice", "E");
     let ids = statuses
         .iter()
@@ -250,7 +248,6 @@ fn hand_to_their_host(store: &Store, id: i64) {
 fn close_task_on_a_teammates_host_writes_its_row() {
     let (store, _, ids) = wrappable(&["running"]);
     let id = ids[0];
-    store.register_host_for("their-host", "bob");
     hand_to_their_host(&store, id);
 
     close(&store, id).expect("close_task");

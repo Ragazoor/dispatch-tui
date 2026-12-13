@@ -6,7 +6,6 @@
 //! identity is tested beside `settle_identity`, in `sync`'s own tests.
 
 use crate::store::{HostStore, IdentityCredentialStore, Store};
-use crate::sync::settle_identity;
 
 #[tokio::test]
 async fn a_fresh_install_has_no_user_identity() {
@@ -123,47 +122,4 @@ async fn a_blank_identity_or_credential_is_refused() {
     }
     assert_eq!(db.user_identity().await.unwrap(), None);
     assert_eq!(db.user_identity_token().await.unwrap(), None);
-}
-
-/// Test 2 of the phase plan: one person, two machines.
-///
-/// The two installs mint different host ids and settle on the SAME user
-/// identity, because the identity comes from the store and the host id does
-/// not. This is the whole of "one user with two host ids owns both" — see
-/// `src/store/tests/over_sync/subscriptions.rs` for the other half, that worktree gating
-/// still keys on the host.
-#[tokio::test]
-async fn two_installs_of_one_person_hold_one_identity_and_two_host_ids() {
-    // Each machine mints its own host file, as a first launch does.
-    let laptop_dir = tempfile::tempdir().unwrap();
-    let desktop_dir = tempfile::tempdir().unwrap();
-    crate::host_file::resolve_for_launch(laptop_dir.path()).unwrap();
-    crate::host_file::resolve_for_launch(desktop_dir.path()).unwrap();
-    let laptop = Store::in_memory_with_host_file(laptop_dir.path());
-    let desktop = Store::in_memory_with_host_file(desktop_dir.path());
-
-    let (laptop_host, _) = laptop.ensure_host_identity().await.unwrap();
-    let (desktop_host, _) = desktop.ensure_host_identity().await.unwrap();
-
-    // The store recognises the same person on both, because both present a
-    // credential for the same identity.
-    for db in [&laptop, &desktop] {
-        let stored = db.user_identity().await.unwrap();
-        let verdict = settle_identity(stored.as_deref(), "user-a");
-        assert!(verdict.is_adoption());
-        db.adopt_user_identity_with_credential("user-a", "token-a")
-            .await
-            .unwrap();
-    }
-
-    assert_ne!(
-        laptop_host, desktop_host,
-        "two machines must not share a host id — a derived one would collide \
-         exactly where a shared board needs them separated"
-    );
-    assert_eq!(
-        laptop.user_identity().await.unwrap(),
-        desktop.user_identity().await.unwrap(),
-        "one person is one identity, whichever machine they are at"
-    );
 }

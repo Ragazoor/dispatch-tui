@@ -13,11 +13,8 @@ use crate::sync::SubscriptionRequest;
 const ID: &str = "c200e1f4bcae4a1b9f0e7d2a3c5b8e60";
 const OTHER: &str = "ffee0011223344556677889900aabbcc";
 
-/// A well-formed host id: `uuid::Uuid::new_v4().to_string()`'s shape.
-const HOST: &str = "c200e1f4-bcae-4a1b-9f0e-7d2a3c5b8e60";
-
 fn queries() -> Vec<String> {
-    subscription_queries(&SubscriptionRequest::new(ID, HOST)).unwrap()
+    subscription_queries(&SubscriptionRequest::new(ID)).unwrap()
 }
 
 /// The private tables a per-caller view serves. A board that asked for one
@@ -84,7 +81,6 @@ fn no_private_table_is_asked_for_directly() {
 fn every_source_the_board_reads_is_asked_for() {
     let queries = queries();
     for source in [
-        "hosts",
         "user_profiles",
         "repo_paths",
         "repo_base_branches",
@@ -167,7 +163,7 @@ fn an_identity_outside_the_hex_alphabet_is_refused() {
         "c200e1f4 OR 1=1",
         "c200e1f4'",
     ] {
-        let result = subscription_queries(&SubscriptionRequest::new(bad, HOST));
+        let result = subscription_queries(&SubscriptionRequest::new(bad));
         assert!(
             result.is_err(),
             "{bad:?} should not have produced a subscription"
@@ -175,16 +171,11 @@ fn an_identity_outside_the_hex_alphabet_is_refused() {
     }
 }
 
-/// A host id outside its own alphabet is refused the same way an identity is.
+/// The hosts table is not asked for: nothing on the board reads it
+/// (`core.allium: Host`).
 #[test]
-fn a_host_id_outside_its_alphabet_is_refused() {
-    for bad in ["", "not valid", "c200'; DROP TABLE settings; --"] {
-        let result = subscription_queries(&SubscriptionRequest::new(ID, bad));
-        assert!(
-            result.is_err(),
-            "{bad:?} should not have produced a subscription"
-        );
-    }
+fn the_hosts_table_is_not_asked_for() {
+    assert!(!asks_for(&queries(), "hosts"), "{:?}", queries());
 }
 
 /// An empty ask would subscribe to nothing at all, which is indistinguishable

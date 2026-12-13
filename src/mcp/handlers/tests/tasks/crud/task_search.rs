@@ -372,7 +372,6 @@ async fn the_archived_cut_line_names_only_filters_the_archived_list_accepts() {
 /// two updates are provably a second apart.
 fn state_with_clock() -> (Arc<McpState>, crate::clock::FixedClock) {
     use chrono::TimeZone;
-    const HOST: &str = "search-host";
     let rows = Arc::new(crate::sync::SharedRows::new());
     // Every memory write lands in the rows at once: the subscription is
     // applied from the start.
@@ -381,8 +380,7 @@ fn state_with_clock() -> (Arc<McpState>, crate::clock::FixedClock) {
         crate::clock::FixedClock::new(chrono::Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap());
     let caller = Arc::new(
         crate::sync::MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone()))
-            .with_sender("test-user")
-            .with_registered_host(HOST, "test-user"),
+            .with_sender("test-user"),
     );
     let identity = Arc::new(crate::sync::SettledIdentity::default());
     identity.settle("test-user");
@@ -392,7 +390,6 @@ fn state_with_clock() -> (Arc<McpState>, crate::clock::FixedClock) {
         caller,
         identity,
         Arc::new(clock.clone()),
-        HOST.to_string(),
         host_dir.path(),
     ));
     let (state, _db) = state_over(

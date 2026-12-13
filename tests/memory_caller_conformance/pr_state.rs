@@ -32,10 +32,7 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
@@ -62,14 +59,6 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
             );
         };
 
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .register_host("host-a".into(), String::new(), identity.clone())
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
         let create = |sub_status: &str| {
             let row = bindings::Task {
                 created_by: identity.clone(),

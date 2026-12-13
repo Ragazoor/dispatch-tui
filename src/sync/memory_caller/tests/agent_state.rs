@@ -1,12 +1,5 @@
 use super::*;
 
-/// The fixture, with calls sent as "alice", so she may register her own hosts
-/// (`core.allium: LocalOwnerIsWrittenOnce`, enforced by `register_host`).
-fn alices_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
-    let (caller, rows) = caller();
-    (caller.with_sender("alice"), rows)
-}
-
 /// Move a task to running, as a dispatch claim would.
 async fn run(caller: &MemoryReducerCaller, id: TaskId) {
     caller
@@ -166,9 +159,7 @@ async fn try_record_stop_flips_immediately_with_no_live_subagents() {
 #[tokio::test]
 async fn every_hook_write_answers_a_caller_who_does_not_own_the_tasks_host() {
     let (caller, rows) = caller();
-    let bob = caller
-        .with_sender("bob")
-        .with_registered_host("bobs", "bob");
+    let bob = caller.with_sender("bob");
     let id = bob
         .create_task(
             bindings::Task {
@@ -428,103 +419,12 @@ async fn batch_patch_sub_status_updates_many_and_ignores_missing_ids() {
     );
 }
 
-// -- Host registry --------------------------------------------------------
-
-#[tokio::test]
-async fn register_host_upserts_by_id() {
-    // `SharedRows` deliberately exposes no `hosts` reader yet (see its
-    // own comment), so this only exercises that a second registration of
-    // the same id is accepted rather than refused as a duplicate.
-    let (caller, _rows) = alices_caller();
-    let first = caller
-        .register_host("host-a".into(), "laptop".into(), "alice".into())
-        .await
-        .unwrap();
-    assert!(first.won());
-    let second = caller
-        .register_host("host-a".into(), "renamed".into(), "alice".into())
-        .await
-        .unwrap();
-    assert!(second.won());
-}
-
-/// `core.allium: LocalOwnerIsWrittenOnce`, enforced: nobody names
-/// another identity as owner, and an owned host's owner never changes.
-#[tokio::test]
-async fn register_host_keeps_an_owner_written_once() {
-    let (caller, _rows) = alices_caller();
-    assert!(caller
-        .register_host("host-a".into(), "laptop".into(), "alice".into())
-        .await
-        .unwrap()
-        .won());
-
-    assert!(
-        !caller
-            .register_host("host-b".into(), "".into(), "bob".into())
-            .await
-            .unwrap()
-            .won(),
-        "alice may not register a host as bob's"
-    );
-    assert!(
-        !caller
-            .register_host("host-a".into(), "laptop".into(), String::new())
-            .await
-            .unwrap()
-            .won(),
-        "an owned host cannot be disowned"
-    );
-    let bob = caller.with_sender("bob");
-    assert!(
-        !bob.register_host("host-a".into(), "mine".into(), "bob".into())
-            .await
-            .unwrap()
-            .won(),
-        "bob cannot take over alice's host"
-    );
-}
-
-/// `store-split.allium` D11: a NEW host row must name its owner. Host ids are
-/// public, so an ownerless row would go to whoever registered the id next —
-/// a teammate could lock a new machine out of its own host.
-#[tokio::test]
-async fn register_host_refuses_an_ownerless_new_host() {
-    let (caller, _rows) = alices_caller();
-    assert!(
-        !caller
-            .register_host("fresh".into(), "laptop".into(), String::new())
-            .await
-            .unwrap()
-            .won(),
-        "a new host may not be registered ownerless"
-    );
-    // The id stays free for its real owner.
-    assert!(caller
-        .register_host("fresh".into(), "laptop".into(), "alice".into())
-        .await
-        .unwrap()
-        .won());
-}
-
-#[tokio::test]
-async fn register_host_refuses_an_empty_id() {
-    let (caller, _rows) = caller();
-    let outcome = caller
-        .register_host(String::new(), "label".into(), "owner".into())
-        .await
-        .unwrap();
-    assert!(!outcome.won());
-}
-
 /// store-split.allium D11: a `patch_task` that releases a held window
 /// compares no caller with the host's owner, so another board may null it.
 #[tokio::test]
 async fn another_board_may_release_the_window_by_patching_the_row() {
     let (caller, rows) = caller();
-    let bob = caller
-        .with_sender("bob")
-        .with_registered_host("bobs", "bob");
+    let bob = caller.with_sender("bob");
     let id = bob
         .create_task(
             bindings::Task {

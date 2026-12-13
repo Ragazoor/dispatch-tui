@@ -76,7 +76,6 @@ fn finished_rebase_wrap_up(store: &Store, task_id: i64) -> i64 {
 
 fn ready() -> (Store, i64) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let id = store.create("alice", user_task("t", "alice"));
     dispatch_to_running(&store, id);
     (store, id)
@@ -111,7 +110,6 @@ fn a_done_wrap_up_is_written_finished_with_no_timer() {
 #[test]
 fn a_wrap_up_for_a_task_that_is_not_running_is_refused() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let id = store.create("alice", user_task("t", "alice"));
     assert!(wrap_up(&store, id, "rebase").is_err());
 }
@@ -194,7 +192,6 @@ fn exit_session_with_a_token_for_another_action_is_refused_and_writes_nothing() 
 #[test]
 fn closing_a_task_starts_no_next_subtask() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     // The dead auto_dispatch column set, as an old store may hold it.
     store
         .call("alice", |ctx| {
@@ -390,7 +387,6 @@ fn set_sub_status(store: &Store, id: i64, sub_status: &str) {
 /// A running task inside a fresh epic, on `HOST_A`.
 fn ready_in_epic() -> (Store, i64, i64) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "E");
     let id = store.create("alice", epic_task("t", epic, "backlog"));
     dispatch_to_running(&store, id);
@@ -430,8 +426,6 @@ fn a_pr_wrap_up_is_written_finished_with_no_timer() {
 #[test]
 fn each_wrap_up_refusal_names_why_and_writes_nothing() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    store.register_host_for(HOST_B, "alice");
     let backlog = store.create("alice", user_task("backlog", "alice"));
     let tagged: Vec<i64> = ["pr-review", "dependabot", "release-please"]
         .iter()
@@ -507,7 +501,6 @@ fn the_claim_is_taken_once_and_clears_a_conflict() {
         "the request alone does not clear it"
     );
 
-    store.register_host_for(HOST_B, "alice");
     claim(&store, row.id).expect("one machine: any host claims");
     let claimed = only_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(claimed.state, SESSION_RUNNING);
@@ -525,7 +518,6 @@ fn a_done_report_finishes_the_row_cancels_the_timer_and_may_repeat() {
 
     assert!(report_done(&store, row.id).is_err(), "unclaimed");
     claim(&store, row.id).expect("claim");
-    store.register_host_for(HOST_B, "alice");
 
     report_done(&store, row.id).expect("one machine: any host reports");
     let done = only_row(&store, id, SESSION_KIND_WRAP_UP);
@@ -544,7 +536,6 @@ fn a_done_report_finishes_the_row_cancels_the_timer_and_may_repeat() {
 #[test]
 fn a_failed_report_records_the_reason_and_a_conflict_sets_the_sub_status() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let ids: Vec<i64> = (0..2)
         .map(|_| {
             let id = store.create("alice", user_task("t", "alice"));
@@ -688,7 +679,6 @@ fn a_refused_exit_session_leaves_the_task_and_the_token_untouched() {
 #[test]
 fn an_exit_session_without_a_token_or_a_window_is_refused() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let one = store.create("alice", user_task("one", "alice"));
     let two = store.create("alice", user_task("two", "alice"));
     dispatch_to_running(&store, one);
@@ -769,10 +759,8 @@ fn an_open_session_request_refuses_the_close() {
 #[test]
 fn a_teammate_may_act_for_my_hosts_session_requests() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let one = store.create("alice", user_task("one", "alice"));
     dispatch_to_running(&store, one);
-    store.register_host_for("their-host", "bob");
     wrap_up(&store, one, "rebase").expect("request_wrap_up");
     let row = only_row(&store, one, SESSION_KIND_WRAP_UP).id;
 
@@ -830,7 +818,6 @@ fn a_teardown_reported_done_finishes_the_row_and_cancels_the_timer() {
 #[test]
 fn a_phoenix_task_respawns_with_a_done_close_but_not_a_pr_close() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "E");
     let ids: Vec<i64> = (0..2)
         .map(|_| {
@@ -878,7 +865,6 @@ fn a_phoenix_task_respawns_with_a_done_close_but_not_a_pr_close() {
 #[test]
 fn a_restart_fails_every_running_session_request_whatever_its_host() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let ids: Vec<i64> = (0..2)
         .map(|_| {
             let id = store.create("alice", user_task("t", "alice"));
@@ -890,7 +876,6 @@ fn a_restart_fails_every_running_session_request_whatever_its_host() {
     let first = only_row(&store, ids[0], SESSION_KIND_WRAP_UP).id;
     claim(&store, first).expect("claim");
 
-    store.register_host_for(HOST_B, "alice");
     store
         .call("alice", |ctx| fail_interrupted_session_requests(ctx))
         .expect("sweep");
@@ -924,7 +909,6 @@ fn deleting_a_task_fails_its_open_session_request_and_cancels_its_timer() {
 #[test]
 fn batch_delete_fails_the_open_session_requests_of_the_tasks_it_deletes() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "E");
     let ids: Vec<i64> = (0..2)
         .map(|_| {
@@ -959,7 +943,6 @@ fn batch_delete_fails_the_open_session_requests_of_the_tasks_it_deletes() {
 #[test]
 fn a_feed_ingest_that_keeps_a_stale_task_fails_its_open_session_request() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "Feed");
     store
         .call("alice", |ctx| {

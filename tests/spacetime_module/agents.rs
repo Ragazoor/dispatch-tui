@@ -17,7 +17,6 @@ fn the_backfill_moves_a_pre_a4_tasks_session_facts_onto_its_agent() {
         return;
     }
     let instance = published_instance();
-    register_own_hosts(&instance);
     let mut row = task_json(1, "t", "running", 0, "host-a");
     row["owner"] = serde_json::json!(instance.identity());
     row["worktree"] = serde_json::json!("/wt/1-t");

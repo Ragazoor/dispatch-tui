@@ -155,7 +155,6 @@ async fn a_close_with_the_store_down_fails_loudly() {
         std::sync::Arc::new(offline),
         std::sync::Arc::new(crate::sync::SettledIdentity::default()),
         std::sync::Arc::new(crate::clock::SystemClock),
-        "test-host".to_string(),
         host_dir.path(),
     ));
     let svc = task_svc(&store);

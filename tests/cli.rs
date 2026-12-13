@@ -36,13 +36,11 @@ async fn in_memory_store() -> (NamedTempFile, Store) {
     (tmp, db)
 }
 
-/// A named host file in `dir`: the identity every store-backed one-shot
+/// A host file in `dir`: the identity every store-backed one-shot
 /// command needs before it reaches for the store (cli.allium:
 /// CliCommandsNeedAHostFile). The commands never write it.
 fn write_host_file(dir: &Path) {
     let identity = dispatch_tui::host_file::HostIdentity {
-        host_id: "cli-test-host".to_string(),
-        label: Some("cli-test".to_string()),
         user_identity: Some("c0ffee".to_string()),
         credential: Some("token".to_string()),
         extra: Default::default(),
@@ -725,21 +723,12 @@ fn shared_store_with_caller() -> (
     let rows = std::sync::Arc::new(SharedRows::new());
     let clock: std::sync::Arc<dyn Clock> = std::sync::Arc::new(SystemClock);
     let memory = std::sync::Arc::new(
-        MemoryReducerCaller::new(rows.clone(), clock.clone())
-            .with_sender("test-user")
-            .with_registered_host(dispatch_tui::store::MEMORY_HOST_ID, "test-user"),
+        MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender("test-user"),
     );
     let caller: std::sync::Arc<dyn ReducerCaller> = memory.clone();
     let identity = std::sync::Arc::new(SettledIdentity::default());
     identity.settle("test-user");
-    let db = Store::new(
-        rows,
-        caller,
-        identity,
-        clock,
-        dispatch_tui::store::MEMORY_HOST_ID.to_string(),
-        dir.path(),
-    );
+    let db = Store::new(rows, caller, identity, clock, dir.path());
     (dir, db, memory)
 }
 

@@ -12,11 +12,8 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const HOST: &str = "host-a";
-
 fn registered() -> Store {
     let store = Store::new();
-    store.register_host_for(HOST, "alice");
     store
 }
 

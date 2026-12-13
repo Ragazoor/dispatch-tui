@@ -16,10 +16,9 @@ use crate::tui::Message;
 
 /// The first connection: resolve the store's address, refuse a store this
 /// install does not use, connect, and record the address that answered.
-/// Returns the address, the open session, and whether this host's
-/// registration was sent (`sync.allium: RegisterHostOnConnect`): a
-/// registration that could not be built does not stop the board, whose
-/// connection loop shows it and retries.
+/// Returns the address, the open session, and whether the settled identity
+/// was published: one that could not be read does not stop the board, whose
+/// connection loop shows it.
 pub(super) async fn connect_to_store(
     target: &StoreTarget,
     data_dir: &Path,
@@ -33,17 +32,12 @@ pub(super) async fn connect_to_store(
     // #28710).
     let found = check_store_identity(parts, data_dir, &server, accept_store_switch).await?;
     let session = connect_first(server.clone(), parts).await?;
-    let registration = on_store_connected(
-        &*parts.database,
-        &parts.settled_identity,
-        &*parts.reducer_caller,
-    )
-    .await;
+    let settled = on_store_connected(&*parts.database, &parts.settled_identity).await;
     pin_store_after_connect(data_dir, found.as_deref());
     // Only an address that answered is worth recording; failing to write
     // it is a warning, not an abort.
     record_store_server_for(target, data_dir, &server);
-    Ok((server, session, registration))
+    Ok((server, session, settled))
 }
 
 /// The store a board connects to: one the operator named, or dispatch's own.

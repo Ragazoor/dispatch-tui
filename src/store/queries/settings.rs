@@ -233,35 +233,11 @@ impl super::super::RepoConfigStore for Store {
 }
 
 // ---------------------------------------------------------------------------
-// HostStore — this install's row in the host registry
+// HostStore — this install's user identity
 // ---------------------------------------------------------------------------
 
 #[async_trait::async_trait]
 impl super::super::HostStore for Store {
-    fn host_id(&self) -> &str {
-        &self.host
-    }
-
-    async fn ensure_host_identity(&self) -> Result<(String, Option<String>)> {
-        // The identity is READ from the host file, never minted here: minting
-        // is the board launch's `host_file::resolve_for_launch`, and a
-        // one-shot command with no host file must fail rather than mint
-        // (`cli.allium: CliCommandsNeedAHostFile`).
-        let identity = host_file_call(&self.host_file_dir, crate::host_file::read_for_cli).await?;
-        Ok((identity.host_id, identity.label))
-    }
-
-    async fn rename_host(&self, label: &str) -> Result<()> {
-        let trimmed = label.trim();
-        if trimmed.is_empty() {
-            anyhow::bail!("host label must not be empty");
-        }
-        let dir = &self.host_file_dir;
-        let label = trimmed.to_string();
-        host_file_call(dir, move |dir| crate::host_file::rename_host(dir, &label)).await?;
-        Ok(())
-    }
-
     async fn user_identity(&self) -> Result<Option<String>> {
         let dir = &self.host_file_dir;
         Ok(host_file_call(dir, crate::host_file::read_for_cli)
@@ -318,14 +294,13 @@ async fn host_file_call<T: Send + 'static>(
 // the shared settings table. The identity itself lives in the host file
 // (`host.allium: IdentityLivesInHostFile`), never in a setting row.
 
-/// The name of this install's Host id (`core/Host.id`).
+/// The key older installs kept their machine's id under (`core/Host.id`).
 pub(crate) const HOST_ID_KEY: &str = "host_id";
 
-/// The name of this install's operator-chosen Host label (`core/Host.label`).
+/// The key older installs kept their machine's name under (`core/Host.label`).
 pub(crate) const HOST_LABEL_KEY: &str = "host_label";
 
-/// The name of this install's UserIdentity (`core/Host.owner` for the local
-/// row).
+/// The name of this install's UserIdentity (`core/Install.owner`).
 pub(crate) const USER_IDENTITY_KEY: &str = "user_identity";
 
 /// Refuse a write to `SettingsStore`'s generic key/value accessors when `key`

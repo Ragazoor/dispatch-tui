@@ -599,33 +599,4 @@ impl MemoryReducerCaller {
         }
         Ok(ReducerOutcome::Applied(vec![]))
     }
-
-    pub(super) fn apply_register_host(
-        &self,
-        id: String,
-        label: String,
-        owner: String,
-    ) -> Result<ReducerOutcome> {
-        if id.trim().is_empty() {
-            return Ok(ReducerOutcome::Refused(
-                "a host id must not be empty".into(),
-            ));
-        }
-        let mut tables = self.lock();
-        // Mirrors the module's `register_host` guard
-        // (`core.allium: LocalOwnerIsWrittenOnce`, enforced).
-        if let Err(why) =
-            module::validate_host_registration(tables.hosts.get(&id), &owner, &self.sender)
-        {
-            return Ok(ReducerOutcome::Refused(format!("host {id}: {why}")));
-        }
-        let row = module::Host {
-            id: id.clone(),
-            label,
-            owner,
-        };
-        tables.hosts.insert(id, row.clone());
-        self.rows.upsert_host(&row.mirror());
-        Ok(ReducerOutcome::Applied(vec![]))
-    }
 }

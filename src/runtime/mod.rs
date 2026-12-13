@@ -409,7 +409,7 @@ struct BootstrapInputs<'a> {
     /// The store's wiring. Production passes [`StoreParts::build`]; the tests
     /// pass a stand-in over the in-memory reducers, whose connector accepts
     /// without a server, so the startup wiring runs without one.
-    build_store: fn(&Path, &str) -> StoreParts,
+    build_store: fn(&Path) -> StoreParts,
     accept_store_switch: bool,
 }
 
@@ -428,24 +428,14 @@ struct Bootstrap {
     msg_rx: mpsc::UnboundedReceiver<Message>,
 }
 
-/// The host identity read at launch, on a blocking thread.
-///
-/// ONE read of the host identity: the writer needs it for the claim. The
-/// abort is the strict one on purpose — a board that cannot read its own
-/// identity must not draw.
-///
-/// Mint (or read back) this install's Host identity — see
-/// host.allium: CreateHostFile. A failure here is NOT best-effort:
-/// it aborts the launch (startup.allium:
-/// AbortWhenTheHostFileIsUnusable) rather than drawing without
-/// it: settings, repo paths and poll claims are keyed by it. A board that
-/// cannot read its own host file at startup is not going to stay useful either way, so this
-/// fails loudly here instead.
-async fn read_launch_identity(data_dir: &Path) -> Result<(String, Option<String>)> {
+/// Read, or create on a first run, this install's host file, on a blocking
+/// thread (`host.allium: CreateHostFile`). A failure aborts the launch
+/// (`startup.allium: AbortWhenTheHostFileIsUnusable`): a board that cannot
+/// read its host file cannot prove who it is to the store.
+async fn read_launch_identity(data_dir: &Path) -> Result<()> {
     let dir = data_dir.to_path_buf();
-    let identity =
-        tokio::task::spawn_blocking(move || crate::host_file::resolve_for_launch(&dir)).await??;
-    Ok((identity.host_id, identity.label))
+    tokio::task::spawn_blocking(move || crate::host_file::resolve_for_launch(&dir)).await??;
+    Ok(())
 }
 
 /// What starts once the first connection answers: seed and provision the feed
@@ -1144,16 +1134,16 @@ impl TuiRuntime {
     /// model load, MCP server spawn, and settings hydration — so `run_tui` reads
     /// as a sequence of named steps rather than an inline setup blob.
     ///
-    /// A managed store is brought up between the host being named and the
+    /// A managed store is brought up between the host-file read and the
     /// first connection (`BringUpTheManagedStoreOnceTheHostFileIsRead`).
     async fn bootstrap(inputs: BootstrapInputs<'_>) -> Result<Bootstrap> {
         let mcp_listener = claim_agent_port(inputs.port).await?;
         let data_dir = inputs.data_dir.to_path_buf();
-        let (host_id, host_label) = read_launch_identity(&data_dir).await?;
+        read_launch_identity(&data_dir).await?;
         // Fixed at construction: which backing a read or write goes to cannot
         // change under a caller. Nothing connects yet — that is
-        // `connect_first` below, once the host is named.
-        let parts = (inputs.build_store)(&data_dir, &host_id);
+        // `connect_first` below, once the host file is read.
+        let parts = (inputs.build_store)(&data_dir);
         let database = parts.database.clone();
 
         // `data_dir` (above) is the directory the operator named with `--data-dir`:
@@ -1181,8 +1171,6 @@ impl TuiRuntime {
             mpsc::unbounded_channel::<crate::board_event::BoardEvent>();
         let feed_notify_tx = mcp_notify_tx.clone();
 
-        name_the_host(host_label, &database).await?;
-
         // THE FIRST CONNECTION, before anything reads a shared row and before
         // the board draws. startup.allium: ConnectToTheNamedStoreOnceTheHostFileIsRead,
         // BringUpTheManagedStoreOnceTheHostFileIsRead
@@ -1191,7 +1179,7 @@ impl TuiRuntime {
         // with, the example feed epic, the managed feeds, the repo paths and
         // every setting the loaders read — is a shared row, and would read
         // nothing from a store that had not answered yet.
-        let (store_server, session, registration) = connect_to_store(
+        let (store_server, session, settled) = connect_to_store(
             &inputs.target,
             &data_dir,
             &parts,
@@ -1276,7 +1264,7 @@ impl TuiRuntime {
         // the W8 catch-up, on the same terms.
         drop(runtime.recover_session_requests().await);
 
-        runtime.start_background_tasks(&parts, session, sync_store, registration);
+        runtime.start_background_tasks(&parts, session, sync_store, settled);
 
         Ok(Bootstrap {
             store_server,
@@ -1294,7 +1282,7 @@ impl TuiRuntime {
         parts: &StoreParts,
         session: crate::sync::SyncSession,
         sync_store: Arc<dyn crate::sync::SyncStore>,
-        registration: anyhow::Result<()>,
+        settled: anyhow::Result<()>,
     ) {
         // Keep the board redrawing behind the connection, and keep the
         // connection up: the first attempt is already answered (above), so the
@@ -1304,8 +1292,7 @@ impl TuiRuntime {
             session,
             sync_store,
             parts.settled_identity.clone(),
-            parts.reducer_caller.clone(),
-            registration,
+            settled,
         ));
     }
 
@@ -1432,44 +1419,6 @@ impl Drop for TuiRuntime {
     }
 }
 
-/// Persist a newly accepted host label — `host.allium`'s `RenameHost`,
-/// handed the operator's answer by `startup.allium`'s
-/// `NameHostFromStartupPrompt` — mapping a failed write onto the
-/// `host_identity_unavailable` `StartupAbortReason` instead of letting it
-/// propagate as a raw, unclassified error. This is the mapping
-/// `NameHostFromStartupPrompt`'s own `ensures` describes (its `else` arm);
-/// `AbortWhenTheHostFileIsUnusable` is the sibling rule that raises
-/// the same reason for a failed read/mint instead.
-///
-/// Factored out of `bootstrap` so this mapping is exercisable directly
-/// against a real (possibly corrupted) host file: reaching it through the
-/// full interactive prompt needs `bootstrap`'s `interactive` flag to read
-/// true, which it can only do against a real terminal — `cargo test`'s
-/// stdin never reports one.
-///
-/// One `StartupAbortReason` rather than a second: this failure and a failed
-/// `ensure_host_identity` read/mint are the same broken host file and
-/// share the same remedy (repair it), so they share the message
-/// `HostIdentityUnavailable` already carries.
-///
-/// No registry push here: the startup prompt runs before the first
-/// connection (`startup.allium: ConnectToTheNamedStoreOnceTheHostFileIsRead`,
-/// `BringUpTheManagedStoreOnceTheHostFileIsRead`), and
-/// `sync.allium: RegisterHostOnConnect` pushes the new label as that
-/// connection settles. A rename surface reachable while connected would push
-/// itself, via [`crate::sync::push_host_registration`]
-/// (`sync.allium: RegisterHostOnRename`).
-async fn persist_host_label(
-    db: &dyn store::HostStore,
-    label: &str,
-) -> std::result::Result<(), crate::startup::StartupAbort> {
-    db.rename_host(label).await.map_err(|e| {
-        tracing::error!("Failed to persist host label: {e:#}");
-        crate::startup::StartupAbort::HostIdentityUnavailable
-    })?;
-    Ok(())
-}
-
 /// Claim the agent port before the board takes the screen.
 ///
 /// The agent port is claimed first, so a launch that is going to abort
@@ -1490,52 +1439,6 @@ async fn claim_agent_port(port: u16) -> Result<tokio::net::TcpListener> {
             crate::startup::StartupAbort::AgentPortUnavailable { port }.message()
         )
     })
-}
-
-/// Resolve the host's label, prompting if it is unset, and persist a new one.
-///
-/// startup.allium: CheckHostLabel and its remaining children. Runs
-/// here — after the port claim above, before the terminal is touched
-/// (`EnterAlternateScreen` is in `run_tui`, after this function
-/// returns) — so the operator answers on an ordinary terminal and,
-/// unlike the configuration-drift check, an unnamed host aborts the
-/// whole launch rather than degrading: `TheBoardNeverDrawsForAnUnnamedHost`
-/// has no non-fatal counterpart. Blocking (may wait on stdin), so it
-/// runs on a blocking thread rather than inline on this async runtime.
-///
-/// Skipped outright once the host has a label, which is every launch
-/// after the first: `resolve_host_label`'s first act is to return on a
-/// label that is already set, so entering it would cost a blocking-pool
-/// hop and a `/proc` read (the prompt's default, evaluated eagerly as an
-/// argument) only to discard both.
-async fn name_the_host(label: Option<String>, database: &store::Store) -> Result<()> {
-    let resolved = if label.is_none() {
-        // Tests never prompt: under `cargo test` in a terminal, stdin is the
-        // developer's tty, and a verify run once inherited it and hung.
-        let interactive = !cfg!(test) && std::io::IsTerminal::is_terminal(&std::io::stdin());
-        tokio::task::spawn_blocking(move || {
-            crate::startup::resolve_host_label_interactively(label, interactive)
-        })
-        .await
-        .map_err(|e| anyhow::anyhow!("host-label prompt thread panicked: {e}"))?
-    } else {
-        Ok(None)
-    };
-    match resolved {
-        // A failed persist here used to be left as a raw propagated
-        // error rather than mapped through `StartupAbort` — resolved by
-        // startup.allium's `NameHostFromStartupPrompt`, which aborts with
-        // the same `host_identity_unavailable` reason a failed read/mint
-        // gets (`AbortWhenTheHostFileIsUnusable`) rather than a
-        // second `StartupAbortReason`: both failures are the same broken
-        // settings store and share the same remedy, ensured by two
-        // separate rules rather than one rule with a widened guard — see
-        // `persist_host_label` for the mapping.
-        Ok(Some(new_label)) => persist_host_label(database, &new_label).await?,
-        Ok(None) => {}
-        Err(abort) => return Err(anyhow::anyhow!("{}", abort.message())),
-    }
-    Ok(())
 }
 
 /// Create the `App` and hydrate all persisted settings.

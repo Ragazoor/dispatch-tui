@@ -464,9 +464,6 @@ impl Confirmer for ClosedInputConfirmer {
     fn confirm_dangerous(&self, _prompt: &str) -> Result<bool> {
         anyhow::bail!("no answer: input closed before the prompt was answered")
     }
-    fn prompt_text(&self, _prompt: &str, _default: &str) -> Result<String> {
-        anyhow::bail!("no answer: input closed before the prompt was answered")
-    }
 }
 
 #[test]

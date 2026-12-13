@@ -13,8 +13,6 @@ async fn a_cli_store_with_no_user_identity_refuses_and_writes_nothing() {
     std::fs::write(
         &path,
         serde_json::to_vec(&HostIdentity {
-            host_id: "h".to_string(),
-            label: Some("laptop".to_string()),
             user_identity: None,
             credential: None,
             extra: Default::default(),
@@ -45,8 +43,6 @@ fn pinned_data_dir() -> tempfile::TempDir {
     std::fs::write(
         host_file_path(dir.path()),
         serde_json::to_vec(&HostIdentity {
-            host_id: "h".to_string(),
-            label: None,
             user_identity: Some("u".to_string()),
             credential: None,
             extra: Default::default(),
@@ -140,8 +136,6 @@ async fn a_cli_store_check_does_not_write_the_pin() {
     std::fs::write(
         host_file_path(dir.path()),
         serde_json::to_vec(&HostIdentity {
-            host_id: "h".to_string(),
-            label: None,
             user_identity: Some("u".to_string()),
             credential: None,
             extra: Default::default(),

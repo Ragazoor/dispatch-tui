@@ -8,13 +8,11 @@
 //! order.
 
 mod config;
-mod host;
 mod launch;
 mod retire;
 mod store_pin;
 
 pub use config::*;
-pub use host::*;
 pub use launch::*;
 pub use retire::*;
 pub use store_pin::*;

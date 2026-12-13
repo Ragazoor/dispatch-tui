@@ -19,7 +19,6 @@ fn world() -> Store {
                 Ok(())
             })
             .expect("connect");
-        store.register_host_for(&format!("h-{who}"), who);
     }
     store
 }

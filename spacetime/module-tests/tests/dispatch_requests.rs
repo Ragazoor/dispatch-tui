@@ -12,7 +12,6 @@ use spacetimedb::Table;
 
 /// A registered host and one backlog task, ready to dispatch.
 fn host_and_task(store: &Store) -> i64 {
-    store.register_host_for(HOST_A, "alice");
     store.create("alice", user_task("t", "alice"))
 }
 
@@ -113,7 +112,6 @@ fn make_epic_stale(store: &Store, epic: i64) {
 
 /// A request claimed by `HOST_A`, left provisioning, under a stale epic.
 fn provisioning_under_a_stale_epic(store: &Store) -> (i64, i64) {
-    store.register_host_for(HOST_A, "alice");
     let (epic, ids) = epic_with_tasks(store, 1);
     request_as(store, "alice", ids[0], "user", "").expect("request");
     let req = request_for(store, ids[0]).id;
@@ -349,7 +347,6 @@ fn a_request_clears_the_tasks_subagent_state() {
 fn a_second_request_says_the_task_is_already_claimed() {
     let store = Store::new();
     let id = host_and_task(&store);
-    store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("first");
     let refused = request_as(&store, "alice", id, "mcp", "").unwrap_err();
     assert!(refused.contains("already claimed"), "{refused}");
@@ -374,7 +371,6 @@ fn a_backlog_task_with_an_open_request_is_refused() {
 #[test]
 fn the_request_mode_is_derived_when_omitted_and_kept_when_named() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let make = |tag: &str, plan: &str| {
         store.create(
             "alice",
@@ -411,7 +407,6 @@ fn the_request_mode_is_derived_when_omitted_and_kept_when_named() {
 fn a_request_is_claimed_only_once_whichever_host_claims_it() {
     let store = Store::new();
     let id = host_and_task(&store);
-    store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("request");
     let req = only_request(&store).id;
 
@@ -507,7 +502,6 @@ fn a_report_on_an_unclaimed_row_is_refused() {
 fn a_report_naming_another_host_lands() {
     let store = Store::new();
     let id = host_and_task(&store);
-    store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("request");
     let req = only_request(&store).id;
     claim(&store, "alice", req).expect("claim");
@@ -584,8 +578,6 @@ fn a_dispatched_report_after_the_row_failed_is_refused() {
 #[test]
 fn a_restart_fails_every_provisioning_request_whatever_its_host() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    store.register_host_for(HOST_B, "alice");
     let ids: Vec<i64> = (0..3)
         .map(|_| store.create("alice", user_task("t", "alice")))
         .collect();
@@ -648,7 +640,6 @@ fn close_task_fails_the_tasks_open_dispatch_request() {
 #[test]
 fn batch_delete_fails_the_open_requests_of_the_tasks_it_deletes() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let a = store.create("alice", user_task("a", "alice"));
     let b = store.create("alice", user_task("b", "alice"));
     request_as(&store, "alice", a, "user", "").unwrap();
@@ -669,7 +660,6 @@ fn batch_delete_fails_the_open_requests_of_the_tasks_it_deletes() {
 #[test]
 fn deleting_an_epic_fails_the_open_requests_of_its_subtree_tasks() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let (epic, ids) = epic_with_tasks(&store, 1);
     request_as(&store, "alice", ids[0], "user", "").unwrap();
     patch(&store, ids[0], status_patch("done"));
@@ -689,7 +679,6 @@ fn deleting_an_epic_fails_the_open_requests_of_its_subtree_tasks() {
 #[test]
 fn a_feed_ingest_that_keeps_a_claimed_stale_task_fails_its_open_request() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "Feed");
     store
         .call("alice", |ctx| {
@@ -756,7 +745,6 @@ fn a_feed_ingest_that_keeps_a_claimed_stale_task_fails_its_open_request() {
 #[test]
 fn a_request_rolls_up_the_claimed_subtasks_epic() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let (epic, ids) = epic_with_tasks(&store, 1);
     make_epic_stale(&store, epic);
 
@@ -787,66 +775,6 @@ fn a_dispatched_report_rolls_up_the_subtasks_epic() {
     let (epic, req) = provisioning_under_a_stale_epic(&store);
     report_dispatched(&store, "alice", req, "/wt/1-t").expect("report");
     assert_eq!(store.epic(epic).status, "backlog");
-}
-
-#[test]
-fn a_teammate_cannot_overwrite_another_persons_host() {
-    let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    let me = identity_of("alice");
-    let them = identity_of("bob");
-
-    let register = |who: &str, label: &str, owner: &str| {
-        store.call(who, |ctx| {
-            register_host(ctx, HOST_A.into(), label.into(), owner.into())
-        })
-    };
-    assert!(register("bob", "", &them).is_err(), "takeover");
-    assert!(register("bob", "mine now", &me).is_err(), "relabel");
-    assert_eq!(
-        store
-            .db()
-            .hosts()
-            .id()
-            .find(HOST_A.to_string())
-            .unwrap()
-            .owner,
-        me
-    );
-}
-
-#[test]
-fn a_host_cannot_be_registered_to_someone_elses_identity() {
-    let store = Store::new();
-    let them = identity_of("bob");
-    let gifted = store.call("alice", |ctx| {
-        register_host(ctx, "new-host".into(), String::new(), them)
-    });
-    assert!(gifted.is_err());
-    assert!(store
-        .db()
-        .hosts()
-        .id()
-        .find("new-host".to_string())
-        .is_none());
-}
-
-#[test]
-fn the_owner_may_relabel_but_not_disown_its_host() {
-    let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    let me = identity_of("alice");
-    let register = |label: &str, owner: &str| {
-        store.call("alice", |ctx| {
-            register_host(ctx, HOST_A.into(), label.into(), owner.into())
-        })
-    };
-    register("laptop", &me).expect("rename");
-    assert!(register("laptop", "").is_err(), "disown");
-
-    let row = store.db().hosts().id().find(HOST_A.to_string()).unwrap();
-    assert_eq!(row.label, "laptop");
-    assert_eq!(row.owner, me);
 }
 
 /// One task, requested by `HOST_A` and claimed by it: its id and the request's.

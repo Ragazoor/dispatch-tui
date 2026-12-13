@@ -37,9 +37,6 @@ use crate::service::SessionOutcome;
 use crate::store::SessionRequestAnswer;
 use crate::sync::{InjectedFault, MemoryReducerCaller, ReducerCaller, SettledIdentity, SharedRows};
 
-/// This board's host: the one the store handle is built with.
-const HOST: &str = "m5-host";
-
 /// The task fixtures' repository, worktree and branch: the ones
 /// `DispatchScript::finish()` scripts its git calls for.
 const REPO: &str = "/repo";
@@ -62,10 +59,7 @@ fn fx() -> Fx {
             .unwrap(),
     );
     let caller = Arc::new(
-        MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone()))
-            .with_sender("test-user")
-            .with_registered_host(HOST, "test-user")
-            .with_registered_host("another-host", "test-user"),
+        MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone())).with_sender("test-user"),
     );
     let identity = Arc::new(SettledIdentity::default());
     identity.settle("test-user");
@@ -75,7 +69,6 @@ fn fx() -> Fx {
         caller.clone(),
         identity,
         Arc::new(clock.clone()),
-        HOST.to_string(),
         host_dir.path(),
     ));
     Fx {

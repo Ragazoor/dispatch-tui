@@ -1,6 +1,6 @@
 //! Task #16755: the host file. Spec: `docs/specs/host.allium` (`HostFile`,
 //! `HostFileIsPrivate`, `IdentityLivesInHostFile`, `HostFileIsWrittenWhole`,
-//! `CreateHostFile`, `RenameHost`, `AdoptUserIdentity`), `startup.allium`
+//! `CreateHostFile`, `AdoptUserIdentity`), `startup.allium`
 //! (`AbortWhenTheHostFileIsUnusable`) and `cli.allium`
 //! (`CliCommandsNeedAHostFile`).
 
@@ -24,12 +24,10 @@ fn write_raw(dir: &Path, identity: &HostIdentity, mode: u32) {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
-fn named(id: &str, label: &str) -> HostIdentity {
+fn owned(user: &str, credential: &str) -> HostIdentity {
     HostIdentity {
-        host_id: id.to_string(),
-        label: Some(label.to_string()),
-        user_identity: None,
-        credential: None,
+        user_identity: Some(user.to_string()),
+        credential: Some(credential.to_string()),
         extra: Default::default(),
     }
 }
@@ -70,21 +68,15 @@ fn deny_or_skip(
 
 // -- CreateHostFile -------------------------------------------------------
 
-/// A board launch with no host file is a first run: a fresh id, a null label,
-/// and host.json written with the private mode.
+/// A board launch with no host file is a first run: an empty host.json,
+/// written with the private mode.
 #[test]
-fn a_first_run_mints_a_host_file_with_a_null_label() {
+fn a_first_run_creates_an_empty_host_file() {
     let dir = tempfile::tempdir().unwrap();
 
-    let identity = resolve_for_launch(dir.path()).expect("a first run must mint an identity");
+    let identity = resolve_for_launch(dir.path()).expect("a first run must create the host file");
 
-    assert!(
-        !identity.host_id.trim().is_empty(),
-        "a minted id is never blank"
-    );
-    assert_eq!(identity.label, None, "a minted host is unnamed");
-    assert_eq!(identity.user_identity, None);
-    assert_eq!(identity.credential, None);
+    assert_eq!(identity, HostIdentity::default());
     let path = host_file_path(dir.path());
     assert_eq!(path, dir.path().join("host.json"));
     assert_eq!(mode_of(&path), HOST_FILE_MODE, "HostFileIsPrivate");
@@ -93,52 +85,67 @@ fn a_first_run_mints_a_host_file_with_a_null_label() {
         identity,
         "what was returned is what was written"
     );
-}
-
-/// CreateHostFile's `requires: not host_file_present()`: an install whose
-/// host file exists keeps the id it has.
-#[test]
-fn a_later_launch_reads_back_the_identity_it_minted() {
-    let dir = tempfile::tempdir().unwrap();
-    let first = resolve_for_launch(dir.path()).unwrap();
-
-    let second = resolve_for_launch(dir.path()).unwrap();
-
-    assert_eq!(
-        second.host_id, first.host_id,
-        "a second launch must never re-mint"
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(
+        json.get("host_id").is_none() && json.get("label").is_none(),
+        "no machine id or name is written: {json}"
     );
 }
 
-/// CreateHostFile's guard is the file: a launch that finds no host file and
-/// mints, but loses the race to another launch that wrote one in between,
-/// keeps the winner's identity rather than replacing it.
+/// CreateHostFile's guard is the file: a launch that finds no host file, but
+/// loses the race to another launch that wrote one in between, keeps the
+/// winner's file rather than replacing it.
 #[test]
-fn a_mint_that_loses_the_race_reads_back_the_winners_identity() {
+fn a_create_that_loses_the_race_reads_back_the_winners_file() {
     let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-winner", "laptop"), HOST_FILE_MODE);
-    let loser = HostIdentity {
-        label: None,
-        ..named("host-loser", "")
-    };
+    write_raw(dir.path(), &owned("winner", "token"), HOST_FILE_MODE);
 
-    let identity = mint_if_absent(dir.path(), &loser).unwrap();
+    let identity = mint_if_absent(dir.path(), &HostIdentity::default()).unwrap();
 
-    assert_eq!(identity, named("host-winner", "laptop"));
-    assert_eq!(stored(dir.path()), named("host-winner", "laptop"));
+    assert_eq!(identity, owned("winner", "token"));
+    assert_eq!(stored(dir.path()), owned("winner", "token"));
 }
 
-/// A named host file is read as it is, and is not rewritten by reading it.
+/// A host file is read as it is, and is not rewritten by reading it.
 #[test]
 fn a_launch_with_a_host_file_returns_it_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-abc", "laptop"), HOST_FILE_MODE);
+    write_raw(dir.path(), &owned("c0ffee", "token"), HOST_FILE_MODE);
     let before = std::fs::read(host_file_path(dir.path())).unwrap();
 
     let identity = resolve_for_launch(dir.path()).unwrap();
 
-    assert_eq!(identity, named("host-abc", "laptop"));
+    assert_eq!(identity, owned("c0ffee", "token"));
     assert_eq!(std::fs::read(host_file_path(dir.path())).unwrap(), before);
+}
+
+/// A file an older install wrote holds its machine's id and name. The launch
+/// rewrites it without them and keeps the identity, the credential and any
+/// field a newer binary added.
+#[test]
+fn a_launch_drops_an_older_installs_machine_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = host_file_path(dir.path());
+    std::fs::write(
+        &path,
+        br#"{"host_id":"1962acc0","label":"ragge","user_identity":"c2003cb4","credential":"secret-token","newer":{"a":1}}"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(HOST_FILE_MODE)).unwrap();
+
+    let identity = resolve_for_launch(dir.path()).unwrap();
+
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "user_identity": "c2003cb4",
+            "credential": "secret-token",
+            "newer": {"a": 1},
+        })
+    );
+    assert_eq!(identity, stored(dir.path()));
+    assert_eq!(mode_of(&path), HOST_FILE_MODE, "HostFileIsPrivate");
 }
 
 /// A host file that will not parse mints nothing and is not overwritten: the
@@ -164,7 +171,7 @@ fn an_unparseable_host_file_is_not_overwritten_and_aborts_the_launch() {
 #[test]
 fn an_unreadable_host_file_is_not_overwritten_and_aborts_the_launch() {
     let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-keep", "laptop"), HOST_FILE_MODE);
+    write_raw(dir.path(), &owned("c0ffee", "token"), HOST_FILE_MODE);
     let path = host_file_path(dir.path());
     let before = std::fs::read(&path).unwrap();
     let probe = path.clone();
@@ -223,38 +230,6 @@ fn host_identity_unavailable_names_the_host_file_not_a_database() {
     );
 }
 
-// -- RenameHost ---------------------------------------------------------------
-
-#[test]
-fn rename_host_writes_the_label_and_keeps_the_id() {
-    let dir = tempfile::tempdir().unwrap();
-    let minted = resolve_for_launch(dir.path()).unwrap();
-
-    let renamed = rename_host(dir.path(), "my-laptop").unwrap();
-
-    assert_eq!(
-        renamed.host_id, minted.host_id,
-        "renaming never touches the id"
-    );
-    assert_eq!(renamed.label.as_deref(), Some("my-laptop"));
-    assert_eq!(stored(dir.path()), renamed);
-    assert_eq!(
-        resolve_for_launch(dir.path()).unwrap().label.as_deref(),
-        Some("my-laptop")
-    );
-}
-
-#[test]
-fn rename_host_rejects_a_blank_label_and_leaves_the_file_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-abc", "laptop"), HOST_FILE_MODE);
-    let before = std::fs::read(host_file_path(dir.path())).unwrap();
-
-    assert!(rename_host(dir.path(), "   ").is_err());
-
-    assert_eq!(std::fs::read(host_file_path(dir.path())).unwrap(), before);
-}
-
 // -- AdoptUserIdentity ----------------------------------------------------------
 
 /// The owner and the credential the store handed out with it are written
@@ -262,17 +237,11 @@ fn rename_host_rejects_a_blank_label_and_leaves_the_file_alone() {
 #[test]
 fn adopting_a_user_identity_writes_it_and_its_credential_together() {
     let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-abc", "laptop"), HOST_FILE_MODE);
+    write_raw(dir.path(), &HostIdentity::default(), HOST_FILE_MODE);
 
     let adopted = adopt_user_identity(dir.path(), "c0ffee", "secret-token").unwrap();
 
-    let expected = HostIdentity {
-        host_id: "host-abc".to_string(),
-        label: Some("laptop".to_string()),
-        user_identity: Some("c0ffee".to_string()),
-        credential: Some("secret-token".to_string()),
-        extra: Default::default(),
-    };
+    let expected = owned("c0ffee", "secret-token");
     assert_eq!(adopted, expected);
     assert_eq!(stored(dir.path()), expected);
 }
@@ -285,24 +254,23 @@ fn adopting_a_different_identity_is_refused_and_writes_nothing() {
     // an identity without the credential that proves it": owner A must not be
     // paired with B's credential.
     let dir = tempfile::tempdir().unwrap();
-    let mut owned = named("host-abc", "laptop");
-    owned.user_identity = Some("first-owner".to_string());
-    owned.credential = Some("old-token".to_string());
-    write_raw(dir.path(), &owned, HOST_FILE_MODE);
+    let first = owned("first-owner", "old-token");
+    write_raw(dir.path(), &first, HOST_FILE_MODE);
 
     assert!(adopt_user_identity(dir.path(), "someone-else", "new-token").is_err());
 
-    assert_eq!(stored(dir.path()), owned);
+    assert_eq!(stored(dir.path()), first);
 }
 
 /// The same identity re-adopted refreshes its credential and keeps the owner.
 #[test]
 fn re_adopting_the_stored_identity_refreshes_its_credential() {
     let dir = tempfile::tempdir().unwrap();
-    let mut owned = named("host-abc", "laptop");
-    owned.user_identity = Some("first-owner".to_string());
-    owned.credential = Some("old-token".to_string());
-    write_raw(dir.path(), &owned, HOST_FILE_MODE);
+    write_raw(
+        dir.path(),
+        &owned("first-owner", "old-token"),
+        HOST_FILE_MODE,
+    );
 
     let adopted = adopt_user_identity(dir.path(), "first-owner", "new-token").unwrap();
 
@@ -318,7 +286,7 @@ fn re_adopting_the_stored_identity_refreshes_its_credential() {
 fn a_read_repairs_a_loosened_host_file_mode() {
     let dir = tempfile::tempdir().unwrap();
     let path = host_file_path(dir.path());
-    let identity = named("host-abc", "laptop");
+    let identity = owned("c0ffee", "token");
 
     write_raw(dir.path(), &identity, 0o644);
     assert_eq!(resolve_for_launch(dir.path()).unwrap(), identity);
@@ -337,11 +305,11 @@ fn a_read_repairs_a_loosened_host_file_mode() {
 #[test]
 fn every_write_replaces_the_whole_file_with_the_private_mode() {
     let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-abc", "laptop"), 0o644);
+    write_raw(dir.path(), &HostIdentity::default(), 0o644);
     let path = host_file_path(dir.path());
     let inode_before = std::fs::metadata(&path).unwrap().ino();
 
-    rename_host(dir.path(), "desktop").unwrap();
+    adopt_user_identity(dir.path(), "c0ffee", "first-token").unwrap();
 
     assert_ne!(
         std::fs::metadata(&path).unwrap().ino(),
@@ -366,7 +334,7 @@ fn every_write_replaces_the_whole_file_with_the_private_mode() {
     assert_eq!(
         mode_of(&path),
         HOST_FILE_MODE,
-        "the credential write is private too"
+        "a credential refresh is private too"
     );
 }
 
@@ -376,7 +344,6 @@ fn every_write_replaces_the_whole_file_with_the_private_mode() {
 fn the_host_file_holds_identity_fields_only() {
     let dir = tempfile::tempdir().unwrap();
     resolve_for_launch(dir.path()).unwrap();
-    rename_host(dir.path(), "laptop").unwrap();
     adopt_user_identity(dir.path(), "c0ffee", "secret-token").unwrap();
 
     let json: serde_json::Value =
@@ -384,8 +351,8 @@ fn the_host_file_holds_identity_fields_only() {
     let keys: Vec<&String> = json.as_object().expect("an object").keys().collect();
     assert_eq!(
         keys.len(),
-        4,
-        "host id, label, user identity, credential and nothing else: {keys:?}"
+        2,
+        "user identity, credential and nothing else: {keys:?}"
     );
 }
 
@@ -413,7 +380,7 @@ fn a_cli_read_with_no_host_file_fails_and_creates_nothing() {
 #[test]
 fn a_cli_read_returns_the_stored_identity_without_writing() {
     let dir = tempfile::tempdir().unwrap();
-    write_raw(dir.path(), &named("host-abc", "laptop"), HOST_FILE_MODE);
+    write_raw(dir.path(), &owned("c0ffee", "token"), HOST_FILE_MODE);
     let path = host_file_path(dir.path());
     let before = (
         std::fs::read(&path).unwrap(),
@@ -422,7 +389,7 @@ fn a_cli_read_returns_the_stored_identity_without_writing() {
 
     let identity = read_for_cli(dir.path()).unwrap();
 
-    assert_eq!(identity, named("host-abc", "laptop"));
+    assert_eq!(identity, owned("c0ffee", "token"));
     assert_eq!(
         (
             std::fs::read(&path).unwrap(),
@@ -435,10 +402,9 @@ fn a_cli_read_returns_the_stored_identity_without_writing() {
 
 #[test]
 fn an_unknown_field_survives_a_round_trip() {
-    let parsed: HostIdentity = serde_json::from_str(
-        r#"{"host_id":"h","label":null,"user_identity":null,"credential":null,"newer":{"a":1}}"#,
-    )
-    .unwrap();
+    let parsed: HostIdentity =
+        serde_json::from_str(r#"{"user_identity":null,"credential":null,"newer":{"a":1}}"#)
+            .unwrap();
     let back = serde_json::to_value(&parsed).unwrap();
     assert_eq!(back["newer"], serde_json::json!({"a": 1}));
 }
@@ -447,37 +413,34 @@ fn an_unknown_field_survives_a_round_trip() {
 // file descriptor, which is what two processes do, so threads are a fair stand-in.
 
 #[test]
-fn a_rename_racing_an_adoption_keeps_both_changes() {
+fn two_adoptions_racing_a_launch_keep_the_identity() {
     for round in 0..40 {
         let dir = tempfile::tempdir().unwrap();
-        resolve_for_launch(dir.path()).unwrap();
+        std::fs::write(
+            host_file_path(dir.path()),
+            br#"{"host_id":"h","label":"old"}"#,
+        )
+        .unwrap();
         let path = dir.path().to_path_buf();
         let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
         let (p1, b1) = (path.clone(), barrier.clone());
-        let rename = std::thread::spawn(move || {
+        let launch = std::thread::spawn(move || {
             b1.wait();
-            rename_host(&p1, "laptop").unwrap();
+            resolve_for_launch(&p1).unwrap();
         });
         let (p2, b2) = (path.clone(), barrier);
         let adopt = std::thread::spawn(move || {
             b2.wait();
             adopt_user_identity(&p2, "alice", "token-1").unwrap();
         });
-        rename.join().unwrap();
+        launch.join().unwrap();
         adopt.join().unwrap();
-        let file = stored(&path);
-        assert_eq!(file.label.as_deref(), Some("laptop"), "round {round}");
-        assert_eq!(
-            file.user_identity.as_deref(),
-            Some("alice"),
-            "round {round}"
-        );
-        assert_eq!(file.credential.as_deref(), Some("token-1"), "round {round}");
+        assert_eq!(stored(&path), owned("alice", "token-1"), "round {round}");
     }
 }
 
 #[test]
-fn two_first_launches_end_with_one_identity() {
+fn two_first_launches_end_with_one_file() {
     for round in 0..40 {
         let dir = tempfile::tempdir().unwrap();
         let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
@@ -486,12 +449,17 @@ fn two_first_launches_end_with_one_identity() {
                 let (path, barrier) = (dir.path().to_path_buf(), barrier.clone());
                 std::thread::spawn(move || {
                     barrier.wait();
-                    resolve_for_launch(&path).unwrap().host_id
+                    resolve_for_launch(&path).unwrap()
                 })
             })
             .collect();
-        let ids: Vec<String> = handles.into_iter().map(|h| h.join().unwrap()).collect();
-        assert_eq!(ids[0], ids[1], "round {round}");
-        assert_eq!(stored(dir.path()).host_id, ids[0], "round {round}");
+        for handle in handles {
+            assert_eq!(
+                handle.join().unwrap(),
+                HostIdentity::default(),
+                "round {round}"
+            );
+        }
+        assert_eq!(stored(dir.path()), HostIdentity::default(), "round {round}");
     }
 }

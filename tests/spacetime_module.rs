@@ -423,14 +423,6 @@ fn task_json(id: i64, title: &str, status: &str, epic: i64, host: &str) -> serde
     row
 }
 
-/// `host-a` and `host-b`, both owned by the identity this instance calls as,
-/// so the calls below may act for either (`store-split.allium`, D11).
-fn register_own_hosts(instance: &Instance) {
-    let me = instance.identity();
-    register_host(instance, "host-a", &me);
-    register_host(instance, "host-b", &me);
-}
-
 /// A running task with no live subagents or shells and no deferred Stop —
 /// the ordinary "task exists" seed these tests build on.
 fn running_task(instance: &Instance, id: i64) {
@@ -463,13 +455,6 @@ fn task_column(instance: &Instance, field: &str, task: i64) -> String {
         instance,
         &format!("SELECT {field} FROM tasks WHERE id = {task}"),
     )
-}
-
-/// Register `host` in the host registry with `owner`, which a new host must
-/// name (`store-split.allium`, D11).
-fn register_host(instance: &Instance, host: &str, owner: &str) {
-    let registered = instance.call("register_host", &[host, "", owner]);
-    assert!(registered.status.success(), "{}", describe(&registered));
 }
 
 #[path = "spacetime_module/agent_state.rs"]

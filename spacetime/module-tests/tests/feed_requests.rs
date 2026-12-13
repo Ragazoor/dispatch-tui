@@ -11,9 +11,6 @@ use spacetimedb::Table;
 /// alice's two hosts, her feed epic, and `bob`'s host.
 fn world() -> (Store, i64) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    store.register_host_for(HOST_B, "alice");
-    store.register_host_for("host-bob", "bob");
     let epic = store.create_epic("alice", "Feed");
     store
         .call("alice", |ctx| {

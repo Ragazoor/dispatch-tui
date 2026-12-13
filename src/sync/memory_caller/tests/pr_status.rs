@@ -8,12 +8,11 @@
 use super::*;
 use crate::models::{SubStatus, TaskStatus};
 
-const HOST: &str = "host-a";
 const ME: &str = "c0ffee";
 
 fn caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = super::caller();
-    (caller.with_sender(ME).with_registered_host(HOST, ME), rows)
+    (caller.with_sender(ME), rows)
 }
 
 async fn review_task(caller: &MemoryReducerCaller, sub_status: &str) -> TaskId {

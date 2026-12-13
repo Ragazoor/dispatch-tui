@@ -22,16 +22,12 @@ use crate::models::{
 };
 
 const HOST: &str = "host-a";
-const OTHER_HOST: &str = "host-b";
-/// The identity this double's calls are sent as, and the owner of both hosts.
+/// The identity this double's calls are sent as.
 const ME: &str = "c0ffee";
 
 fn caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = super::caller();
-    let caller = caller
-        .with_sender(ME)
-        .with_registered_host(HOST, ME)
-        .with_registered_host(OTHER_HOST, ME);
+    let caller = caller.with_sender(ME);
     (caller, rows)
 }
 
@@ -41,10 +37,7 @@ fn caller_with_clock() -> (MemoryReducerCaller, Arc<SharedRows>, Arc<FixedClock>
     let clock = Arc::new(FixedClock::new(
         Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
     ));
-    let caller = MemoryReducerCaller::new(rows.clone(), clock.clone())
-        .with_sender(ME)
-        .with_registered_host(HOST, ME)
-        .with_registered_host(OTHER_HOST, ME);
+    let caller = MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender(ME);
     (caller, rows, clock)
 }
 
@@ -931,7 +924,6 @@ async fn a_teammate_may_act_for_my_hosts_session_requests() {
     caller.claim_session_request(running).await.unwrap();
     let waiting_task = dispatched_task(&caller).await;
     let waiting = applied_id(wrap_up(&caller, waiting_task, "rebase").await);
-    let caller = caller.with_registered_host(HOST, "beef");
 
     assert!(caller.claim_session_request(waiting).await.unwrap().won());
     assert!(caller
@@ -1206,7 +1198,6 @@ async fn close_task_with_a_pr_url_and_no_window_writes_a_row_naming_no_host() {
 #[tokio::test]
 async fn close_task_writes_a_row_for_a_host_the_caller_does_not_own() {
     let (caller, rows) = caller();
-    let caller = caller.with_registered_host("host-teammate", "someone-else");
     let task = dispatched_task(&caller).await;
     caller.lock().tasks.get_mut(&task.0).unwrap().host = "host-teammate".into();
 

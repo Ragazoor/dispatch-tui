@@ -19,9 +19,6 @@ fn world() -> Store {
             })
             .expect("connect");
     }
-    for who in ["alice", "bob", "carol"] {
-        store.register_host_for(&format!("h-{who}"), who);
-    }
     store
 }
 

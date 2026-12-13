@@ -51,8 +51,6 @@ fn subagent_rows(store: &Store, task: i64) -> Vec<TaskSubagent> {
 /// A backlog task on alice's board, with both hosts hers.
 fn backlog_task() -> (Store, i64) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    store.register_host_for(HOST_B, "alice");
     let id = store.create("alice", user_task("t", "alice"));
     (store, id)
 }
@@ -181,7 +179,6 @@ fn a_created_task_has_an_assigned_agent() {
 #[test]
 fn a_seeded_task_gets_no_assigned_agent() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     seed_tasks_call(&store, vec![legacy_task(1, "backlog", "")]);
     assert!(agents_of(&store, 1).is_empty());
 }
@@ -341,7 +338,6 @@ fn backfill(store: &Store) {
 #[test]
 fn the_backfill_names_every_task_with_a_worktree() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     seed_tasks_call(
         &store,
         vec![

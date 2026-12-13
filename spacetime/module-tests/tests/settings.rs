@@ -6,13 +6,6 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-fn two_hosts() -> Store {
-    let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    store.register_host_for(HOST_B, "alice");
-    store
-}
-
 fn save(store: &Store, key: &str, value: &str) {
     store
         .call("alice", |ctx| save_setting(ctx, key.into(), value.into()))
@@ -45,7 +38,7 @@ fn old_row(store: &Store, host: &str, key: &str, value: &str) {
 /// and host `""`, and a second save replaces its value.
 #[test]
 fn a_new_setting_is_one_row_keyed_by_its_key_alone() {
-    let store = two_hosts();
+    let store = Store::new();
     save(&store, "theme", "dark");
     save(&store, "theme", "light");
 
@@ -58,7 +51,7 @@ fn a_new_setting_is_one_row_keyed_by_its_key_alone() {
 /// A save finds a row saved under a host id, and keeps its id and host.
 #[test]
 fn a_save_updates_the_row_of_its_key_whatever_its_id() {
-    let store = two_hosts();
+    let store = Store::new();
     old_row(&store, HOST_A, "theme", "dark");
     save(&store, "theme", "light");
 
@@ -73,7 +66,7 @@ fn a_save_updates_the_row_of_its_key_whatever_its_id() {
 /// collapse into the lowest-id one on the next save.
 #[test]
 fn a_save_keeps_the_lowest_id_row_of_its_key_and_deletes_the_others() {
-    let store = two_hosts();
+    let store = Store::new();
     old_row(&store, HOST_A, "theme", "dark");
     old_row(&store, HOST_B, "theme", "dim");
     save(&store, "theme", "light");
@@ -86,7 +79,7 @@ fn a_save_keeps_the_lowest_id_row_of_its_key_and_deletes_the_others() {
 
 #[test]
 fn a_clear_removes_every_row_of_its_key() {
-    let store = two_hosts();
+    let store = Store::new();
     old_row(&store, HOST_A, "theme", "dark");
     old_row(&store, HOST_B, "theme", "dim");
     save(&store, "other", "kept");
@@ -100,13 +93,13 @@ fn a_clear_removes_every_row_of_its_key() {
 /// (`settings.allium: ClearSetting`).
 #[test]
 fn clearing_an_unset_setting_is_a_no_op() {
-    let store = two_hosts();
+    let store = Store::new();
     clear(&store, "never-set");
 }
 
 #[test]
 fn the_managed_feed_writes_find_their_keys_whatever_their_ids() {
-    let store = two_hosts();
+    let store = Store::new();
     old_row(&store, HOST_A, "reviews_feed_command", "old");
     old_row(&store, HOST_A, "cve_feed_command", "cve");
     let write = |key: &str, value: Option<&str>| SettingWrite {
@@ -138,7 +131,7 @@ fn the_managed_feed_writes_find_their_keys_whatever_their_ids() {
 /// `MAX_BASE_BRANCHES_PER_REPO` rows, and touches no other path's rows.
 #[test]
 fn record_base_branch_prunes_the_paths_history_to_the_cap() {
-    let store = two_hosts();
+    let store = Store::new();
     let record = |path: &str, branch: &str, stamp: &str| {
         store
             .call("alice", |ctx| {

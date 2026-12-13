@@ -33,10 +33,7 @@ fn a_board_sees_the_usage_events_it_recorded_and_no_one_elses() {
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-b",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let caller = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));

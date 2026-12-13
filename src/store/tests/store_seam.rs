@@ -29,11 +29,6 @@ async fn the_store_reaches_every_shared_table() {
         vec![("/repo".to_string(), "main".to_string())]
     );
 
-    // hosts
-    let (host_id, label) = shared.ensure_host_identity().await.unwrap();
-    assert!(!host_id.is_empty());
-    assert_eq!(label, None);
-
     // epics
     let epic = shared.create_epic("Epic", "", None).await.unwrap();
     assert!(shared.get_epic(epic.id).await.unwrap().is_some());

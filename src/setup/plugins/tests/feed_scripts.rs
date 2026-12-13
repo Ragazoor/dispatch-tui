@@ -961,9 +961,6 @@ impl crate::setup::Confirmer for FailingConfirmer {
     fn confirm_dangerous(&self, _prompt: &str) -> Result<bool> {
         anyhow::bail!("input closed")
     }
-    fn prompt_text(&self, _prompt: &str, _default: &str) -> Result<String> {
-        anyhow::bail!("input closed")
-    }
 }
 
 #[test]

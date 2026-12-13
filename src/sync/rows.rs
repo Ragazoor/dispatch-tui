@@ -74,14 +74,6 @@ pub struct RepoBaseBranchRow {
     pub last_used: String,
 }
 
-/// One `hosts` row: a machine on this board.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostRow {
-    pub id: String,
-    pub label: Option<String>,
-    pub owner: Option<String>,
-}
-
 /// What the orchestrator tick reads, from one moment of the rows
 /// ([`SharedRows::orchestrator_tick`]).
 #[derive(Default)]
@@ -150,7 +142,6 @@ struct Rows {
     /// path's verify command does not answer "none" for one.
     unreadable_repo_paths: BTreeMap<i64, bindings::RepoPath>,
     repo_base_branches: BTreeMap<i64, RepoBaseBranchRow>,
-    hosts: BTreeMap<String, HostRow>,
     /// The knowledge base (Phase 10, task #4914). Arrives through the
     /// `visible_learnings` and `visible_learning_retrievals` views, so the
     /// store has already narrowed it to what this person may see; the only
@@ -446,7 +437,6 @@ impl Rows {
             && self.repo_paths.is_empty()
             && self.unreadable_repo_paths.is_empty()
             && self.repo_base_branches.is_empty()
-            && self.hosts.is_empty()
             && self.learnings.is_empty()
             && self.raw_learnings.is_empty()
             && self.learning_retrievals.is_empty()
@@ -727,18 +717,6 @@ impl SharedRows {
 
     pub fn remove_repo_base_branch(&self, id: i64) {
         self.write(|rows| rows.repo_base_branches.remove(&id).is_some());
-    }
-
-    pub fn upsert_host(&self, row: &bindings::Host) {
-        let value = decode::host(row);
-        self.write(|rows| {
-            rows.hosts.insert(value.id.clone(), value);
-            true
-        });
-    }
-
-    pub fn remove_host(&self, id: &str) {
-        self.write(|rows| rows.hosts.remove(id).is_some());
     }
 
     pub fn upsert_learning(&self, row: &bindings::Learning) {
@@ -1852,13 +1830,6 @@ impl SharedRows {
             out.sort_by_key(|l| (l.work_package_id, l.item));
             out
         })
-    }
-
-    /// The owner of the host `host_id`, or `None` when the host is unknown or
-    /// has no owner. `core.allium: Host.owner`.
-    #[cfg(test)]
-    pub fn host_owner(&self, host_id: &str) -> Option<String> {
-        self.read(|rows| rows.hosts.get(host_id).and_then(|h| h.owner.clone()))
     }
 
     /// One dispatch request row by id; an error when it is unreadable.

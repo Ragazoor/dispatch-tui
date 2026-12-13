@@ -17,7 +17,6 @@ use spacetimedb::Table;
 /// reducers.
 fn running_task() -> (Store, i64) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let id = store.create("alice", user_task("t", "alice"));
     dispatch_running(store, id)
 }
@@ -26,7 +25,6 @@ fn running_task() -> (Store, i64) {
 /// viewer of it.
 fn running_epic_task() -> (Store, i64) {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "e");
     let id = store.create("alice", epic_task("t", epic, "backlog"));
     dispatch_running(store, id)

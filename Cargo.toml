@@ -51,7 +51,6 @@ hmac-sha256 = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 tempfile = "3"
-uuid = { version = "1", features = ["v4"] }
 tui-tree-widget = "0.23"
 # Task #4447: `default-features = false` drops two-thirds of the build tree, so
 # keep it off when bumping the major — re-enabling defaults silently restores both:

@@ -11,8 +11,6 @@ use crate::clock::FixedClock;
 use crate::models::{BackgroundWork, NotificationKind, BACKGROUND_WAIT_CAP};
 use crate::sync::{MemoryReducerCaller, SettledIdentity, SharedRows};
 
-const HOST: &str = "m5-host";
-
 struct Fx {
     db: Arc<dyn store::TaskStore>,
     clock: FixedClock,
@@ -27,9 +25,7 @@ fn fx() -> Fx {
             .unwrap(),
     );
     let caller = Arc::new(
-        MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone()))
-            .with_sender("test-user")
-            .with_registered_host(HOST, "test-user"),
+        MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone())).with_sender("test-user"),
     );
     let identity = Arc::new(SettledIdentity::default());
     identity.settle("test-user");
@@ -39,7 +35,6 @@ fn fx() -> Fx {
         caller,
         identity,
         Arc::new(clock.clone()),
-        HOST.to_string(),
         host_dir.path(),
     ));
     Fx {

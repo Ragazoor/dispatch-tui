@@ -23,53 +23,7 @@ pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: i64) {
     ctx.db.task_subagents().task_id().delete(&task_id);
 }
 
-// -- Hosts and subscriptions ------------------------------------------------
-
-/// Upsert this machine's row into the shared host registry.
-///
-/// Decided on task #4907, not assumed: `ensure_host_identity`/`rename_host`/
-/// `adopt_user_identity` (`src/store/queries/settings.rs`) keep writing the
-/// LOCAL settings row unconditionally, connected or not — that write is the
-/// durable identity credential, not a shared table with one copy, so it is
-/// deliberately NOT routed through `SharedWriter` the way every other method
-/// in this file is. This reducer is the separate MIRROR push that makes the
-/// resulting row visible to the rest of the registry, called from
-/// `sync.allium: RegisterHostOnConnect` (every identity settle) and
-/// `RegisterHostOnRename` (a live rename while connected) — see those rules
-/// for when it fires and why re-sending an unchanged row on every reconnect
-/// is correct rather than wasteful.
-///
-/// Upsert-by-id, with `core.allium: LocalOwnerIsWrittenOnce` ENFORCED
-/// rather than trusted ([`validate_host_registration`]): a caller may only
-/// name ITSELF as owner, and an owned host's owner never changes. The owner's
-/// own re-register (a rename, a reconnect) is unaffected.
-#[spacetimedb::reducer]
-pub fn register_host(
-    ctx: &ReducerContext,
-    id: String,
-    label: String,
-    owner: String,
-) -> Result<(), String> {
-    if id.trim().is_empty() {
-        return Err("a host id must not be empty".to_string());
-    }
-    let existing = ctx.db.hosts().id().find(&id);
-    validate_host_registration(existing.as_ref(), &owner, &caller_identity(ctx))
-        .map_err(|why| format!("host {id}: {why}"))?;
-    match existing {
-        Some(existing) => {
-            ctx.db.hosts().id().update(Host {
-                label,
-                owner,
-                ..existing
-            });
-        }
-        None => {
-            ctx.db.hosts().insert(Host { id, label, owner });
-        }
-    }
-    Ok(())
-}
+// -- Subscriptions ----------------------------------------------------------
 
 //
 // The denormalised counters (`live_subagents`, `stop_pending`) and the

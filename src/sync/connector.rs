@@ -77,36 +77,22 @@ impl fmt::Display for ConnectError {
 
 impl std::error::Error for ConnectError {}
 
-/// Everything this board is asking the store to send it.
-///
-/// Two things scoped by PERSON — this person's own user board, and the epics
-/// they follow — plus one scoped by MACHINE instead: this host's own settings.
-/// That third field is not the third-field-there-must-not-
-/// be-one `sync.allium`'s `SubscriptionsCoverOnlyTheOwnBoardAndItsEpics`
-/// refuses; that invariant is about never asking for a COLLEAGUE's user board
-/// or a stranger's epic, and `host` cannot express either — it is this
-/// install's own id, minted offline and never somebody else's
-/// (`host.allium: CreateHostFile`). A colleague's user board is not absent
-/// from this struct because it is refused somewhere; it is absent because
-/// there is nowhere to put it.
+/// Everything this board is asking the store to send it: this person's own
+/// user board, and the epics they follow. A colleague's user board is not
+/// absent from this struct because it is refused somewhere; it is absent
+/// because there is nowhere to put it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubscriptionRequest {
     /// The identity whose own user board is wanted. Always this connection's
     /// own — the type carries one identity, so asking for somebody else's is
     /// not expressible.
     pub owner_board: String,
-    /// This host's own id, scoping the settings query
-    /// (`docs/specs/settings.allium`). Unlike `owner_board`, known before any
-    /// identity settles — see `host.allium: CreateHostFile` — so it never
-    /// waits on the same thing `owner_board` does.
-    pub host: String,
 }
 
 impl SubscriptionRequest {
-    pub fn new(owner_board: impl Into<String>, host: impl Into<String>) -> Self {
+    pub fn new(owner_board: impl Into<String>) -> Self {
         Self {
             owner_board: owner_board.into(),
-            host: host.into(),
         }
     }
 }

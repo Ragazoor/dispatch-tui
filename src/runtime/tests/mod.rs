@@ -1170,7 +1170,7 @@ pub(super) const TEST_STORE: &str = "http://store.test";
 pub(super) fn bootstrap_inputs<'a>(
     data_dir: &'a Path,
     paths: &'a StartupPaths,
-    build_store: fn(&Path, &str) -> StoreParts,
+    build_store: fn(&Path) -> StoreParts,
 ) -> BootstrapInputs<'a> {
     BootstrapInputs {
         data_dir,

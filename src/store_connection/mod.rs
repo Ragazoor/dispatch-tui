@@ -29,11 +29,6 @@ pub struct StoreParts {
     pub rows: Arc<crate::sync::SharedRows>,
     pub connector: Arc<dyn crate::sync::StoreConnector>,
     pub settled_identity: Arc<crate::sync::SettledIdentity>,
-    /// The store's own transport, also reused where a reducer call is needed
-    /// outside the store traits — today, only the host-registry mirror
-    /// (`sync.allium: RegisterHostOnConnect`/`RegisterHostOnRename`), which is
-    /// deliberately not a store method.
-    pub reducer_caller: Arc<dyn crate::sync::ReducerCaller>,
     /// Ask the store at an address for its database's identity, before any
     /// connection (`startup.allium`: `StoreIdentityPin.store_database_identity`).
     /// Blocking. A seam so the bootstrap tests can name the database without a
@@ -44,10 +39,7 @@ pub struct StoreParts {
 impl StoreParts {
     /// A store over a fresh connection's rows, with this install's identity in
     /// `<data_dir>/host.json` (`host.allium: IdentityLivesInHostFile`).
-    /// `host_id` is this install's own — known before any connection, because
-    /// it is minted locally on first run (`host.allium: CreateHostFile`) —
-    /// and the claim needs it on every write.
-    pub fn build(data_dir: &Path, host_id: &str) -> Self {
+    pub fn build(data_dir: &Path) -> Self {
         let rows = Arc::new(crate::sync::SharedRows::new());
         let sdk = Arc::new(crate::sync::SpacetimeSdkConnector::new(
             crate::sync::SHARED_DATABASE_NAME,
@@ -63,7 +55,6 @@ impl StoreParts {
             reducer_caller.clone(),
             settled_identity.clone(),
             Arc::new(crate::clock::SystemClock),
-            host_id.to_string(),
             data_dir,
         ));
         Self {
@@ -72,7 +63,6 @@ impl StoreParts {
             rows,
             connector,
             settled_identity,
-            reducer_caller,
         }
     }
 }
@@ -131,10 +121,10 @@ async fn open_cli_store_checked(
         crate::env::env_var(crate::startup::BOARD_STORE_ENV),
         data_dir,
     );
-    let host_id = open_with_cli_identity(data_dir).await?;
+    open_with_cli_identity(data_dir).await?;
     let parts = StoreParts {
         store_identity,
-        ..StoreParts::build(data_dir, &host_id)
+        ..StoreParts::build(data_dir)
     };
     // Before the connection, which already writes. Never pins: only a board
     // does (`startup.allium: PinTheStoreOnceItAnswers`).
@@ -245,7 +235,7 @@ pub(crate) fn pin_store_after_connect(data_dir: &Path, found: Option<&str>) {
 
 /// A one-shot command's identity: read from the host file, never minted
 /// (`cli.allium: CliCommandsNeedAHostFile`).
-async fn open_with_cli_identity(data_dir: &Path) -> Result<String> {
+async fn open_with_cli_identity(data_dir: &Path) -> Result<()> {
     let dir = data_dir.to_path_buf();
     let identity =
         tokio::task::spawn_blocking(move || crate::host_file::read_for_cli(&dir)).await??;
@@ -258,7 +248,7 @@ async fn open_with_cli_identity(data_dir: &Path) -> Result<String> {
             crate::host_file::host_file_path(data_dir).display()
         );
     }
-    Ok(identity.host_id)
+    Ok(())
 }
 
 /// The first connection, shared by the board and the CLI: connect, settle the
@@ -283,22 +273,13 @@ pub(crate) async fn connect_first(
 
 /// What follows every successful connection — the first one at startup and
 /// every reconnect alike: publish the settled identity so a write may stamp
-/// it, and mirror this host into the shared registry
-/// (`sync.allium: RegisterHostOnConnect`). `Err` when this host's own
-/// identity cannot be read, so nothing was sent, or when the store refused
-/// the row or did not answer; the caller shows it and asks again.
+/// it. `Err` when this install's stored identity cannot be read; the caller
+/// shows it.
 pub(crate) async fn on_store_connected(
     store: &dyn crate::sync::SyncStore,
     settled_identity: &crate::sync::SettledIdentity,
-    reducer_caller: &dyn crate::sync::ReducerCaller,
 ) -> Result<()> {
-    let user = settle_from_store(store, settled_identity).await?;
-    let (id, label) = store
-        .ensure_host_identity()
-        .await
-        .context("could not read this host's identity to register it")?;
-    let label = label.context("this host has no label to register it under")?;
-    crate::sync::push_host_registration(reducer_caller, id, label, user).await
+    settle_from_store(store, settled_identity).await.map(|_| ())
 }
 
 /// Publish the identity the session just settled, and answer it.

@@ -93,14 +93,6 @@ fn a_task_running_on_the_callers_host_stays_served_after_an_unfollow() {
         let task12 = task(12, 4, "bob");
         t.tasks.insert(12, task12);
         t.subscriptions.clear();
-        t.hosts.insert(
-            "h-me".into(),
-            module::Host {
-                id: "h-me".into(),
-                owner: "me".into(),
-                label: String::new(),
-            },
-        );
         t.task_subagents.push(module::TaskSubagent {
             task_id: 12,
             agent_id: "sub".into(),

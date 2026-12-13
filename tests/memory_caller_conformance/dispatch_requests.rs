@@ -72,10 +72,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         // The subscription delivers every dispatch request, whatever host
         // it names (sync.allium: SubscribeToDispatchRequests).
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
@@ -135,45 +132,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             async move { create_task_both(real, mem, rows_real, rows_mem, row).await }
         };
 
-        // -- D11: any caller may name a host ----------------------------------
-        // host-a is this connection's own; their-host never got a row, because
-        // a NEW host may not be registered ownerless. A request may still name
-        // it. (Naming another identity as owner is refused:
-        // `core.allium: LocalOwnerIsWrittenOnce`, checked below.)
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .register_host("host-a".into(), String::new(), identity.clone())
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
-        both_refuse(
-            real.register_host("their-host".into(), String::new(), String::new())
-                .await
-                .unwrap(),
-            mem.register_host("their-host".into(), String::new(), String::new())
-                .await
-                .unwrap(),
-        );
-        // LocalOwnerIsWrittenOnce: neither side lets a caller name another
-        // identity as owner, nor disown its own host.
-        both_refuse(
-            real.register_host("gift".into(), String::new(), "beef".into())
-                .await
-                .unwrap(),
-            mem.register_host("gift".into(), String::new(), "beef".into())
-                .await
-                .unwrap(),
-        );
-        both_refuse(
-            real.register_host("host-a".into(), String::new(), String::new())
-                .await
-                .unwrap(),
-            mem.register_host("host-a".into(), String::new(), String::new())
-                .await
-                .unwrap(),
-        );
+        // -- D11: a request may name a host no row describes -----------------
         let theirs = create(mine("")).await;
         wait_for!(rows_real.task(theirs).is_some());
         let (r_theirs, m_theirs) = (

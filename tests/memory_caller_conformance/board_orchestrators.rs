@@ -1,7 +1,5 @@
 use super::*;
 
-/// The host the board orchestrator's row is written under.
-const HOST: &str = "host-a";
 /// A board orchestrator as both sides keep it: the part of the row that is
 /// neither a clock stamp nor the name, which each side picks from its own
 /// clock.
@@ -72,22 +70,11 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
         register_profiles(&real, &mem, &accepted.identity).await;
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .register_host(HOST.into(), String::new(), accepted.identity.clone())
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
 
         let mut woken = rows_real.changed();
         macro_rules! wait_for {
@@ -225,20 +212,12 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone(), HOST))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
         register_profiles(&real, &mem, &accepted.identity).await;
         let identity = accepted.identity.clone();
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .register_host(HOST.into(), String::new(), identity.clone())
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
 
         let mut woken = rows_real.changed();
         macro_rules! wait_for {

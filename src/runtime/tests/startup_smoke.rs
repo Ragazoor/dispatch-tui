@@ -67,8 +67,7 @@ fn managed_target(
     )))
 }
 
-/// A board data directory and temp `StartupPaths`, with the host already
-/// named (a launch with an unnamed host stops to ask).
+/// A board data directory holding a host file, and temp `StartupPaths`.
 fn board_dir(root: &Path) -> (std::path::PathBuf, StartupPaths) {
     let data_dir = root.join("board");
     std::fs::create_dir_all(&data_dir).unwrap();
@@ -82,7 +81,6 @@ fn board_dir(root: &Path) -> (std::path::PathBuf, StartupPaths) {
         orchestrator_rules: std::path::PathBuf::from("/nonexistent-test-path/orchestrator-context"),
     };
     crate::host_file::resolve_for_launch(&data_dir).unwrap();
-    crate::host_file::rename_host(&data_dir, "smoke-test-host").unwrap();
     (data_dir, paths)
 }
 

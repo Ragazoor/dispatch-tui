@@ -43,7 +43,7 @@ use crate::spacetime::bindings::{
     read_archived_task as _, record_base_branch as _, record_learning_retrieval as _,
     record_notification as _, record_orchestrator_answer as _, record_orchestrator_summary as _,
     record_orchestrator_trouble as _, record_pre_tool_use as _, record_session_state as _,
-    record_usage_event as _, record_user_prompt_submit as _, register_host as _, regroup_epic as _,
+    record_usage_event as _, record_user_prompt_submit as _, regroup_epic as _,
     release_agent_window as _, remove_epic_note as _, report_dispatch_failed as _,
     report_dispatch_provisioned as _, report_feed_request_done as _,
     report_feed_request_failed as _, report_pr_status as _, report_pr_unreadable as _,
@@ -1534,21 +1534,6 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the sub-status batch",
             batch_patch_sub_status_then(encode::sub_status_updates(&updates), actor)
-        )
-    }
-
-    // -- Host registry (Phase 6c) -----------------------------------------------
-
-    async fn register_host(
-        &self,
-        id: String,
-        label: String,
-        owner: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the host registration",
-            register_host_then(id, label, owner)
         )
     }
 

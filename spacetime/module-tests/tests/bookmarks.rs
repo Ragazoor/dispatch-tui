@@ -150,7 +150,6 @@ fn deleting_a_task_removes_its_bookmarks() {
 #[test]
 fn closing_a_task_ends_its_bookmarks_and_unseen_marks() {
     let store = Store::new();
-    store.register_host_for("host-a", "alice");
     let epic = store.create_epic("alice", "E");
     store.enrol("bob");
     let task = store.create_signalled("alice", epic_task("t", epic, "review"));

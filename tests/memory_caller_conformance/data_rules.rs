@@ -39,25 +39,11 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
         register_profiles(&real, &mem, &accepted.identity).await;
-        // Repo-path writes act for a host the caller owns.
-        for host in ["host-a", "host-b"] {
-            for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-                caller
-                    .register_host(host.into(), String::new(), accepted.identity.clone())
-                    .await
-                    .unwrap()
-                    .applied()
-                    .unwrap();
-            }
-        }
         let identity = accepted.identity.clone();
 
         let mut woken = rows_real.changed();

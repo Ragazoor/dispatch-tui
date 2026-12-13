@@ -33,7 +33,6 @@ async fn the_board_reads_and_the_store_answer_from_the_same_rows() {
 async fn a_handle_with_no_host_file_refuses_identity() {
     let dir = tempfile::tempdir().unwrap();
     let db = Store::in_memory_with_host_file(dir.path());
-    assert!(db.ensure_host_identity().await.is_err());
     assert!(db.user_identity().await.is_err());
     assert!(db
         .adopt_user_identity_with_credential("user-a", "token-a")

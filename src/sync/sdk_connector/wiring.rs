@@ -8,18 +8,17 @@ use super::SpacetimeSdkConnector;
 use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
     CoveredEpicsTableAccess as _, CoveredTasksTableAccess as _, DbConnection,
-    HostsTableAccess as _, OwnBookmarksTableAccess as _, OwnEpicsTableAccess as _,
-    OwnPackagesTableAccess as _, OwnSettingsTableAccess as _, OwnSubscriptionsTableAccess as _,
-    OwnTasksTableAccess as _, OwnUnseenTasksTableAccess as _, RepoBaseBranchesTableAccess as _,
-    RepoPathsTableAccess as _, UserProfilesTableAccess as _, VisibleAgentsTableAccess as _,
-    VisibleBoardLogTableAccess as _, VisibleBoardOrchestratorsTableAccess as _,
-    VisibleDispatchRequestsTableAccess as _, VisibleEpicNotesTableAccess as _,
-    VisibleFeedRequestsTableAccess as _, VisibleHostOrchestrationsTableAccess as _,
-    VisibleLearningRetrievalsTableAccess as _, VisibleLearningsTableAccess as _,
-    VisibleOrchestratorLogTableAccess as _, VisibleOrchestratorsTableAccess as _,
-    VisibleReadyMarksTableAccess as _, VisibleSessionRequestsTableAccess as _,
-    VisibleTaskChangesTableAccess as _, VisibleWaitingItemsTableAccess as _,
-    VisibleWorkPackageLinksTableAccess as _,
+    OwnBookmarksTableAccess as _, OwnEpicsTableAccess as _, OwnPackagesTableAccess as _,
+    OwnSettingsTableAccess as _, OwnSubscriptionsTableAccess as _, OwnTasksTableAccess as _,
+    OwnUnseenTasksTableAccess as _, RepoBaseBranchesTableAccess as _, RepoPathsTableAccess as _,
+    UserProfilesTableAccess as _, VisibleAgentsTableAccess as _, VisibleBoardLogTableAccess as _,
+    VisibleBoardOrchestratorsTableAccess as _, VisibleDispatchRequestsTableAccess as _,
+    VisibleEpicNotesTableAccess as _, VisibleFeedRequestsTableAccess as _,
+    VisibleHostOrchestrationsTableAccess as _, VisibleLearningRetrievalsTableAccess as _,
+    VisibleLearningsTableAccess as _, VisibleOrchestratorLogTableAccess as _,
+    VisibleOrchestratorsTableAccess as _, VisibleReadyMarksTableAccess as _,
+    VisibleSessionRequestsTableAccess as _, VisibleTaskChangesTableAccess as _,
+    VisibleWaitingItemsTableAccess as _, VisibleWorkPackageLinksTableAccess as _,
 };
 use crate::sync::SharedRows;
 
@@ -167,24 +166,6 @@ fn public_tables(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables
         remove_user_profile,
         |row: &bindings::UserProfile| row.identity.clone()
     );
-    // `hosts` is written out rather than passed through `wire!`. Its key is
-    // a borrowed `&str` rather than an owned id, and a closure returning a
-    // borrow of its own argument needs a higher-ranked bound the macro's
-    // `$key:expr` cannot carry. Three lines of repetition beat a macro
-    // contorted to fit one caller.
-    match mode {
-        Mode::Seed => db.hosts().iter().for_each(|row| rows.upsert_host(&row)),
-        Mode::Wire => {
-            let held = rows.clone();
-            db.hosts().on_insert(move |_, row| held.upsert_host(row));
-            let held = rows.clone();
-            db.hosts()
-                .on_update(move |_, _old, new| held.upsert_host(new));
-            let held = rows.clone();
-            db.hosts()
-                .on_delete(move |_, row| held.remove_host(&row.id));
-        }
-    }
 }
 
 /// The views the board itself shows. A task or epic comes through two views,

@@ -22,9 +22,7 @@ async fn create_task_generates_sequential_ids_starting_at_one() {
 #[tokio::test]
 async fn create_task_accepts_a_host_that_belongs_to_another_person() {
     let (caller, rows) = caller();
-    let caller = caller
-        .with_sender("me")
-        .with_registered_host("host-theirs", "someone-else");
+    let caller = caller.with_sender("me");
     caller
         .create_task(
             bindings::Task {

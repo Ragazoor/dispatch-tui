@@ -8,18 +8,13 @@ use crate::setup::{
 use std::path::Path;
 
 /// A `Confirmer` whose every method fails, standing in for a launch with
-/// no one to answer it. Shared by the config-drift and host-label gates —
-/// both ask the same question of the same trait, so a second copy would
-/// only be one more place to add the next `Confirmer` method.
+/// no one to answer it.
 struct FailingConfirmer;
 impl Confirmer for FailingConfirmer {
     fn confirm(&self, _: &str) -> anyhow::Result<bool> {
         Err(anyhow::anyhow!("stdin closed"))
     }
     fn confirm_dangerous(&self, _: &str) -> anyhow::Result<bool> {
-        Err(anyhow::anyhow!("stdin closed"))
-    }
-    fn prompt_text(&self, _: &str, _: &str) -> anyhow::Result<String> {
         Err(anyhow::anyhow!("stdin closed"))
     }
 }
@@ -793,139 +788,14 @@ fn an_unanswerable_prompt_writes_nothing() {
     assert!(!paths.claude_dir.exists());
 }
 
-// -- The host-label gate (CheckHostLabel and its label-side children;
-//    see the identity arm's own tests in `mod bootstrap` in
-//    src/runtime/tests/misc.rs) --
-
-#[test]
-fn an_already_named_host_is_not_prompted() {
-    let confirmer = FakeConfirmer::never();
-
-    let outcome = resolve_host_label(Some("my-laptop"), "fallback-hostname", Some(&confirmer));
-
-    assert_eq!(
-        outcome,
-        Ok(None),
-        "ContinueWhenTheHostIsAlreadyNamed: nothing to persist when already named"
-    );
-    assert_eq!(confirmer.text_call_count(), 0);
-}
-
-#[test]
-fn an_already_named_host_is_not_prompted_even_non_interactively() {
-    // A named host must never abort, whether or not anyone could answer —
-    // TheBoardNeverDrawsForAnUnnamedHost only ever blocks an UNNAMED host.
-    let outcome = resolve_host_label(Some("my-laptop"), "fallback-hostname", None);
-
-    assert_eq!(outcome, Ok(None));
-}
-
-#[test]
-fn an_unnamed_host_is_prompted_with_the_hostname_prefilled() {
-    let confirmer = FakeConfirmer::with_text(vec![], vec![], vec!["some-laptop".to_string()]);
-
-    let outcome = resolve_host_label(None, "some-laptop", Some(&confirmer));
-
-    assert_eq!(
-        outcome,
-        Ok(Some("some-laptop".to_string())),
-        "PromptForHostLabelWhenUnnamed: the operator's answer is handed back to persist"
-    );
-    assert_eq!(confirmer.text_call_count(), 1);
-}
-
-#[test]
-fn accepting_the_prefilled_hostname_names_the_host() {
-    // StdinConfirmer::prompt_text substitutes the default for empty input,
-    // so a confirmer honouring that contract returns the hostname back —
-    // exercised here via a fake standing in for "operator pressed enter".
-    let confirmer =
-        FakeConfirmer::with_text(vec![], vec![], vec!["my-machine-hostname".to_string()]);
-
-    let outcome = resolve_host_label(None, "my-machine-hostname", Some(&confirmer));
-
-    assert_eq!(outcome, Ok(Some("my-machine-hostname".to_string())));
-}
-
-#[test]
-fn a_blank_answer_is_asked_again_rather_than_accepted() {
-    // ThereIsNoWayPast: a confirmer that hands back whitespace is asked
-    // again rather than being treated as a way past the gate.
-    let confirmer = FakeConfirmer::with_text(
-        vec![],
-        vec![],
-        vec!["   ".to_string(), "real-name".to_string()],
-    );
-
-    let outcome = resolve_host_label(None, "fallback-hostname", Some(&confirmer));
-
-    assert_eq!(outcome, Ok(Some("real-name".to_string())));
-    assert_eq!(
-        confirmer.text_call_count(),
-        2,
-        "a blank answer must not resolve the gate on the first ask"
-    );
-}
-
-#[test]
-fn a_non_interactive_launch_aborts_on_an_unnamed_host() {
-    // AbortWhenTheHostIsUnnamedAndNoOneCanAnswer: no confirmer at all —
-    // a script, a CI job, stdin redirected from nowhere.
-    let outcome = resolve_host_label(None, "fallback-hostname", None);
-
-    assert_eq!(outcome, Err(StartupAbort::HostUnnamed));
-}
-
-#[test]
-fn an_unanswerable_host_label_prompt_aborts_rather_than_proceeding_unnamed() {
-    // Unlike the configuration prompt's unreadable-stdin case (which
-    // degrades to ReportedOnly), a host that cannot be named must abort —
-    // TheBoardNeverDrawsForAnUnnamedHost has no non-fatal counterpart.
-    let outcome = resolve_host_label(None, "fallback-hostname", Some(&FailingConfirmer));
-
-    assert_eq!(outcome, Err(StartupAbort::HostUnnamed));
-}
-
-#[test]
-fn host_unnamed_is_worded_distinctly_and_names_the_remedy() {
-    let msg = StartupAbort::HostUnnamed.message();
-    assert!(
-        msg.contains("dispatch tui"),
-        "the remedy — one interactive launch — must be named: {msg}"
-    );
-    for other in [
-        StartupAbort::TmuxUnavailable,
-        StartupAbort::LaunchRejected,
-        StartupAbort::BoardAlreadyInThisWindow,
-        StartupAbort::PreviousBoardNotRetired {
-            session: "work".to_string(),
-        },
-        StartupAbort::SessionUnidentified,
-        StartupAbort::AgentPortUnavailable { port: 1234 },
-        StartupAbort::HostIdentityUnavailable,
-    ] {
-        assert_ne!(msg, other.message());
-    }
-}
-
-/// startup.allium: `AbortWhenTheHostFileIsUnusable`. This is a
-/// different failure from `HostUnnamed` — either the identity could not
-/// be read or minted at all, or an unnamed machine's label could not be
-/// written back, so there is no label question worth asking and "run
-/// `dispatch tui` interactively to name it" would not help. The message
-/// must say so distinctly rather than reusing `HostUnnamed`'s remedy.
+/// startup.allium: `AbortWhenTheHostFileIsUnusable`. The remedy is the
+/// host file, so the message names it and says what to check.
 #[test]
 fn host_identity_unavailable_is_worded_distinctly_and_names_the_remedy() {
     let msg = StartupAbort::HostIdentityUnavailable.message();
     assert!(
-        !msg.contains("dispatch tui interactively"),
-        "nothing is asking for a name, so the remedy must not be the \
-             one-time naming prompt: {msg}"
-    );
-    assert!(
-        msg.to_lowercase().contains("identity") || msg.to_lowercase().contains("settings"),
-        "the message must explain that the host's identity itself could \
-             not be determined, not that it merely lacks a label: {msg}"
+        msg.contains("host.json") && msg.to_lowercase().contains("identity"),
+        "the message must name the identity file to repair: {msg}"
     );
     for other in [
         StartupAbort::TmuxUnavailable,
@@ -936,7 +806,6 @@ fn host_identity_unavailable_is_worded_distinctly_and_names_the_remedy() {
         },
         StartupAbort::SessionUnidentified,
         StartupAbort::AgentPortUnavailable { port: 1234 },
-        StartupAbort::HostUnnamed,
     ] {
         assert_ne!(msg, other.message());
     }

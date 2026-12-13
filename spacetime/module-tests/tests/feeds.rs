@@ -34,7 +34,6 @@ fn ingest(store: &Store, epic: i64, items: Vec<FeedTaskUpsertItem>, created_by: 
             signals: vec![],
         })
         .collect();
-    store.register_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| {
             ingest_feed(ctx, epic, wrapped, false, created_by.into())
@@ -123,7 +122,6 @@ fn task_exists(store: &Store, id: i64) -> bool {
 fn an_item_the_task_rules_refuse_refuses_the_whole_ingest() {
     let store = Store::new();
     let epic = feed_epic(&store, "feed", 0);
-    store.register_host_for(HOST_A, "alice");
     ingest(
         &store,
         epic,
@@ -328,7 +326,6 @@ fn an_identical_emission_writes_nothing_on_any_feed_shape() {
             },
             ..row
         });
-        store.register_host_for(HOST_A, "alice");
         let run = || {
             store
                 .call("alice", |ctx| {
@@ -365,7 +362,6 @@ fn an_approved_review_in_progress_stays_until_its_pr_leaves() {
         feed_role: "reviews-parent".into(),
         ..row
     });
-    store.register_host_for(HOST_A, "alice");
     let run = |signals: &[&str]| {
         let mut item = feed_item("pr-1", "pr-1", "backlog");
         item.url = "https://github.com/org/repo/pull/1".into();
@@ -458,7 +454,6 @@ fn feed_upsert_stamps_the_caller_on_insert_only() {
         "a genuine insert must stamp the caller, not the claimed creator"
     );
 
-    store.register_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| {
             let old = ctx.db.tasks().iter().next().expect("the task");
@@ -962,7 +957,6 @@ fn deleting_a_feed_epic_retires_nothing_and_drops_its_records() {
 #[test]
 fn a_feed_insert_without_a_mode_takes_its_repositorys_default() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| {
             save_repo_path(ctx, "/repo".into(), "t".into(), String::new())?;

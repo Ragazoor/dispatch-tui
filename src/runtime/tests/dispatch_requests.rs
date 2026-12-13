@@ -48,12 +48,8 @@ async fn rig_with_identity(runner: Arc<dyn ProcessRunner>, identity: Arc<Settled
     let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
     // Calls are sent as "test-user", who owns this host and the other one a
     // test seeds a request for (`store-split.allium`, D11).
-    let caller = Arc::new(
-        MemoryReducerCaller::new(rows.clone(), clock.clone())
-            .with_sender("test-user")
-            .with_registered_host(crate::store::MEMORY_HOST_ID, "test-user")
-            .with_registered_host("other-host", "test-user"),
-    );
+    let caller =
+        Arc::new(MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender("test-user"));
     let host_dir = tempfile::tempdir().unwrap();
     // `make_runtime` names its host "test-host"; the store must agree, or the
     // runtime would be serving some other machine's rows.
@@ -62,7 +58,6 @@ async fn rig_with_identity(runner: Arc<dyn ProcessRunner>, identity: Arc<Settled
         caller.clone(),
         identity,
         clock,
-        crate::store::MEMORY_HOST_ID.to_string(),
         host_dir.path(),
     ));
     let (tx, msgs) = mpsc::unbounded_channel();
@@ -697,7 +692,7 @@ mod bootstrap {
 
     /// A store that already holds one row THIS host was provisioning when its
     /// previous board stopped (request id 1, task id 1).
-    fn store_with_an_interrupted_dispatch(data_dir: &Path, host: &str) -> StoreParts {
+    fn store_with_an_interrupted_dispatch(data_dir: &Path) -> StoreParts {
         use crate::sync as sy;
         let rows = Arc::new(sy::SharedRows::new());
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
@@ -705,8 +700,7 @@ mod bootstrap {
         // owns this host (`store-split.allium`, D11).
         let caller = Arc::new(
             sy::memory_caller::MemoryReducerCaller::new(rows.clone(), clock.clone())
-                .with_sender("c0ffee")
-                .with_registered_host(host, "c0ffee"),
+                .with_sender("c0ffee"),
         );
         let task =
             ready(caller.create_task(stamped_task("Interrupted"), "operator".to_string())).unwrap();
@@ -725,7 +719,6 @@ mod bootstrap {
             reducer_caller.clone(),
             settled_identity.clone(),
             clock,
-            host.to_string(),
             data_dir,
         );
         StoreParts {
@@ -733,7 +726,6 @@ mod bootstrap {
             rows,
             connector: ScriptedConnector::new(vec![accepted("c0ffee", "token")]),
             settled_identity,
-            reducer_caller,
             store_identity: |_| None,
         }
     }
@@ -755,8 +747,6 @@ mod bootstrap {
                 "/nonexistent-test-path/orchestrator-context",
             ),
         };
-        crate::host_file::resolve_for_launch(dir.path()).unwrap();
-        crate::host_file::rename_host(dir.path(), "m4-bootstrap-host").unwrap();
 
         let bootstrap = TuiRuntime::bootstrap(bootstrap_inputs(
             &data_dir,

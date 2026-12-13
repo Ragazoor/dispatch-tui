@@ -597,15 +597,11 @@ pub struct UsageEvent {
     pub recorded_by: String,
 }
 
-/// The host registry: one row per machine, not one row in total.
+/// The host registry an older board wrote, one row per machine.
 ///
-/// New in this migration. SQLite kept only this install's own identity, in
-/// `settings`, because a local board had no way to meet another machine. A
-/// shared board does, and a task's `host` is meaningless unless the machine it
-/// names can be looked up.
-///
-/// No reducer compares a task's or a request's `host` against it any more:
-/// the board models one machine, and new rows write `""` there.
+/// Kept because it holds rows. No reducer writes it but `seed_hosts`, which
+/// restores a snapshot, and the leftovers migration, which deletes rows.
+/// Nothing reads it to decide a rule (`core.allium: Host`).
 #[spacetimedb::table(accessor = hosts, public)]
 #[derive(Clone, Debug)]
 pub struct Host {
@@ -613,22 +609,14 @@ pub struct Host {
     pub id: String,
     #[default("")]
     pub label: String,
-    /// The `UserIdentity` this machine belongs to (`core.allium: Host.owner`).
-    ///
-    /// The field that makes "one person, several machines" expressible: a
-    /// laptop and a desktop are two rows here carrying the same owner. It is
-    /// NOT a substitute for the id — every locality gate compares machine
-    /// against machine, because no amount of shared ownership moves a worktree
-    /// off the disk it is on.
+    /// The `UserIdentity` this machine belonged to (`core.allium: Host.owner`).
     ///
     /// Appended last, which is the only position SpacetimeDB will automigrate
     /// into, and carrying a default because an appended column without one is
     /// refused outright.
     ///
-    /// `""` means no owner, and that is a real and lasting state rather than a
-    /// startup window: a host minted offline on first run has none yet, and an
-    /// install that never reaches a store never will. See "Absence is a
-    /// sentinel, not a null" in this file's header.
+    /// `""` means no owner. See "Absence is a sentinel, not a null" in this
+    /// file's header.
     #[index(btree)]
     #[default("")]
     pub owner: String,

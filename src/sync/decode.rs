@@ -39,7 +39,7 @@ use crate::models::{
 };
 use crate::spacetime::bindings;
 
-use super::rows::{HostRow, RepoBaseBranchRow, RepoPathRow};
+use super::rows::{RepoBaseBranchRow, RepoPathRow};
 
 /// Why one row could not become a domain value.
 ///
@@ -395,15 +395,6 @@ pub fn repo_base_branch(row: &bindings::RepoBaseBranch) -> RepoBaseBranchRow {
         repo_path: row.repo_path.clone(),
         branch: row.branch.clone(),
         last_used: row.last_used.clone(),
-    }
-}
-
-/// The store's `hosts` row: one machine on this board.
-pub fn host(row: &bindings::Host) -> HostRow {
-    HostRow {
-        id: row.id.clone(),
-        label: text(&row.label).map(str::to_owned),
-        owner: text(&row.owner).map(str::to_owned),
     }
 }
 

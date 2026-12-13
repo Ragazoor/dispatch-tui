@@ -11,7 +11,6 @@ use spacetimedb::Table;
 const EVERY_MINUTE: &str = "* * * * *";
 
 fn scheduled_task(store: &Store, phoenix: bool) -> i64 {
-    store.register_host_for(HOST_A, "alice");
     store.create(
         "alice",
         Task {

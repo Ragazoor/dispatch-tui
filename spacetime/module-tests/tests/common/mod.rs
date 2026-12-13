@@ -89,19 +89,20 @@ impl Store {
         self.ctx.with_reducer_tx(TestAuth::internal(), reducer)
     }
 
-    /// Register `host` as owned by the client `who`.
-    /// [`Self::register_host_for`], unless `host` is registered already.
-    pub fn ensure_host_for(&self, host: &str, who: &str) {
-        if self.db().hosts().id().find(host.to_string()).is_none() {
-            self.register_host_for(host, who);
-        }
-    }
-
-    pub fn register_host_for(&self, host: &str, who: &str) {
-        self.call(who, |ctx| {
-            register_host(ctx, host.into(), host.into(), identity_of(who))
+    /// Put a `hosts` row for `host`, owned by the client `who`, as an older
+    /// board's call registered one, and enrol `who` as that call did. No
+    /// reducer writes the table now.
+    pub fn seed_host(&self, host: &str, who: &str) {
+        self.enrol(who);
+        self.call_as_scheduler(|ctx| {
+            ctx.db.hosts().insert(Host {
+                id: host.into(),
+                label: host.into(),
+                owner: identity_of(who),
+            });
+            Ok(())
         })
-        .expect("register_host");
+        .expect("seeding a host row");
     }
 
     /// Create a task as `who` and return the id the store gave it.

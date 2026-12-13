@@ -41,12 +41,8 @@ async fn session_rig_with_identity(
 ) -> SessionRig {
     let rows = Arc::new(SharedRows::new());
     let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
-    let caller = Arc::new(
-        MemoryReducerCaller::new(rows.clone(), clock.clone())
-            .with_sender("test-user")
-            .with_registered_host(crate::store::MEMORY_HOST_ID, "test-user")
-            .with_registered_host("other-host", "test-user"),
-    );
+    let caller =
+        Arc::new(MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender("test-user"));
     let host_dir = tempfile::tempdir().unwrap();
     let db = Arc::new(
         Store::new(
@@ -54,7 +50,6 @@ async fn session_rig_with_identity(
             caller.clone(),
             identity,
             clock,
-            crate::store::MEMORY_HOST_ID.to_string(),
             host_dir.path(),
         )
         .with_memory_caller(caller.clone()),

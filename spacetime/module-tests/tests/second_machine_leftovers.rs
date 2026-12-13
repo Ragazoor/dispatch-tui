@@ -164,8 +164,8 @@ fn claims(store: &Store) -> Vec<(String, i64, String)> {
 /// left copied notes, a claim on a deleted epic and marks of other people.
 fn second_machine_store() -> (Store, i64, i64) {
     let store = Store::new();
-    store.register_host_for(A, "alice");
-    store.register_host_for(B, "bob");
+    store.seed_host(A, "alice");
+    store.seed_host(B, "bob");
     store.enrol("carol");
     let epic = store.create_epic("alice", "Orchestrated");
     let task = task_on(&store, "alice", A);
@@ -235,8 +235,8 @@ fn a_store_already_on_these_rules_is_left_alone() {
 #[test]
 fn rows_that_are_not_copies_stay_with_their_host() {
     let store = Store::new();
-    store.register_host_for(A, "alice");
-    store.register_host_for(B, "bob");
+    store.seed_host(A, "alice");
+    store.seed_host(B, "bob");
     let epic = store.create_epic("alice", "Orchestrated");
     task_on(&store, "alice", A);
     note(&store, epic, B, "only B knows");
@@ -259,8 +259,8 @@ fn rows_that_are_not_copies_stay_with_their_host() {
 #[test]
 fn a_host_named_by_a_task_stays_but_its_copies_go() {
     let store = Store::new();
-    store.register_host_for(A, "alice");
-    store.register_host_for(B, "bob");
+    store.seed_host(A, "alice");
+    store.seed_host(B, "bob");
     let epic = store.create_epic("alice", "E");
     task_on(&store, "alice", A);
     task_on(&store, "alice", A);
@@ -277,8 +277,8 @@ fn a_host_named_by_a_task_stays_but_its_copies_go() {
 #[test]
 fn the_host_with_the_most_tasks_stays() {
     let store = Store::new();
-    store.register_host_for(A, "alice");
-    store.register_host_for(B, "bob");
+    store.seed_host(A, "alice");
+    store.seed_host(B, "bob");
     let epic = store.create_epic("alice", "E");
     task_on(&store, "alice", A);
     task_on(&store, "bob", B);
@@ -294,8 +294,8 @@ fn the_host_with_the_most_tasks_stays() {
 #[test]
 fn a_tie_keeps_an_owned_host_then_the_lowest_id() {
     let store = Store::new();
-    store.register_host_for(B, "bob");
-    store.register_host_for("host-c", "carol");
+    store.seed_host(B, "bob");
+    store.seed_host("host-c", "carol");
     store.db().hosts().insert(Host {
         id: A.into(),
         label: A.into(),

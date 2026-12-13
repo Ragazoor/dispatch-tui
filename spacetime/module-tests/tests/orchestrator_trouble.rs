@@ -7,12 +7,9 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const HOST: &str = "host-a";
-
-/// An orchestrated epic with one backlog task and its orchestrator on HOST:
+/// An orchestrated epic with one backlog task and its orchestrator:
 /// (epic, task, orchestrator).
 fn setup(store: &Store) -> (i64, i64, Orchestrator) {
-    store.register_host_for(HOST, "alice");
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
@@ -181,7 +178,6 @@ fn a_covered_task_entering_review_is_logged_once_per_entry() {
 #[test]
 fn a_task_no_orchestrator_covers_logs_nothing_on_review() {
     let store = Store::new();
-    store.register_host_for(HOST, "alice");
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "running"));
 

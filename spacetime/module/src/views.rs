@@ -89,7 +89,6 @@ pub trait StoreReads {
     fn poll_owners_of(&self, scope_id: i64) -> Vec<PollOwner>;
     /// Every learning: `visible_learnings` serves them all.
     fn all_learnings(&self) -> Vec<Learning>;
-    fn hosts_owned_by(&self, owner: &str) -> Vec<Host>;
     /// Every setting: `own_settings` serves them all.
     fn all_settings(&self) -> Vec<Setting>;
     fn usage_events_recorded_by(&self, who: &str) -> Vec<UsageEvent>;
@@ -286,9 +285,6 @@ macro_rules! impl_store_reads {
             }
             fn all_learnings(&self) -> Vec<Learning> {
                 self.db.learnings().author().filter(EVERY_KEY).collect()
-            }
-            fn hosts_owned_by(&self, owner: &str) -> Vec<Host> {
-                self.db.hosts().owner().filter(&owner.to_string()).collect()
             }
             fn all_settings(&self) -> Vec<Setting> {
                 self.db.settings().host().filter(EVERY_KEY).collect()

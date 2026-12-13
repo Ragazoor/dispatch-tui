@@ -710,20 +710,6 @@ pub trait ReducerCaller: Send + Sync {
         updates: Vec<(TaskId, SubStatus)>,
         actor: String,
     ) -> Result<ReducerOutcome>;
-    // -- Host registry (Phase 6c) -----------------------------------------------
-    //
-    // NOT a store method — see [`push_host_registration`] and
-    // `sync.allium: RegisterHostOnConnect`/`RegisterHostOnRename`. Still an
-    // ordinary reducer call, which is why it lives on this transport trait
-    // rather than being bolted on separately; [`push_host_registration`]
-    // below is the best-effort wrapper both call sites share.
-    async fn register_host(
-        &self,
-        id: String,
-        label: String,
-        owner: String,
-    ) -> Result<ReducerOutcome>;
-
     // -- Dispatch requests (`store-split.allium: DispatchRequest`) --------------------------------
     //
     // `store-split.allium`: `RequestDispatch` and the rules after it. Every
@@ -820,44 +806,6 @@ pub trait ReducerCaller: Send + Sync {
     async fn close_task(&self, task: TaskId, actor: String) -> Result<ReducerOutcome>;
     /// `HostRestartFailsInterruptedSessionRequests`: fail every running row.
     async fn fail_interrupted_session_requests(&self) -> Result<ReducerOutcome>;
-}
-
-/// Push this machine's current host row to the store.
-///
-/// The shared wrapper `sync.allium: RegisterHostOnConnect` and
-/// `RegisterHostOnRename` both call. A failed or refused push is returned:
-/// it must not block the connection, so the caller shows it and asks again.
-///
-/// # The host registry is a decision, not an omission
-///
-/// `ensure_host_identity`, `adopt_user_identity_with_credential` and `rename_host` are NOT
-/// store writes and never will be: the identity handshake writes this
-/// install's identity to `host.json`, before any connection exists, and that
-/// write must keep happening unconditionally — it is the durable local
-/// credential, not a shared row with one copy (the single-storage design
-/// doc's declared permanent local exception). What reaches the store is this
-/// separate best-effort mirror, pushed on every connect/reconnect and on a
-/// live rename. Decided on task #4907 rather than assumed.
-pub async fn push_host_registration(
-    caller: &dyn ReducerCaller,
-    id: String,
-    label: String,
-    owner: String,
-) -> Result<()> {
-    // `sync.allium: RegisterHostOnConnect` fires on a settled identity and
-    // registers as it, never ownerless: the store refuses a NEW ownerless host
-    // (`core.allium: LocalOwnerIsWrittenOnce`), and waiting for the next settle keeps the
-    // id free for its owner rather than open to whoever registers it first.
-    if owner.is_empty() {
-        anyhow::bail!("this host is not registered before its user identity has settled");
-    }
-    match caller.register_host(id, label, owner).await {
-        Ok(ReducerOutcome::Applied(_)) => Ok(()),
-        Ok(ReducerOutcome::Refused(why)) => {
-            anyhow::bail!("the shared store refused to register this host: {why}")
-        }
-        Err(e) => Err(e.context("failed to register this host with the shared store")),
-    }
 }
 
 /// Who the board is writing as.

@@ -29,7 +29,6 @@ fn every_startup_abort_message_reads_as_prose() {
         },
         SessionUnidentified,
         AgentPortUnavailable { port: 8888 },
-        HostUnnamed,
         HostIdentityUnavailable,
         SpacetimeCliMissing,
         ManagedStorePortTaken {

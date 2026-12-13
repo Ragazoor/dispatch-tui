@@ -17,12 +17,12 @@ use crate::sync::StoreConnector;
 
 /// The stand-in store `misc.rs`'s bootstrap tests use: the production wiring
 /// over fresh rows, behind a connector that accepts once.
-fn test_store(data_dir: &Path, _host: &str) -> StoreParts {
+fn test_store(data_dir: &Path) -> StoreParts {
     let connector: Arc<dyn StoreConnector> =
         ScriptedConnector::new(vec![accepted("c0ffee", "secret-token")]);
     StoreParts {
         connector,
-        ..StoreParts::build(data_dir, "test-host")
+        ..StoreParts::build(data_dir)
     }
 }
 
@@ -92,10 +92,10 @@ async fn legacy_install() -> (tempfile::TempDir, PathBuf, StartupPaths) {
     (dir, data_dir, paths)
 }
 
-fn write_host_file(data_dir: &Path, identity: &HostIdentity) {
+fn write_host_file(data_dir: &Path, contents: &serde_json::Value) {
     use std::os::unix::fs::PermissionsExt;
     let path = host_file_path(data_dir);
-    std::fs::write(&path, serde_json::to_vec(identity).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_vec(contents).unwrap()).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
@@ -105,25 +105,19 @@ fn read_host_file(data_dir: &Path) -> HostIdentity {
 }
 
 /// An install upgrading past #16755 has no host file, so its first launch is a
-/// first run: it mints and writes host.json (label null) before the label gate
-/// — which then aborts, because `cargo test`'s stdin cannot answer — and the
-/// old identity in tasks.db is neither read nor carried over.
+/// first run: it writes host.json, the board starts, and the old identity in
+/// tasks.db is neither read nor carried over.
 #[tokio::test]
-async fn a_launch_with_no_host_file_mints_one_and_leaves_the_legacy_database_alone() {
+async fn a_launch_with_no_host_file_creates_one_and_leaves_the_legacy_database_alone() {
     let (dir, data_dir, paths) = legacy_install().await;
     let before = footprint(&data_dir);
 
-    let result = TuiRuntime::bootstrap(bootstrap_inputs(&data_dir, &paths, test_store)).await;
+    let bootstrap =
+        match TuiRuntime::bootstrap(bootstrap_inputs(&data_dir, &paths, test_store)).await {
+            Ok(b) => b,
+            Err(err) => panic!("a first run asks nothing and must start: {err}"),
+        };
 
-    match result {
-        Ok(_) => panic!("a freshly minted host is unnamed and nobody can name it here"),
-        Err(err) => assert_eq!(
-            err.to_string(),
-            crate::startup::StartupAbort::HostUnnamed.message(),
-            "the identity step succeeds and the label gate is what stops a \
-             non-interactive first run"
-        ),
-    }
     let path = host_file_path(dir.path());
     assert!(
         path.exists(),
@@ -136,14 +130,12 @@ async fn a_launch_with_no_host_file_mints_one_and_leaves_the_legacy_database_alo
             0o600
         );
     }
-    let minted = read_host_file(dir.path());
-    assert!(!minted.host_id.is_empty());
-    assert_eq!(minted.label, None);
     assert_eq!(
         footprint(&data_dir),
         before,
         "the leftover tasks.db must not be opened, written, or have WAL files created"
     );
+    drop(bootstrap);
 }
 
 /// A host file that will not parse aborts the launch with
@@ -172,28 +164,23 @@ async fn a_launch_with_an_unparseable_host_file_aborts_and_keeps_it() {
     );
 }
 
-/// A named host file is the whole identity: the board starts from it, adopts
+/// An older install's host file, with its machine id and label, is the whole
+/// identity: the board starts from it, drops the machine fields, adopts
 /// the store's user identity INTO it (owner and credential together), and at
 /// no point — not even while the board is up — opens the tasks.db beside it.
 #[tokio::test]
-async fn a_launch_with_a_named_host_file_never_opens_the_legacy_database() {
+async fn a_launch_with_an_older_host_file_never_opens_the_legacy_database() {
     let (dir, data_dir, paths) = legacy_install().await;
     write_host_file(
         dir.path(),
-        &HostIdentity {
-            host_id: "host-from-file".to_string(),
-            label: Some("laptop".to_string()),
-            user_identity: None,
-            credential: None,
-            extra: Default::default(),
-        },
+        &serde_json::json!({"host_id": "host-from-file", "label": "laptop"}),
     );
     let before = footprint(&data_dir);
 
     let bootstrap =
         match TuiRuntime::bootstrap(bootstrap_inputs(&data_dir, &paths, test_store)).await {
             Ok(b) => b,
-            Err(err) => panic!("a named host file must let the board start: {err}"),
+            Err(err) => panic!("an older host file must let the board start: {err}"),
         };
 
     assert_eq!(
@@ -204,8 +191,6 @@ async fn a_launch_with_a_named_host_file_never_opens_the_legacy_database() {
     assert_eq!(
         read_host_file(dir.path()),
         HostIdentity {
-            host_id: "host-from-file".to_string(),
-            label: Some("laptop".to_string()),
             user_identity: Some("c0ffee".to_string()),
             credential: Some("secret-token".to_string()),
             extra: Default::default(),

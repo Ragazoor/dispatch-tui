@@ -25,46 +25,17 @@ use super::{
 };
 
 // ---------------------------------------------------------------------------
-// HostStore — the `hosts` shared table
+// HostStore — this install's user identity
 // ---------------------------------------------------------------------------
 
-/// This install's entry in the host registry (`SharedTable::Hosts`) — see
-/// `store::TaskStore`. Its reads and writes stay on this machine; the shared
-/// registry gets a mirror (`sync.allium: RegisterHostOnConnect`).
-///
-/// Backed by this install's `host.json` (`host.allium:
-/// IdentityLivesInHostFile`), not by a store table. `store::SettingsStore`'s
-/// key/value accessors refuse the identity keys, so this trait is the only way
-/// to read or change them.
-///
-/// See `docs/specs/host.allium` (CreateHostFile, RenameHost) and `core/Host`
-/// in `docs/specs/core.allium`.
+/// This install's user identity — see `store::TaskStore`. Backed by this
+/// install's `host.json` (`host.allium: IdentityLivesInHostFile`), not by a
+/// store table. `store::SettingsStore`'s key/value accessors refuse the
+/// identity keys, so this trait is the only way to read it.
 #[async_trait::async_trait]
 pub trait HostStore: Send + Sync {
-    /// This install's `Host` id, as the handle was built with it. Resolved
-    /// once per process before the handle exists (`host.allium:
-    /// CreateHostFile` at a board's launch, the host file for a one-shot
-    /// command), so it cannot fail here. The dispatch stamps it on the task
-    /// (`dispatch.allium: DispatchTask`).
-    fn host_id(&self) -> &str;
-
-    /// This install's current `(id, label)`, read from the host file. It
-    /// never mints: the board launch mints on first run
-    /// (`crate::host_file::resolve_for_launch`, which keeps whichever id
-    /// reaches the file first when several launches race), and a handle with
-    /// no host file fails. `label` is `None` until an operator names this
-    /// machine via `rename_host` (see `docs/specs/startup.allium`:
-    /// `HostLabelPrompt`, which asks for exactly that before the board's
-    /// first launch draws). Never call anything that mutates `id` — `RenameHost`
-    /// only ever touches the label.
-    async fn ensure_host_identity(&self) -> Result<(String, Option<String>)>;
-
-    /// Change this install's Host label. Rejects an empty (or
-    /// whitespace-only) string; the id is untouched.
-    async fn rename_host(&self, label: &str) -> Result<()>;
-
-    /// This install's UserIdentity — `core/Host.owner` for the local row — or
-    /// `None` if it has never connected to a shared store.
+    /// This install's UserIdentity — `core/Install.owner` — or `None` if it
+    /// has never connected to a shared store.
     ///
     /// `None` until the first connection settles one. Since the store became
     /// mandatory (task #4916) a drawn board has always connected, but a
@@ -374,13 +345,8 @@ impl SyncSession {
                         .await
                         .map_err(|error| error.to_string())?;
                 }
-                // The subscribe request: this identity, plus this host's own id.
-                let (host, _label) = store
-                    .ensure_host_identity()
-                    .await
-                    .map_err(|error| error.to_string())?;
                 self.connector
-                    .subscribe(&SubscriptionRequest::new(accepted.identity.clone(), host))
+                    .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
                     .await
                     .map_err(|error| error.reason().to_string())?;
                 Ok(())

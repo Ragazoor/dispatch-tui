@@ -36,9 +36,6 @@ use crate::service::ServedDispatch;
 use crate::store::RequestDispatchAnswer;
 use crate::sync::{InjectedFault, MemoryReducerCaller, ReducerCaller, SettledIdentity, SharedRows};
 
-/// This board's host: the one the store handle is built with.
-const HOST: &str = "m4-host";
-
 /// The in-memory store with its caller and rows in hand, all on one
 /// [`FixedClock`] — the module's clock that stamps `requested_at` and the
 /// host's clock that reads the deadline are the same instant source, as they
@@ -62,10 +59,7 @@ fn fx() -> Fx {
     // Calls are sent as "test-user", who owns this host and the other one a
     // test seeds a request for (`store-split.allium`, D11).
     let caller = Arc::new(
-        MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone()))
-            .with_sender("test-user")
-            .with_registered_host(HOST, "test-user")
-            .with_registered_host("another-host", "test-user"),
+        MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone())).with_sender("test-user"),
     );
     let identity = Arc::new(SettledIdentity::default());
     identity.settle("test-user");
@@ -75,7 +69,6 @@ fn fx() -> Fx {
         caller.clone(),
         identity,
         Arc::new(clock.clone()),
-        HOST.to_string(),
         host_dir.path(),
     ));
     Fx {

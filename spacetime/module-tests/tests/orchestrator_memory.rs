@@ -19,7 +19,6 @@ const HOST: &str = "host-a";
 /// An orchestrated epic with one backlog task and its orchestrator on HOST:
 /// (epic, task, orchestrator).
 fn setup(store: &Store) -> (i64, i64, Orchestrator) {
-    store.register_host_for(HOST, "alice");
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
@@ -1209,7 +1208,6 @@ fn a_board_orchestrators_answer_naming_another_host_lands() {
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
     let id = items(&store, epic)[0].id;
-    store.register_host_for("host-b", "alice");
 
     answer_on(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, RULE)
         .expect("answer");

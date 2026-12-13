@@ -8,14 +8,6 @@ use dispatch_spacetime_module as module;
 
 use super::*;
 
-fn host(id: &str, owner: &str) -> module::Host {
-    module::Host {
-        id: id.into(),
-        label: String::new(),
-        owner: owner.into(),
-    }
-}
-
 fn claim(id: i64, epic_id: i64, host: &str) -> module::PollOwner {
     module::PollOwner {
         id,
@@ -36,8 +28,7 @@ fn epic(id: i64, creator: &str) -> module::Epic {
     }
 }
 
-/// Epic 1 is `bob`'s, with a feed command, and hosts `h-me`, `h-bob` and
-/// `h-carol` each belong to their person.
+/// Epic 1 is `bob`'s, with a feed command.
 fn scenario() -> MemoryReducerCaller {
     let (caller, _rows) = caller();
     let caller = caller.with_sender("me").with_identity_rules();
@@ -50,13 +41,6 @@ fn scenario() -> MemoryReducerCaller {
                 ..epic(1, "bob")
             },
         );
-        for h in [
-            host("h-me", "me"),
-            host("h-bob", "bob"),
-            host("h-carol", "carol"),
-        ] {
-            t.hosts.insert(h.id.clone(), h);
-        }
     }
     caller
 }

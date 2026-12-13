@@ -9,11 +9,8 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const HOST: &str = "host-a";
-
 fn setup() -> Store {
     let store = Store::new();
-    store.register_host_for(HOST, "alice");
     store
         .call("alice", |ctx| ensure_board_orchestrator(ctx))
         .expect("board orchestrator");

@@ -1,8 +1,8 @@
 //! This install's identity file: `host.json` in the data directory.
 //!
 //! See `docs/specs/host.allium`: `HostFile`, `IdentityLivesInHostFile`,
-//! `HostFileIsWrittenWhole`, `CreateHostFile`, `RenameHost`,
-//! `AdoptUserIdentity`; and `docs/specs/cli.allium`:
+//! `HostFileIsWrittenWhole`, `CreateHostFile`, `AdoptUserIdentity`; and
+//! `docs/specs/cli.allium`:
 //! `CliCommandsNeedAHostFile`.
 //!
 //! Every write is a whole-file replacement: the new content goes to a temporary
@@ -25,15 +25,11 @@ pub const HOST_FILE_NAME: &str = "host.json";
 /// `host.allium` config `host_file_mode`: owner read/write only.
 pub const HOST_FILE_MODE: u32 = 0o600;
 
-/// The four fields the host file holds, plus any a newer binary added
+/// The two fields the host file holds, plus any a newer binary added
 /// (`host.allium: HostFile`).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HostIdentity {
-    /// `core/Host.id`: minted once, immutable.
-    pub host_id: String,
-    /// `core/Host.label`: `None` until the operator names the machine.
-    pub label: Option<String>,
-    /// `core/Host.owner`: the user identity a shared store handed out.
+    /// `core/Install.owner`: the user identity a shared store handed out.
     pub user_identity: Option<String>,
     /// The credential that proves `user_identity` to the store.
     pub credential: Option<String>,
@@ -41,6 +37,17 @@ pub struct HostIdentity {
     /// does not drop them.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The fields an older install wrote for its machine. A write drops them
+/// (`host.allium: CreateHostFile`).
+const MACHINE_FIELDS: [&str; 2] = ["host_id", "label"];
+
+/// Drop [`MACHINE_FIELDS`] from `identity`.
+fn drop_machine_fields(identity: &mut HostIdentity) {
+    for field in MACHINE_FIELDS {
+        identity.extra.remove(field);
+    }
 }
 
 /// `<data_dir>/host.json`.
@@ -164,6 +171,7 @@ fn update(
     with_write_lock(data_dir, || {
         let mut identity = read_for_cli(data_dir)?;
         let before = identity.clone();
+        drop_machine_fields(&mut identity);
         change(&mut identity)?;
         if identity != before {
             write_whole(data_dir, &identity)?;
@@ -184,9 +192,9 @@ fn checked_identity(identity: &str) -> anyhow::Result<&str> {
 /// The board launch's identity step (`startup.allium`:
 /// `ReadTheHostFileAfterStartupConfigResolves` offering `FirstRun`).
 ///
-/// No host file: mint a fresh id with a null label and write it
-/// (`CreateHostFile`). A host file that exists but cannot be read or parsed:
-/// mint nothing, overwrite nothing, and abort with
+/// No host file: write an empty one (`CreateHostFile`). A file an older
+/// install wrote is rewritten without its machine fields. A host file that
+/// exists but cannot be read or parsed: overwrite nothing, and abort with
 /// `StartupAbort::HostIdentityUnavailable`. A first-run file that cannot be
 /// written aborts the same way.
 pub fn resolve_for_launch(data_dir: &Path) -> Result<HostIdentity, StartupAbort> {
@@ -194,23 +202,22 @@ pub fn resolve_for_launch(data_dir: &Path) -> Result<HostIdentity, StartupAbort>
         tracing::error!("host identity unavailable: {e:#}");
         StartupAbort::HostIdentityUnavailable
     };
-    if let Some(existing) = read_existing(data_dir).map_err(unavailable)? {
-        return Ok(existing);
+    match read_existing(data_dir).map_err(unavailable)? {
+        Some(existing)
+            if MACHINE_FIELDS
+                .iter()
+                .any(|f| existing.extra.contains_key(*f)) =>
+        {
+            update(data_dir, |_| Ok(())).map_err(unavailable)
+        }
+        Some(existing) => Ok(existing),
+        None => mint_if_absent(data_dir, &HostIdentity::default()).map_err(unavailable),
     }
-    let minted = HostIdentity {
-        host_id: uuid::Uuid::new_v4().to_string(),
-        label: None,
-        user_identity: None,
-        credential: None,
-        extra: Default::default(),
-    };
-    mint_if_absent(data_dir, &minted).map_err(unavailable)
 }
 
 /// Write `minted` as the host file only if there is none, and return the
 /// identity the file holds afterwards. A launch that loses a first-run race
-/// to another one reads back the winner's identity instead of replacing it,
-/// so every process on the data directory ends up with the same host id
+/// to another one reads back the winner's file instead of replacing it
 /// (`host.allium: CreateHostFile`).
 fn mint_if_absent(data_dir: &Path, minted: &HostIdentity) -> anyhow::Result<HostIdentity> {
     let (path, bytes) = prepare_write(data_dir, minted)?;
@@ -233,19 +240,6 @@ pub fn read_for_cli(data_dir: &Path) -> anyhow::Result<HostIdentity> {
             HOST_FILE_NAME,
             data_dir.display()
         )
-    })
-}
-
-/// `host.allium: RenameHost` — a whole-file replacement that changes only the
-/// label. Rejects an empty or whitespace-only label.
-pub fn rename_host(data_dir: &Path, label: &str) -> anyhow::Result<HostIdentity> {
-    let label = label.trim();
-    if label.is_empty() {
-        anyhow::bail!("host label must not be empty");
-    }
-    update(data_dir, |identity| {
-        identity.label = Some(label.to_string());
-        Ok(())
     })
 }
 

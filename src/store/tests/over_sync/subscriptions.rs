@@ -142,13 +142,12 @@ async fn a_subscription_request_can_only_ever_name_its_own_board() {
         StepOutcome::Connected
     );
 
-    let (host, _label) = db.ensure_host_identity().await.unwrap();
     let requests = connector.subscriptions();
     assert_eq!(requests.len(), 1);
     assert_eq!(
         requests[0],
-        SubscriptionRequest::new("user-a", host),
-        "asked for: this person's identity and this host's own id"
+        SubscriptionRequest::new("user-a"),
+        "asked for: this person's identity"
     );
 }
 

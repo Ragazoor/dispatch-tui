@@ -629,8 +629,13 @@ use super::*;
 /// rules tells its orchestrators neither to resolve the items a task's end
 /// made moot nor how to act on an answer to a finished task's item.
 ///
+/// Bumped: no machine identity (`host.allium`, `sync.allium`). The
+/// `register_host` reducer is gone, so nothing writes the `hosts` table, and
+/// no view serves it. A board on the old rules registers its host on every
+/// connect and is refused.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 109;
+pub const RULES_VERSION: i64 = 110;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

@@ -23,9 +23,7 @@ use crate::store::{
 };
 
 use crate::sync::encode;
-use crate::sync::writes::{
-    push_host_registration, DrainReadBack, ReducerCaller, ReducerOutcome, WriterIdentity,
-};
+use crate::sync::writes::{DrainReadBack, ReducerCaller, ReducerOutcome, WriterIdentity};
 
 /// A data directory with no host file in it. The writes under test never read
 /// this install's identity, so the store is given nowhere to read it from.
@@ -106,7 +104,6 @@ enum Sent {
     ReportFeedRequestDone(i64),
     ReportFeedRequestFailed(i64, String),
     BatchPatchSubStatus(usize),
-    RegisterHost(String, String, String),
     RequestDispatch(TaskId, String, String),
     ClaimDispatchRequest(i64),
     ReportDispatchProvisioned(i64, String, String, bool),
@@ -1135,15 +1132,6 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::BatchPatchSubStatus(updates.len()))
     }
 
-    async fn register_host(
-        &self,
-        id: String,
-        label: String,
-        owner: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RegisterHost(id, label, owner))
-    }
-
     async fn request_dispatch(
         &self,
         task: TaskId,
@@ -1290,7 +1278,6 @@ fn store_over(
         caller.clone(),
         Arc::new(FixedIdentity(identity.map(str::to_string))),
         Arc::new(clock) as Arc<dyn Clock>,
-        "host-me".into(),
         std::path::Path::new(NO_HOST_FILE),
     );
     (writer, caller)

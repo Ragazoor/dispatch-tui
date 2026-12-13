@@ -39,28 +39,3 @@ fn batch_patch_sub_status_applies_the_whole_batch_in_one_call() {
     assert_eq!(store.task(b).sub_status, "stale");
 }
 
-/// Plain upsert by id: a second call with a changed label overwrites rather
-/// than duplicating.
-#[test]
-fn register_host_upserts_by_id() {
-    let store = Store::new();
-    let owner = identity_of("alice");
-    for label in ["first-label", "second-label"] {
-        store
-            .call("alice", |ctx| {
-                register_host(ctx, "host-1".into(), label.into(), owner.clone())
-            })
-            .expect("register_host");
-    }
-    assert_eq!(store.db().hosts().iter().count(), 1);
-    assert_eq!(
-        store
-            .db()
-            .hosts()
-            .id()
-            .find("host-1".to_string())
-            .expect("host")
-            .label,
-        "second-label"
-    );
-}

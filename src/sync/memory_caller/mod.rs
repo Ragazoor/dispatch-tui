@@ -137,7 +137,6 @@ struct Tables {
     settings: BTreeMap<String, module::Setting>,
     usage_events: BTreeMap<i64, module::UsageEvent>,
     poll_owners: BTreeMap<i64, module::PollOwner>,
-    hosts: BTreeMap<String, module::Host>,
     retired_feed_items: BTreeMap<i64, module::RetiredFeedItem>,
     /// Not mirrored into `SharedRows`: no board subscribes to the archive; it
     /// is read through the `read_archived_task`/`list_archived_tasks` procedures.
@@ -274,7 +273,7 @@ impl MemoryReducerCaller {
     /// `report_dispatch_provisioned`, `report_dispatch_failed`,
     /// `claim_session_request`, `report_session_request_done`,
     /// `report_session_request_failed`, `request_exit_session`,
-    /// `report_pr_status`, `report_pr_unreadable`, `register_host`), and the reads
+    /// `report_pr_status`, `report_pr_unreadable`), and the reads
     /// `check_deletable` and `read_archived_task`; queue it twice
     /// to fail two calls.
     pub fn fail_next(&self, reducer: &'static str, fault: InjectedFault) {
@@ -344,20 +343,6 @@ impl MemoryReducerCaller {
     /// `ctx.sender` — the only place the real module learns who is asking.
     pub fn with_sender(mut self, sender: impl Into<String>) -> Self {
         self.sender = sender.into();
-        self
-    }
-
-    /// Register `id` in the host registry, owned by `owner`: a fixture for a
-    /// host another person owns. Pair it with [`Self::with_sender`].
-    pub fn with_registered_host(self, id: impl Into<String>, owner: impl Into<String>) -> Self {
-        let id = id.into();
-        let row = module::Host {
-            id: id.clone(),
-            label: String::new(),
-            owner: owner.into(),
-        };
-        self.lock().hosts.insert(id, row.clone());
-        self.rows.upsert_host(&row.mirror());
         self
     }
 
@@ -1165,17 +1150,6 @@ impl ReducerCaller for MemoryReducerCaller {
         actor: String,
     ) -> Result<ReducerOutcome> {
         self.apply_batch_patch_sub_status(updates, actor)
-    }
-
-    async fn register_host(
-        &self,
-        id: String,
-        label: String,
-        owner: String,
-    ) -> Result<ReducerOutcome> {
-        self.faulted("register_host", || {
-            self.apply_register_host(id, label, owner)
-        })
     }
 
     async fn request_dispatch(

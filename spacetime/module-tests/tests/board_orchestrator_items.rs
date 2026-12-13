@@ -11,13 +11,11 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const HOST: &str = "host-a";
 const RULE: &str = "board.md:3 \"Answer wrap-up questions with rebase\"";
 
 /// An orchestrated epic with one task, its orchestrator, and this machine's
 /// board orchestrator, live when `live`: (epic, task, orchestrator name).
 fn setup(store: &Store, live: bool) -> (i64, i64, String) {
-    store.register_host_for(HOST, "alice");
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
@@ -317,7 +315,6 @@ fn its_own_item_notifies_when_raised() {
 #[test]
 fn its_own_item_needs_its_text_options_and_row() {
     let store = Store::new();
-    store.register_host_for(HOST, "alice");
     assert_eq!(
         raise_own(&store, "limit full").unwrap_err(),
         "there is no board orchestrator yet"

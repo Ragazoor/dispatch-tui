@@ -78,14 +78,11 @@ pub use identity::{identity_conflict_message, settle_identity, IdentityVerdict};
 #[cfg(any(test, feature = "test-support"))]
 pub use memory_caller::{InjectedFault, MemoryReducerCaller};
 pub use rows::{
-    HostRow, OrchestratorTickRows, RepoBaseBranchRow, RepoPathRow, RowsIncomplete, SharedRows,
+    OrchestratorTickRows, RepoBaseBranchRow, RepoPathRow, RowsIncomplete, SharedRows,
     ROWS_NOT_COMPLETE,
 };
 pub use sdk_connector::{SdkReducerCaller, SpacetimeSdkConnector};
 pub use session::{
     HostStore, IdentityCredentialStore, StepOutcome, SubscriptionStore, SyncSession, SyncStore,
 };
-pub use writes::{
-    push_host_registration, NotConnected, ReducerCaller, ReducerOutcome, SettledIdentity,
-    WriterIdentity,
-};
+pub use writes::{NotConnected, ReducerCaller, ReducerOutcome, SettledIdentity, WriterIdentity};

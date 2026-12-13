@@ -11,17 +11,13 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const HOST: &str = "host-a";
-
 fn on(store: &Store, epic: i64, rule: Option<&str>, max: Option<i64>) -> Result<(), String> {
-    store.ensure_host_for(HOST, "alice");
     store.call("alice", |ctx| {
         switch_orchestrator_on(ctx, epic, rule.map(str::to_string), max)
     })
 }
 
 fn off(store: &Store, epic: i64) -> Result<(), String> {
-    store.ensure_host_for(HOST, "alice");
     store.call("alice", |ctx| switch_orchestrator_off(ctx, epic))
 }
 
@@ -188,7 +184,6 @@ fn changing_settings_changes_only_what_is_named() {
 fn changing_or_switching_off_an_unorchestrated_epic_is_refused() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    store.ensure_host_for(HOST, "alice");
 
     assert_eq!(
         store
@@ -295,7 +290,6 @@ fn marking_ready_records_the_first_marker() {
 #[test]
 fn an_agents_mark_names_a_known_agent() {
     let store = Store::new();
-    store.register_host_for("host-a", "alice");
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
 
@@ -455,7 +449,6 @@ fn a_feed_dropping_a_ready_task_takes_its_mark_with_it() {
         .call("alice", |ctx| create_epic(ctx, row))
         .expect("create_epic");
     let epic = store.db().epics().iter().map(|e| e.id).max().unwrap();
-    store.register_host_for(HOST_A, "alice");
     let ingest = |items: Vec<FeedIngestItem>| {
         store
             .call("alice", |ctx| {

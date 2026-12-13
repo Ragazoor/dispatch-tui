@@ -8,7 +8,6 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
-    store.ensure_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, max))
         .expect("switch on");
@@ -79,7 +78,6 @@ fn patch(store: &Store, task: i64, patch: TaskPatch) {
 
 /// An epic of alice's with `count` backlog tasks, and a registered host.
 fn epic_with(store: &Store, count: usize) -> (i64, Vec<i64>) {
-    store.register_host_for(HOST_A, "alice");
     let epic = store.create_epic("alice", "E");
     let ids = (0..count)
         .map(|_| store.create("alice", epic_task("t", epic, "backlog")))
@@ -185,7 +183,6 @@ fn a_task_no_orchestrator_covers_has_no_limit() {
 #[test]
 fn a_sub_epic_task_counts_toward_the_switch_above() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let root = store.create_epic("alice", "Root");
     let sub = store.create_sub_epic("alice", root);
     let in_sub = store.create("alice", epic_task("t", sub, "backlog"));
@@ -201,7 +198,6 @@ fn a_sub_epic_task_counts_toward_the_switch_above() {
 fn tasks_on_any_host_count() {
     let store = Store::new();
     let (epic, ids) = epic_with(&store, 2);
-    store.register_host_for(HOST_B, "alice");
     switch_on(&store, epic, Some(1));
     request_on(&store, ids[0], "user").expect("on host b");
     let req = open_request_id(&store, ids[0]);
@@ -236,7 +232,6 @@ fn every_origin_is_held_to_the_limit() {
 fn two_machines_cannot_both_start_one_task() {
     let store = Store::new();
     let (_, ids) = epic_with(&store, 1);
-    store.register_host_for(HOST_B, "alice");
 
     request_on(&store, ids[0], "mcp").expect("host a wins");
     assert!(request_on(&store, ids[0], "mcp").is_err());

@@ -268,7 +268,7 @@ mod unconnected {
     #[tokio::test]
     async fn subscribing_before_connecting_is_refused_by_name() {
         let error = connector()
-            .subscribe(&SubscriptionRequest::new("ab12", "host-1"))
+            .subscribe(&SubscriptionRequest::new("ab12"))
             .await
             .unwrap_err();
         assert!(error.to_string().contains("before connecting"), "{error}");
@@ -525,7 +525,6 @@ mod unconnected {
             let text = error.to_string();
             assert!(text.contains("not connected"), "{what}: {text}");
         };
-        let host = || "host-1".to_string();
 
         refused(
             "create_epic",
@@ -631,13 +630,6 @@ mod unconnected {
             "close_task",
             caller
                 .close_task(TaskId(1), "operator".to_string())
-                .await
-                .unwrap_err(),
-        );
-        refused(
-            "register_host",
-            caller
-                .register_host(host(), "label".into(), "alice".into())
                 .await
                 .unwrap_err(),
         );

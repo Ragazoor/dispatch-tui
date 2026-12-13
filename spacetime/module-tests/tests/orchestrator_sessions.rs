@@ -12,11 +12,8 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 const HOST: &str = "host-a";
-const OTHER: &str = "host-b";
 
 fn orchestrated(store: &Store) -> i64 {
-    store.register_host_for(HOST, "alice");
-    store.register_host_for(OTHER, "alice");
     let epic = store.create_epic("alice", "E");
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
@@ -70,7 +67,6 @@ fn ensuring_creates_one_row_per_epic_whatever_host_asks() {
 #[test]
 fn ensuring_without_a_switch_is_refused() {
     let store = Store::new();
-    store.register_host_for(HOST, "alice");
     let epic = store.create_epic("alice", "E");
 
     let why = ensure(&store, epic).unwrap_err();

@@ -30,8 +30,6 @@ async fn a_fresh_install_connects_and_mints_its_identities() {
         vec![None],
         "a fresh install has no credential to present"
     );
-    let (host, _label) = db.ensure_host_identity().await.unwrap();
-    assert!(!host.is_empty(), "the host id is minted locally");
     assert_eq!(db.user_identity().await.unwrap().as_deref(), Some("c0ffee"));
     assert_eq!(
         db.user_identity_token().await.unwrap().as_deref(),
@@ -44,7 +42,6 @@ async fn a_fresh_install_connects_and_mints_its_identities() {
         "subscribed exactly once, and before returning"
     );
     assert_eq!(subscribed[0].owner_board, "c0ffee");
-    assert_eq!(subscribed[0].host, host);
 }
 
 /// A first attempt that fails aborts the start, with the attempt's own reason.

@@ -299,9 +299,8 @@ impl SharedTable {
     /// - [`Sentinel::EmptyString`] for everything else. Paths, timestamps,
     ///   urls, tags and identities have no meaningful empty value, and
     ///   `subscriptions.subscriber` already works exactly this way.
-    ///   `hosts.label` is the one that leans on a rule rather than on the type:
-    ///   `host.allium: RenameHost` refuses an empty or whitespace-only label,
-    ///   which is what keeps `""` distinguishable from a name somebody chose.
+    ///   `hosts.label` is no longer written; an older board left it null for
+    ///   a machine it had not named yet.
     ///
     /// # The failure this invites
     ///

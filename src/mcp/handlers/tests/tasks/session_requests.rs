@@ -620,11 +620,8 @@ fn faultable_state_with_rows() -> (
     // applied from the start.
     rows.mark_seeded();
     let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
-    let caller = Arc::new(
-        MemoryReducerCaller::new(rows.clone(), clock.clone())
-            .with_sender("test-user")
-            .with_registered_host(crate::store::MEMORY_HOST_ID, "test-user"),
-    );
+    let caller =
+        Arc::new(MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender("test-user"));
     let identity = Arc::new(SettledIdentity::default());
     identity.settle("test-user");
     let dir = tempfile::tempdir().unwrap();
@@ -634,7 +631,6 @@ fn faultable_state_with_rows() -> (
             caller.clone(),
             identity,
             clock,
-            crate::store::MEMORY_HOST_ID.to_string(),
             dir.keep().as_path(),
         )
         .with_memory_caller(caller.clone()),

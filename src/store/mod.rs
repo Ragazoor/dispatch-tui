@@ -1396,8 +1396,8 @@ pub trait UsageStore: Send + Sync {
 /// so the store could be swapped half at a time. Phases 9 to 11 moved
 /// settings, the knowledge base and usage to the shared side, and Phase 12
 /// made the store mandatory, which left one backend and nothing for a seam to
-/// separate. What stays on this machine — the Host row and the user identity
-/// with its credential (`host.allium`) — is a property of what `Store`'s
+/// separate. What stays on this machine — the user identity with its
+/// credential (`host.allium`) — is a property of what `Store`'s
 /// methods do (they read and write `host.json`), not of which trait declares
 /// them.
 ///
@@ -1406,7 +1406,6 @@ pub trait UsageStore: Send + Sync {
 /// | `tasks`, `task_subagents` | [`TaskCrud`] / [`TaskRead`] |
 /// | `epics` | [`EpicCrud`] / [`EpicRead`] |
 /// | `repo_paths`, `repo_base_branches` | [`RepoConfigStore`] |
-/// | `hosts` | [`HostStore`] |
 /// | `subscriptions` | [`SubscriptionStore`] |
 /// | `settings` | [`SettingsStore`] |
 /// | `learnings` | [`LearningStore`] |
@@ -1424,7 +1423,7 @@ pub trait UsageStore: Send + Sync {
 ///     let _ = db.get_task(TaskId(1)).await;       // TaskRead
 ///     let _ = db.list_epics().await;              // EpicRead
 ///     let _ = db.list_repo_paths().await;         // RepoConfigStore
-///     let _ = db.ensure_host_identity().await;    // HostStore
+///     let _ = db.user_identity().await;           // HostStore
 ///     let _ = db.get_setting_string("k").await; // SettingsStore
 ///     let _ = db.user_identity_token().await;     // IdentityCredentialStore
 /// }
@@ -1609,14 +1608,6 @@ pub struct Store {
     clock: Arc<dyn crate::clock::Clock>,
     /// Runs the git read a repo-path save stamps its GitHub path from.
     runner: Arc<dyn crate::process::ProcessRunner>,
-    /// This machine's `Host` id, resolved once at bootstrap.
-    ///
-    /// Unlike the user identity this is known before any connection — it is
-    /// minted locally on first run and immutable afterwards
-    /// (`host.allium: CreateHostFile`) — so it is a value rather than a cell.
-    /// Requests and dispatches name it, and settings are scoped by it
-    /// (`settings.allium`).
-    host: String,
     /// The data directory whose `host.json` holds this install's identity
     /// (`host.allium: IdentityLivesInHostFile`).
     host_file_dir: std::path::PathBuf,
@@ -1629,13 +1620,11 @@ pub struct Store {
     memory_caller: Option<Arc<crate::sync::memory_caller::MemoryReducerCaller>>,
 }
 
-/// The host id an in-memory handle's writes and host file both carry, and so
-/// the host every poll-owner claim it makes is recorded under.
+/// A host id for a test to stamp on a seeded row, as an older board did.
 #[cfg(any(test, feature = "test-support"))]
 pub const MEMORY_HOST_ID: &str = "test-host";
 
-/// The user identity an in-memory handle writes as, and the owner its host is
-/// registered to.
+/// The user identity an in-memory handle writes as.
 #[cfg(any(test, feature = "test-support"))]
 pub const MEMORY_USER_ID: &str = "test-user";
 
@@ -1649,16 +1638,11 @@ impl Store {
 
     /// A handle over `rows`, writing through `caller`, with this install's
     /// identity in `<data_dir>/host.json`.
-    ///
-    /// `host` is this install's own `Host` id — known before any connection,
-    /// because it is minted locally on first run (`host.allium:
-    /// CreateHostFile`).
     pub fn new(
         rows: Arc<crate::sync::SharedRows>,
         caller: Arc<dyn crate::sync::ReducerCaller>,
         identity: Arc<dyn crate::sync::WriterIdentity>,
         clock: Arc<dyn crate::clock::Clock>,
-        host: String,
         data_dir: &Path,
     ) -> Self {
         Store {
@@ -1667,7 +1651,6 @@ impl Store {
             identity,
             clock,
             runner: Arc::new(crate::process::RealProcessRunner::default()),
-            host,
             host_file_dir: data_dir.to_path_buf(),
             #[cfg(any(test, feature = "test-support"))]
             _memory_host_dir: None,
@@ -1682,17 +1665,10 @@ impl Store {
     #[cfg(any(test, feature = "test-support"))]
     pub fn open_in_memory() -> Result<Self> {
         // Identity lives in a host file, as in production, so the handle gets
-        // a private data directory holding one. It carries the host id the
-        // memory writes settle as, so a claim and an identity read agree.
+        // a private data directory holding one.
         let host_dir = tempfile::tempdir().context("creating the host file directory")?;
         let host_file = crate::host_file::host_file_path(host_dir.path());
-        let identity = crate::host_file::HostIdentity {
-            host_id: MEMORY_HOST_ID.to_string(),
-            label: None,
-            user_identity: None,
-            credential: None,
-            extra: Default::default(),
-        };
+        let identity = crate::host_file::HostIdentity::default();
         std::fs::write(&host_file, serde_json::to_vec(&identity)?)
             .context("writing the test host file")?;
         {
@@ -1876,8 +1852,8 @@ impl Store {
 
     /// A handle over a fresh, private in-process store — one `SharedRows` and
     /// one `MemoryReducerCaller` over it — whose identity lives in
-    /// `<data_dir>/host.json`. The writes settle as a fixed test user and
-    /// host. For a test whose subject is the host file itself; every other
+    /// `<data_dir>/host.json`. The writes settle as a fixed test user. For a
+    /// test whose subject is the host file itself; every other
     /// test wants [`Self::open_in_memory`].
     #[cfg(any(test, feature = "test-support"))]
     pub fn in_memory_with_host_file(data_dir: &Path) -> Self {
@@ -1886,8 +1862,7 @@ impl Store {
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
         let memory = Arc::new(
             s::memory_caller::MemoryReducerCaller::new(rows.clone(), clock.clone())
-                .with_sender(MEMORY_USER_ID)
-                .with_registered_host(MEMORY_HOST_ID, MEMORY_USER_ID),
+                .with_sender(MEMORY_USER_ID),
         );
         // A real connection registers its profile on connect
         // (`people.allium: RegisterUserProfile`); a memory store has no
@@ -1896,14 +1871,7 @@ impl Store {
         let caller: Arc<dyn s::ReducerCaller> = memory.clone();
         let identity = Arc::new(s::SettledIdentity::default());
         identity.settle(MEMORY_USER_ID);
-        let mut db = Self::new(
-            rows,
-            caller,
-            identity,
-            clock,
-            MEMORY_HOST_ID.to_string(),
-            data_dir,
-        );
+        let mut db = Self::new(rows, caller, identity, clock, data_dir);
         // Every memory write lands in the rows at once: the subscription
         // is applied from the start.
         db.rows.mark_seeded();
@@ -1924,8 +1892,7 @@ impl Store {
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
         let memory = Arc::new(
             crate::sync::memory_caller::MemoryReducerCaller::new(store_rows, clock)
-                .with_sender(MEMORY_USER_ID)
-                .with_registered_host(MEMORY_HOST_ID, MEMORY_USER_ID),
+                .with_sender(MEMORY_USER_ID),
         );
         memory.register_user_profile();
         let caller: Arc<dyn crate::sync::ReducerCaller> = memory.clone();
@@ -2089,10 +2056,6 @@ impl Store {
             .memory_caller
             .as_ref()
             .expect("seed_foreign_switch needs an in-memory handle");
-        memory
-            .register_host(host.into(), String::new(), MEMORY_USER_ID.into())
-            .await
-            .expect("registering the other host");
         memory
             .switch_orchestrator_on(epic, None, None)
             .await

@@ -18,7 +18,6 @@ use crate::models::{
     DispatchMode, DispatchOrigin, DispatchRequestId, DispatchRequestState, TaskStatus,
 };
 
-pub(super) const HOST: &str = "host-a";
 const OTHER_HOST: &str = "host-b";
 /// The identity this double's calls are sent as, and the owner of both hosts
 /// above, so its calls may act for either (`store-split.allium`, D11).
@@ -28,10 +27,7 @@ const ME: &str = "c0ffee";
 /// sent as [`ME`].
 fn caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = super::caller();
-    let caller = caller
-        .with_sender(ME)
-        .with_registered_host(HOST, ME)
-        .with_registered_host(OTHER_HOST, ME);
+    let caller = caller.with_sender(ME);
     (caller, rows)
 }
 
@@ -41,9 +37,7 @@ pub(super) fn caller_with_clock() -> (MemoryReducerCaller, Arc<SharedRows>, Arc<
     let clock = Arc::new(FixedClock::new(
         Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
     ));
-    let caller = MemoryReducerCaller::new(rows.clone(), clock.clone())
-        .with_sender(ME)
-        .with_registered_host(HOST, ME);
+    let caller = MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender(ME);
     (caller, rows, clock)
 }
 
@@ -744,7 +738,6 @@ async fn a_request_records_its_caller_as_requested_by() {
 #[tokio::test]
 async fn a_request_for_a_host_another_person_owns_is_written() {
     let (caller, rows) = caller();
-    let caller = caller.with_registered_host("their-host", "beef");
     let task = caller
         .create_task(blank_task(), "operator".to_string())
         .await
@@ -766,7 +759,6 @@ async fn claims_and_reports_are_answered_for_a_host_the_caller_does_not_own() {
         .await
         .unwrap();
     let waiting = request_id(request(&caller, waiting_task, "user", "dispatch").await);
-    let caller = caller.with_registered_host(HOST, "beef");
 
     assert!(caller.claim_dispatch_request(waiting).await.unwrap().won());
     assert!(caller

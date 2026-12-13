@@ -126,7 +126,6 @@ pub mod record_pre_tool_use_reducer;
 pub mod record_session_state_reducer;
 pub mod record_usage_event_reducer;
 pub mod record_user_prompt_submit_reducer;
-pub mod register_host_reducer;
 pub mod regroup_epic_reducer;
 pub mod release_agent_window_reducer;
 pub mod remove_epic_note_reducer;
@@ -371,7 +370,6 @@ pub use record_pre_tool_use_reducer::record_pre_tool_use;
 pub use record_session_state_reducer::record_session_state;
 pub use record_usage_event_reducer::record_usage_event;
 pub use record_user_prompt_submit_reducer::record_user_prompt_submit;
-pub use register_host_reducer::register_host;
 pub use regroup_epic_reducer::regroup_epic;
 pub use release_agent_window_reducer::release_agent_window;
 pub use remove_epic_note_reducer::remove_epic_note;
@@ -786,11 +784,6 @@ pub enum Reducer {
         activity_at: String,
         prompt_at: String,
     },
-    RegisterHost {
-        id: String,
-        label: String,
-        owner: String,
-    },
     RegroupEpic {
         root_id: i64,
     },
@@ -1133,7 +1126,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::RecordSessionState { .. } => "record_session_state",
             Reducer::RecordUsageEvent { .. } => "record_usage_event",
             Reducer::RecordUserPromptSubmit { .. } => "record_user_prompt_submit",
-            Reducer::RegisterHost { .. } => "register_host",
             Reducer::RegroupEpic { .. } => "regroup_epic",
             Reducer::ReleaseAgentWindow { .. } => "release_agent_window",
             Reducer::RemoveEpicNote { .. } => "remove_epic_note",
@@ -1706,15 +1698,6 @@ Reducer::RaiseBoardOrchestratorItem{
                 id: id.clone(),
                 activity_at: activity_at.clone(),
                 prompt_at: prompt_at.clone(),
-}),
-            Reducer::RegisterHost{
-                id,
-                label,
-                owner,
-}             => __sats::bsatn::to_vec(&register_host_reducer::RegisterHostArgs {
-                id: id.clone(),
-                label: label.clone(),
-                owner: owner.clone(),
 }),
             Reducer::RegroupEpic{
                 root_id,

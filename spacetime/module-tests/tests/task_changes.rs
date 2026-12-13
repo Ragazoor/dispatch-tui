@@ -50,7 +50,6 @@ fn a_create_records_who_created_the_task() {
 
 /// The name of an orchestrator the store holds, over `epic` on HOST_A.
 fn orchestrator_over(store: &Store, epic: i64) -> String {
-    store.register_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
@@ -212,7 +211,6 @@ fn an_agents_ready_mark_names_the_agent() {
 #[test]
 fn a_hook_names_the_tasks_own_agent() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let task = store.create("alice", user_task("t", "alice"));
     dispatch_to_running(&store, task);
     let name = agent_of(&store, task);
@@ -232,7 +230,6 @@ fn a_hook_names_the_tasks_own_agent() {
 #[test]
 fn a_start_names_who_asked_and_its_failure_names_the_reactor() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let task = store.create("alice", user_task("t", "alice"));
     store
         .call("alice", |ctx| {
@@ -269,7 +266,6 @@ fn a_start_names_who_asked_and_its_failure_names_the_reactor() {
 #[test]
 fn a_pr_report_names_the_pr_poller() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
     let task = store.create(
         "alice",
         Task {

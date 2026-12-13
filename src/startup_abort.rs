@@ -29,17 +29,9 @@ pub enum StartupAbort {
     SessionUnidentified,
     /// Another process holds the port agents reach the board on.
     AgentPortUnavailable { port: u16 },
-    /// This machine has no label and nobody could be asked for one.
-    /// `startup.allium`'s `AbortWhenTheHostIsUnnamedAndNoOneCanAnswer`.
-    HostUnnamed,
-    /// The host file this machine's Host row lives in is unusable — either
-    /// it exists and could not be read or parsed (and is never overwritten),
-    /// a first run's new one could not be written, or the machine is unnamed
-    /// and a label it was just given could not be written back. All are the
-    /// same broken substrate with the same remedy (repair host.json or its
-    /// directory), which is why one reason covers both rather than a second
-    /// value alongside `HostUnnamed` (which means the identity read fine,
-    /// the store would accept a label, and there simply isn't one yet).
+    /// The host file this install's identity lives in is unusable: it exists
+    /// and could not be read or parsed (and is never overwritten), or a first
+    /// run's new one could not be written.
     /// `startup.allium`'s `AbortWhenTheHostFileIsUnusable`.
     HostIdentityUnavailable,
     /// No store is named and the `spacetime` CLI is not on `PATH`.
