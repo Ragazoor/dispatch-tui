@@ -43,6 +43,5 @@ is exactly one, and every epic has at most one switch and one orchestrator.
   identity keys stay as dead or constant schema, like the workspace columns.
 - Running dispatch from two machines against one store is unsupported. Two
   boards would serve the same request rows.
-- Epic 69750 removes the model step by step
-  (`docs/plans/2026-12-13-remove-multi-machine-plan.md`, "Build order"). Until
-  a step lands, the specs it names still describe the code as it is.
+- Epic 69750 removes the model in numbered steps, one task each. Until a
+  step lands, the specs it names still describe the code as it is.
