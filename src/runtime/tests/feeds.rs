@@ -550,7 +550,7 @@ mod feed_epic_trigger {
         );
         let rows = db.feed_requests().await;
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].host, "owner-host");
+        assert_eq!(rows[0].host, "", "a new row names no host");
     }
 
     #[tokio::test]

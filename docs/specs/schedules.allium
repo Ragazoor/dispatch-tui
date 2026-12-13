@@ -15,7 +15,7 @@
 --           the rules after it); provisioning (dispatch.allium: ProvisionDispatch);
 --           the card and detail rendering (board-visuals.allium: "Schedule
 --           marker"); the MCP argument contracts (mcp-task-tools.allium).
--- Dependencies: Task, Host and core/local_host() from core.allium;
+-- Dependencies: Task and Host from core.allium;
 --               DispatchRequest and DispatchRequestOrigin from
 --               store-split.allium; PhoenixRespawn from tasks.allium.
 --
@@ -187,7 +187,6 @@ rule FireDueTask {
 
     ensures: store_split/DispatchRequested(
         task: task,
-        requester: core/local_host(),
         origin: schedule,
         mode: null
     )

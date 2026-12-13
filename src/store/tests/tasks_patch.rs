@@ -662,10 +662,7 @@ async fn a_request_applies_the_full_claim_and_names_this_host() {
         "the claim runs ahead of provisioning"
     );
     let row = db.dispatch_request(request_id).await.unwrap().unwrap();
-    assert_eq!(
-        row.host, MEMORY_HOST_ID,
-        "the requester is this handle's host"
-    );
+    assert_eq!(row.host, "", "a new row names no host");
 }
 
 #[tokio::test]
@@ -730,9 +727,7 @@ async fn a_task_naming_another_machine_is_requested() {
     let id = subtask(&db, epic.id, "target", TaskStatus::Backlog, Some(1)).await;
     db.patch_task(
         id,
-        &TaskPatch::new()
-            .worktree(Some("/elsewhere/wt"))
-            .host(Some("some-other-machine")),
+        &TaskPatch::new().worktree(Some("/elsewhere/wt")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -785,9 +780,7 @@ async fn a_failed_request_spares_a_provisioned_task() {
     // A worktree landed on the task meanwhile.
     db.patch_task(
         id,
-        &TaskPatch::new()
-            .worktree(Some("/tmp/wt"))
-            .host(Some(MEMORY_HOST_ID)),
+        &TaskPatch::new().worktree(Some("/tmp/wt")),
         &crate::models::ChangeActor::Operator,
     )
     .await

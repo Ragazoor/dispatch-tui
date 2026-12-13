@@ -101,7 +101,6 @@ pub enum BoardSwitchWrite {
 
 fn own_item(
     r: &impl StoreReads,
-    host: &str,
     about: String,
     tried: &str,
     options: Vec<WaitingItemOption>,
@@ -109,7 +108,7 @@ fn own_item(
     if open_own_item(r, &about).is_some() {
         return Ok(BoardSwitchWrite::AlreadyWaiting);
     }
-    let (item, entry) = check_raise_board_item(r, host, &about, tried, &options)?;
+    let (item, entry) = check_raise_board_item(r, &about, tried, &options)?;
     Ok(BoardSwitchWrite::Raise(item, entry))
 }
 
@@ -127,22 +126,20 @@ fn reason_of(reason: &str) -> Result<String, String> {
 pub fn check_board_switch_on(
     r: &impl StoreReads,
     epic_id: i64,
-    host: &str,
     reason: &str,
     limit_full: bool,
 ) -> Result<BoardSwitchWrite, String> {
     let reason = reason_of(reason)?;
-    let row = check_switch_orchestrator_on(r, epic_id, host, None, None)?;
+    let row = check_switch_orchestrator_on(r, epic_id, None, None)?;
     if limit_full {
         return own_item(
             r,
-            host,
             limit_full_about(r, epic_id),
             &reason,
             limit_full_options(),
         );
     }
-    let entry = board_log_entry(host, BOARD_LOG_SWITCHED_ON, 0, epic_id, &reason);
+    let entry = board_log_entry(BOARD_LOG_SWITCHED_ON, 0, epic_id, &reason);
     Ok(BoardSwitchWrite::On(row, entry))
 }
 
@@ -160,7 +157,6 @@ pub fn summary_recorded(r: &impl StoreReads, epic: &Epic) -> bool {
 pub fn check_board_switch_off(
     r: &impl StoreReads,
     epic_id: i64,
-    host: &str,
     restructure: bool,
     reason: &str,
 ) -> Result<BoardSwitchWrite, String> {
@@ -192,7 +188,6 @@ pub fn check_board_switch_off(
     if open {
         return own_item(
             r,
-            host,
             open_items_about(r, epic_id),
             &reason,
             switch_off_options(),
@@ -201,13 +196,12 @@ pub fn check_board_switch_off(
     if done && !summary {
         return own_item(
             r,
-            host,
             no_summary_about(r, epic_id),
             "no orchestrator session ran to record the summary",
             switch_off_options(),
         );
     }
-    let entry = board_log_entry(host, BOARD_LOG_SWITCHED_OFF, 0, epic_id, &reason);
+    let entry = board_log_entry(BOARD_LOG_SWITCHED_OFF, 0, epic_id, &reason);
     Ok(BoardSwitchWrite::Off(switch, entry))
 }
 
@@ -222,7 +216,6 @@ pub fn worked_since_board_restart(o: &Orchestrator) -> bool {
 pub fn check_board_restart_orchestrator(
     r: &impl StoreReads,
     id: i64,
-    host: &str,
 ) -> Result<(Orchestrator, BoardLogEntry), String> {
     let row = own_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
@@ -243,7 +236,7 @@ pub fn check_board_restart_orchestrator(
             row.epic_id
         ));
     }
-    let entry = board_log_entry(host, BOARD_LOG_RESTARTED, 0, row.epic_id, BOARD_RESTARTED_TEXT);
+    let entry = board_log_entry(BOARD_LOG_RESTARTED, 0, row.epic_id, BOARD_RESTARTED_TEXT);
     Ok((
         Orchestrator {
             board_restarted: true,
@@ -331,11 +324,10 @@ fn write_board_switch(ctx: &ReducerContext, write: BoardSwitchWrite) {
 pub fn board_switch_orchestrator_on(
     ctx: &ReducerContext,
     epic_id: i64,
-    host: String,
     reason: String,
     limit_full: bool,
 ) -> Result<(), String> {
-    let write = check_board_switch_on(ctx, epic_id, &host, &reason, limit_full)?;
+    let write = check_board_switch_on(ctx, epic_id, &reason, limit_full)?;
     write_board_switch(ctx, write);
     Ok(())
 }
@@ -344,26 +336,24 @@ pub fn board_switch_orchestrator_on(
 pub fn board_switch_orchestrator_off(
     ctx: &ReducerContext,
     epic_id: i64,
-    host: String,
     restructure: bool,
     reason: String,
 ) -> Result<(), String> {
-    let write = check_board_switch_off(ctx, epic_id, &host, restructure, &reason)?;
+    let write = check_board_switch_off(ctx, epic_id, restructure, &reason)?;
     write_board_switch(ctx, write);
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn board_restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    let (row, entry) = check_board_restart_orchestrator(ctx, id, &host)?;
+pub fn board_restart_orchestrator(ctx: &ReducerContext, id: i64) -> Result<(), String> {
+    let (row, entry) = check_board_restart_orchestrator(ctx, id)?;
     ctx.db.orchestrators().id().update(row);
     insert_board_log(ctx, entry);
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn board_resolve_down_item(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    let _ = host;
+pub fn board_resolve_down_item(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let (item, row) = check_board_resolve_down_item(ctx, id)?;
     ctx.db.waiting_items().id().update(WaitingItem {
         resolved_at: now(ctx),

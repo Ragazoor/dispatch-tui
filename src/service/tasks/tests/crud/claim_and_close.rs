@@ -100,7 +100,7 @@ async fn closing_task_in(db: &Arc<dyn store::TaskStore>, epic_id: EpicId) -> Tas
     let (closing, _) = running_task_with_window(db, Some(epic_id)).await;
     db.patch_task(
         closing,
-        &crate::store::TaskPatch::new().host(Some(crate::store::MEMORY_HOST_ID)),
+        &crate::store::TaskPatch::new(),
         &crate::models::ChangeActor::Operator,
     )
     .await

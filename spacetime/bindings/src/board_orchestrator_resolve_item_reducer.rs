@@ -8,15 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct BoardOrchestratorResolveItemArgs {
     pub id: i64,
-    pub host: String,
 }
 
 impl From<BoardOrchestratorResolveItemArgs> for super::Reducer {
     fn from(args: BoardOrchestratorResolveItemArgs) -> Self {
-        Self::BoardOrchestratorResolveItem {
-            id: args.id,
-            host: args.host,
-        }
+        Self::BoardOrchestratorResolveItem { id: args.id }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait board_orchestrator_resolve_item {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`board_orchestrator_resolve_item:board_orchestrator_resolve_item_then`] to run a callback after the reducer completes.
-    fn board_orchestrator_resolve_item(&self, id: i64, host: String) -> __sdk::Result<()> {
-        self.board_orchestrator_resolve_item_then(id, host, |_, _| {})
+    fn board_orchestrator_resolve_item(&self, id: i64) -> __sdk::Result<()> {
+        self.board_orchestrator_resolve_item_then(id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `board_orchestrator_resolve_item` to run as soon as possible,
@@ -48,7 +44,6 @@ pub trait board_orchestrator_resolve_item {
     fn board_orchestrator_resolve_item_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +55,12 @@ impl board_orchestrator_resolve_item for super::RemoteReducers {
     fn board_orchestrator_resolve_item_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(BoardOrchestratorResolveItemArgs { id, host }, callback)
+            .invoke_reducer_with_callback(BoardOrchestratorResolveItemArgs { id }, callback)
     }
 }

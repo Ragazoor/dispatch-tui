@@ -648,7 +648,7 @@ rule MarkTaskDoneViaMcp {
     -- already detached) closes with nothing to tear down.
 
     -- The tool ASKS and the module closes: one
-    -- close_task call naming this board's host (store-split.allium:
+    -- close_task call (store-split.allium:
     -- RequestCloseTask, X1). In one transaction the module writes Done (a
     -- done -> done re-close keeps the task's completed_at; every other prior
     -- status gets the fresh stamp), clears stop_pending when the task was
@@ -666,7 +666,7 @@ rule MarkTaskDoneViaMcp {
                 reason: reason
             )
         else:
-            split/CloseTaskRequested(task: task, host: core/local_host())
+            split/CloseTaskRequested(task: task)
 
     @guidance
         -- The MCP `task_update` tool's dedicated done-only path. The tool
@@ -1710,8 +1710,8 @@ rule DispatchTaskViaMcp {
 
     -- No mode: the module derives it from the task (store-split.allium:
     -- RequestDispatch), by the same rule dispatch.allium's two entry rules
-    -- encode. The request names this board's host, so this board provisions.
-    ensures: split/DispatchRequested(task: task, requester: core/local_host(), origin: mcp)
+    -- encode.
+    ensures: split/DispatchRequested(task: task, origin: mcp)
 
     @guidance
         -- Returns an error if task.status != backlog.
@@ -2197,12 +2197,12 @@ rule WrapUpViaMcp {
     -- deferred to the single ExitSessionViaMcp call. pr_url travels with
     -- session_exit, not with session_wrap-up.
     --
-    -- The tool ASKS: one request_wrap_up call naming
-    -- this board's host (store-split.allium: RequestWrapUp). For rebase the
-    -- host's board then runs the rebase (pr-workflow.allium: WrapUpRebase);
+    -- The tool ASKS: one request_wrap_up call
+    -- (store-split.allium: RequestWrapUp). For rebase the
+    -- board then runs the rebase (pr-workflow.allium: WrapUpRebase);
     -- for done and pr the module writes the row
     -- already done.
-    ensures: split/WrapUpRequested(task: task, host: core/local_host(), action: action)
+    ensures: split/WrapUpRequested(task: task, action: action)
 
     @guidance
         -- session_wrap-up is the mandatory step before session_exit for ALL three

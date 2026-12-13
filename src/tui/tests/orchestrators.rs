@@ -75,7 +75,6 @@ fn covered_app(board: OrchestrationBoard) -> App {
         epic_task(2, 10, TaskStatus::Running),
     ]);
     app.board.epics = vec![make_epic_with_title(10, "Payments")];
-    app.set_local_host_id(HERE.to_string());
     app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
         Box::new(board),
     )));

@@ -226,7 +226,6 @@ fn an_ingest_update_of_a_missing_task_is_refused() {
     let mut store = crate::sync::memory_caller::feed::TablesIngest {
         caller: &caller,
         tables: &mut tables,
-        host: "laptop".into(),
     };
     let row = dispatch_spacetime_module::Task {
         id: 42,

@@ -2,10 +2,6 @@ use super::*;
 
 /// The host the board orchestrator's row is written under.
 const HOST: &str = "host-a";
-/// Another host a later call names: the row is found without its host
-/// (`core.allium: ExactlyOneBoardOrchestrator`).
-const OTHER: &str = "host-b";
-
 /// A board orchestrator as both sides keep it: the part of the row that is
 /// neither a clock stamp nor the name, which each side picks from its own
 /// clock.
@@ -121,25 +117,23 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
             }};
         }
 
-        let host = HOST.to_string();
-        assert!(both!(start_board_orchestrator_session(host, false)).is_some());
-        assert_eq!(both!(ensure_board_orchestrator(host)), None);
-        assert_eq!(both!(ensure_board_orchestrator(host)), None);
+        assert!(both!(start_board_orchestrator_session(false)).is_some());
+        assert_eq!(both!(ensure_board_orchestrator()), None);
+        assert_eq!(both!(ensure_board_orchestrator()), None);
         wait_for!(board_of(&rows_real).is_some());
-        let other = OTHER.to_string();
-        assert_eq!(both!(ensure_board_orchestrator(other)), None);
+        assert_eq!(both!(ensure_board_orchestrator()), None);
 
-        assert_eq!(both!(start_board_orchestrator_session(other, false)), None);
-        assert!(both!(start_board_orchestrator_session(other, false)).is_some());
-        assert_eq!(both!(end_board_orchestrator_session(other, true)), None);
-        assert_eq!(both!(start_board_orchestrator_session(other, true)), None);
-        assert_eq!(both!(end_board_orchestrator_session(other, true)), None);
-        assert!(both!(start_board_orchestrator_session(other, true)).is_some());
-        assert_eq!(both!(raise_board_orchestrator_down_item(other)), None);
-        assert_eq!(both!(raise_board_orchestrator_down_item(host)), None);
-        assert_eq!(both!(open_board_orchestrator(other)), None);
-        assert_eq!(both!(start_board_orchestrator_session(other, true)), None);
-        assert!(both!(end_board_orchestrator_session(other, false)).is_some());
+        assert_eq!(both!(start_board_orchestrator_session(false)), None);
+        assert!(both!(start_board_orchestrator_session(false)).is_some());
+        assert_eq!(both!(end_board_orchestrator_session(true)), None);
+        assert_eq!(both!(start_board_orchestrator_session(true)), None);
+        assert_eq!(both!(end_board_orchestrator_session(true)), None);
+        assert!(both!(start_board_orchestrator_session(true)).is_some());
+        assert_eq!(both!(raise_board_orchestrator_down_item()), None);
+        assert_eq!(both!(raise_board_orchestrator_down_item()), None);
+        assert_eq!(both!(open_board_orchestrator()), None);
+        assert_eq!(both!(start_board_orchestrator_session(true)), None);
+        assert!(both!(end_board_orchestrator_session(false)).is_some());
 
         wait_for!(log_of(&rows_real).len() == log_of(&rows_mem).len());
         let real_name = name_of(&rows_real);
@@ -282,13 +276,12 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
         mem.align_next_epic_id(epic.0);
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
-        let host = HOST.to_string();
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
-        both!(switch_orchestrator_on(epic, host, none_rule, none_max)).expect("switch on");
-        both!(ensure_orchestrator(epic, host)).expect("ensure");
-        both!(ensure_board_orchestrator(host)).expect("ensure the board orchestrator");
-        both!(start_board_orchestrator_session(host, false)).expect("start it");
+        both!(switch_orchestrator_on(epic, none_rule, none_max)).expect("switch on");
+        both!(ensure_orchestrator(epic)).expect("ensure");
+        both!(ensure_board_orchestrator()).expect("ensure the board orchestrator");
+        both!(start_board_orchestrator_session(false)).expect("start it");
         wait_for!(!rows_real.orchestrators().is_empty() && board_of(&rows_real).is_some());
         let (o_real, o_mem) = (
             rows_real.orchestrators()[0].name.clone(),
@@ -341,33 +334,29 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
         };
 
         let blank = String::from(" ");
-        both!(pass_on_waiting_item(pass_me, host, blank)).expect_err("no reason");
+        both!(pass_on_waiting_item(pass_me, blank)).expect_err("no reason");
         let reason = String::from("no rule covers it");
-        let other = OTHER.to_string();
-        both!(pass_on_waiting_item(pass_me, other, reason)).expect("pass on");
-        both!(pass_on_waiting_item(pass_me, host, reason)).expect_err("passed already");
+        both!(pass_on_waiting_item(pass_me, reason)).expect("pass on");
+        both!(pass_on_waiting_item(pass_me, reason)).expect_err("passed already");
         let (one, rule) = (1_i64, String::from("board.md:3 \"Answer it\""));
         let (none, by) = (String::new(), String::from("board_orchestrator"));
-        both!(answer_waiting_item(by_rule, one, none, by, rule, host)).expect("by rule");
+        both!(answer_waiting_item(by_rule, one, none, by, rule)).expect("by rule");
         let (chat, no_rule) = (String::from("operator_in_board_chat"), String::new());
-        both!(answer_waiting_item(in_chat, one, none, chat, no_rule, host)).expect("in chat");
-        both!(triage_wait_ran_out(untriaged, host)).expect("triage");
-        both!(triage_wait_ran_out(pass_me, other)).expect("passed: nothing");
+        both!(answer_waiting_item(in_chat, one, none, chat, no_rule)).expect("in chat");
+        both!(triage_wait_ran_out(untriaged)).expect("triage");
+        both!(triage_wait_ran_out(pass_me)).expect("passed: nothing");
 
         let (about, tried) = (String::from("limit full"), String::from("the limit is 4"));
-        let own = both!(raise_board_orchestrator_item(other, about, tried, options))
+        let own = both!(raise_board_orchestrator_item(about, tried, options))
             .expect("own item")
             .0[0];
-        both!(pass_on_waiting_item(own, host, reason)).expect_err("own item");
-        both!(triage_wait_ran_out(own, host)).expect_err("own item");
-        both!(board_orchestrator_resolve_item(own, host)).expect_err("unanswered");
-        both!(board_orchestrator_resolve_item(by_rule, host)).expect_err("an epic's item");
-        let (operator, nobody) = (String::from("operator"), String::new());
-        both!(answer_waiting_item(
-            own, one, none, operator, no_rule, nobody
-        ))
-        .expect("operator");
-        both!(board_orchestrator_resolve_item(own, other)).expect("resolve");
+        both!(pass_on_waiting_item(own, reason)).expect_err("own item");
+        both!(triage_wait_ran_out(own)).expect_err("own item");
+        both!(board_orchestrator_resolve_item(own)).expect_err("unanswered");
+        both!(board_orchestrator_resolve_item(by_rule)).expect_err("an epic's item");
+        let operator = String::from("operator");
+        both!(answer_waiting_item(own, one, none, operator, no_rule)).expect("operator");
+        both!(board_orchestrator_resolve_item(own)).expect("resolve");
 
         wait_for!(items_of(&rows_real) == items_of(&rows_mem));
         wait_for!(log_of(&rows_real) == log_of(&rows_mem));

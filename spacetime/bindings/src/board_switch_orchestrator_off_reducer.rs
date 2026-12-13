@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct BoardSwitchOrchestratorOffArgs {
     pub epic_id: i64,
-    pub host: String,
     pub restructure: bool,
     pub reason: String,
 }
@@ -17,7 +16,6 @@ impl From<BoardSwitchOrchestratorOffArgs> for super::Reducer {
     fn from(args: BoardSwitchOrchestratorOffArgs) -> Self {
         Self::BoardSwitchOrchestratorOff {
             epic_id: args.epic_id,
-            host: args.host,
             restructure: args.restructure,
             reason: args.reason,
         }
@@ -42,11 +40,10 @@ pub trait board_switch_orchestrator_off {
     fn board_switch_orchestrator_off(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
     ) -> __sdk::Result<()> {
-        self.board_switch_orchestrator_off_then(epic_id, host, restructure, reason, |_, _| {})
+        self.board_switch_orchestrator_off_then(epic_id, restructure, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `board_switch_orchestrator_off` to run as soon as possible,
@@ -58,7 +55,6 @@ pub trait board_switch_orchestrator_off {
     fn board_switch_orchestrator_off_then(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
 
@@ -72,7 +68,6 @@ impl board_switch_orchestrator_off for super::RemoteReducers {
     fn board_switch_orchestrator_off_then(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
 
@@ -83,7 +78,6 @@ impl board_switch_orchestrator_off for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             BoardSwitchOrchestratorOffArgs {
                 epic_id,
-                host,
                 restructure,
                 reason,
             },

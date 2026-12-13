@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct EndOrchestratorSessionArgs {
     pub id: i64,
-    pub host: String,
     pub died: bool,
 }
 
@@ -16,7 +15,6 @@ impl From<EndOrchestratorSessionArgs> for super::Reducer {
     fn from(args: EndOrchestratorSessionArgs) -> Self {
         Self::EndOrchestratorSession {
             id: args.id,
-            host: args.host,
             died: args.died,
         }
     }
@@ -37,8 +35,8 @@ pub trait end_orchestrator_session {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`end_orchestrator_session:end_orchestrator_session_then`] to run a callback after the reducer completes.
-    fn end_orchestrator_session(&self, id: i64, host: String, died: bool) -> __sdk::Result<()> {
-        self.end_orchestrator_session_then(id, host, died, |_, _| {})
+    fn end_orchestrator_session(&self, id: i64, died: bool) -> __sdk::Result<()> {
+        self.end_orchestrator_session_then(id, died, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `end_orchestrator_session` to run as soon as possible,
@@ -50,7 +48,6 @@ pub trait end_orchestrator_session {
     fn end_orchestrator_session_then(
         &self,
         id: i64,
-        host: String,
         died: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -63,7 +60,6 @@ impl end_orchestrator_session for super::RemoteReducers {
     fn end_orchestrator_session_then(
         &self,
         id: i64,
-        host: String,
         died: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -71,6 +67,6 @@ impl end_orchestrator_session for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(EndOrchestratorSessionArgs { id, host, died }, callback)
+            .invoke_reducer_with_callback(EndOrchestratorSessionArgs { id, died }, callback)
     }
 }

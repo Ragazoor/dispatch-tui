@@ -655,7 +655,7 @@ fn an_orchestrators_name_skips_one_an_agent_holds() {
         ..Store::default()
     };
 
-    let row = check_ensure_orchestrator(&store, 1, "h", 0)
+    let row = check_ensure_orchestrator(&store, 1, 0)
         .unwrap()
         .expect("a new row");
 
@@ -670,7 +670,6 @@ fn an_orchestrators_name_skips_one_another_orchestrator_holds() {
             ..Store::default()
         },
         1,
-        "h1",
         0,
     )
     .unwrap()
@@ -681,7 +680,7 @@ fn an_orchestrators_name_skips_one_another_orchestrator_holds() {
         ..Store::default()
     };
 
-    let row = check_ensure_orchestrator(&store, 2, "h1", 0).unwrap().unwrap();
+    let row = check_ensure_orchestrator(&store, 2, 0).unwrap().unwrap();
 
     assert_eq!(held.name, AGENT_NAMES[0]);
     assert_eq!(row.name, AGENT_NAMES[1]);
@@ -720,7 +719,7 @@ fn switching_on_under_a_broken_chain_is_refused() {
         epics: vec![epic(2, 9, "alice"), epic(3, 2, "alice")],
         ..Store::default()
     };
-    assert!(check_switch_orchestrator_on(&store, 3, "h1", None, None).is_err());
+    assert!(check_switch_orchestrator_on(&store, 3, None, None).is_err());
 }
 
 #[test]
@@ -792,8 +791,8 @@ fn the_view_serves_the_one_board_orchestrator_and_its_whole_log() {
     let store = Store {
         boards: vec![board(2, "", "omar"), board(1, "old-id", "ines")],
         board_log: vec![
-            board_log_entry("old-id", BOARD_LOG_SESSION, 0, 0, "session started"),
-            board_log_entry("", BOARD_LOG_SESSION, 0, 0, "session ended"),
+            board_log_entry(BOARD_LOG_SESSION, 0, 0, "session started"),
+            board_log_entry(BOARD_LOG_SESSION, 0, 0, "session ended"),
         ],
         ..Store::default()
     };
@@ -824,17 +823,11 @@ fn no_second_board_orchestrator_is_created_whatever_the_host() {
         boards: vec![board(1, "old-id", "ines")],
         ..Store::default()
     };
-    assert_eq!(check_ensure_board_orchestrator(&store, "old-id", 0), Ok(None));
-    assert_eq!(check_ensure_board_orchestrator(&store, "new-id", 0), Ok(None));
-    assert_eq!(check_ensure_board_orchestrator(&store, "", 0), Ok(None));
-    let first = check_ensure_board_orchestrator(&Store::default(), "new-id", 0)
+    assert_eq!(check_ensure_board_orchestrator(&store, 0), Ok(None));
+    let first = check_ensure_board_orchestrator(&Store::default(), 0)
         .unwrap()
         .expect("the first row");
-    assert_eq!(first.host, "new-id");
-    let blank = check_ensure_board_orchestrator(&Store::default(), "", 0)
-        .unwrap()
-        .expect("a row under a blank host");
-    assert_eq!(blank.host, "");
+    assert_eq!(first.host, "", "a new row writes no host");
 }
 
 /// B31's down item is told apart from the other own items by its fixed text

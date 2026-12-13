@@ -263,12 +263,11 @@ async fn an_orchestrators_stop_on_dropped_rows_is_still_recorded() {
     use crate::hooks::wire::{HookRequest, HookResponse, ObserveOutcome, OrchestratorEvent};
     let (state, store) = state_and_store();
     let epic = switched_on_epic(&state).await;
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic).await.unwrap();
     let row = state.db.list_orchestrators().await.remove(0);
     state
         .db
-        .start_orchestrator_session(row.id, &host, false)
+        .start_orchestrator_session(row.id, false)
         .await
         .unwrap();
     store.lose_the_connection();

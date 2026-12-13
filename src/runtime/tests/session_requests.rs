@@ -100,7 +100,6 @@ impl SessionRig {
                 task.id,
                 &crate::store::TaskPatch::new()
                     .worktree(Some(WORKTREE))
-                    .host(Some(crate::store::MEMORY_HOST_ID))
                     .tmux_window(Some(&test_tmux_window(&format!("task-{}", task.id.0)))),
                 &crate::models::ChangeActor::Operator,
             )
@@ -203,14 +202,11 @@ async fn the_host_serves_wrap_up_rows_once() {
 async fn a_wrap_up_row_naming_another_host_is_served() {
     let r = session_rig(DispatchScript::finish().no_remote().shared_runner()).await;
     let task = r.running_task().await;
-    let crate::sync::ReducerOutcome::Applied(ids) = crate::sync::ReducerCaller::request_wrap_up(
-        &*r.caller,
-        task,
-        "other-host".into(),
-        "rebase".into(),
-    )
-    .await
-    .unwrap() else {
+    let crate::sync::ReducerOutcome::Applied(ids) =
+        crate::sync::ReducerCaller::request_wrap_up(&*r.caller, task, "rebase".into())
+            .await
+            .unwrap()
+    else {
         panic!("a wrap-up asked as another host must apply");
     };
 

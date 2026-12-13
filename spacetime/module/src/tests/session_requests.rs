@@ -86,7 +86,7 @@ fn the_deadline_is_requested_at_plus_the_timeout_of_the_kind() {
         Ok("2026-09-19 12:35:26.789".to_string())
     );
     assert!(session_request_deadline("wrap_up", "yesterday").is_err());
-    assert!(new_wrap_up_request(1, HOST_A, "rebase", "yesterday").is_err());
+    assert!(new_wrap_up_request(1, "rebase", "yesterday").is_err());
 }
 
 /// `SessionRequestTimesOut` fires at deadline + grace, not at the
@@ -215,11 +215,11 @@ fn a_task_with_an_open_session_request_is_refused() {
 /// wrap-up deadline.
 #[test]
 fn a_rebase_wrap_up_row_is_requested_with_a_deadline() {
-    let row = new_wrap_up_request(1, HOST_A, "rebase", NOW).unwrap();
+    let row = new_wrap_up_request(1, "rebase", NOW).unwrap();
     assert_eq!(row.task_id, 1);
     assert_eq!(row.kind, "wrap_up");
     assert_eq!(row.action, "rebase");
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(row.state, "requested");
     assert_eq!(row.requested_at, NOW);
     assert_eq!(row.claimed_at, "");
@@ -236,7 +236,7 @@ fn a_rebase_wrap_up_row_is_requested_with_a_deadline() {
 #[test]
 fn a_done_or_pr_wrap_up_row_is_written_already_done() {
     for action in ["done", "pr"] {
-        let row = new_wrap_up_request(1, HOST_A, action, NOW).unwrap();
+        let row = new_wrap_up_request(1, action, NOW).unwrap();
         assert_eq!(row.state, "done", "{action}");
         assert_eq!(row.finished_at, NOW, "{action}");
         assert_eq!(row.claimed_at, "", "{action}");
@@ -742,12 +742,12 @@ fn a_done_close_ignores_a_pr_url() {
 // -- ExitSession: the exit_session row -----------------------------------
 
 #[test]
-fn an_exit_session_row_names_the_token_window_and_host() {
+fn an_exit_session_row_names_the_token_and_window_and_no_host() {
     let row = new_exit_session_request(&running_task(), WINDOW, 10, "pr", "https://x/pull/1", NOW).unwrap();
     assert_eq!(row.task_id, 1);
     assert_eq!(row.kind, "exit_session");
     assert_eq!(row.action, "pr");
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(row.state, "requested");
     assert_eq!(row.requested_at, NOW);
     assert_eq!(row.deadline, "2026-10-10 12:00:30.000");
@@ -1049,10 +1049,10 @@ fn a_close_needs_a_teardown_only_for_a_window_or_a_pr_url() {
 
 #[test]
 fn a_close_row_carries_the_window_read_and_no_token_chain_or_pr_url() {
-    let row = new_close_request(&running_task(), WINDOW, HOST_B, NOW).unwrap();
+    let row = new_close_request(&running_task(), WINDOW, NOW).unwrap();
     assert_eq!(row.kind, "close");
     assert_eq!(row.action, "done");
-    assert_eq!(row.host, HOST_A, "the task's own host wins");
+    assert_eq!(row.host, "", "a new row writes no host, whatever the task's");
     assert_eq!(row.state, "requested");
     assert_eq!(row.tmux_window, "task-1");
     assert_eq!(row.wrap_up_request, 0);
@@ -1060,19 +1060,6 @@ fn a_close_row_carries_the_window_read_and_no_token_chain_or_pr_url() {
     assert_eq!(row.pr_url, "");
     assert_eq!(row.requested_at, NOW);
     assert_eq!(row.deadline, session_request_deadline("close", NOW).unwrap());
-}
-
-#[test]
-fn a_close_row_falls_back_to_the_callers_host_when_the_task_has_none() {
-    let hostless = Task {
-        host: String::new(),
-        url: "https://github.com/a/b/pull/1".into(),
-        url_type: "pr".into(),
-        ..running_task()
-    };
-    let row = new_close_request(&hostless, "", HOST_B, NOW).unwrap();
-    assert_eq!(row.host, HOST_B);
-    assert_eq!(row.tmux_window, "");
 }
 
 /// A close row consumes no token: neither a close row nor the open-ness of

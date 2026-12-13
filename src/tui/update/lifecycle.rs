@@ -364,8 +364,8 @@ impl App {
     }
 
     /// This host's reactor provisioned a dispatch request and the module
-    /// recorded it (`store-split.allium: HostReportsDispatched`). The worktree,
-    /// window and host are already written — by the module, not here — so this
+    /// recorded it (`store-split.allium: HostReportsDispatched`). The worktree
+    /// and window are already written — by the module, not here — so this
     /// only brings the board's copy up to date ahead of the next reload, drains
     /// any pending entry, jumps to the agent for quick dispatch, and refreshes
     /// the repository's drift measurement.
@@ -377,16 +377,9 @@ impl App {
         switch_focus: bool,
     ) -> Vec<Command> {
         self.unmark_dispatching(id);
-        let local_host_id = self.local_host_id().map(str::to_string);
         if let Some(task) = self.find_task_mut(id) {
             task.worktree = Some(worktree);
             task.tmux_window = Some(tmux_window.clone());
-            // The module wrote `host` with the worktree (core/Task's
-            // `HostTracksWorktree`); the board's copy follows. `None` only for
-            // an `App` built directly, as tests do.
-            if let Some(local_host_id) = local_host_id {
-                task.host = Some(local_host_id);
-            }
             task.status = TaskStatus::Running;
             task.sub_status = SubStatus::default_for(TaskStatus::Running);
             // The board's copy only: the claim already wrote the stamp to the

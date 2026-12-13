@@ -8,14 +8,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportSessionRequestDoneArgs {
     pub request_id: i64,
-    pub reporter: String,
 }
 
 impl From<ReportSessionRequestDoneArgs> for super::Reducer {
     fn from(args: ReportSessionRequestDoneArgs) -> Self {
         Self::ReportSessionRequestDone {
             request_id: args.request_id,
-            reporter: args.reporter,
         }
     }
 }
@@ -35,8 +33,8 @@ pub trait report_session_request_done {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`report_session_request_done:report_session_request_done_then`] to run a callback after the reducer completes.
-    fn report_session_request_done(&self, request_id: i64, reporter: String) -> __sdk::Result<()> {
-        self.report_session_request_done_then(request_id, reporter, |_, _| {})
+    fn report_session_request_done(&self, request_id: i64) -> __sdk::Result<()> {
+        self.report_session_request_done_then(request_id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_session_request_done` to run as soon as possible,
@@ -48,7 +46,6 @@ pub trait report_session_request_done {
     fn report_session_request_done_then(
         &self,
         request_id: i64,
-        reporter: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,18 +57,12 @@ impl report_session_request_done for super::RemoteReducers {
     fn report_session_request_done_then(
         &self,
         request_id: i64,
-        reporter: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp.invoke_reducer_with_callback(
-            ReportSessionRequestDoneArgs {
-                request_id,
-                reporter,
-            },
-            callback,
-        )
+        self.imp
+            .invoke_reducer_with_callback(ReportSessionRequestDoneArgs { request_id }, callback)
     }
 }

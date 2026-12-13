@@ -6,13 +6,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct FailInterruptedSessionRequestsArgs {
-    pub host: String,
-}
+pub(super) struct FailInterruptedSessionRequestsArgs {}
 
 impl From<FailInterruptedSessionRequestsArgs> for super::Reducer {
     fn from(args: FailInterruptedSessionRequestsArgs) -> Self {
-        Self::FailInterruptedSessionRequests { host: args.host }
+        Self::FailInterruptedSessionRequests
     }
 }
 
@@ -31,8 +29,8 @@ pub trait fail_interrupted_session_requests {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`fail_interrupted_session_requests:fail_interrupted_session_requests_then`] to run a callback after the reducer completes.
-    fn fail_interrupted_session_requests(&self, host: String) -> __sdk::Result<()> {
-        self.fail_interrupted_session_requests_then(host, |_, _| {})
+    fn fail_interrupted_session_requests(&self) -> __sdk::Result<()> {
+        self.fail_interrupted_session_requests_then(|_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `fail_interrupted_session_requests` to run as soon as possible,
@@ -43,7 +41,6 @@ pub trait fail_interrupted_session_requests {
     ///  and its status can be observed with the `callback`.
     fn fail_interrupted_session_requests_then(
         &self,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -54,13 +51,12 @@ pub trait fail_interrupted_session_requests {
 impl fail_interrupted_session_requests for super::RemoteReducers {
     fn fail_interrupted_session_requests_then(
         &self,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(FailInterruptedSessionRequestsArgs { host }, callback)
+            .invoke_reducer_with_callback(FailInterruptedSessionRequestsArgs {}, callback)
     }
 }

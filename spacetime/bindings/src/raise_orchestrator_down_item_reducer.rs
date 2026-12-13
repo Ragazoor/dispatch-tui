@@ -8,15 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct RaiseOrchestratorDownItemArgs {
     pub id: i64,
-    pub host: String,
 }
 
 impl From<RaiseOrchestratorDownItemArgs> for super::Reducer {
     fn from(args: RaiseOrchestratorDownItemArgs) -> Self {
-        Self::RaiseOrchestratorDownItem {
-            id: args.id,
-            host: args.host,
-        }
+        Self::RaiseOrchestratorDownItem { id: args.id }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait raise_orchestrator_down_item {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`raise_orchestrator_down_item:raise_orchestrator_down_item_then`] to run a callback after the reducer completes.
-    fn raise_orchestrator_down_item(&self, id: i64, host: String) -> __sdk::Result<()> {
-        self.raise_orchestrator_down_item_then(id, host, |_, _| {})
+    fn raise_orchestrator_down_item(&self, id: i64) -> __sdk::Result<()> {
+        self.raise_orchestrator_down_item_then(id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `raise_orchestrator_down_item` to run as soon as possible,
@@ -48,7 +44,6 @@ pub trait raise_orchestrator_down_item {
     fn raise_orchestrator_down_item_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +55,12 @@ impl raise_orchestrator_down_item for super::RemoteReducers {
     fn raise_orchestrator_down_item_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(RaiseOrchestratorDownItemArgs { id, host }, callback)
+            .invoke_reducer_with_callback(RaiseOrchestratorDownItemArgs { id }, callback)
     }
 }

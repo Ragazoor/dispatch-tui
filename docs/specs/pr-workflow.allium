@@ -315,7 +315,6 @@ rule PollPrStatus {
                 if read.kind = core/PrCheckOutcome.succeeded:
                     PrStatusReported(
                         task: task,
-                        host: core/local_host(),
                         state: read.state,
                         review_decision: read.review_decision
                     )
@@ -470,7 +469,7 @@ rule PrPollGaveUp {
     requires: PrPollState{task}.gave_up
 
     -- The module writes sub_status = pr_unreachable (ReportPrUnreadable).
-    ensures: PrUnreadableReported(task: task, host: core/local_host(), reason: reason)
+    ensures: PrUnreadableReported(task: task, reason: reason)
     -- Observable output; no rule listens.
     ensures: UserInformed(about: pr_unreachable, task: task)
 
@@ -587,7 +586,7 @@ rule PrClosed {
 }
 
 rule ReportPrStatus {
-    when: PrStatusReported(task, host, state, review_decision)
+    when: PrStatusReported(task, state, review_decision)
 
     -- The raw strings gh printed, in any letter case; review_decision is ""
     -- for a repo without branch protection.
@@ -644,7 +643,7 @@ rule ReportPrStatus {
 }
 
 rule ReportPrUnreadable {
-    when: PrUnreadableReported(task, host, reason)
+    when: PrUnreadableReported(task, reason)
 
     -- The task as the report finds it, before this write.
     let in_review_with_pr = task.status = review and task.url.url_type = pr
@@ -772,13 +771,12 @@ rule WrapUpRebase {
 
     ensures:
         if outcome.rebased:
-            split/SessionRequestDone(request: request, reporter: core/local_host())
+            split/SessionRequestDone(request: request)
         else:
             -- conflict is true only for a genuine textual rebase conflict;
             -- the module then sets the conflict sub_status (FinishTaskConflict).
             split/SessionRequestFailed(
                 request: request,
-                reporter: core/local_host(),
                 reason: outcome.message,
                 conflict: outcome.conflict
             )
@@ -904,7 +902,7 @@ rule WrapUpRebase {
 }
 
 rule WrapUpPr {
-    when: split/WrapUpRequested(task, host, action)
+    when: split/WrapUpRequested(task, action)
 
     requires: action = pr
     -- Applies only to a request the module accepts: store-split.allium's
@@ -968,7 +966,7 @@ rule WrapUpPr {
 }
 
 rule WrapUpDone {
-    when: split/WrapUpRequested(task, host, action)
+    when: split/WrapUpRequested(task, action)
 
     requires: action = done
     -- As WrapUpPr: only an accepted request; store-split.allium's
@@ -1209,11 +1207,10 @@ rule ExitSessionTeardown {
 
     ensures:
         if outcome.gone:
-            split/SessionRequestDone(request: request, reporter: core/local_host())
+            split/SessionRequestDone(request: request)
         else:
             split/SessionRequestFailed(
                 request: request,
-                reporter: core/local_host(),
                 reason: outcome.message,
                 conflict: false
             )
@@ -1344,6 +1341,6 @@ surface PrReportReducers {
     facing _: core/StoreClient
 
     provides:
-        PrStatusReported(task, host, state, review_decision)
-        PrUnreadableReported(task, host, reason)
+        PrStatusReported(task, state, review_decision)
+        PrUnreadableReported(task, reason)
 }

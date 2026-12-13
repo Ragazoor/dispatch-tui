@@ -8,14 +8,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ClaimSessionRequestArgs {
     pub request_id: i64,
-    pub host: String,
 }
 
 impl From<ClaimSessionRequestArgs> for super::Reducer {
     fn from(args: ClaimSessionRequestArgs) -> Self {
         Self::ClaimSessionRequest {
             request_id: args.request_id,
-            host: args.host,
         }
     }
 }
@@ -35,8 +33,8 @@ pub trait claim_session_request {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`claim_session_request:claim_session_request_then`] to run a callback after the reducer completes.
-    fn claim_session_request(&self, request_id: i64, host: String) -> __sdk::Result<()> {
-        self.claim_session_request_then(request_id, host, |_, _| {})
+    fn claim_session_request(&self, request_id: i64) -> __sdk::Result<()> {
+        self.claim_session_request_then(request_id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `claim_session_request` to run as soon as possible,
@@ -48,7 +46,6 @@ pub trait claim_session_request {
     fn claim_session_request_then(
         &self,
         request_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +57,12 @@ impl claim_session_request for super::RemoteReducers {
     fn claim_session_request_then(
         &self,
         request_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(ClaimSessionRequestArgs { request_id, host }, callback)
+            .invoke_reducer_with_callback(ClaimSessionRequestArgs { request_id }, callback)
     }
 }

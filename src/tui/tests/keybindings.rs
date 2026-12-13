@@ -378,7 +378,6 @@ fn with_reparent_picker() -> App {
 /// first: option 1 picked, or with `writing` "ab" typed.
 fn inbox_app(writing: bool) -> App {
     let mut app = App::new(vec![]);
-    app.set_local_host_id("here".to_string());
     let item = |id| crate::models::WaitingItem {
         id,
         epic_id: None,

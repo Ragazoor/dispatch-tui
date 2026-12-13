@@ -164,8 +164,7 @@ async fn the_read_shows_its_state_the_orchestrators_and_the_open_items() {
         .switch_orchestrator_on(epic, None, None)
         .await
         .unwrap();
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic).await.unwrap();
     let orchestrator = state.db.list_orchestrators().await.remove(0).name;
     let raised = tool_as(
         &state,
@@ -371,8 +370,7 @@ async fn an_item_of_an_epic(state: &Arc<McpState>) -> (String, i64) {
         .switch_orchestrator_on(epic, None, None)
         .await
         .unwrap();
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic).await.unwrap();
     let orchestrator = state.db.list_orchestrators().await.remove(0).name;
     let item = state
         .db

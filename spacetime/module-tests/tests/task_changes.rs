@@ -52,11 +52,11 @@ fn a_create_records_who_created_the_task() {
 fn orchestrator_over(store: &Store, epic: i64) -> String {
     store.register_host_for(HOST_A, "alice");
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST_A.into(), None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {
-            ensure_orchestrator(ctx, epic, HOST_A.to_string())
+            ensure_orchestrator(ctx, epic)
         })
         .expect("ensure");
     store
@@ -214,7 +214,7 @@ fn a_hook_names_the_tasks_own_agent() {
     let store = Store::new();
     store.register_host_for(HOST_A, "alice");
     let task = store.create("alice", user_task("t", "alice"));
-    dispatch_to_running(&store, task, HOST_A);
+    dispatch_to_running(&store, task);
     let name = agent_of(&store, task);
     store
         .call("alice", |ctx| {
@@ -239,7 +239,6 @@ fn a_start_names_who_asked_and_its_failure_names_the_reactor() {
             request_dispatch(
                 ctx,
                 task,
-                HOST_A.into(),
                 "mcp".into(),
                 String::new(),
                 agent_actor("ismail4"),
@@ -254,12 +253,12 @@ fn a_start_names_who_asked_and_its_failure_names_the_reactor() {
         .expect("the request");
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, request.id, HOST_A.into())
+            claim_dispatch_request(ctx, request.id)
         })
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_dispatch_failed(ctx, request.id, HOST_A.into(), "no worktree".into())
+            report_dispatch_failed(ctx, request.id, "no worktree".into())
         })
         .expect("fail");
     let recorded = changes(&store, task);
@@ -279,7 +278,7 @@ fn a_pr_report_names_the_pr_poller() {
             ..user_task("t", "alice")
         },
     );
-    dispatch_to_running(&store, task, HOST_A);
+    dispatch_to_running(&store, task);
     store
         .call("alice", |ctx| {
             patch_task(
@@ -292,7 +291,7 @@ fn a_pr_report_names_the_pr_poller() {
         .expect("review");
     store
         .call("alice", |ctx| {
-            report_pr_status(ctx, task, HOST_A.into(), "MERGED".into(), String::new())
+            report_pr_status(ctx, task, "MERGED".into(), String::new())
         })
         .expect("report");
     assert!(changes(&store, task).contains(&change(
@@ -311,7 +310,7 @@ fn a_close_names_its_caller() {
     let actor = orchestrator_actor(&orchestrator_over(&store, epic));
     store
         .call("alice", |ctx| {
-            close_task(ctx, task, HOST_A.into(), actor.clone())
+            close_task(ctx, task, actor.clone())
         })
         .expect("close");
     assert!(changes(&store, task).contains(&change("status", "backlog", "done", &actor)));

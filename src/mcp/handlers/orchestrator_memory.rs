@@ -620,8 +620,7 @@ pub(super) async fn handle_orchestrator_restart(
             Err(e) => write_err(id, e),
         };
     }
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
-    match state.db.restart_orchestrator(o.id, &host).await {
+    match state.db.restart_orchestrator(o.id).await {
         Ok(()) => {
             state.notify_epic_changed(covering.id);
             text(

@@ -174,7 +174,7 @@ value LearningCaller {
 ------------------------------------------------------------
 
 rule WrapUpRateLearningNudge {
-    when: split/WrapUpRequested(task, host, action)
+    when: split/WrapUpRequested(task, action)
 
     requires: action = pr
 

@@ -821,8 +821,7 @@ rule RegisterHostOnConnect {
         -- creates it, offline, before any connection is attempted. What does
         -- not yet exist, the first time this rule fires, is the STORE's copy
         -- of it — core/Hosts is a registry the moment a second machine shares
-        -- a store (core/Host's ExactlyOneLocalHost commentary already says
-        -- so), and a row that only ever reached this machine's own disk is
+        -- a store, and a row that only ever reached this machine's own disk is
         -- not one a colleague's board can look up. This rule is what makes
         -- that copy exist; it is not what makes the row exist. Contrast
         -- BoardWritesThroughTheStore, which sends a row whose creation and

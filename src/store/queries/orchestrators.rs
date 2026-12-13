@@ -108,16 +108,13 @@ impl super::super::OrchestratorStore for Store {
             .map_err(|e| super::unreadable("orchestrator", name, &e))
     }
 
-    async fn ensure_orchestrator(&self, epic: EpicId, host: &str) -> Result<()> {
-        self.caller
-            .ensure_orchestrator(epic, host.to_string())
-            .await?
-            .applied()
+    async fn ensure_orchestrator(&self, epic: EpicId) -> Result<()> {
+        self.caller.ensure_orchestrator(epic).await?.applied()
     }
 
-    async fn start_orchestrator_session(&self, id: i64, host: &str, resumed: bool) -> Result<()> {
+    async fn start_orchestrator_session(&self, id: i64, resumed: bool) -> Result<()> {
         self.caller
-            .start_orchestrator_session(id, host.to_string(), resumed)
+            .start_orchestrator_session(id, resumed)
             .await?
             .applied()
     }
@@ -150,31 +147,25 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn ensure_board_orchestrator(&self) -> Result<()> {
-        self.caller
-            .ensure_board_orchestrator(self.host.clone())
-            .await?
-            .applied()
+        self.caller.ensure_board_orchestrator().await?.applied()
     }
 
     async fn start_board_orchestrator_session(&self, resumed: bool) -> Result<()> {
         self.caller
-            .start_board_orchestrator_session(self.host.clone(), resumed)
+            .start_board_orchestrator_session(resumed)
             .await?
             .applied()
     }
 
     async fn end_board_orchestrator_session(&self, died: bool) -> Result<()> {
         self.caller
-            .end_board_orchestrator_session(self.host.clone(), died)
+            .end_board_orchestrator_session(died)
             .await?
             .applied()
     }
 
     async fn open_board_orchestrator(&self) -> Result<()> {
-        self.caller
-            .open_board_orchestrator(self.host.clone())
-            .await?
-            .applied()
+        self.caller.open_board_orchestrator().await?.applied()
     }
 
     async fn board_orchestrator_turn_completed(&self, name: &str) -> Result<()> {
@@ -186,7 +177,7 @@ impl super::super::OrchestratorStore for Store {
 
     async fn raise_board_orchestrator_down_item(&self) -> Result<()> {
         self.caller
-            .raise_board_orchestrator_down_item(self.host.clone())
+            .raise_board_orchestrator_down_item()
             .await?
             .applied()
     }
@@ -198,7 +189,7 @@ impl super::super::OrchestratorStore for Store {
         limit_full: bool,
     ) -> Result<()> {
         self.caller
-            .board_switch_orchestrator_on(epic.0, self.host.clone(), reason.to_string(), limit_full)
+            .board_switch_orchestrator_on(epic.0, reason.to_string(), limit_full)
             .await?
             .applied()
     }
@@ -210,28 +201,17 @@ impl super::super::OrchestratorStore for Store {
         reason: &str,
     ) -> Result<()> {
         self.caller
-            .board_switch_orchestrator_off(
-                epic.0,
-                self.host.clone(),
-                restructure,
-                reason.to_string(),
-            )
+            .board_switch_orchestrator_off(epic.0, restructure, reason.to_string())
             .await?
             .applied()
     }
 
     async fn board_restart_orchestrator(&self, id: i64) -> Result<()> {
-        self.caller
-            .board_restart_orchestrator(id, self.host.clone())
-            .await?
-            .applied()
+        self.caller.board_restart_orchestrator(id).await?.applied()
     }
 
     async fn board_resolve_down_item(&self, id: i64) -> Result<()> {
-        self.caller
-            .board_resolve_down_item(id, self.host.clone())
-            .await?
-            .applied()
+        self.caller.board_resolve_down_item(id).await?.applied()
     }
 
     async fn orchestrator_log_of_epic(&self, epic: EpicId) -> Vec<OrchestratorLogEntry> {
@@ -325,9 +305,9 @@ impl super::super::OrchestratorStore for Store {
         one_id(&ids, "waiting item")
     }
 
-    async fn raise_orchestrator_down_item(&self, id: i64, host: &str) -> Result<()> {
+    async fn raise_orchestrator_down_item(&self, id: i64) -> Result<()> {
         self.caller
-            .raise_orchestrator_down_item(id, host.to_string())
+            .raise_orchestrator_down_item(id)
             .await?
             .applied()
     }
@@ -369,10 +349,6 @@ impl super::super::OrchestratorStore for Store {
                 );
             }
         }
-        let host = match by {
-            crate::models::AnsweredBy::Operator => String::new(),
-            _ => self.host.clone(),
-        };
         self.caller
             .answer_waiting_item(
                 id,
@@ -380,7 +356,6 @@ impl super::super::OrchestratorStore for Store {
                 text.unwrap_or_default().to_string(),
                 by.as_str().to_string(),
                 rule.unwrap_or_default().to_string(),
-                host,
             )
             .await?
             .applied()
@@ -388,7 +363,7 @@ impl super::super::OrchestratorStore for Store {
 
     async fn pass_on_waiting_item(&self, id: i64, reason: &str) -> Result<()> {
         self.caller
-            .pass_on_waiting_item(id, self.host.clone(), reason.to_string())
+            .pass_on_waiting_item(id, reason.to_string())
             .await?
             .applied()
     }
@@ -401,12 +376,7 @@ impl super::super::OrchestratorStore for Store {
     ) -> Result<i64> {
         let ids = self
             .caller
-            .raise_board_orchestrator_item(
-                self.host.clone(),
-                about.to_string(),
-                tried.to_string(),
-                options.to_vec(),
-            )
+            .raise_board_orchestrator_item(about.to_string(), tried.to_string(), options.to_vec())
             .await?
             .into_result()?;
         one_id(&ids, "waiting item")
@@ -414,16 +384,13 @@ impl super::super::OrchestratorStore for Store {
 
     async fn board_orchestrator_resolve_item(&self, id: i64) -> Result<()> {
         self.caller
-            .board_orchestrator_resolve_item(id, self.host.clone())
+            .board_orchestrator_resolve_item(id)
             .await?
             .applied()
     }
 
     async fn triage_wait_ran_out(&self, id: i64) -> Result<()> {
-        self.caller
-            .triage_wait_ran_out(id, self.host.clone())
-            .await?
-            .applied()
+        self.caller.triage_wait_ran_out(id).await?.applied()
     }
 
     async fn write_epic_note(&self, name: &str, text: &str) -> Result<i64> {
@@ -455,18 +422,15 @@ impl super::super::OrchestratorStore for Store {
             .applied()
     }
 
-    async fn end_orchestrator_session(&self, id: i64, host: &str, died: bool) -> Result<()> {
+    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<()> {
         self.caller
-            .end_orchestrator_session(id, host.to_string(), died)
+            .end_orchestrator_session(id, died)
             .await?
             .applied()
     }
 
-    async fn restart_orchestrator(&self, id: i64, host: &str) -> Result<()> {
-        self.caller
-            .restart_orchestrator(id, host.to_string())
-            .await?
-            .applied()
+    async fn restart_orchestrator(&self, id: i64) -> Result<()> {
+        self.caller.restart_orchestrator(id).await?.applied()
     }
 
     async fn orchestrator_turn_completed(&self, name: &str) -> Result<()> {

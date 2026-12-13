@@ -856,12 +856,12 @@ rule DispatchTask {
 
     -- This rule only ASKS. The claim (backlog ->
     -- running, the seeded stamp, the subagent reset) and the request row are
-    -- one module transaction (store-split.allium: RequestDispatch), and the
-    -- request names this machine as its host, always. The worktree, the tmux
-    -- window and the launch follow when this host's board claims the row
+    -- one module transaction (store-split.allium: RequestDispatch). The
+    -- worktree, the tmux window and the launch follow when the board claims
+    -- the row
     -- (ProvisionDispatch below). The requires above are checked again by
     -- the module.
-    ensures: split/DispatchRequested(task: task, requester: core/local_host(), origin: user, mode: dispatch)
+    ensures: split/DispatchRequested(task: task, origin: user, mode: dispatch)
 
     @guidance
         -- MCP task_dispatch emits DispatchRequested without a mode and lets
@@ -910,48 +910,20 @@ rule ProvisionDispatch {
                 AgentLaunched(task: task, mode: quick)
             else:
                 AgentLaunched(task: task, mode: standard)
-        -- Reported to the module, which writes task.worktree, tmux_window and
-        -- host (store-split.allium: HostReportsDispatched). Any failure on
+        -- Reported to the module, which writes task.worktree and tmux_window
+        -- (store-split.allium: HostReportsDispatched). Any failure on
         -- the way is rolled back here and reported instead as
-        -- DispatchProvisioningFailed(request, reporter, reason)
+        -- DispatchProvisioningFailed(request, reason)
         -- (store-split.allium: HostReportsDispatchFailed).
         -- reused_worktree is whether the worktree directory already existed,
         -- measured before acting, and was reused rather than created (see
         -- WorktreeProvisioner: WorktreeExistenceIsOneQuestion).
         split/DispatchProvisioned(
             request: request,
-            reporter: core/local_host(),
             worktree: worktree,
             tmux_window: window,
             reused_worktree: existed_before_provisioning(worktree.path)
         )
-
-    -- THE HOST IS FIXED BEFORE ANYTHING IS PROVISIONED, and that ordering
-    -- is the whole reason the host stamp needs no degraded arm.
-    --
-    -- The tempting shape is to read this install's Host id at the write that
-    -- records task.worktree/tmux_window, next to the value it stamps. That shape
-    -- is wrong, because by then the agent is
-    -- launched and the worktree is a real directory: a failed read leaves the
-    -- only two options both bad — withhold the write and orphan a provisioned
-    -- worktree, or record task.worktree with task.host null, which
-    -- HostTracksWorktree forbids.
-    --
-    -- The host is a field of the request row, written by
-    -- the module when the request is made, and the module stamps task.host
-    -- from it when the dispatched report lands (store-split.allium:
-    -- HostReportsDispatched). The row names the requesting machine, and only
-    -- that machine's board provisions it (the requires above), so the stamp
-    -- names the machine whose disk holds the directory. The requester's id
-    -- comes from where it always has: every process resolves this install's
-    -- Host id once, before it builds its store handle -- a board at launch
-    -- (MintHostIdentity, host.allium; a launch whose identity cannot be read
-    -- or written stops before the first frame, startup.allium:
-    -- AbortWhenTheHostIdentityStoreIsUnusable), a one-shot command from the
-    -- host file it refuses to run without (cli.allium:
-    -- CliCommandsNeedAHostFile). So no entry point reaches a dispatch without
-    -- a host, and one source means the claim's gate and the stamp cannot name
-    -- two different hosts.
 
     -- WHAT THE LAUNCHED AGENT READS IS NOT SPECIFIED HERE. The prompt skeleton,
     -- the design step a no-plan prompt names and the rule that no trailing line
@@ -992,7 +964,6 @@ rule StoredWorktreeOutsideItsScopeIsRefused {
 
     ensures: split/DispatchProvisioningFailed(
         request: request,
-        reporter: core/local_host(),
         reason: stored_worktree_out_of_scope_reason(request.task)
     )
 
@@ -1024,7 +995,6 @@ rule ProvisioningNeedsARepoPath {
 
     ensures: split/DispatchProvisioningFailed(
         request: request,
-        reporter: core/local_host(),
         reason: "Repository path is not set. Edit the task (press 'e') to set it before dispatching."
     )
 
@@ -1043,7 +1013,6 @@ rule ProvisioningStopsAtTheDeadline {
 
     ensures: split/DispatchProvisioningFailed(
         request: request,
-        reporter: core/local_host(),
         reason: "deadline passed"
     )
 
@@ -1085,7 +1054,7 @@ rule DispatchResearchTask {
     -- ProvisionDispatch's, which reads research from the row. A research
     -- agent runs in a worktree on one machine exactly like any other agent;
     -- nothing about the mode changes who owns the directory.
-    ensures: split/DispatchRequested(task: task, requester: core/local_host(), origin: user, mode: research)
+    ensures: split/DispatchRequested(task: task, origin: user, mode: research)
 
     @guidance
         -- Research mode: the agent investigates the topic in the task
@@ -1291,13 +1260,6 @@ rule RetryFresh {
         if task.worktree != null:
             not exists task.worktree
     ensures: task.worktree = null
-    -- The worktree is gone, so the host goes with it: core/Task's
-    -- HostTracksWorktree invariant pairs the two fields in BOTH directions,
-    -- and a host left behind on a worktree-less task would claim ownership of
-    -- a directory that no longer exists. The re-dispatch that follows stamps
-    -- it again from scratch (DispatchTask), which is the correct sequence
-    -- whether or not the same machine runs both halves.
-    ensures: task.host = null
     ensures: current_agent(task).tmux_window = null
     ensures: task.status = backlog
     ensures: task.sub_status = default_sub_status(backlog)

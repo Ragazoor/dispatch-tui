@@ -84,7 +84,6 @@ fn inbox_app(items: Vec<WaitingItem>) -> App {
         make_epic_with_title(10, "Payments"),
         make_epic_with_title(20, "Search"),
     ];
-    app.set_local_host_id(HERE.to_string());
     refresh(
         &mut app,
         OrchestrationBoard {
@@ -371,7 +370,6 @@ fn the_segment_counts_waiting_down_and_slots() {
         epic_task(2, 20, TaskStatus::Backlog),
     ]);
     app.board.epics = vec![make_epic(10), make_epic(20)];
-    app.set_local_host_id(HERE.to_string());
     refresh(
         &mut app,
         OrchestrationBoard {
@@ -417,7 +415,6 @@ fn the_segment_counts_waiting_down_and_slots() {
 #[test]
 fn the_segment_opens_with_the_board_orchestrators_name_and_state() {
     let mut app = App::new(vec![]);
-    app.set_local_host_id(HERE.to_string());
     refresh(
         &mut app,
         OrchestrationBoard {
@@ -449,7 +446,6 @@ fn the_segment_opens_with_the_board_orchestrators_name_and_state() {
 #[test]
 fn the_segment_leaves_out_parts_at_zero() {
     let mut app = App::new(vec![]);
-    app.set_local_host_id(HERE.to_string());
     let row = status_row(&mut app, 120);
     assert!(row.ends_with(" 0/4"), "{row}");
     assert!(!row.contains("waiting") && !row.contains("down"), "{row}");
@@ -460,7 +456,6 @@ fn the_segment_leaves_out_parts_at_zero() {
 #[test]
 fn a_dialog_prompt_wins_over_the_segment() {
     let mut app = App::new(vec![]);
-    app.set_local_host_id(HERE.to_string());
     refresh(
         &mut app,
         OrchestrationBoard {
@@ -541,7 +536,6 @@ fn answered_by_board(mut i: WaitingItem, rule: &str) -> WaitingItem {
 fn the_board_orchestrators_answers_are_listed_last_with_their_rule() {
     let mut app = App::new(vec![]);
     app.board.epics = vec![make_epic_with_title(10, "Payments")];
-    app.set_local_host_id(HERE.to_string());
     refresh(
         &mut app,
         OrchestrationBoard {
@@ -596,7 +590,6 @@ fn the_answered_group_has_a_header_before_the_row_exists() {
 fn a_passed_on_item_shows_its_reason() {
     let mut app = App::new(vec![]);
     app.board.epics = vec![make_epic_with_title(10, "Payments")];
-    app.set_local_host_id(HERE.to_string());
     refresh(
         &mut app,
         OrchestrationBoard {

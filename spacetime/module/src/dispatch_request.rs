@@ -38,8 +38,8 @@ pub struct DispatchRequest {
     /// exit-session and close requests are rows of `session_request`, not further
     /// values here (D1).
     pub kind: String,
-    /// The machine that asked for this request (D2). Written, never compared.
-    /// Indexed: the views read every row through this index.
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared. Indexed: the views read every row through this index.
     #[index(btree)]
     pub host: String,
     /// `dispatch`, `research` or `quick` (D3), fixed when the row is written.
@@ -184,7 +184,6 @@ pub fn dispatch_request_backstop_due_micros(requested_at_micros: i64) -> i64 {
 /// `RequestDispatch`'s `DispatchRequest.created(...)`.
 pub fn new_dispatch_request(
     task_id: i64,
-    host: &str,
     mode: &str,
     origin: &str,
     now: &str,
@@ -192,7 +191,6 @@ pub fn new_dispatch_request(
     Ok(DispatchRequest {
         task_id,
         kind: DISPATCH_REQUEST_KIND.into(),
-        host: host.into(),
         mode: mode.into(),
         origin: origin.into(),
         state: DISPATCH_REQUESTED.into(),
@@ -302,14 +300,6 @@ pub fn validate_host_registration(
     Ok(())
 }
 
-/// A request, a claim or a report names the board that sends it.
-pub fn require_named_host(host: &str) -> Result<(), String> {
-    if host.trim().is_empty() {
-        return Err("a request, a claim or a report must name its host".into());
-    }
-    Ok(())
-}
-
 /// `HostClaimsDispatch`'s `requires`.
 pub fn validate_dispatch_request_claim(row: &DispatchRequest) -> Result<(), String> {
     let id = row.id;
@@ -385,15 +375,13 @@ pub fn dispatched_request_row(
     }
 }
 
-/// `HostReportsDispatched`'s writes to the task: the worktree and the host
-/// paired with the worktree (`HostTracksWorktree`). The window is the current
-/// agent's, written beside it. A launch of any origin consumes a pending
+/// `HostReportsDispatched`'s writes to the task: the worktree. The window is
+/// the current agent's, written beside it. A launch of any origin consumes a pending
 /// scheduled run and clears a recorded failure
 /// (`schedules.allium: DispatchConsumesTheDueTime`).
 pub fn apply_dispatched_to_task(task: Task, row: &DispatchRequest) -> Task {
     Task {
         worktree: row.worktree.clone(),
-        host: row.host.clone(),
         next_due: String::new(),
         schedule_error: String::new(),
         updated_at: row.finished_at.clone(),
@@ -449,16 +437,6 @@ pub fn launch_given_up_by(prior_status: &str, status: &str) -> Option<&'static s
     (prior_status != status)
         .then(|| launch_given_up_in(status))
         .flatten()
-}
-
-/// `HandMoveReleasesAWindowTheBoardDidNotSee`'s host for the kill: the task's
-/// own, else the one the call names (`update_task`'s). `None` when neither is
-/// known, which leaves the window where it is: clearing it with no host to kill
-/// it would orphan it.
-pub fn window_release_host<'a>(task_host: &'a str, call_host: Option<&'a str>) -> Option<&'a str> {
-    Some(task_host)
-        .filter(|h| !h.is_empty())
-        .or(call_host.filter(|h| !h.is_empty()))
 }
 
 /// `GivingUpTheLaunchCancelsTheDispatch`'s selection: the requests still
@@ -621,8 +599,8 @@ pub(crate) fn fail_waiting_dispatch_requests_of(
 
 // -- Reducers -----------------------------------------------------------------
 
-/// `RequestDispatch`: claim the task and write a `requested` row on the
-/// requester's host, with its backstop timer, in one transaction. `mode` `""`
+/// `RequestDispatch`: claim the task and write a `requested` row, with its
+/// backstop timer, in one transaction. `mode` `""`
 /// derives it (D3).
 ///
 /// A refusal is ORDINARY, as with a lost claim: it is how a caller
@@ -631,12 +609,10 @@ pub(crate) fn fail_waiting_dispatch_requests_of(
 pub fn request_dispatch(
     ctx: &ReducerContext,
     task_id: i64,
-    requester: String,
     origin: String,
     mode: String,
     actor: String,
 ) -> Result<(), String> {
-    require_named_host(&requester)?;
     validate_actor(ctx, &actor)?;
     validate_dispatch_origin(&origin)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
@@ -644,7 +620,7 @@ pub fn request_dispatch(
     };
     check_dispatch_request(ctx, &task, &origin, &now(ctx))?;
     let mode = choose_dispatch_mode(&task, &mode)?;
-    create_dispatch_request(ctx, task, &requester, mode, &origin, &actor)
+    create_dispatch_request(ctx, task, mode, &origin, &actor)
 }
 
 /// The writes of `RequestDispatch` once every `requires` has passed: claim the
@@ -655,7 +631,6 @@ pub fn request_dispatch(
 fn create_dispatch_request(
     ctx: &ReducerContext,
     task: Task,
-    requester: &str,
     mode: &str,
     origin: &str,
     actor: &str,
@@ -667,7 +642,7 @@ fn create_dispatch_request(
     let claimed = apply_dispatch_claim(task, &stamp);
     write_task(ctx, claimed.clone(), actor)?;
     // agents.allium: StartAgentOnFreshLaunch, in the claim's transaction.
-    start_agent_on_fresh_launch(&mut AgentTables(ctx), &claimed, requester, mode);
+    start_agent_on_fresh_launch(&mut AgentTables(ctx), &claimed, mode);
     delete_all_subagents(ctx, task_id);
     // The epic status rollup for the claimed task's epic chain, in this
     // reducer (`RequestDispatch`), like every later move of the request.
@@ -675,7 +650,7 @@ fn create_dispatch_request(
 
     let row = ctx.db.dispatch_requests().insert(DispatchRequest {
         requested_by: caller_identity(ctx),
-        ..new_dispatch_request(task_id, requester, mode, origin, &stamp)?
+        ..new_dispatch_request(task_id, mode, origin, &stamp)?
     });
     let due = dispatch_request_backstop_due_micros(ctx.timestamp.to_micros_since_unix_epoch());
     ctx.db
@@ -688,15 +663,10 @@ fn create_dispatch_request(
     Ok(())
 }
 
-/// `HostClaimsDispatch`: the row's host takes it, requested -> provisioning.
-/// Of two boards, or a row delivered twice, exactly one claim is accepted.
+/// `HostClaimsDispatch`: the board takes the row, requested -> provisioning.
+/// Of a row delivered twice, exactly one claim is accepted.
 #[spacetimedb::reducer]
-pub fn claim_dispatch_request(
-    ctx: &ReducerContext,
-    request_id: i64,
-    host: String,
-) -> Result<(), String> {
-    require_named_host(&host)?;
+pub fn claim_dispatch_request(ctx: &ReducerContext, request_id: i64) -> Result<(), String> {
     let row = find_request(ctx, request_id)?;
     validate_dispatch_request_claim(&row)?;
     ctx.db
@@ -716,12 +686,10 @@ pub fn claim_dispatch_request(
 pub fn report_dispatch_provisioned(
     ctx: &ReducerContext,
     request_id: i64,
-    reporter: String,
     worktree: String,
     tmux_window: String,
     reused_worktree: bool,
 ) -> Result<(), String> {
-    require_named_host(&reporter)?;
     let row = find_request(ctx, request_id)?;
     if dispatch_report_is_repeat(&row, &worktree, &tmux_window) {
         return Ok(());
@@ -762,10 +730,8 @@ pub fn report_dispatch_provisioned(
 pub fn report_dispatch_failed(
     ctx: &ReducerContext,
     request_id: i64,
-    reporter: String,
     reason: String,
 ) -> Result<(), String> {
-    require_named_host(&reporter)?;
     let row = find_request(ctx, request_id)?;
     validate_dispatch_report(&row)?;
     fail_dispatch_request(ctx, row, &reason)
@@ -775,11 +741,7 @@ pub fn report_dispatch_failed(
 /// row ("host restarted"), whatever host it names, releasing their claims at
 /// once.
 #[spacetimedb::reducer]
-pub fn fail_interrupted_dispatch_requests(
-    ctx: &ReducerContext,
-    host: String,
-) -> Result<(), String> {
-    require_named_host(&host)?;
+pub fn fail_interrupted_dispatch_requests(ctx: &ReducerContext) -> Result<(), String> {
     for row in interrupted_dispatch_requests(ctx.db.dispatch_requests().iter()) {
         fail_dispatch_request(ctx, row, DISPATCH_REASON_HOST_RESTARTED)?;
     }

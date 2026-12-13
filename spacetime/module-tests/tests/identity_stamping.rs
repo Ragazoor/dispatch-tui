@@ -102,7 +102,6 @@ fn update_task_detaches_onto_the_callers_board() {
                 id,
                 Some(0),
                 identity_of("alice"),
-                String::new(),
                 TaskPatch::default(),
                 String::new(),
                 None,

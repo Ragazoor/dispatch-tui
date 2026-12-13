@@ -856,7 +856,6 @@ mod tick_tests {
     #[test]
     fn pr_poll_queries_review_task_then_throttles() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut task = make_task(50, TaskStatus::Review);
         task.host = Some("this-host".into());
         task.url = Some(TaskUrl::new("https://example.com/pr/1", UrlType::Pr));
@@ -892,7 +891,6 @@ mod tick_tests {
     #[test]
     fn pr_poll_queries_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut task = make_task(52, TaskStatus::Review);
         task.host = Some("other-host".into());
         task.url = Some(TaskUrl::new("https://example.com/pr/2", UrlType::Pr));
@@ -918,7 +916,6 @@ mod tick_tests {
     #[test]
     fn pr_poll_routes_a_host_less_task_through_the_ownership_check() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut task = make_task(53, TaskStatus::Review);
         assert!(task.host.is_none(), "precondition: task starts host-less");
         task.url = Some(TaskUrl::new("https://example.com/pr/3", UrlType::Pr));
@@ -938,7 +935,6 @@ mod tick_tests {
     #[test]
     fn window_checks_include_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut foreign = make_task(60, TaskStatus::Running);
         foreign.host = Some("other-host".into());
         foreign.tmux_window = Some(crate::models::test_tmux_window("task-60"));
@@ -963,7 +959,6 @@ mod tick_tests {
     #[test]
     fn sub_status_tick_reclassifies_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut foreign = make_task(62, TaskStatus::Running);
         foreign.host = Some("other-host".into());
         foreign.tmux_window = Some(crate::models::test_tmux_window("task-62"));
@@ -979,7 +974,6 @@ mod tick_tests {
     #[test]
     fn window_gone_acts_on_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut foreign = make_task(63, TaskStatus::Running);
         foreign.host = Some("other-host".into());
         foreign.tmux_window = Some(crate::models::test_tmux_window("task-63"));
@@ -1022,7 +1016,6 @@ mod tick_tests {
     #[test]
     fn a_task_waiting_on_background_work_does_not_go_stale() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         app.board
             .tasks
             .push(waiting_task(70, chrono::Duration::minutes(20)));
@@ -1037,7 +1030,6 @@ mod tick_tests {
     #[test]
     fn the_tick_asks_the_store_to_end_a_wait_past_the_cap() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         app.board.tasks.push(waiting_task(
             71,
             crate::models::BACKGROUND_WAIT_CAP + chrono::Duration::minutes(1),
@@ -1053,7 +1045,6 @@ mod tick_tests {
     #[test]
     fn the_tick_leaves_a_wait_inside_the_cap_alone() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         app.board
             .tasks
             .push(waiting_task(72, chrono::Duration::minutes(5)));
@@ -1070,7 +1061,6 @@ mod tick_tests {
     #[test]
     fn the_tick_asks_for_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
-        app.set_local_host_id("this-host".into());
         let mut foreign = waiting_task(
             74,
             crate::models::BACKGROUND_WAIT_CAP + chrono::Duration::minutes(1),

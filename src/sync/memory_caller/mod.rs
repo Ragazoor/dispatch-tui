@@ -507,25 +507,23 @@ impl ReducerCaller for MemoryReducerCaller {
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
-        self.apply_switch_orchestrator_on(epic, host, start_rule, max_parallel)
+        self.apply_switch_orchestrator_on(epic, start_rule, max_parallel)
     }
 
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
-        self.apply_change_orchestrator_settings(epic, host, start_rule, max_parallel)
+        self.apply_change_orchestrator_settings(epic, start_rule, max_parallel)
     }
 
-    async fn switch_orchestrator_off(&self, epic: EpicId, host: String) -> Result<ReducerOutcome> {
-        self.apply_switch_orchestrator_off(epic, host)
+    async fn switch_orchestrator_off(&self, epic: EpicId) -> Result<ReducerOutcome> {
+        self.apply_switch_orchestrator_off(epic)
     }
 
     async fn mark_task_ready(
@@ -541,118 +539,92 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_clear_ready_mark(task, actor)
     }
 
-    async fn ensure_orchestrator(&self, epic: EpicId, host: String) -> Result<ReducerOutcome> {
-        self.apply_ensure_orchestrator(epic, host)
+    async fn ensure_orchestrator(&self, epic: EpicId) -> Result<ReducerOutcome> {
+        self.apply_ensure_orchestrator(epic)
     }
 
-    async fn start_orchestrator_session(
-        &self,
-        id: i64,
-        host: String,
-        resumed: bool,
-    ) -> Result<ReducerOutcome> {
-        self.apply_start_orchestrator_session(id, host, resumed)
+    async fn start_orchestrator_session(&self, id: i64, resumed: bool) -> Result<ReducerOutcome> {
+        self.apply_start_orchestrator_session(id, resumed)
     }
 
-    async fn ensure_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
-        self.apply_ensure_board_orchestrator(host)
+    async fn ensure_board_orchestrator(&self) -> Result<ReducerOutcome> {
+        self.apply_ensure_board_orchestrator()
     }
 
-    async fn start_board_orchestrator_session(
-        &self,
-        host: String,
-        resumed: bool,
-    ) -> Result<ReducerOutcome> {
-        self.apply_start_board_orchestrator_session(host, resumed)
+    async fn start_board_orchestrator_session(&self, resumed: bool) -> Result<ReducerOutcome> {
+        self.apply_start_board_orchestrator_session(resumed)
     }
 
-    async fn end_board_orchestrator_session(
-        &self,
-        host: String,
-        died: bool,
-    ) -> Result<ReducerOutcome> {
-        self.apply_end_board_orchestrator_session(host, died)
+    async fn end_board_orchestrator_session(&self, died: bool) -> Result<ReducerOutcome> {
+        self.apply_end_board_orchestrator_session(died)
     }
 
-    async fn open_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
-        self.apply_open_board_orchestrator(host)
+    async fn open_board_orchestrator(&self) -> Result<ReducerOutcome> {
+        self.apply_open_board_orchestrator()
     }
 
     async fn board_orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome> {
         self.apply_board_orchestrator_turn_completed(name)
     }
 
-    async fn raise_board_orchestrator_down_item(&self, host: String) -> Result<ReducerOutcome> {
-        self.apply_raise_board_orchestrator_down_item(host)
+    async fn raise_board_orchestrator_down_item(&self) -> Result<ReducerOutcome> {
+        self.apply_raise_board_orchestrator_down_item()
     }
 
     async fn raise_board_orchestrator_item(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome> {
-        self.apply_raise_board_orchestrator_item(host, about, tried, options)
+        self.apply_raise_board_orchestrator_item(about, tried, options)
     }
 
-    async fn pass_on_waiting_item(
-        &self,
-        id: i64,
-        host: String,
-        reason: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_pass_on_waiting_item(id, host, reason)
+    async fn pass_on_waiting_item(&self, id: i64, reason: String) -> Result<ReducerOutcome> {
+        self.apply_pass_on_waiting_item(id, reason)
     }
 
-    async fn board_orchestrator_resolve_item(
-        &self,
-        id: i64,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_board_orchestrator_resolve_item(id, host)
+    async fn board_orchestrator_resolve_item(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_board_orchestrator_resolve_item(id)
     }
 
-    async fn triage_wait_ran_out(&self, id: i64, host: String) -> Result<ReducerOutcome> {
-        self.apply_triage_wait_ran_out(id, host)
+    async fn triage_wait_ran_out(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_triage_wait_ran_out(id)
     }
 
     async fn board_switch_orchestrator_on(
         &self,
         epic_id: i64,
-        host: String,
         reason: String,
         limit_full: bool,
     ) -> Result<ReducerOutcome> {
-        self.apply_board_switch_orchestrator_on(epic_id, host, reason, limit_full)
+        self.apply_board_switch_orchestrator_on(epic_id, reason, limit_full)
     }
 
     async fn board_switch_orchestrator_off(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_board_switch_orchestrator_off(epic_id, host, restructure, reason)
+        self.apply_board_switch_orchestrator_off(epic_id, restructure, reason)
     }
 
-    async fn board_restart_orchestrator(&self, id: i64, host: String) -> Result<ReducerOutcome> {
-        self.apply_board_restart_orchestrator(id, host)
+    async fn board_restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_board_restart_orchestrator(id)
     }
 
-    async fn board_resolve_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome> {
-        self.apply_board_resolve_down_item(id, host)
+    async fn board_resolve_down_item(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_board_resolve_down_item(id)
     }
 
     async fn orchestrator_request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_orchestrator_request_dispatch(task, requester, name, reason)
+        self.apply_orchestrator_request_dispatch(task, name, reason)
     }
 
     async fn record_orchestrator_answer(
@@ -695,8 +667,8 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_raise_waiting_item(name, task, about, tried, options)
     }
 
-    async fn raise_orchestrator_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome> {
-        self.apply_raise_orchestrator_down_item(id, host)
+    async fn raise_orchestrator_down_item(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_raise_orchestrator_down_item(id)
     }
 
     async fn answer_waiting_item(
@@ -706,7 +678,6 @@ impl ReducerCaller for MemoryReducerCaller {
         text: String,
         answered_by: String,
         answer_rule: String,
-        _host: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("answer_waiting_item", || {
             self.apply_answer_waiting_item(id, option, text, answered_by, answer_rule)
@@ -735,21 +706,16 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_remove_epic_note(name, id)
     }
 
-    async fn end_orchestrator_session(
-        &self,
-        id: i64,
-        host: String,
-        died: bool,
-    ) -> Result<ReducerOutcome> {
-        self.apply_end_orchestrator_session(id, host, died)
+    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<ReducerOutcome> {
+        self.apply_end_orchestrator_session(id, died)
     }
 
     async fn orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome> {
         self.apply_orchestrator_turn_completed(name)
     }
 
-    async fn restart_orchestrator(&self, id: i64, host: String) -> Result<ReducerOutcome> {
-        self.apply_restart_orchestrator(id, host)
+    async fn restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_restart_orchestrator(id)
     }
 
     async fn patch_task(
@@ -766,7 +732,6 @@ impl ReducerCaller for MemoryReducerCaller {
         id: TaskId,
         epic_id: Option<Option<EpicId>>,
         owner: String,
-        host: String,
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
@@ -776,7 +741,6 @@ impl ReducerCaller for MemoryReducerCaller {
             id,
             epic_id.map(crate::sync::encode::epic_ref),
             owner,
-            host,
             patch,
             subscriber,
             bookmarked,
@@ -1122,36 +1086,29 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_ingest_feed(epic_id, items, additive, created_by, host)
     }
 
-    async fn request_feed_refresh(&self, epic: EpicId, host: String) -> Result<ReducerOutcome> {
+    async fn request_feed_refresh(&self, epic: EpicId) -> Result<ReducerOutcome> {
         self.faulted("request_feed_refresh", || {
-            self.apply_request_feed_refresh(epic, host)
+            self.apply_request_feed_refresh(epic)
         })
     }
 
-    async fn claim_feed_request(&self, id: FeedRequestId, host: String) -> Result<ReducerOutcome> {
-        self.faulted("claim_feed_request", || {
-            self.apply_claim_feed_request(id, host)
-        })
+    async fn claim_feed_request(&self, id: FeedRequestId) -> Result<ReducerOutcome> {
+        self.faulted("claim_feed_request", || self.apply_claim_feed_request(id))
     }
 
-    async fn report_feed_request_done(
-        &self,
-        id: FeedRequestId,
-        reporter: String,
-    ) -> Result<ReducerOutcome> {
+    async fn report_feed_request_done(&self, id: FeedRequestId) -> Result<ReducerOutcome> {
         self.faulted("report_feed_request_done", || {
-            self.apply_report_feed_request_done(id, reporter)
+            self.apply_report_feed_request_done(id)
         })
     }
 
     async fn report_feed_request_failed(
         &self,
         id: FeedRequestId,
-        reporter: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("report_feed_request_failed", || {
-            self.apply_report_feed_request_failed(id, reporter, reason)
+            self.apply_report_feed_request_failed(id, reason)
         })
     }
 
@@ -1254,119 +1211,86 @@ impl ReducerCaller for MemoryReducerCaller {
     async fn request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_request_dispatch(task, requester, origin, mode, actor)
+        self.apply_request_dispatch(task, origin, mode, actor)
     }
 
-    async fn claim_dispatch_request(
-        &self,
-        id: DispatchRequestId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    async fn claim_dispatch_request(&self, id: DispatchRequestId) -> Result<ReducerOutcome> {
         self.faulted("claim_dispatch_request", || {
-            self.apply_claim_dispatch_request(id, host)
+            self.apply_claim_dispatch_request(id)
         })
     }
 
     async fn report_dispatch_provisioned(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
     ) -> Result<ReducerOutcome> {
         self.faulted("report_dispatch_provisioned", || {
-            self.apply_report_dispatch_provisioned(
-                id,
-                reporter,
-                worktree,
-                tmux_window,
-                reused_worktree,
-            )
+            self.apply_report_dispatch_provisioned(id, worktree, tmux_window, reused_worktree)
         })
     }
 
     async fn report_dispatch_failed(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("report_dispatch_failed", || {
-            self.apply_report_dispatch_failed(id, reporter, reason)
+            self.apply_report_dispatch_failed(id, reason)
         })
     }
 
-    async fn fail_interrupted_dispatch_requests(&self, host: String) -> Result<ReducerOutcome> {
-        self.apply_fail_interrupted_dispatch_requests(host)
+    async fn fail_interrupted_dispatch_requests(&self) -> Result<ReducerOutcome> {
+        self.apply_fail_interrupted_dispatch_requests()
     }
 
-    async fn request_wrap_up(
-        &self,
-        task: TaskId,
-        host: String,
-        action: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_request_wrap_up(task, host, action)
+    async fn request_wrap_up(&self, task: TaskId, action: String) -> Result<ReducerOutcome> {
+        self.apply_request_wrap_up(task, action)
     }
 
-    async fn claim_session_request(
-        &self,
-        id: SessionRequestId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    async fn claim_session_request(&self, id: SessionRequestId) -> Result<ReducerOutcome> {
         self.faulted("claim_session_request", || {
-            self.apply_claim_session_request(id, host)
+            self.apply_claim_session_request(id)
         })
     }
 
-    async fn report_session_request_done(
-        &self,
-        id: SessionRequestId,
-        reporter: String,
-    ) -> Result<ReducerOutcome> {
+    async fn report_session_request_done(&self, id: SessionRequestId) -> Result<ReducerOutcome> {
         self.faulted("report_session_request_done", || {
-            self.apply_report_session_request_done(id, reporter)
+            self.apply_report_session_request_done(id)
         })
     }
 
     async fn report_session_request_failed(
         &self,
         id: SessionRequestId,
-        reporter: String,
         reason: String,
         conflict: bool,
     ) -> Result<ReducerOutcome> {
         self.faulted("report_session_request_failed", || {
-            self.apply_report_session_request_failed(id, reporter, reason, conflict)
+            self.apply_report_session_request_failed(id, reason, conflict)
         })
     }
 
     async fn report_pr_status(
         &self,
         task: TaskId,
-        host: String,
         state: String,
         review_decision: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("report_pr_status", || {
-            self.apply_report_pr_status(task, host, state, review_decision)
+            self.apply_report_pr_status(task, state, review_decision)
         })
     }
 
-    async fn report_pr_unreadable(
-        &self,
-        task: TaskId,
-        host: String,
-        reason: String,
-    ) -> Result<ReducerOutcome> {
+    async fn report_pr_unreadable(&self, task: TaskId, reason: String) -> Result<ReducerOutcome> {
         self.faulted("report_pr_unreadable", || {
-            self.apply_report_pr_unreadable(task, host, reason)
+            self.apply_report_pr_unreadable(task, reason)
         })
     }
 
@@ -1383,28 +1307,22 @@ impl ReducerCaller for MemoryReducerCaller {
         })
     }
 
-    async fn close_task(
-        &self,
-        task: TaskId,
-        host: String,
-        actor: String,
-    ) -> Result<ReducerOutcome> {
-        self.faulted("close_task", || self.apply_close_task(task, host, actor))
+    async fn close_task(&self, task: TaskId, actor: String) -> Result<ReducerOutcome> {
+        self.faulted("close_task", || self.apply_close_task(task, actor))
     }
 
     async fn orchestrator_close_task(
         &self,
         task: TaskId,
-        host: String,
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("orchestrator_close_task", || {
-            self.apply_orchestrator_close_task(task, host, name, reason)
+            self.apply_orchestrator_close_task(task, name, reason)
         })
     }
 
-    async fn fail_interrupted_session_requests(&self, host: String) -> Result<ReducerOutcome> {
-        self.apply_fail_interrupted_session_requests(host)
+    async fn fail_interrupted_session_requests(&self) -> Result<ReducerOutcome> {
+        self.apply_fail_interrupted_session_requests()
     }
 }

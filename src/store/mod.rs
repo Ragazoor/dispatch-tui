@@ -432,7 +432,7 @@ pub trait TaskCrud: TaskRead {
 /// `Err` of the enclosing `Result` instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestDispatchAnswer {
-    /// The task is claimed and a `requested` row naming this host exists.
+    /// The task is claimed and a `requested` row for it exists.
     Requested(DispatchRequestId),
     /// The module's reason, verbatim.
     Refused(String),
@@ -466,8 +466,7 @@ pub trait DispatchRequestRead: Send + Sync {
 }
 
 /// The dispatch request reducers (`store-split.allium`: `RequestDispatch` and
-/// the host rules after it). Every call names THIS host: the requester and
-/// the reporter are always the machine the handle was built for.
+/// the host rules after it). No call names a host.
 ///
 /// A request claims its task, so this is a task mutation: reachable from the
 /// service layer, not from a read-only handle.
@@ -507,7 +506,7 @@ pub trait DispatchRequestStore: DispatchRequestRead {
     ) -> Result<bool>;
     /// `HostReportsDispatchFailed`. `false` when the row had already finished.
     async fn report_dispatch_failed(&self, id: DispatchRequestId, reason: &str) -> Result<bool>;
-    /// `HostRestartFailsInterrupted`: fail this host's provisioning rows.
+    /// `HostRestartFailsInterrupted`: fail every provisioning row.
     async fn fail_interrupted_dispatch_requests(&self) -> Result<()>;
 
     /// Give `task` a current agent, as the dispatch claim does
@@ -556,9 +555,8 @@ pub trait SessionRequestRead: Send + Sync {
 }
 
 /// The session request reducers (`store-split.allium`: `RequestWrapUp` and the
-/// host rules after it). Every call but `request_exit_session` names THIS
-/// host; `request_exit_session` names none, because the module judges it by
-/// the session's token.
+/// host rules after it). No call names a host; `request_exit_session` is
+/// judged by the session's token.
 ///
 /// A close rewrites its task, so this is a task mutation: reachable from the
 /// service layer, not from a read-only handle.
@@ -609,25 +607,22 @@ pub trait SessionRequestStore: SessionRequestRead {
         reason: &str,
         conflict: bool,
     ) -> Result<bool>;
-    /// `HostRestartFailsInterruptedSessionRequests`: fail this host's running
-    /// rows.
+    /// `HostRestartFailsInterruptedSessionRequests`: fail every running row.
     async fn fail_interrupted_session_requests(&self) -> Result<()>;
 }
 
 /// What [`FeedRequestStore::request_feed_refresh`] answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FeedRefreshAnswer {
-    /// A refresh request for the epic is open for the poll owner: one this call
-    /// wrote, or one already there.
+    /// A refresh request for the epic is open: one this call wrote, or one
+    /// already there.
     Requested,
-    /// The module's reason, verbatim: no poll owner yet, this host is the owner,
-    /// or the owner belongs to another person.
+    /// The module's reason, verbatim: the epic is gone or has no feed command.
     Refused(String),
 }
 
-/// The feed request reducers (`store-split.allium: FeedRequest`). Every call
-/// names THIS host. The reads are the rows this host's subscription holds,
-/// in every state.
+/// The feed request reducers (`store-split.allium: FeedRequest`). The reads
+/// are the rows this board's subscription holds, in every state.
 #[async_trait::async_trait]
 pub trait FeedRequestStore: Send + Sync {
     /// Every feed request row on this host, oldest first.
@@ -647,8 +642,7 @@ pub trait FeedRequestStore: Send + Sync {
 }
 
 /// PR state (`pr-workflow.allium`: `ReportPrStatus`, `ReportPrUnreadable`). The host
-/// runs `gh` and posts what it read; the module writes the task. Every call
-/// names THIS host. A task write, so reachable from the service layer only.
+/// runs `gh` and posts what it read; the module writes the task. A task write, so reachable from the service layer only.
 #[async_trait::async_trait]
 pub trait PrStatusStore: Send + Sync {
     /// `ReportPrStatus`: the raw `state` and `reviewDecision` strings. `false`
@@ -859,11 +853,11 @@ pub trait OrchestratorStore: Send + Sync {
     /// when it holds that row but cannot decode it, and a [`RowsIncomplete`]
     /// error for a miss on rows that are not complete.
     async fn orchestrator_named(&self, name: &str) -> Result<Option<crate::models::Orchestrator>>;
-    /// `BoardRunsItsOrchestrators`'s create, once per epic and host.
-    async fn ensure_orchestrator(&self, epic: EpicId, host: &str) -> Result<()>;
+    /// `BoardRunsItsOrchestrators`'s create, once per epic.
+    async fn ensure_orchestrator(&self, epic: EpicId) -> Result<()>;
     /// `StartOrchestratorSession`. `resumed`: the board continues the
     /// conversation it last held for the epic.
-    async fn start_orchestrator_session(&self, id: i64, host: &str, resumed: bool) -> Result<()>;
+    async fn start_orchestrator_session(&self, id: i64, resumed: bool) -> Result<()>;
     /// The board orchestrator (`core.allium: BoardOrchestrator`,
     /// `ExactlyOneBoardOrchestrator`: the lowest id, whatever its host),
     /// `None` before its first tick; an error when the row cannot be decoded.
@@ -955,7 +949,7 @@ pub trait OrchestratorStore: Send + Sync {
         options: &[crate::models::ItemOption],
     ) -> Result<i64>;
     /// `OrchestratorThatKeepsDyingWaitsForTheOperator`.
-    async fn raise_orchestrator_down_item(&self, id: i64, host: &str) -> Result<()>;
+    async fn raise_orchestrator_down_item(&self, id: i64) -> Result<()>;
     /// `OperatorAnswersAWaitingItem`: `option` counts from 1.
     async fn answer_waiting_item(
         &self,
@@ -1004,11 +998,11 @@ pub trait OrchestratorStore: Send + Sync {
     async fn remove_epic_note(&self, name: &str, id: i64) -> Result<()>;
     /// `EndOrchestratorSession` (`died` false) and `OrchestratorWindowGone`
     /// (`died` true).
-    async fn end_orchestrator_session(&self, id: i64, host: &str, died: bool) -> Result<()>;
+    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<()>;
     /// `OrchestratorTurnClearsTheRestartFlag`.
     async fn orchestrator_turn_completed(&self, name: &str) -> Result<()>;
     /// `OperatorRestartsADownOrchestrator`.
-    async fn restart_orchestrator(&self, id: i64, host: &str) -> Result<()>;
+    async fn restart_orchestrator(&self, id: i64) -> Result<()>;
 }
 
 /// Read-only epic queries. Held (via [`TaskReadStore`]) by non-service consumers.
@@ -2140,8 +2134,7 @@ impl Store {
 
     /// Write a refresh request for `epic` as another host of this handle's owner
     /// would, for a test about serving one (`store-split.allium:
-    /// RequestFeedRefresh`). This handle's host must already own the epic's
-    /// poll. Only an in-memory handle has one.
+    /// RequestFeedRefresh`). Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
     #[expect(
         clippy::expect_used,
@@ -2158,7 +2151,7 @@ impl Store {
             .await
             .expect("registering the requesting host");
         memory
-            .request_feed_refresh(epic, requester.into())
+            .request_feed_refresh(epic)
             .await
             .expect("requesting a refresh")
             .applied()
@@ -2184,7 +2177,7 @@ impl Store {
             .await
             .expect("registering the other host");
         memory
-            .switch_orchestrator_on(epic, host.into(), None, None)
+            .switch_orchestrator_on(epic, None, None)
             .await
             .expect("switching on")
             .applied()

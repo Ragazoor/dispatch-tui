@@ -204,14 +204,13 @@ impl MemoryReducerCaller {
         epic_id: i64,
         keep: &std::collections::HashSet<&str>,
         held: &std::collections::HashSet<&str>,
-        ingest_host: &str,
     ) -> Result<(), String> {
         for task in Self::feed_tasks_in_epic(tables, epic_id, keep) {
             // KeepWorkedOnFeedTask, as the module: only an untouched task goes.
             if module::left_feed_is_deleted(&task) {
                 self.delete_feed_task(tables, task)?;
             } else if !module::left_feed_is_held(&task, held) {
-                self.keep_left_feed_task(tables, task, ingest_host)?;
+                self.keep_left_feed_task(tables, task)?;
             }
         }
         Ok(())
@@ -258,12 +257,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `keep_left_feed_task` (`KeepWorkedOnFeedTask`).
-    fn keep_left_feed_task(
-        &self,
-        tables: &mut Tables,
-        task: module::Task,
-        ingest_host: &str,
-    ) -> Result<(), String> {
+    fn keep_left_feed_task(&self, tables: &mut Tables, task: module::Task) -> Result<(), String> {
         let Some(finishing) = module::left_feed_moves_to_done(&task) else {
             return Ok(());
         };
@@ -273,7 +267,7 @@ impl MemoryReducerCaller {
                 crate::models::TaskId(task.id),
                 module::left_feed_done_patch(),
                 true,
-                Some(ingest_host),
+                true,
                 &module::system_actor(module::SYSTEM_FEED),
             );
             match moved {
@@ -297,10 +291,6 @@ impl MemoryReducerCaller {
         )
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "mirrors the module's upsert_feed_tasks_inner, one argument per argument"
-    )]
     pub(super) fn upsert_feed_tasks_inner(
         &self,
         tables: &mut Tables,
@@ -309,7 +299,6 @@ impl MemoryReducerCaller {
         created_by: &str,
         delete_absent: bool,
         held: &std::collections::HashSet<&str>,
-        ingest_host: &str,
     ) -> ReducerOutcome {
         if !tables.epics.contains_key(&epic_id) {
             return ReducerOutcome::Refused(format!(
@@ -326,9 +315,7 @@ impl MemoryReducerCaller {
         if delete_absent {
             let keep: std::collections::HashSet<&str> =
                 items.iter().map(|i| i.external_id.as_str()).collect();
-            if let Err(why) =
-                self.delete_stale_feed_tasks_in_epic(tables, epic_id, &keep, held, ingest_host)
-            {
+            if let Err(why) = self.delete_stale_feed_tasks_in_epic(tables, epic_id, &keep, held) {
                 return ReducerOutcome::Refused(why);
             }
         }
@@ -363,7 +350,6 @@ impl MemoryReducerCaller {
         let mut trial = TablesIngest {
             caller: &dry_run,
             tables: &mut copy,
-            host: host.clone(),
         };
         if let Err(why) =
             module::ingest_into(&mut trial, epic_id.0, items.clone(), additive, &created_by)
@@ -373,7 +359,6 @@ impl MemoryReducerCaller {
         let mut store = TablesIngest {
             caller: self,
             tables: &mut tables,
-            host,
         };
         Ok(
             match module::ingest_into(&mut store, epic_id.0, items, additive, &created_by) {
@@ -498,8 +483,6 @@ impl MemoryReducerCaller {
 pub(super) struct TablesIngest<'a> {
     pub(super) caller: &'a MemoryReducerCaller,
     pub(super) tables: &'a mut Tables,
-    /// The host running the ingest (the module's `ReducerStore.1`).
-    pub(super) host: String,
 }
 
 impl module::IngestStore for TablesIngest<'_> {
@@ -596,7 +579,6 @@ impl module::IngestStore for TablesIngest<'_> {
             created_by,
             delete_absent,
             held,
-            &self.host,
         ) {
             ReducerOutcome::Refused(why) => Err(why),
             _ => Ok(()),
@@ -610,7 +592,7 @@ impl module::IngestStore for TablesIngest<'_> {
         held: &HashSet<&str>,
     ) -> Result<(), String> {
         self.caller
-            .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, held, &self.host)
+            .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, held)
     }
 
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {

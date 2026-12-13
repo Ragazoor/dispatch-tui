@@ -151,7 +151,6 @@ mirror!(
         last_peer_message_sent_at,
         last_peer_message_received_at,
         phoenix,
-        host,
         owner,
         completed_at,
         schedule,
@@ -213,7 +212,6 @@ mirror!(
         kind,
         start_rule,
         max_parallel,
-        host,
     }
 );
 

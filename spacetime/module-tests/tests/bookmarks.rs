@@ -159,7 +159,7 @@ fn closing_a_task_ends_its_bookmarks_and_unseen_marks() {
 
     store
         .call("alice", |ctx| {
-            close_task(ctx, task, "host-a".into(), "operator".to_string())
+            close_task(ctx, task, "operator".to_string())
         })
         .expect("close_task");
 
@@ -190,7 +190,6 @@ fn update_task_writes_the_fields_and_the_bookmark_together() {
                 task,
                 None,
                 String::new(),
-                HOST_A.into(),
                 retitle("after"),
                 identity_of("alice"),
                 Some(true),
@@ -221,7 +220,6 @@ fn update_task_with_a_refused_bookmark_writes_no_field() {
                 task,
                 None,
                 String::new(),
-                HOST_A.into(),
                 patch,
                 identity_of("alice"),
                 Some(true),

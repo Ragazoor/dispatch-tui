@@ -19,32 +19,32 @@ fn orchestrated(store: &Store) -> i64 {
     store.register_host_for(OTHER, "alice");
     let epic = store.create_epic("alice", "E");
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     epic
 }
 
-fn ensure(store: &Store, epic: i64, host: &str) -> Result<(), String> {
-    store.call("alice", |ctx| ensure_orchestrator(ctx, epic, host.to_string()))
+fn ensure(store: &Store, epic: i64) -> Result<(), String> {
+    store.call("alice", |ctx| ensure_orchestrator(ctx, epic))
 }
 
 fn rows(store: &Store, epic: i64) -> Vec<Orchestrator> {
     store.db().orchestrators().epic_id().filter(epic).collect()
 }
 
-fn row_on(store: &Store, epic: i64, host: &str) -> Orchestrator {
+fn row_on(store: &Store, epic: i64) -> Orchestrator {
     rows(store, epic)
         .into_iter()
-        .find(|o| o.host == host)
-        .expect("an orchestrator on the host")
+        .next()
+        .expect("the epic's orchestrator")
 }
 
 fn start(store: &Store, id: i64) -> Result<(), String> {
-    store.call("alice", |ctx| start_orchestrator_session(ctx, id, HOST.to_string(), false))
+    store.call("alice", |ctx| start_orchestrator_session(ctx, id, false))
 }
 
 fn end(store: &Store, id: i64, died: bool) -> Result<(), String> {
-    store.call("alice", |ctx| end_orchestrator_session(ctx, id, HOST.to_string(), died))
+    store.call("alice", |ctx| end_orchestrator_session(ctx, id, died))
 }
 
 fn turn(store: &Store, name: &str) -> Result<(), String> {
@@ -56,13 +56,13 @@ fn ensuring_creates_one_row_per_epic_whatever_host_asks() {
     let store = Store::new();
     let epic = orchestrated(&store);
 
-    ensure(&store, epic, HOST).expect("ensure");
-    ensure(&store, epic, HOST).expect("ensure again");
-    ensure(&store, epic, OTHER).expect("ensure from another host");
+    ensure(&store, epic).expect("ensure");
+    ensure(&store, epic).expect("ensure again");
+    ensure(&store, epic).expect("ensure from another host");
 
     let all = rows(&store, epic);
     assert_eq!(all.len(), 1, "{all:?}");
-    let here = row_on(&store, epic, HOST);
+    let here = row_on(&store, epic);
     assert!(here.tmux_window.is_empty());
     assert!(!here.restarted_once && !here.session_died);
 }
@@ -73,7 +73,7 @@ fn ensuring_without_a_switch_is_refused() {
     store.register_host_for(HOST, "alice");
     let epic = store.create_epic("alice", "E");
 
-    let why = ensure(&store, epic, HOST).unwrap_err();
+    let why = ensure(&store, epic).unwrap_err();
     assert!(why.contains("has no orchestrator"), "{why}");
     assert!(rows(&store, epic).is_empty());
 }
@@ -82,8 +82,8 @@ fn ensuring_without_a_switch_is_refused() {
 fn an_orchestrators_name_is_no_agents_and_no_agent_takes_it_later() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).expect("ensure");
-    let name = row_on(&store, epic, HOST).name;
+    ensure(&store, epic).expect("ensure");
+    let name = row_on(&store, epic).name;
 
     for i in 0..20 {
         store.create("alice", epic_task(&format!("t{i}"), epic, "backlog"));
@@ -97,12 +97,12 @@ fn an_orchestrators_name_is_no_agents_and_no_agent_takes_it_later() {
 fn a_start_records_the_window_and_the_time() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let id = row_on(&store, epic, HOST).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
 
     start(&store, id).expect("start");
 
-    let row = row_on(&store, epic, HOST);
+    let row = row_on(&store, epic);
     assert_eq!(row.tmux_window, row.name, "the window is the orchestrator's name");
     assert!(!row.started_at.is_empty());
     assert!(!row.restarted_once, "a first start spends no restart");
@@ -112,8 +112,8 @@ fn a_start_records_the_window_and_the_time() {
 fn a_second_start_of_a_live_session_is_refused() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let id = row_on(&store, epic, HOST).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
     start(&store, id).unwrap();
 
     let why = start(&store, id).unwrap_err();
@@ -124,8 +124,8 @@ fn a_second_start_of_a_live_session_is_refused() {
 fn any_host_starts_the_epics_orchestrator() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, OTHER).unwrap();
-    let id = row_on(&store, epic, OTHER).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
 
     start(&store, id).expect("a start from another host");
 }
@@ -134,32 +134,32 @@ fn any_host_starts_the_epics_orchestrator() {
 fn an_ended_session_is_not_a_death_and_starts_again_freely() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let id = row_on(&store, epic, HOST).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
     start(&store, id).unwrap();
 
     end(&store, id, false).expect("end");
-    let row = row_on(&store, epic, HOST);
+    let row = row_on(&store, epic);
     assert!(row.tmux_window.is_empty());
     assert!(!row.session_died);
 
     start(&store, id).expect("start again");
-    assert!(!row_on(&store, epic, HOST).restarted_once);
+    assert!(!row_on(&store, epic).restarted_once);
 }
 
 #[test]
 fn a_died_session_gets_one_restart_and_then_waits() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let id = row_on(&store, epic, HOST).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
     start(&store, id).unwrap();
 
     end(&store, id, true).expect("window gone");
-    assert!(row_on(&store, epic, HOST).session_died);
+    assert!(row_on(&store, epic).session_died);
 
     start(&store, id).expect("the one restart");
-    let row = row_on(&store, epic, HOST);
+    let row = row_on(&store, epic);
     assert!(row.restarted_once);
     assert!(!row.session_died);
 
@@ -172,14 +172,14 @@ fn a_died_session_gets_one_restart_and_then_waits() {
 fn a_completed_turn_gives_the_restart_back() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let row = row_on(&store, epic, HOST);
+    ensure(&store, epic).unwrap();
+    let row = row_on(&store, epic);
     start(&store, row.id).unwrap();
     end(&store, row.id, true).unwrap();
     start(&store, row.id).unwrap();
 
     turn(&store, &row.name).expect("turn");
-    let after = row_on(&store, epic, HOST);
+    let after = row_on(&store, epic);
     assert!(!after.restarted_once);
     assert!(!after.last_turn_at.is_empty());
 
@@ -191,8 +191,8 @@ fn a_completed_turn_gives_the_restart_back() {
 fn the_operators_restart_gives_a_down_orchestrator_a_fresh_restart() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let id = row_on(&store, epic, HOST).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
     start(&store, id).unwrap();
     end(&store, id, true).unwrap();
     start(&store, id).unwrap();
@@ -200,18 +200,18 @@ fn the_operators_restart_gives_a_down_orchestrator_a_fresh_restart() {
     assert!(start(&store, id).is_err(), "down");
 
     store
-        .call("alice", |ctx| restart_orchestrator(ctx, id, HOST.to_string()))
+        .call("alice", |ctx| restart_orchestrator(ctx, id))
         .expect("restart");
-    assert!(!row_on(&store, epic, HOST).restarted_once);
+    assert!(!row_on(&store, epic).restarted_once);
     start(&store, id).expect("starts again");
-    assert!(row_on(&store, epic, HOST).restarted_once, "the death still counts");
+    assert!(row_on(&store, epic).restarted_once, "the death still counts");
 
     let why = store
-        .call("alice", |ctx| restart_orchestrator(ctx, id, HOST.to_string()))
+        .call("alice", |ctx| restart_orchestrator(ctx, id))
         .unwrap_err();
     assert!(why.contains("already running"), "{why}");
     let why = store
-        .call("alice", |ctx| restart_orchestrator(ctx, id, OTHER.to_string()))
+        .call("alice", |ctx| restart_orchestrator(ctx, id))
         .unwrap_err();
     assert!(why.contains("already running"), "{why}");
 }
@@ -220,8 +220,8 @@ fn the_operators_restart_gives_a_down_orchestrator_a_fresh_restart() {
 fn a_late_turn_of_a_session_that_died_is_refused_and_gives_no_restart() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let row = row_on(&store, epic, HOST);
+    ensure(&store, epic).unwrap();
+    let row = row_on(&store, epic);
     start(&store, row.id).unwrap();
     end(&store, row.id, true).unwrap();
     start(&store, row.id).unwrap();
@@ -229,7 +229,7 @@ fn a_late_turn_of_a_session_that_died_is_refused_and_gives_no_restart() {
 
     let why = turn(&store, &row.name).unwrap_err();
     assert!(why.contains("is not running"), "{why}");
-    let after = row_on(&store, epic, HOST);
+    let after = row_on(&store, epic);
     assert!(after.restarted_once);
     assert!(after.last_turn_at.is_empty());
     let why = start(&store, row.id).unwrap_err();
@@ -248,8 +248,8 @@ fn a_turn_for_an_unknown_name_is_refused() {
 fn ending_a_session_that_is_not_running_is_refused() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
-    let id = row_on(&store, epic, HOST).id;
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
 
     let why = end(&store, id, false).unwrap_err();
     assert!(why.contains("is not running"), "{why}");
@@ -259,10 +259,10 @@ fn ending_a_session_that_is_not_running_is_refused() {
 fn switching_off_from_any_host_removes_the_epics_orchestrator() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
+    ensure(&store, epic).unwrap();
 
     store
-        .call("alice", |ctx| switch_orchestrator_off(ctx, epic, OTHER.into()))
+        .call("alice", |ctx| switch_orchestrator_off(ctx, epic))
         .expect("switch off");
 
     assert!(rows(&store, epic).is_empty());
@@ -272,7 +272,7 @@ fn switching_off_from_any_host_removes_the_epics_orchestrator() {
 fn deleting_the_epic_removes_its_orchestrators() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
+    ensure(&store, epic).unwrap();
 
     store.call("alice", |ctx| delete_epic(ctx, epic)).expect("delete");
 
@@ -283,10 +283,10 @@ fn deleting_the_epic_removes_its_orchestrators() {
 fn a_reparent_under_an_orchestrated_epic_removes_the_moved_epics_orchestrators() {
     let store = Store::new();
     let epic = orchestrated(&store);
-    ensure(&store, epic, HOST).unwrap();
+    ensure(&store, epic).unwrap();
     let top = store.create_epic("alice", "Top");
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, top, HOST.into(), None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, top, None, None))
         .unwrap();
 
     store

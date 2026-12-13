@@ -587,8 +587,17 @@ use super::*;
 /// orchestrator, its whole log and every own item. The reducers still take a
 /// host and write it. A board on the old rules looks for its row by its host.
 ///
+/// Bumped: no reducer takes a host (`docs/plans/2026-12-13-remove-multi-machine-plan.md`,
+/// Q2 b). The request, claim, report, task update, PR report, orchestrator and
+/// board orchestrator reducers lose their host, requester or reporter
+/// argument, and every row they write holds host `""`. Nothing writes
+/// `Task.host`: the dispatched report no longer stamps it and a task patch
+/// has no host. A hand move into backlog or done releases a window the board
+/// did not see whatever the task's host. A board on the old rules calls the
+/// reducers with a host argument they no longer take.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 104;
+pub const RULES_VERSION: i64 = 105;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

@@ -32,20 +32,17 @@ async fn world_on(
 }
 
 #[tokio::test]
-async fn a_refresh_request_goes_to_the_poll_owner_and_is_coalesced() {
+async fn a_refresh_request_is_coalesced() {
     let (caller, rows, epic) = world().await;
     caller
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
         .await
         .unwrap();
 
-    let first = caller
-        .request_feed_refresh(epic, "desktop".into())
-        .await
-        .unwrap();
+    let first = caller.request_feed_refresh(epic).await.unwrap();
     assert!(matches!(first, ReducerOutcome::Applied(_)), "{first:?}");
     caller
-        .request_feed_refresh(epic, "desktop".into())
+        .request_feed_refresh(epic)
         .await
         .unwrap()
         .applied()
@@ -53,21 +50,21 @@ async fn a_refresh_request_goes_to_the_poll_owner_and_is_coalesced() {
 
     let held = rows.feed_requests();
     assert_eq!(held.len(), 1);
-    assert_eq!(held[0].host, "laptop");
+    assert_eq!(held[0].host, "");
     assert_eq!(held[0].epic_id, Some(epic));
     assert_eq!(held[0].state, FeedRequestState::Requested);
 }
 
 #[tokio::test]
-async fn a_refresh_with_no_owner_is_for_the_asker_and_the_owner_may_ask_itself() {
+async fn a_refresh_request_names_no_host_with_or_without_an_owner() {
     let (caller, rows, epic) = world().await;
     caller
-        .request_feed_refresh(epic, "desktop".into())
+        .request_feed_refresh(epic)
         .await
         .unwrap()
         .applied()
         .unwrap();
-    assert_eq!(rows.feed_requests()[0].host, "desktop");
+    assert_eq!(rows.feed_requests()[0].host, "");
 
     let (caller, rows, epic) = world().await;
     caller
@@ -75,12 +72,12 @@ async fn a_refresh_with_no_owner_is_for_the_asker_and_the_owner_may_ask_itself()
         .await
         .unwrap();
     caller
-        .request_feed_refresh(epic, "laptop".into())
+        .request_feed_refresh(epic)
         .await
         .unwrap()
         .applied()
         .unwrap();
-    assert_eq!(rows.feed_requests()[0].host, "laptop");
+    assert_eq!(rows.feed_requests()[0].host, "");
 }
 
 #[tokio::test]
@@ -90,14 +87,11 @@ async fn any_host_claims_and_reports_a_request() {
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
         .await
         .unwrap();
-    caller
-        .request_feed_refresh(epic, "desktop".into())
-        .await
-        .unwrap();
+    caller.request_feed_refresh(epic).await.unwrap();
     let id = rows.feed_requests()[0].id;
 
     caller
-        .claim_feed_request(id, "desktop".into())
+        .claim_feed_request(id)
         .await
         .unwrap()
         .applied()
@@ -107,7 +101,7 @@ async fn any_host_claims_and_reports_a_request() {
         FeedRequestState::Running
     );
     caller
-        .report_feed_request_done(id, "laptop".into())
+        .report_feed_request_done(id)
         .await
         .unwrap()
         .applied()
@@ -116,10 +110,7 @@ async fn any_host_claims_and_reports_a_request() {
         feed_request(&rows, id).expect("the row").state,
         FeedRequestState::Done
     );
-    let missing = caller
-        .claim_feed_request(FeedRequestId(99), "laptop".into())
-        .await
-        .unwrap();
+    let missing = caller.claim_feed_request(FeedRequestId(99)).await.unwrap();
     assert!(matches!(missing, ReducerOutcome::Refused(_)));
 }
 
@@ -186,20 +177,17 @@ async fn a_refresh_asked_after_the_owner_claimed_the_first_is_a_new_row() {
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
         .await
         .unwrap();
-    caller
-        .request_feed_refresh(epic, "desktop".into())
-        .await
-        .unwrap();
+    caller.request_feed_refresh(epic).await.unwrap();
     let first = rows.feed_requests()[0].id;
     caller
-        .claim_feed_request(first, "laptop".into())
+        .claim_feed_request(first)
         .await
         .unwrap()
         .applied()
         .unwrap();
 
     caller
-        .request_feed_refresh(epic, "desktop".into())
+        .request_feed_refresh(epic)
         .await
         .unwrap()
         .applied()
@@ -223,12 +211,9 @@ async fn a_running_request_is_claimed_again_only_after_the_grace_period() {
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
         .await
         .unwrap();
-    caller
-        .request_feed_refresh(epic, "desktop".into())
-        .await
-        .unwrap();
+    caller.request_feed_refresh(epic).await.unwrap();
     let id = rows.feed_requests()[0].id;
-    let claim = || caller.claim_feed_request(id, "laptop".into());
+    let claim = || caller.claim_feed_request(id);
     claim().await.unwrap().applied().unwrap();
 
     clock.advance(chrono::Duration::seconds(
@@ -237,52 +222,6 @@ async fn a_running_request_is_claimed_again_only_after_the_grace_period() {
     assert!(matches!(claim().await.unwrap(), ReducerOutcome::Refused(_)));
     clock.advance(chrono::Duration::seconds(2));
     claim().await.unwrap().applied().unwrap();
-}
-
-/// store-split.allium D11: a patch may move a task onto another person's host
-/// and rewrite the worktree of a task that host holds.
-#[tokio::test]
-async fn a_patch_may_move_a_task_onto_or_rewrite_another_persons_host() {
-    let (caller, rows, epic) = world().await;
-    let caller = caller.with_registered_host("host-bob", "bob");
-    caller
-        .ingest_feed(
-            epic,
-            vec![feed_item("a")],
-            false,
-            "alice".into(),
-            "laptop".into(),
-        )
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    let task = rows
-        .tasks()
-        .into_iter()
-        .find(|t| t.external_id.as_deref() == Some("a"))
-        .unwrap()
-        .id;
-    let patch = |host: Option<&str>, worktree: Option<&str>| bindings::TaskPatch {
-        host: host.map(Into::into),
-        worktree: worktree.map(Into::into),
-        ..blank_task_patch()
-    };
-
-    let onto = caller
-        .patch_task(task, patch(Some("host-bob"), None), "operator".to_string())
-        .await
-        .unwrap();
-    assert!(matches!(onto, ReducerOutcome::Applied(_)), "{onto:?}");
-    let rewrite = caller
-        .patch_task(
-            task,
-            patch(None, Some("/home/alice/.worktrees/999-other")),
-            "operator".to_string(),
-        )
-        .await
-        .unwrap();
-    assert!(matches!(rewrite, ReducerOutcome::Applied(_)), "{rewrite:?}");
 }
 
 // -- FeedRequestRowsArePruned (store-split.allium) -----------------------------
@@ -298,19 +237,16 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
         .await
         .unwrap();
-    caller
-        .request_feed_refresh(epic, "desktop".into())
-        .await
-        .unwrap();
+    caller.request_feed_refresh(epic).await.unwrap();
     let old = rows.feed_requests()[0].id;
     caller
-        .claim_feed_request(old, "laptop".into())
+        .claim_feed_request(old)
         .await
         .unwrap()
         .applied()
         .unwrap();
     caller
-        .report_feed_request_done(old, "laptop".into())
+        .report_feed_request_done(old)
         .await
         .unwrap()
         .applied()
@@ -321,7 +257,7 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    super::dispatch_requests::request(&caller, task, "laptop", "user", "dispatch")
+    super::dispatch_requests::request(&caller, task, "user", "dispatch")
         .await
         .applied()
         .unwrap();
@@ -331,7 +267,7 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
     );
 
     caller
-        .request_feed_refresh(epic, "desktop".into())
+        .request_feed_refresh(epic)
         .await
         .unwrap()
         .applied()

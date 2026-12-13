@@ -10,42 +10,38 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 const HOST: &str = "host-a";
-/// A host a call names other than the one the rows were written under
-/// (`core.allium: ExactlyOneBoardOrchestrator`).
-const OTHER: &str = "host-b";
 
 fn setup() -> Store {
     let store = Store::new();
     store.register_host_for(HOST, "alice");
     store
-        .call("alice", |ctx| ensure_board_orchestrator(ctx, HOST.to_string()))
+        .call("alice", |ctx| ensure_board_orchestrator(ctx))
         .expect("board orchestrator");
     store
 }
 
 fn switch_on(store: &Store, epic: i64, reason: &str, limit_full: bool) -> Result<(), String> {
-    switch_on_as(store, HOST, epic, reason, limit_full)
+    switch_on_as(store, epic, reason, limit_full)
 }
 
 fn switch_on_as(
     store: &Store,
-    host: &str,
     epic: i64,
     reason: &str,
     limit_full: bool,
 ) -> Result<(), String> {
     store.call("alice", |ctx| {
-        board_switch_orchestrator_on(ctx, epic, host.into(), reason.into(), limit_full)
+        board_switch_orchestrator_on(ctx, epic, reason.into(), limit_full)
     })
 }
 
 fn switch_off(store: &Store, epic: i64, restructure: bool) -> Result<(), String> {
-    switch_off_as(store, HOST, epic, restructure)
+    switch_off_as(store, epic, restructure)
 }
 
-fn switch_off_as(store: &Store, host: &str, epic: i64, restructure: bool) -> Result<(), String> {
+fn switch_off_as(store: &Store, epic: i64, restructure: bool) -> Result<(), String> {
     store.call("alice", |ctx| {
-        board_switch_orchestrator_off(ctx, epic, host.into(), restructure, "tidy up".into())
+        board_switch_orchestrator_off(ctx, epic, restructure, "tidy up".into())
     })
 }
 
@@ -54,11 +50,11 @@ fn switched(store: &Store, epic: i64) -> bool {
         .db()
         .host_orchestrations()
         .iter()
-        .any(|o| o.epic_id == epic && o.host == HOST)
+        .any(|o| o.epic_id == epic)
 }
 
 fn board_log(store: &Store) -> Vec<BoardLogEntry> {
-    let mut all: Vec<_> = store.db().board_log().host().filter(&HOST.to_string()).collect();
+    let mut all: Vec<_> = store.db().board_log().iter().collect();
     all.sort_by_key(|e| e.id);
     all
 }
@@ -82,17 +78,17 @@ fn orchestrated(store: &Store, title: &str) -> (i64, Orchestrator) {
     let epic = store.create_epic("alice", title);
     switch_on(store, epic, "ready work", false).expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, epic, HOST.into()))
+        .call("alice", |ctx| ensure_orchestrator(ctx, epic))
         .expect("ensure");
     (epic, orchestrator(store, epic))
 }
 
 fn start(store: &Store, id: i64) -> Result<(), String> {
-    store.call("alice", |ctx| start_orchestrator_session(ctx, id, HOST.into(), false))
+    store.call("alice", |ctx| start_orchestrator_session(ctx, id, false))
 }
 
 fn end(store: &Store, id: i64, died: bool) -> Result<(), String> {
-    store.call("alice", |ctx| end_orchestrator_session(ctx, id, HOST.into(), died))
+    store.call("alice", |ctx| end_orchestrator_session(ctx, id, died))
 }
 
 fn turn(store: &Store, name: &str) -> Result<(), String> {
@@ -114,16 +110,16 @@ fn died_twice(store: &Store, id: i64) {
 }
 
 fn board_restart(store: &Store, id: i64) -> Result<(), String> {
-    store.call("alice", |ctx| board_restart_orchestrator(ctx, id, HOST.into()))
+    store.call("alice", |ctx| board_restart_orchestrator(ctx, id))
 }
 
 fn resolve_down(store: &Store, item: i64) -> Result<(), String> {
-    store.call("alice", |ctx| board_resolve_down_item(ctx, item, HOST.into()))
+    store.call("alice", |ctx| board_resolve_down_item(ctx, item))
 }
 
 fn down_item(store: &Store, epic: i64, id: i64) -> WaitingItem {
     store
-        .call("alice", |ctx| raise_orchestrator_down_item(ctx, id, HOST.into()))
+        .call("alice", |ctx| raise_orchestrator_down_item(ctx, id))
         .expect("raise");
     store
         .db()
@@ -204,8 +200,8 @@ fn a_limit_full_item_is_raised_once_whatever_host_the_call_names() {
     let store = setup();
     let epic = store.create_epic("alice", "Payments");
 
-    switch_on_as(&store, OTHER, epic, "ready", true).expect("raise");
-    switch_on_as(&store, HOST, epic, "ready", true).expect("raise again");
+    switch_on_as(&store, epic, "ready", true).expect("raise");
+    switch_on_as(&store, epic, "ready", true).expect("raise again");
 
     assert_eq!(own_items(&store).len(), 1, "{:?}", own_items(&store));
 }
@@ -289,7 +285,7 @@ fn an_open_item_under_any_host_stops_the_switch_off() {
         })
         .expect("raise");
 
-    switch_off_as(&store, OTHER, epic, true).expect("raise own item");
+    switch_off_as(&store, epic, true).expect("raise own item");
     assert!(switched(&store, epic));
     assert_eq!(own_items(&store).len(), 1);
 }
@@ -303,14 +299,14 @@ fn a_finished_epics_summary_counts_whatever_host_the_call_names() {
     start(&store, o.id).unwrap();
     finish(&store, epic);
 
-    let why = switch_off_as(&store, OTHER, epic, false).unwrap_err();
+    let why = switch_off_as(&store, epic, false).unwrap_err();
     assert!(why.contains("wait for its closing summary"), "{why}");
 
     store.advance_secs(1);
     store
         .call("alice", |ctx| record_orchestrator_summary(ctx, o.name.clone(), "all done".into()))
         .expect("summary");
-    switch_off_as(&store, OTHER, epic, false).expect("switch off");
+    switch_off_as(&store, epic, false).expect("switch off");
     assert!(!switched(&store, epic));
 }
 
@@ -400,7 +396,7 @@ fn the_operators_restart_clears_the_board_orchestrators_restart() {
     board_restart(&store, o.id).unwrap();
 
     store
-        .call("alice", |ctx| restart_orchestrator(ctx, o.id, HOST.into()))
+        .call("alice", |ctx| restart_orchestrator(ctx, o.id))
         .expect("operator restart");
 
     assert!(!orchestrator(&store, o.epic_id).board_restarted);

@@ -94,7 +94,7 @@ external entity TmuxPane {
 -- It is NOT Host by another name: a laptop and a desktop are two Hosts under
 -- one UserIdentity (Host.owner). The two answer different questions:
 --
---   Host         -- "which disk holds this worktree?"  (Task.host)
+--   Host         -- "which install is this?"  (host.json)
 --   UserIdentity -- "whose board does this task sit on?"  (Task.owner)
 --
 -- Why the two lifetimes differ is host.allium's header.
@@ -479,13 +479,11 @@ enum AgentStartMode { dispatch | research | quick }
 -- Entities and Variants
 ------------------------------------------------------------
 
--- Host identifies a machine a copy of dispatch runs on. Exactly one row is
--- THIS machine, minted on first run and stable thereafter (see
--- ExactlyOneLocalHost in the Invariants section); once a shared store is in
--- play the rest of the rows are other people's machines, and the local one is
+-- Host identifies a machine a copy of dispatch runs on, minted on first run
+-- and stable thereafter (host.allium: MintHostIdentity). The local one is
 -- not distinguished by anything in the row itself.
 --
--- `id` answers "is this the machine that holds that worktree?"; `label`
+-- `id` names the install; `label`
 -- answers "whose machine is this?" for a human reading a card. The id is never
 -- shown and the label is never compared, which is why the hostname is only the
 -- label's suggested starting value and never the identity: hostnames collide,
@@ -610,7 +608,7 @@ entity Bookmark {
 -- (epics.allium: ReparentingKeepsOneOrchestratorOnAPath, DeleteEpic).
 entity EpicOrchestration {
     epic: Epic
-    host: Host          -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
+    host: Host          -- kept column: new rows write "", never compared (ADR 0007)
     start_rule: StartRule
     max_parallel: Integer?   -- null follows config.orchestrator_max_parallel
     switched_on_at: Timestamp
@@ -698,7 +696,7 @@ entity TaskChange {
 -- snapshot does not carry it (spacetime-seed.allium).
 entity Orchestrator {
     orchestration: EpicOrchestration
-    -- Written, never compared (ADR 0007; epic 69750 step 8 writes "").
+    -- Kept column: new rows write "", never compared (ADR 0007).
     host: Host
     name: String             -- picked by the store from the pool agent names come from; never changes
     tmux_window: TmuxWindow?
@@ -722,7 +720,7 @@ entity Orchestrator {
 -- A snapshot does not carry it (spacetime-seed.allium).
 entity OrchestratorLogEntry {
     epic: Epic
-    host: Host          -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
+    host: Host          -- kept column: new rows write "", never compared (ADR 0007)
     at: Timestamp
     kind: LogEntryKind
     task: Task?         -- the task it is about; an answer always names one
@@ -742,7 +740,7 @@ entity OrchestratorLogEntry {
 -- snapshot does not carry it (spacetime-seed.allium). A board reads the one
 -- row, whatever host it names.
 entity BoardOrchestrator {
-    host: Host               -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
+    host: Host               -- kept column: new rows write "", never compared (ADR 0007)
     name: String             -- picked by the store from the pool agent names come from; never changes
     tmux_window: TmuxWindow?
     started_at: Timestamp?   -- when the session it now holds, or last held, started
@@ -774,7 +772,7 @@ enum BoardLogKind {
 -- Append-only, written in the store write it records. A snapshot does not
 -- carry it. A board reads every line, whatever host it names.
 entity BoardLogEntry {
-    host: Host           -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
+    host: Host           -- kept column: new rows write "", never compared (ADR 0007)
     at: Timestamp
     kind: BoardLogKind
     item: WaitingItem?   -- for answered, passed_on and raised
@@ -789,7 +787,7 @@ entity BoardLogEntry {
 -- A snapshot does not carry it.
 entity EpicNote {
     epic: Epic
-    host: Host          -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
+    host: Host          -- kept column: new rows write "", never compared (ADR 0007)
     text: String
     done: Boolean = false    -- a to-do that is finished; a plain fact never is
     written_at: Timestamp
@@ -807,7 +805,7 @@ entity EpicNote {
 -- which has no epic to hold it, whatever host it names.
 entity WaitingItem {
     epic: Epic?         -- null on the board orchestrator's own item
-    -- Written, never compared (ADR 0007; epic 69750 step 8 writes "").
+    -- Kept column: new rows write "", never compared (ADR 0007).
     host: Host
     task: Task?         -- null when it is about the epic as a whole
     about: String            -- the question or the problem, in one plain line
@@ -891,8 +889,8 @@ entity Task {
     status: TaskStatus
     sub_status: SubStatus
     worktree: Worktree?
-    host: Host?           -- the machine holding this task's worktree; null means no machine holds one. Coupled to worktree, not to status — see HostTracksWorktree below
-    owner: UserIdentity?  -- the person whose user board this task sits on; set exactly when the task has no epic. Orthogonal to `host` — see OwnerTracksUserBoardTask below
+    host: Host?           -- kept column, written by nothing: an older row keeps the id of the machine that held its worktree, a newer one has none. Never compared with a host (ADR 0007)
+    owner: UserIdentity?  -- the person whose user board this task sits on; set exactly when the task has no epic — see OwnerTracksUserBoardTask below
     created_by: UserIdentity?  -- who created this task; stamped once and never rewritten, regardless of epic membership. NOT the same question as `owner`: `owner` tracks which board the task sits on and is blanked the moment the task joins an epic, so it cannot answer "who made this?" for an epic task. `created_by` exists so sync.allium can subscribe a creator to their own creations, epic or not — see sync.allium's own-creations subscription. Null when no creator is recorded, and nothing fills it in later: unlike `owner`, there is no derivation that recovers a missing creator.
     plan_path: String?    -- filesystem path to the implementation plan file
     epic: Epic?
@@ -1040,47 +1038,6 @@ entity Task {
                                conflict, pr_closed, pr_unreachable})
     }
 
-    -- A task has a host if and only if it has a worktree.
-    --
-    -- Ownership tracks the WORKTREE, and nothing else. A worktree is a
-    -- directory on exactly one disk, alongside the tmux window, the running
-    -- agent, the live_subagents rows and the hook timestamps that
-    -- all describe the same one machine. Whichever machine provisioned it is
-    -- the only one that can act on it, so the host is stamped when the
-    -- worktree is recorded (dispatch.allium: DispatchTask,
-    -- DispatchResearchTask) and cleared when the worktree is released
-    -- (dispatch.allium: RetryFresh; tasks.allium: DeleteTask, whose released
-    -- arm removes the row, host and all).
-    --
-    -- THE OBVIOUS READING OF THIS IS WRONG, so it is stated here rather than
-    -- left to be inferred: "backlog tasks are unowned" does NOT follow. This
-    -- invariant holds in EVERY status, done and backlog included. A
-    -- backlog task can legitimately hold a worktree, and therefore a host,
-    -- because MoveTaskBackward (tasks.allium) nulls tmux_window but
-    -- deliberately PRESERVES the worktree so the task can be resumed later.
-    -- A task moved running -> backlog keeps a live directory on one specific
-    -- disk, and clearing its host there would leave a worktree nobody owns --
-    -- precisely the state ResumeTask's gate exists to refuse.
-    --
-    -- So the test is `worktree = null`, never the status column. Most backlog
-    -- tasks are unowned only because most of them have never been dispatched,
-    -- which is a fact about the population and not a rule about the status.
-    --
-    -- Closing a task does not release its worktree either: no close path
-    -- clears the pointer, so most tasks that hold one are done, and the
-    -- directory it names may be long gone from disk. A rule keyed on
-    -- `worktree != null` covers done tasks too; count the live store before
-    -- sizing anything per worktree.
-    --
-    -- The is_detached derivation above excludes `status = backlog`, so it
-    -- declares a backlog task with a worktree and no window uninteresting.
-    -- It is not uninteresting to ownership, and this invariant is where that
-    -- state is named.
-    invariant HostTracksWorktree {
-        (worktree != null implies host != null)
-        and (host != null implies worktree != null)
-    }
-
     -- A task has an owner if and only if it has no epic.
     --
     -- Every task belongs to exactly one board, and there are two kinds of
@@ -1095,13 +1052,6 @@ entity Task {
     -- that trusted `epic` would place the same card on two different boards,
     -- and neither would look wrong locally. So the field is null there, and a
     -- write that sets both is refused.
-    --
-    -- This is orthogonal to HostTracksWorktree above. `host` says which disk
-    -- holds a directory; `owner` says whose board shows a card. A task can be
-    -- owned by one person and held by a machine belonging to another, and an
-    -- epic task with no owner still has a host the moment it is dispatched.
-    -- Neither invariant constrains the other, and collapsing them would make a
-    -- shared epic's tasks invisible to everyone but the machine that ran them.
     --
     -- Moving a task between the two kinds of board therefore writes both
     -- fields together: attaching an epic clears the owner, and detaching one
@@ -1120,7 +1070,7 @@ entity Task {
 entity Agent {
     task: Task
     name: String              -- picked by the store when the agent is assigned or starts; never changes (A5)
-    host: Host when state in {current, ended}  -- the machine its session runs on; the task's host when it started. An assigned agent has none
+    host: Host when state in {current, ended}  -- kept column: "" on an agent a dispatch starts, the task's host on a backfilled one; never compared. An assigned agent has none
     start_mode: AgentStartMode when state in {current, ended}  -- set when it launches; an assigned agent has none
     state: AgentState
     started_at: Timestamp when state in {current, ended}  -- when it launched; an assigned agent has not
@@ -1470,9 +1420,8 @@ entity LearningVerdict {
 -- polling for a scope that has no natural owner of its own: a feed epic
 -- (Epic carries no `host` field at all — see pr-workflow.allium:
 -- PollPrStatus and feeds.allium: FeedTick for why each needs one) or a
--- review task whose PR arrived with no worktree (see Task.host and
--- HostTracksWorktree above — a feed-created review task never has a
--- worktree, so it never has a host either).
+-- review task whose PR arrived with no worktree (a feed-created review task
+-- never has a worktree).
 --
 -- Unlike PrPollState (pr-workflow.allium), this IS persisted and shared: it
 -- must be comparable across hosts for "am I the owner?" to have one answer
@@ -1919,31 +1868,6 @@ invariant DefaultSubStatusPerStatus {
         and default_sub_status(done) = none
 }
 
--- One install, one LOCAL Host row, and it is this machine. The row is
--- created on first run, before anything can read it (host.allium:
--- MintHostIdentity), so no reader has to handle its absence; host.allium:
--- RenameHost is the only operation that changes its label.
---
--- Hosts is a registry once a second machine shares a store, so the claim is
--- not that there is one row but that exactly one row is THIS machine, which
--- keeps local_host() a total function. A rule that counted hosts to decide
--- anything would be wrong; no rule does.
---
--- The row's existence and the label's presence are separate guarantees. This
--- invariant gives the first unconditionally; the second is a startup gate,
--- because between minting and the operator answering the prompt a labelless
--- Host legitimately exists. No board is drawn in that window (startup.allium:
--- AbortWhenTheHostIsUnnamedAndNoOneCanAnswer, DrawBoardAfterTheHostIsNamed).
---
--- A host file that cannot be read or written at all is a substrate failure,
--- not a second arm of this invariant: the launch stops on it before any rule
--- here can be evaluated (startup.allium:
--- AbortWhenTheHostIdentityStoreIsUnusable). Either the row is there, or
--- nothing is running.
-invariant ExactlyOneLocalHost {
-    (Hosts where id = local_host().id).count = 1
-}
-
 -- One person, one epic, one subscription. Stated as an invariant rather than
 -- left to the writer because the operation that creates these is re-run on
 -- every reconnect: a second row would not be visibly wrong, it would just
@@ -2000,8 +1924,8 @@ invariant OrchestratorNamesAreUnique {
 -- The board uses one BoardOrchestrator row and finds it without its host:
 -- the lowest id when the store holds more than one (board-orchestrator.allium:
 -- board_of). The expression is the store's own constraint:
--- board_orchestrators.host stays #[unique], so once new rows write ""
--- (epic 69750 step 8) it holds the store to one row.
+-- board_orchestrators.host stays #[unique] and every new row writes "", so
+-- it holds the store to one row.
 invariant ExactlyOneBoardOrchestrator {
     for a in BoardOrchestrators:
         for b in BoardOrchestrators:

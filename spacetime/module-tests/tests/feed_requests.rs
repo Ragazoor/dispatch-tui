@@ -102,8 +102,8 @@ fn claim_owner(store: &Store, epic: i64, host: &str) {
         .expect("claim_poll_owner");
 }
 
-fn refresh(store: &Store, who: &str, epic: i64, host: &str) -> Result<(), String> {
-    store.call(who, |ctx| request_feed_refresh(ctx, epic, host.into()))
+fn refresh(store: &Store, who: &str, epic: i64) -> Result<(), String> {
+    store.call(who, |ctx| request_feed_refresh(ctx, epic))
 }
 
 // -- Teardown rows ------------------------------------------------------------
@@ -156,12 +156,12 @@ fn a_non_owner_host_asks_the_poll_owner_to_refresh() {
     let (store, epic) = world();
     claim_owner(&store, epic, HOST_A);
 
-    refresh(&store, "alice", epic, HOST_B).expect("request");
+    refresh(&store, "alice", epic).expect("request");
 
     let rows = feed_rows(&store);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].kind, FEED_REQUEST_REFRESH);
-    assert_eq!(rows[0].host, HOST_A);
+    assert_eq!(rows[0].host, "");
     assert_eq!(rows[0].epic_id, epic);
     assert_eq!(rows[0].state, FEED_REQUESTED);
 }
@@ -171,8 +171,8 @@ fn a_second_refresh_request_is_coalesced_into_the_open_one() {
     let (store, epic) = world();
     claim_owner(&store, epic, HOST_A);
 
-    refresh(&store, "alice", epic, HOST_B).expect("first");
-    refresh(&store, "alice", epic, HOST_B).expect("second");
+    refresh(&store, "alice", epic).expect("first");
+    refresh(&store, "alice", epic).expect("second");
 
     assert_eq!(feed_rows(&store).len(), 1);
 }
@@ -181,20 +181,20 @@ fn a_second_refresh_request_is_coalesced_into_the_open_one() {
 fn the_poll_owner_may_ask_itself() {
     let (store, epic) = world();
     claim_owner(&store, epic, HOST_A);
-    refresh(&store, "alice", epic, HOST_A).expect("request");
+    refresh(&store, "alice", epic).expect("request");
     let rows = feed_rows(&store);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].host, HOST_A);
+    assert_eq!(rows[0].host, "");
 }
 
 /// With no poll owner the row is for the asking host, which serves it.
 #[test]
 fn a_refresh_with_no_poll_owner_is_for_the_asking_host() {
     let (store, epic) = world();
-    refresh(&store, "alice", epic, HOST_B).expect("request");
+    refresh(&store, "alice", epic).expect("request");
     let rows = feed_rows(&store);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].host, HOST_B);
+    assert_eq!(rows[0].host, "");
     assert_eq!(rows[0].kind, FEED_REQUEST_REFRESH);
 }
 
@@ -202,7 +202,7 @@ fn a_refresh_with_no_poll_owner_is_for_the_asking_host() {
 
 fn requested_refresh(store: &Store, epic: i64) -> i64 {
     claim_owner(store, epic, HOST_A);
-    refresh(store, "alice", epic, HOST_B).expect("request");
+    refresh(store, "alice", epic).expect("request");
     feed_rows(store)[0].id
 }
 
@@ -212,12 +212,12 @@ fn any_host_claims_and_reports_a_row() {
     let id = requested_refresh(&store, epic);
 
     store
-        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_B.into()))
+        .call("alice", |ctx| claim_feed_request(ctx, id))
         .expect("claim");
     assert_eq!(feed_rows(&store)[0].state, FEED_RUNNING);
     store
         .call("alice", |ctx| {
-            report_feed_request_done(ctx, id, HOST_A.into())
+            report_feed_request_done(ctx, id)
         })
         .expect("done");
     assert_eq!(feed_rows(&store)[0].state, FEED_DONE);
@@ -231,16 +231,14 @@ fn a_report_needs_a_running_row_and_a_failure_keeps_its_reason() {
     assert!(store
         .call("alice", |ctx| report_feed_request_done(
             ctx,
-            id,
-            HOST_A.into()
-        ))
+            id))
         .is_err());
     store
-        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_A.into()))
+        .call("alice", |ctx| claim_feed_request(ctx, id))
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_feed_request_failed(ctx, id, HOST_A.into(), "boom".into())
+            report_feed_request_failed(ctx, id, "boom".into())
         })
         .expect("failed");
     let row = &feed_rows(&store)[0];
@@ -253,7 +251,7 @@ fn a_running_row_is_claimed_again_only_after_the_grace_period() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
     let claim =
-        |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id, HOST_A.into()));
+        |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id));
     claim(&store).expect("first claim");
 
     // A second board on the same host id, a moment later, is refused: the first
@@ -272,7 +270,7 @@ fn a_reclaim_restarts_the_grace_period() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
     let claim =
-        |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id, HOST_A.into()));
+        |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id));
     claim(&store).expect("first claim");
     store.advance_secs(RECLAIM_RUNNING_FEED_REQUEST_SECS + 1);
     claim(&store).expect("reclaim");
@@ -287,12 +285,12 @@ fn a_refresh_asked_while_the_owner_runs_the_first_is_written_as_a_new_row() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
     store
-        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_A.into()))
+        .call("alice", |ctx| claim_feed_request(ctx, id))
         .expect("claim");
 
     // The owner has already read the feed for the first request, so this one
     // needs a cycle of its own.
-    refresh(&store, "alice", epic, HOST_B).expect("second");
+    refresh(&store, "alice", epic).expect("second");
 
     let rows = feed_rows(&store);
     assert_eq!(rows.len(), 2);
@@ -304,15 +302,15 @@ fn a_refresh_asked_after_the_first_finished_is_written_as_a_new_row() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
     store
-        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_A.into()))
+        .call("alice", |ctx| claim_feed_request(ctx, id))
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_feed_request_done(ctx, id, HOST_A.into())
+            report_feed_request_done(ctx, id)
         })
         .expect("done");
 
-    refresh(&store, "alice", epic, HOST_B).expect("second");
+    refresh(&store, "alice", epic).expect("second");
 
     assert_eq!(feed_rows(&store).len(), 2);
 }
@@ -429,26 +427,6 @@ fn a_feed_task_held_by(host: &str) -> (Store, i64) {
     ingest(&store, epic, vec![item("a")], HOST_A);
     let task = hold(&store, "a", host, "/wt/a", "");
     (store, task)
-}
-
-/// store-split.allium D11: a patch may move a task onto another person's host.
-#[test]
-fn a_patch_may_move_a_task_onto_another_persons_host() {
-    let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
-    let task = hold(&store, "a", "", "", "");
-
-    patch_as(
-        &store,
-        "alice",
-        task,
-        TaskPatch {
-            host: Some("host-bob".into()),
-            ..TaskPatch::default()
-        },
-    )
-    .expect("any caller may aim a task");
-    assert_eq!(store.task(task).host, "host-bob");
 }
 
 #[test]

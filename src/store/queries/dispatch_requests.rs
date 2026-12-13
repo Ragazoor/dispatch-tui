@@ -67,7 +67,6 @@ impl DispatchRequestStore for Store {
             .caller
             .request_dispatch(
                 task,
-                self.host.clone(),
                 origin.as_str().to_string(),
                 mode.to_string(),
                 actor.as_store(),
@@ -94,12 +93,7 @@ impl DispatchRequestStore for Store {
     ) -> Result<RequestDispatchAnswer> {
         match self
             .caller
-            .orchestrator_request_dispatch(
-                task,
-                self.host.clone(),
-                name.to_string(),
-                reason.to_string(),
-            )
+            .orchestrator_request_dispatch(task, name.to_string(), reason.to_string())
             .await?
         {
             ReducerOutcome::Applied(ids) => match ids.as_slice() {
@@ -116,9 +110,7 @@ impl DispatchRequestStore for Store {
 
     async fn claim_dispatch_request(&self, id: DispatchRequestId) -> Result<bool> {
         Ok(won_logged(
-            self.caller
-                .claim_dispatch_request(id, self.host.clone())
-                .await?,
+            self.caller.claim_dispatch_request(id).await?,
             "dispatch request claim",
             id,
         ))
@@ -135,7 +127,6 @@ impl DispatchRequestStore for Store {
             self.caller
                 .report_dispatch_provisioned(
                     id,
-                    self.host.clone(),
                     worktree.to_string(),
                     tmux_window.as_str().to_string(),
                     reused_worktree,
@@ -149,7 +140,7 @@ impl DispatchRequestStore for Store {
     async fn report_dispatch_failed(&self, id: DispatchRequestId, reason: &str) -> Result<bool> {
         Ok(won_logged(
             self.caller
-                .report_dispatch_failed(id, self.host.clone(), reason.to_string())
+                .report_dispatch_failed(id, reason.to_string())
                 .await?,
             "dispatch failure report",
             id,
@@ -158,7 +149,7 @@ impl DispatchRequestStore for Store {
 
     async fn fail_interrupted_dispatch_requests(&self) -> Result<()> {
         self.caller
-            .fail_interrupted_dispatch_requests(self.host.clone())
+            .fail_interrupted_dispatch_requests()
             .await?
             .applied()
     }

@@ -22,8 +22,7 @@ async fn orchestrated(db: &Store) -> (EpicId, TaskId) {
         )
         .await
         .unwrap();
-    let host = db.host_id().to_string();
-    db.ensure_orchestrator(epic.id, &host).await.unwrap();
+    db.ensure_orchestrator(epic.id).await.unwrap();
     (epic.id, task)
 }
 

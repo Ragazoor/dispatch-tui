@@ -189,24 +189,22 @@ impl MemoryReducerCaller {
     pub(super) fn apply_request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.request_dispatch_body(task.0, &requester, &origin, &mode, &actor))
+        outcome(self.request_dispatch_body(task.0, &origin, &mode, &actor))
     }
 
     fn request_dispatch_body(
         &self,
         task_id: i64,
-        requester: &str,
         origin: &str,
         mode: &str,
         actor: &str,
     ) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
-        self.request_dispatch_locked(&mut tables, task_id, requester, origin, mode, actor)
+        self.request_dispatch_locked(&mut tables, task_id, origin, mode, actor)
     }
 
     /// `request_dispatch_body` under a lock the caller already holds, so a
@@ -215,12 +213,10 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         task_id: i64,
-        requester: &str,
         origin: &str,
         mode: &str,
         actor: &str,
     ) -> Result<Vec<i64>, String> {
-        module::require_named_host(requester)?;
         module::validate_actor(&*tables, actor)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
@@ -228,7 +224,7 @@ impl MemoryReducerCaller {
         };
         module::check_dispatch_request(&*tables, &row, origin, &self.now())?;
         let mode = module::choose_dispatch_mode(&row, mode)?;
-        let id = self.create_dispatch_request_body(tables, row, requester, mode, origin, actor)?;
+        let id = self.create_dispatch_request_body(tables, row, mode, origin, actor)?;
         Ok(vec![id])
     }
 
@@ -239,7 +235,6 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         task: module::Task,
-        requester: &str,
         mode: &str,
         origin: &str,
         actor: &str,
@@ -251,19 +246,14 @@ impl MemoryReducerCaller {
         let claimed = module::apply_dispatch_claim(task, &stamp);
         self.write_task(tables, claimed.clone(), actor)?;
         // agents.allium: StartAgentOnFreshLaunch.
-        module::start_agent_on_fresh_launch(
-            &mut self.agent_store(tables),
-            &claimed,
-            requester,
-            mode,
-        );
+        module::start_agent_on_fresh_launch(&mut self.agent_store(tables), &claimed, mode);
         Self::delete_all_subagents(tables, task_id);
         self.recalculate_epic_chain(tables, epic_id);
         Ok(self.write_dispatch_request(
             tables,
             module::DispatchRequest {
                 requested_by: self.sender.clone(),
-                ..module::new_dispatch_request(task_id, requester, mode, origin, &stamp)?
+                ..module::new_dispatch_request(task_id, mode, origin, &stamp)?
             },
         ))
     }
@@ -271,13 +261,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_claim_dispatch_request(
         &self,
         id: DispatchRequestId,
-        host: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.claim_dispatch_request_body(id.0, &host))
+        outcome(self.claim_dispatch_request_body(id.0))
     }
 
-    fn claim_dispatch_request_body(&self, id: i64, host: &str) -> Result<Vec<i64>, String> {
-        module::require_named_host(host)?;
+    fn claim_dispatch_request_body(&self, id: i64) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
         module::validate_dispatch_request_claim(&row)?;
@@ -289,14 +277,12 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_dispatch_provisioned(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
     ) -> Result<ReducerOutcome> {
         outcome(self.report_dispatch_provisioned_body(
             id.0,
-            &reporter,
             &worktree,
             &tmux_window,
             reused_worktree,
@@ -306,12 +292,10 @@ impl MemoryReducerCaller {
     fn report_dispatch_provisioned_body(
         &self,
         id: i64,
-        reporter: &str,
         worktree: &str,
         tmux_window: &str,
         reused_worktree: bool,
     ) -> Result<Vec<i64>, String> {
-        module::require_named_host(reporter)?;
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
         if module::dispatch_report_is_repeat(&row, worktree, tmux_window) {
@@ -350,19 +334,12 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_dispatch_failed(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.report_dispatch_failed_body(id.0, &reporter, &reason))
+        outcome(self.report_dispatch_failed_body(id.0, &reason))
     }
 
-    fn report_dispatch_failed_body(
-        &self,
-        id: i64,
-        reporter: &str,
-        reason: &str,
-    ) -> Result<Vec<i64>, String> {
-        module::require_named_host(reporter)?;
+    fn report_dispatch_failed_body(&self, id: i64, reason: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
         module::validate_dispatch_report(&row)?;
@@ -370,15 +347,11 @@ impl MemoryReducerCaller {
         Ok(vec![])
     }
 
-    pub(super) fn apply_fail_interrupted_dispatch_requests(
-        &self,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        outcome(self.fail_interrupted_dispatch_requests_body(&host))
+    pub(super) fn apply_fail_interrupted_dispatch_requests(&self) -> Result<ReducerOutcome> {
+        outcome(self.fail_interrupted_dispatch_requests_body())
     }
 
-    fn fail_interrupted_dispatch_requests_body(&self, host: &str) -> Result<Vec<i64>, String> {
-        module::require_named_host(host)?;
+    fn fail_interrupted_dispatch_requests_body(&self) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         let rows = module::StoreReads::all_dispatch_requests(&*tables);
         for row in module::interrupted_dispatch_requests(rows) {

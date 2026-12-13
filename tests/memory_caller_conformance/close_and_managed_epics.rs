@@ -136,7 +136,6 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             status: Some("running".into()),
             sub_status: Some("active".into()),
             worktree: Some(format!("/repo/.worktrees/{}-t", task.0)),
-            host: Some("host-a".into()),
             ..blank_task_patch()
         };
         // The window is the current agent's since agents A4, and an agent comes
@@ -164,10 +163,10 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
 
         // -- A refusal: no such task --------------------------------------------------
         match (
-            real.close_task(TaskId(999), "host-a".into(), "operator".to_string())
+            real.close_task(TaskId(999), "operator".to_string())
                 .await
                 .unwrap(),
-            mem.close_task(TaskId(999), "host-a".into(), "operator".to_string())
+            mem.close_task(TaskId(999), "operator".to_string())
                 .await
                 .unwrap(),
         ) {
@@ -208,7 +207,6 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                     task,
                     None,
                     String::new(),
-                    "host-a".into(),
                     to_done(),
                     String::new(),
                     None,
@@ -220,7 +218,6 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                     task,
                     None,
                     String::new(),
-                    "host-a".into(),
                     to_done(),
                     String::new(),
                     None,
@@ -240,7 +237,6 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 with_pr,
                 None,
                 String::new(),
-                "host-a".into(),
                 to_done(),
                 String::new(),
                 None,
@@ -252,7 +248,6 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 with_pr,
                 None,
                 String::new(),
-                "host-a".into(),
                 to_done(),
                 String::new(),
                 None,
@@ -284,23 +279,14 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             ReducerOutcome::Applied(ids) => SessionRequestId(ids[0]),
             other => panic!("{other:?}"),
         };
-        let r_open = wrap_up_id(
-            real.request_wrap_up(unseen, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
-        let m_open = wrap_up_id(
-            mem.request_wrap_up(unseen, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
+        let r_open = wrap_up_id(real.request_wrap_up(unseen, "rebase".into()).await.unwrap());
+        let m_open = wrap_up_id(mem.request_wrap_up(unseen, "rebase".into()).await.unwrap());
         wait_for!(rows_real.session_request(r_open).unwrap().is_some());
         both_applied(
             real.update_task(
                 unseen,
                 None,
                 String::new(),
-                "host-a".into(),
                 to_done(),
                 String::new(),
                 None,
@@ -312,7 +298,6 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 unseen,
                 None,
                 String::new(),
-                "host-a".into(),
                 to_done(),
                 String::new(),
                 None,
@@ -368,31 +353,19 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             },
         )
         .await;
-        let r_stuck = match real
-            .request_wrap_up(task, "host-a".into(), "rebase".into())
-            .await
-            .unwrap()
-        {
+        let r_stuck = match real.request_wrap_up(task, "rebase".into()).await.unwrap() {
             ReducerOutcome::Applied(ids) => SessionRequestId(ids[0]),
             other => panic!("{other:?}"),
         };
-        let m_stuck = match mem
-            .request_wrap_up(task, "host-a".into(), "rebase".into())
-            .await
-            .unwrap()
-        {
+        let m_stuck = match mem.request_wrap_up(task, "rebase".into()).await.unwrap() {
             ReducerOutcome::Applied(ids) => SessionRequestId(ids[0]),
             other => panic!("{other:?}"),
         };
         wait_for!(rows_real.session_request(r_stuck).unwrap().is_some());
 
         both_applied(
-            real.close_task(task, "host-a".into(), "operator".to_string())
-                .await
-                .unwrap(),
-            mem.close_task(task, "host-a".into(), "operator".to_string())
-                .await
-                .unwrap(),
+            real.close_task(task, "operator".to_string()).await.unwrap(),
+            mem.close_task(task, "operator".to_string()).await.unwrap(),
         );
         wait_for!(rows_real
             .session_request(r_stuck)
@@ -423,12 +396,8 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
 
         // -- A re-close of a done task: no transition ---------------------------------
         both_applied(
-            real.close_task(task, "host-a".into(), "operator".to_string())
-                .await
-                .unwrap(),
-            mem.close_task(task, "host-a".into(), "operator".to_string())
-                .await
-                .unwrap(),
+            real.close_task(task, "operator".to_string()).await.unwrap(),
+            mem.close_task(task, "operator".to_string()).await.unwrap(),
         );
         same_task(task);
         assert_eq!(
@@ -441,12 +410,8 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         let bare = create(in_epic(0)).await;
         wait_for!(rows_real.task(bare).is_some());
         both_applied(
-            real.close_task(bare, "host-a".into(), "operator".to_string())
-                .await
-                .unwrap(),
-            mem.close_task(bare, "host-a".into(), "operator".to_string())
-                .await
-                .unwrap(),
+            real.close_task(bare, "operator".to_string()).await.unwrap(),
+            mem.close_task(bare, "operator".to_string()).await.unwrap(),
         );
         wait_for!(rows_real
             .task(bare)
@@ -467,10 +432,10 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         )
         .await;
         both_applied(
-            real.close_task(linked, "host-a".into(), "operator".to_string())
+            real.close_task(linked, "operator".to_string())
                 .await
                 .unwrap(),
-            mem.close_task(linked, "host-a".into(), "operator".to_string())
+            mem.close_task(linked, "operator".to_string())
                 .await
                 .unwrap(),
         );
@@ -478,7 +443,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         let (real_close, mem_close) = close_shapes(linked);
         assert_eq!(real_close, mem_close);
         assert_eq!(real_close[0].tmux_window, None);
-        assert_eq!(real_close[0].host, "host-a");
+        assert_eq!(real_close[0].host, "");
 
         // -- patch_task: out of running clears stop_pending; into Done respawns ------------
         let leaving = create(in_epic(0)).await;

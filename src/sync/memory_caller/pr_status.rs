@@ -25,7 +25,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_pr_status(
         &self,
         task: TaskId,
-        _host: String,
         state: String,
         review_decision: String,
     ) -> Result<ReducerOutcome> {
@@ -71,7 +70,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_pr_unreadable(
         &self,
         task: TaskId,
-        _host: String,
         _reason: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {

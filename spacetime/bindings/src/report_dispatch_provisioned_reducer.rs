@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportDispatchProvisionedArgs {
     pub request_id: i64,
-    pub reporter: String,
     pub worktree: String,
     pub tmux_window: String,
     pub reused_worktree: bool,
@@ -18,7 +17,6 @@ impl From<ReportDispatchProvisionedArgs> for super::Reducer {
     fn from(args: ReportDispatchProvisionedArgs) -> Self {
         Self::ReportDispatchProvisioned {
             request_id: args.request_id,
-            reporter: args.reporter,
             worktree: args.worktree,
             tmux_window: args.tmux_window,
             reused_worktree: args.reused_worktree,
@@ -44,14 +42,12 @@ pub trait report_dispatch_provisioned {
     fn report_dispatch_provisioned(
         &self,
         request_id: i64,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
     ) -> __sdk::Result<()> {
         self.report_dispatch_provisioned_then(
             request_id,
-            reporter,
             worktree,
             tmux_window,
             reused_worktree,
@@ -68,7 +64,6 @@ pub trait report_dispatch_provisioned {
     fn report_dispatch_provisioned_then(
         &self,
         request_id: i64,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
@@ -83,7 +78,6 @@ impl report_dispatch_provisioned for super::RemoteReducers {
     fn report_dispatch_provisioned_then(
         &self,
         request_id: i64,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
@@ -95,7 +89,6 @@ impl report_dispatch_provisioned for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             ReportDispatchProvisionedArgs {
                 request_id,
-                reporter,
                 worktree,
                 tmux_window,
                 reused_worktree,

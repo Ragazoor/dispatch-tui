@@ -150,7 +150,6 @@ fn detach_tmux_asks_for_a_task_whose_host_names_another_machine() {
     let mut task = make_task(1, TaskStatus::Running);
     task.host = Some("other-host".to_string());
     let mut app = App::new(vec![task]);
-    app.set_local_host_id("this-host".to_string());
 
     app.update(Message::Task(
         crate::tui::messages::TaskMessage::DetachTmux(TaskId(1)),
@@ -170,7 +169,6 @@ fn batch_detach_tmux_keeps_tasks_whose_host_names_another_machine() {
     let mut own = make_task(1, TaskStatus::Running);
     own.host = Some("this-host".to_string());
     let mut app = App::new(vec![own, foreign, make_task(3, TaskStatus::Running)]);
-    app.set_local_host_id("this-host".to_string());
 
     app.update(Message::Task(
         crate::tui::messages::TaskMessage::BatchDetachTmux(vec![TaskId(1), TaskId(2), TaskId(3)]),

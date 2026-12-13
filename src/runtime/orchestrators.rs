@@ -67,7 +67,7 @@ impl TuiRuntime {
     /// `OperatorRestartsADownOrchestrator`, then the session and its window
     /// now rather than at the runner's next check.
     pub(super) async fn exec_restart_orchestrator(&self, app: &mut App, epic: EpicId, id: i64) {
-        if let Err(e) = self.database.restart_orchestrator(id, &self.host_id).await {
+        if let Err(e) = self.database.restart_orchestrator(id).await {
             app.update(Message::System(SystemMessage::Error(format!(
                 "Could not start the orchestrator: {e:#}"
             ))));

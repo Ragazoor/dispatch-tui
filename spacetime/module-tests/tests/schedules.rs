@@ -27,7 +27,6 @@ fn request(store: &Store, task_id: i64, origin: &str) -> Result<(), String> {
         request_dispatch(
             ctx,
             task_id,
-            HOST_A.into(),
             origin.into(),
             String::new(),
             "operator".to_string(),
@@ -49,7 +48,7 @@ fn request_for(store: &Store, task_id: i64) -> DispatchRequest {
 fn claim(store: &Store, req: i64) {
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req, HOST_A.into())
+            claim_dispatch_request(ctx, req)
         })
         .unwrap();
 }
@@ -57,7 +56,7 @@ fn claim(store: &Store, req: i64) {
 fn fail(store: &Store, req: i64) {
     store
         .call("alice", |ctx| {
-            report_dispatch_failed(ctx, req, HOST_A.into(), "repo missing".into())
+            report_dispatch_failed(ctx, req, "repo missing".into())
         })
         .unwrap();
 }
@@ -87,7 +86,7 @@ fn a_dispatched_report_consumes_the_due_time() {
     claim(&store, req);
     store
         .call("alice", |ctx| {
-            report_dispatch_provisioned(ctx, req, HOST_A.into(), "/wt".into(), "w".into(), false)
+            report_dispatch_provisioned(ctx, req, "/wt".into(), "w".into(), false)
         })
         .unwrap();
 
@@ -209,7 +208,7 @@ fn a_hand_move_back_to_backlog_rearms_a_fired_phoenix() {
     claim(&store, req);
     store
         .call("alice", |ctx| {
-            report_dispatch_provisioned(ctx, req, HOST_A.into(), "/wt".into(), "w".into(), false)
+            report_dispatch_provisioned(ctx, req, "/wt".into(), "w".into(), false)
         })
         .unwrap();
     assert_eq!(store.task(task).next_due, "", "the launch consumed it");
@@ -236,7 +235,7 @@ fn a_close_with_an_open_scheduled_launch_leaves_no_schedule_state_on_done() {
         request(&store, task, "schedule").unwrap();
         store
             .call("alice", |ctx| {
-                close_task(ctx, task, HOST_A.into(), "operator".to_string())
+                close_task(ctx, task, "operator".to_string())
             })
             .unwrap();
 
@@ -257,7 +256,7 @@ fn a_closed_one_off_moved_back_to_backlog_stays_spent() {
     request(&store, task, "user").unwrap();
     store
         .call("alice", |ctx| {
-            close_task(ctx, task, HOST_A.into(), "operator".to_string())
+            close_task(ctx, task, "operator".to_string())
         })
         .unwrap();
     assert_eq!(store.task(task).next_due, "");

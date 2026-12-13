@@ -220,7 +220,7 @@ async fn resume_task_refuses_an_unknown_task() {
 async fn resume_task_hands_a_task_whose_host_names_another_machine_to_the_board() {
     let (state, mut rx) = test_state_with_notify().await;
     let (id, _dir) = create_detached_task(&state).await;
-    let patch = crate::store::TaskPatch::new().host(Some("other-machine"));
+    let patch = crate::store::TaskPatch::new();
     state
         .db_write()
         .patch_task(id, &patch, &crate::models::ChangeActor::Operator)

@@ -34,7 +34,6 @@ pub struct TaskPatch {
     pub last_peer_message_sent_at: Option<String>,
     pub last_peer_message_received_at: Option<String>,
     pub phoenix: Option<bool>,
-    pub host: Option<String>,
     pub owner: Option<String>,
     pub completed_at: Option<String>,
     pub schedule: Option<String>,

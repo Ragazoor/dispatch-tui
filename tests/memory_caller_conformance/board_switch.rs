@@ -18,7 +18,7 @@ fn log_of(rows: &SharedRows) -> Vec<(String, i64, String)> {
 fn own_items(rows: &SharedRows) -> Vec<(String, bool)> {
     rows.waiting_items()
         .into_iter()
-        .filter(|i| i.epic_id == 0 && i.host == HOST)
+        .filter(|i| i.epic_id == 0)
         .map(|i| (i.about, i.resolved_at.is_empty()))
         .collect()
 }
@@ -104,8 +104,7 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
             }};
         }
 
-        let host = HOST.to_string();
-        assert_eq!(both!(ensure_board_orchestrator(host)), None);
+        assert_eq!(both!(ensure_board_orchestrator()), None);
         let mut epics = Vec::new();
         for title in ["Full", "On"] {
             let row = bindings::Epic {
@@ -124,19 +123,18 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
 
         // The limit-full item is raised once; a free slot switches on.
         assert_eq!(
-            both!(board_switch_orchestrator_on(full.0, host, reason, true)),
+            both!(board_switch_orchestrator_on(full.0, reason, true)),
             None
         );
         assert_eq!(
-            both!(board_switch_orchestrator_on(full.0, host, reason, true)),
+            both!(board_switch_orchestrator_on(full.0, reason, true)),
             None
         );
         let blank = String::new();
-        let refused =
-            both!(board_switch_orchestrator_on(on.0, host, blank, false)).expect("reason");
+        let refused = both!(board_switch_orchestrator_on(on.0, blank, false)).expect("reason");
         assert!(refused.contains("reason"), "{refused}");
         assert_eq!(
-            both!(board_switch_orchestrator_on(on.0, host, reason, false)),
+            both!(board_switch_orchestrator_on(on.0, reason, false)),
             None
         );
         wait_for!(switched(&rows_real, on));
@@ -144,42 +142,30 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
         assert!(!switched(&rows_mem, full));
 
         // A keeps-dying orchestrator: restarted once more, resolved after a turn.
-        assert_eq!(both!(ensure_orchestrator(on, host)), None);
+        assert_eq!(both!(ensure_orchestrator(on)), None);
         wait_for!(!rows_real.orchestrators().is_empty());
         let id = rows_real.orchestrators()[0].id;
         assert_eq!(id, rows_mem.orchestrators()[0].id, "ids are assigned alike");
-        let refused = both!(board_restart_orchestrator(id, host)).expect("not down");
+        let refused = both!(board_restart_orchestrator(id)).expect("not down");
         assert!(refused.contains("has not died twice in a row"), "{refused}");
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
-        assert_eq!(both!(raise_orchestrator_down_item(id, host)), None);
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(both!(raise_orchestrator_down_item(id)), None);
         wait_for!(down_item(&rows_real, on).is_some());
         let (item_real, _) = down_item(&rows_real, on).expect("real item");
         let (item_mem, _) = down_item(&rows_mem, on).expect("mem item");
-        let refused_real = real
-            .board_resolve_down_item(item_real, host.clone())
-            .await
-            .unwrap();
-        let refused_mem = mem
-            .board_resolve_down_item(item_mem, host.clone())
-            .await
-            .unwrap();
+        let refused_real = real.board_resolve_down_item(item_real).await.unwrap();
+        let refused_mem = mem.board_resolve_down_item(item_mem).await.unwrap();
         assert_eq!(format!("{refused_real:?}"), format!("{refused_mem:?}"));
 
-        assert_eq!(both!(board_restart_orchestrator(id, host)), None);
-        let refused = both!(board_restart_orchestrator(id, host)).expect("once only");
+        assert_eq!(both!(board_restart_orchestrator(id)), None);
+        let refused = both!(board_restart_orchestrator(id)).expect("once only");
         assert!(refused.contains("has not died twice in a row"), "{refused}");
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        let early_real = real
-            .board_resolve_down_item(item_real, host.clone())
-            .await
-            .unwrap();
-        let early_mem = mem
-            .board_resolve_down_item(item_mem, host.clone())
-            .await
-            .unwrap();
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        let early_real = real.board_resolve_down_item(item_real).await.unwrap();
+        let early_mem = mem.board_resolve_down_item(item_mem).await.unwrap();
         assert_eq!(format!("{early_real:?}"), format!("{early_mem:?}"));
         assert!(
             format!("{early_mem:?}").contains("completed no turn"),
@@ -199,12 +185,12 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
             .unwrap()
             .applied()
             .unwrap();
-        real.board_resolve_down_item(item_real, host.clone())
+        real.board_resolve_down_item(item_real)
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.board_resolve_down_item(item_mem, host.clone())
+        mem.board_resolve_down_item(item_mem)
             .await
             .unwrap()
             .applied()
@@ -213,12 +199,12 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
         assert!(down_item(&rows_mem, on).is_some_and(|(_, open)| !open));
 
         // A restructuring switch-off, and a refused one of an unfinished epic.
-        assert_eq!(both!(end_orchestrator_session(id, host, false)), None);
+        assert_eq!(both!(end_orchestrator_session(id, false)), None);
         let refused =
-            both!(board_switch_orchestrator_off(on.0, host, false, reason)).expect("unfinished");
+            both!(board_switch_orchestrator_off(on.0, false, reason)).expect("unfinished");
         assert!(refused.contains("not finished"), "{refused}");
         assert_eq!(
-            both!(board_switch_orchestrator_off(on.0, host, true, reason)),
+            both!(board_switch_orchestrator_off(on.0, true, reason)),
             None
         );
         wait_for!(!switched(&rows_real, on));

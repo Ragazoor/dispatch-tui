@@ -132,24 +132,14 @@ fn named(r: &impl StoreReads, epic_id: i64) -> String {
     format!("epic {epic_id} ({title})")
 }
 
-pub fn check_host(host: &str) -> Result<(), String> {
-    if host.trim().is_empty() {
-        return Err("an orchestrator runs on a named host".into());
-    }
-    Ok(())
-}
-
 /// `orchestrators.allium: SwitchOrchestratorOn`'s refusals, and the row it
-/// writes, its `switched_on_at` and id left for the store. `host` is only
-/// written to the row's host column.
+/// writes, its `switched_on_at` and id left for the store.
 pub fn check_switch_orchestrator_on(
     r: &impl StoreReads,
     epic_id: i64,
-    host: &str,
     start_rule: Option<&str>,
     max_parallel: Option<i64>,
 ) -> Result<HostOrchestration, String> {
-    check_host(host)?;
     let epic = r
         .epic(epic_id)
         .ok_or_else(|| format!("epic {epic_id} does not exist"))?;
@@ -179,7 +169,7 @@ pub fn check_switch_orchestrator_on(
     Ok(HostOrchestration {
         id: 0,
         epic_id,
-        host: host.to_string(),
+        host: String::new(),
         start_rule: start_rule.to_string(),
         max_parallel: max_parallel.unwrap_or(0),
         switched_on_at: String::new(),
@@ -303,13 +293,11 @@ pub const SWITCH_SETTINGS: &str = "settings";
 /// What an epic editor save asks of the epic's orchestrator switch (`epics.allium: EditEpicIsOneTransaction`): `kind` is
 /// [`SWITCH_ON`], [`SWITCH_OFF`] or [`SWITCH_SETTINGS`]; the rule and limit
 /// are those of [`switch_orchestrator_on`] or [`change_orchestrator_settings`].
-/// `host` is written to a new switch's host column and compared with nothing.
 #[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq, Eq)]
 pub struct SwitchChange {
     pub kind: String,
     pub start_rule: Option<String>,
     pub max_parallel: Option<i64>,
-    pub host: String,
 }
 
 /// The row write a [`SwitchChange`] makes once its checks pass.
@@ -327,9 +315,8 @@ pub fn check_switch_change(
     change: &SwitchChange,
 ) -> Result<SwitchWrite, String> {
     let rule = change.start_rule.as_deref();
-    let host = change.host.as_str();
     match change.kind.as_str() {
-        SWITCH_ON => check_switch_orchestrator_on(r, epic_id, host, rule, change.max_parallel)
+        SWITCH_ON => check_switch_orchestrator_on(r, epic_id, rule, change.max_parallel)
             .map(SwitchWrite::Insert),
         SWITCH_OFF => check_switch_orchestrator_off(r, epic_id).map(SwitchWrite::Delete),
         SWITCH_SETTINGS => {
@@ -348,7 +335,6 @@ pub(crate) fn apply_switch_change(
     epic_id: i64,
     change: &SwitchChange,
 ) -> Result<(), String> {
-    check_host(&change.host)?;
     write_switch(ctx, check_switch_change(ctx, epic_id, change)?);
     Ok(())
 }
@@ -372,13 +358,10 @@ fn write_switch(ctx: &ReducerContext, write: SwitchWrite) {
 pub fn switch_orchestrator_on(
     ctx: &ReducerContext,
     epic_id: i64,
-    host: String,
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
-    check_host(&host)?;
-    let row =
-        check_switch_orchestrator_on(ctx, epic_id, &host, start_rule.as_deref(), max_parallel)?;
+    let row = check_switch_orchestrator_on(ctx, epic_id, start_rule.as_deref(), max_parallel)?;
     write_switch(ctx, SwitchWrite::Insert(row));
     Ok(())
 }
@@ -387,19 +370,16 @@ pub fn switch_orchestrator_on(
 pub fn change_orchestrator_settings(
     ctx: &ReducerContext,
     epic_id: i64,
-    host: String,
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
-    check_host(&host)?;
     let row = check_change_orchestrator_settings(ctx, epic_id, start_rule.as_deref(), max_parallel)?;
     write_switch(ctx, SwitchWrite::Update(row));
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64, host: String) -> Result<(), String> {
-    check_host(&host)?;
+pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
     let row = check_switch_orchestrator_off(ctx, epic_id)?;
     write_switch(ctx, SwitchWrite::Delete(row));
     Ok(())

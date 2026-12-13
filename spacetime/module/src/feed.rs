@@ -247,13 +247,12 @@ pub(crate) fn delete_stale_feed_tasks_in_epic(
     epic_id: i64,
     keep: &std::collections::HashSet<&str>,
     held: &std::collections::HashSet<&str>,
-    ingest_host: &str,
 ) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, keep) {
         if left_feed_is_deleted(&task) {
             delete_feed_task(ctx, task)?;
         } else if !left_feed_is_held(&task, held) {
-            keep_left_feed_task(ctx, task, ingest_host)?;
+            keep_left_feed_task(ctx, task)?;
         }
     }
     Ok(())
@@ -342,11 +341,7 @@ pub fn left_feed_done_patch() -> TaskPatch {
 
 /// `feeds.allium: KeepWorkedOnFeedTask`: move a running or review task into
 /// done, then mark it as having left its feed.
-pub(crate) fn keep_left_feed_task(
-    ctx: &ReducerContext,
-    task: Task,
-    ingest_host: &str,
-) -> Result<(), String> {
+pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task) -> Result<(), String> {
     let Some(finishing) = left_feed_moves_to_done(&task) else {
         return Ok(());
     };
@@ -356,7 +351,7 @@ pub(crate) fn keep_left_feed_task(
             task.id,
             left_feed_done_patch(),
             true,
-            Some(ingest_host),
+            true,
             &system_actor(SYSTEM_FEED),
         )?;
     }
@@ -386,7 +381,6 @@ pub(crate) fn upsert_feed_tasks_inner(
     created_by: &str,
     delete_absent: bool,
     held: &std::collections::HashSet<&str>,
-    ingest_host: &str,
 ) -> Result<(), String> {
     if ctx.db.epics().id().find(epic_id).is_none() {
         return Err(format!("epic {epic_id} not found for upsert_feed_tasks"));
@@ -401,7 +395,7 @@ pub(crate) fn upsert_feed_tasks_inner(
     if delete_absent {
         let keep: std::collections::HashSet<&str> =
             items.iter().map(|i| i.external_id.as_str()).collect();
-        delete_stale_feed_tasks_in_epic(ctx, epic_id, &keep, held, ingest_host)?;
+        delete_stale_feed_tasks_in_epic(ctx, epic_id, &keep, held)?;
     }
     Ok(())
 }

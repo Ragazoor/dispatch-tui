@@ -344,16 +344,6 @@ pub struct App {
     /// subscription (`sync.allium: board_rows_complete`). While it is false a
     /// missing id says nothing, so nothing is pruned for it.
     pub(in crate::tui) rows_complete: bool,
-    /// This install's opaque Host id (`core/Host.id` in `docs/specs/core.allium`),
-    /// read by board handlers that cannot reach the database (they act on
-    /// `board.tasks` synchronously). `None`
-    /// until `TuiRuntime::bootstrap` sets it via [`Self::set_local_host_id`],
-    /// having minted or read the identity from `settings` (see host.allium:
-    /// MintHostIdentity); a real launch aborts rather than drawing a board
-    /// with it still unset (startup.allium:
-    /// AbortWhenTheHostIdentityStoreIsUnusable), so `None` is the state an
-    /// `App` built directly — as tests do — is in.
-    pub(in crate::tui) local_host_id: Option<String>,
     /// The operator's home directory, which `~` in a typed repo path expands
     /// against. `None` until `TuiRuntime::bootstrap` sets it via
     /// [`Self::set_home`].
@@ -444,7 +434,6 @@ impl App {
             build_output_cleared: HashSet::new(),
             deleted_here: DeletedHere::default(),
             rows_complete: true,
-            local_host_id: None,
             home: None,
             keep_awake: KeepAwakeState::default(),
             inbox: inbox::InboxState::default(),
@@ -455,22 +444,9 @@ impl App {
         app
     }
 
-    /// Set this install's local Host id, read from `settings` once at
-    /// startup (see `TuiRuntime::bootstrap`). Board handlers read it back via
-    /// [`Self::local_host_id`].
-    pub fn set_local_host_id(&mut self, id: String) {
-        self.local_host_id = Some(id);
-    }
-
     /// Set the operator's home directory, from `StartupPaths`.
     pub fn set_home(&mut self, home: Option<String>) {
         self.home = home;
-    }
-
-    /// This install's local Host id, or `None` before bootstrap has read it.
-    /// See [`Self::set_local_host_id`].
-    pub(in crate::tui) fn local_host_id(&self) -> Option<&str> {
-        self.local_host_id.as_deref()
     }
 
     /// Whether `id` is a DispatchingFeedback member: this board has asked and
@@ -890,10 +866,6 @@ impl App {
     ) -> Option<Command> {
         let worktree = task.worktree.take();
         let tmux_window = task.tmux_window.take();
-        // Paired with `worktree` per core/Task's `HostTracksWorktree`
-        // invariant (docs/specs/core.allium); the DB write that earns this
-        // optimism is `clear_worktree_pointer` (src/runtime/tasks.rs).
-        task.host = None;
         if worktree.is_none() && tmux_window.is_none() {
             return None;
         }

@@ -15,7 +15,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_orchestrator_request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
@@ -25,14 +24,7 @@ impl MemoryReducerCaller {
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
         let actor = module::orchestrator_actor(&name);
-        let ids = match self.request_dispatch_locked(
-            &mut tables,
-            task.0,
-            &requester,
-            "mcp",
-            "",
-            &actor,
-        ) {
+        let ids = match self.request_dispatch_locked(&mut tables, task.0, "mcp", "", &actor) {
             Ok(ids) => ids,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -52,7 +44,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_orchestrator_close_task(
         &self,
         task: TaskId,
-        host: String,
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
@@ -62,7 +53,7 @@ impl MemoryReducerCaller {
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
         let actor = module::orchestrator_actor(&name);
-        let ids = match self.close_task_locked(&mut tables, task.0, &host, &actor) {
+        let ids = match self.close_task_locked(&mut tables, task.0, &actor) {
             Ok(ids) => ids,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -140,11 +131,7 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![id]))
     }
 
-    pub(super) fn apply_raise_orchestrator_down_item(
-        &self,
-        id: i64,
-        _host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_raise_orchestrator_down_item(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_orchestrator_down_item(&*tables, id) {
             Ok(Some(raised)) => {

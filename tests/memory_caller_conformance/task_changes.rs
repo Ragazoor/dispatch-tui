@@ -207,7 +207,6 @@ fn memory_caller_records_task_changes_like_the_real_module() {
             let ids = match caller
                 .request_dispatch(
                     started,
-                    "host-a".into(),
                     "mcp".into(),
                     String::new(),
                     "agent:ismail4".to_string(),
@@ -220,19 +219,19 @@ fn memory_caller_records_task_changes_like_the_real_module() {
             };
             let request = dispatch_tui::models::DispatchRequestId(ids[0]);
             caller
-                .claim_dispatch_request(request, "host-a".into())
+                .claim_dispatch_request(request)
                 .await
                 .unwrap()
                 .applied()
                 .unwrap();
             caller
-                .report_dispatch_failed(request, "host-a".into(), "no worktree".into())
+                .report_dispatch_failed(request, "no worktree".into())
                 .await
                 .unwrap()
                 .applied()
                 .unwrap();
             caller
-                .close_task(started, "host-a".into(), "session".to_string())
+                .close_task(started, "session".to_string())
                 .await
                 .unwrap()
                 .applied()
@@ -372,13 +371,7 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
         };
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             let ids = match caller
-                .request_dispatch(
-                    task,
-                    "host-a".into(),
-                    "mcp".into(),
-                    String::new(),
-                    "operator".to_string(),
-                )
+                .request_dispatch(task, "mcp".into(), String::new(), "operator".to_string())
                 .await
                 .unwrap()
             {
@@ -387,7 +380,7 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
             };
             let request = dispatch_tui::models::DispatchRequestId(ids[0]);
             caller
-                .claim_dispatch_request(request, "host-a".into())
+                .claim_dispatch_request(request)
                 .await
                 .unwrap()
                 .applied()
@@ -395,7 +388,6 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
             assert!(caller
                 .report_dispatch_provisioned(
                     request,
-                    "host-a".into(),
                     "/repo/.worktrees/w".into(),
                     "task-w".into(),
                     false,
@@ -429,7 +421,7 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
                 .applied()
                 .unwrap();
             caller
-                .report_pr_status(task, "host-a".into(), "MERGED".into(), String::new())
+                .report_pr_status(task, "MERGED".into(), String::new())
                 .await
                 .unwrap()
                 .applied()

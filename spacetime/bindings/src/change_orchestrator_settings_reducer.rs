@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ChangeOrchestratorSettingsArgs {
     pub epic_id: i64,
-    pub host: String,
     pub start_rule: Option<String>,
     pub max_parallel: Option<i64>,
 }
@@ -17,7 +16,6 @@ impl From<ChangeOrchestratorSettingsArgs> for super::Reducer {
     fn from(args: ChangeOrchestratorSettingsArgs) -> Self {
         Self::ChangeOrchestratorSettings {
             epic_id: args.epic_id,
-            host: args.host,
             start_rule: args.start_rule,
             max_parallel: args.max_parallel,
         }
@@ -42,11 +40,10 @@ pub trait change_orchestrator_settings {
     fn change_orchestrator_settings(
         &self,
         epic_id: i64,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> __sdk::Result<()> {
-        self.change_orchestrator_settings_then(epic_id, host, start_rule, max_parallel, |_, _| {})
+        self.change_orchestrator_settings_then(epic_id, start_rule, max_parallel, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `change_orchestrator_settings` to run as soon as possible,
@@ -58,7 +55,6 @@ pub trait change_orchestrator_settings {
     fn change_orchestrator_settings_then(
         &self,
         epic_id: i64,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
 
@@ -72,7 +68,6 @@ impl change_orchestrator_settings for super::RemoteReducers {
     fn change_orchestrator_settings_then(
         &self,
         epic_id: i64,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
 
@@ -83,7 +78,6 @@ impl change_orchestrator_settings for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             ChangeOrchestratorSettingsArgs {
                 epic_id,
-                host,
                 start_rule,
                 max_parallel,
             },

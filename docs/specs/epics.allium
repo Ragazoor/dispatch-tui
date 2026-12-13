@@ -439,7 +439,7 @@ rule DeleteEpic {
     ensures:
         for e in doomed_epics:
             for o in core/EpicOrchestrations where epic = e:
-                orch/OrchestratorSwitchedOff(e, o.host)
+                orch/OrchestratorSwitchedOff(e)
 
     -- Deletes epic and all linked subtasks and sub-epics (recursively)
     ensures:
@@ -864,19 +864,18 @@ rule UpdateEpicViaMcp {
     -- orchestrator = false switches off; settings without orchestrator
     -- change them. Each refusal is the store's own (an epic already on, one
     -- above or below that has one, an epic that is off, a limit below 1).
-    -- Each acts on the epic's one switch (orchestrators.allium, O3); the
-    -- host it passes is only written into the row.
+    -- Each acts on the epic's one switch (orchestrators.allium, O3).
     ensures:
         if orchestrator = true:
-            orch/OrchestratorSwitchedOn(epic: epic, host: core/local_host(),
+            orch/OrchestratorSwitchedOn(epic: epic,
                                         start_rule: start_rule,
                                         max_parallel: max_parallel)
     ensures:
         if orchestrator = false:
-            orch/OrchestratorSwitchedOff(epic: epic, host: core/local_host())
+            orch/OrchestratorSwitchedOff(epic: epic)
     ensures:
         if orchestrator = null and (start_rule != null or max_parallel != null):
-            orch/OrchestratorSettingsChanged(epic: epic, host: core/local_host(),
+            orch/OrchestratorSettingsChanged(epic: epic,
                                              start_rule: start_rule,
                                              max_parallel: max_parallel)
 
@@ -1262,13 +1261,12 @@ rule ReparentingKeepsOneOrchestratorOnAPath {
            and ({new_parent} + ancestor_chain(new_parent)).any(a => exists core/EpicOrchestration{epic: a}):
             for o in core/EpicOrchestrations
                 where epic in epic.subtree_epics + {epic}:
-                orch/OrchestratorSwitchedOff(o.epic, o.host)
+                orch/OrchestratorSwitchedOff(o.epic)
 
     @guidance
         -- In the same write as the move. The reply to the move says which
         -- orchestrators were switched off. A move to the root, or under an
-        -- epic nothing above orchestrates, switches nothing off. The host
-        -- the switch-off passes is only written (ADR 0007).
+        -- epic nothing above orchestrates, switches nothing off.
 }
 
 rule GroupByRepoFromEditor {
@@ -1358,8 +1356,6 @@ rule EditEpicIsOneTransaction {
     -- epic's switch (orchestrators.allium, O3).
     requires: exists epic
 
-    let host = core/local_host()
-
     ensures:
         if patch != {}:
             EpicPatchAccepted(epic: epic, patch: patch)
@@ -1368,13 +1364,13 @@ rule EditEpicIsOneTransaction {
             EpicGroupByRepoSetRequested(epic, group_by_repo)
     ensures:
         if switch = on:
-            OrchestratorSwitchedOn(epic, host, switch_start_rule(switch), switch_limit(switch))
+            OrchestratorSwitchedOn(epic, switch_start_rule(switch), switch_limit(switch))
     ensures:
         if switch = off:
-            OrchestratorSwitchedOff(epic, host)
+            OrchestratorSwitchedOff(epic)
     ensures:
         if switch = settings:
-            OrchestratorSettingsChanged(epic, host, switch_start_rule(switch), switch_limit(switch))
+            OrchestratorSettingsChanged(epic, switch_start_rule(switch), switch_limit(switch))
 
     @guidance
         -- Each part's checks and refusals are those of the reducer that does

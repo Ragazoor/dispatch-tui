@@ -767,7 +767,6 @@ fn handle_key_normal_activate_running_task_with_window_jumps() {
 #[test]
 fn handle_key_normal_activate_jumps_whatever_host_the_task_names() {
     let mut app = make_app();
-    app.set_local_host_id("this-machine".to_string());
     app.selection_mut().set_column(2);
     app.selection_mut().set_row(2, 0);
     let task_3 = app

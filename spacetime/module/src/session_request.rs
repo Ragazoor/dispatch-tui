@@ -47,7 +47,7 @@ pub struct SessionRequest {
     /// exit_session row the one its token was issued for, and always `done` on a
     /// close row.
     pub action: String,
-    /// The machine holding the task's worktree and window. Written, never
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
     /// compared. Indexed: the views read every row through this index.
     #[index(btree)]
     pub host: String,
@@ -244,7 +244,6 @@ pub fn validate_no_open_session_request(
 /// already done, with no deadline and no timer (W2).
 pub fn new_wrap_up_request(
     task_id: i64,
-    host: &str,
     action: &str,
     now: &str,
 ) -> Result<SessionRequest, String> {
@@ -252,7 +251,6 @@ pub fn new_wrap_up_request(
         task_id,
         kind: SESSION_KIND_WRAP_UP.into(),
         action: action.into(),
-        host: host.into(),
         requested_at: now.into(),
         ..blank_session_request()
     };
@@ -506,7 +504,7 @@ pub fn apply_session_close(task: Task, action: &str, pr_url: &str, now: &str) ->
 }
 
 /// `ExitSession`'s `exit_session` row (`SessionRequest.created(...)`): names the
-/// task's host, the window to tear down and the token it consumes. `task` is
+/// window to tear down and the token it consumes. `task` is
 /// the task as it was BEFORE the close, so the window is the one the close
 /// cleared.
 pub fn new_exit_session_request(
@@ -521,7 +519,6 @@ pub fn new_exit_session_request(
         task_id: task.id,
         kind: SESSION_KIND_EXIT_SESSION.into(),
         action: action.into(),
-        host: task.host.clone(),
         state: SESSION_REQUESTED.into(),
         requested_at: now.into(),
         pr_url: if action == ACTION_PR {
@@ -569,23 +566,12 @@ pub fn has_pr_to_close(task: &Task) -> bool {
 }
 
 /// `RequestCloseTask`'s close row. `task` is the task as it was BEFORE the
-/// close, so the window is the one the close cleared; the host is the task's
-/// own, else the caller's.
-pub fn new_close_request(
-    task: &Task,
-    window: &str,
-    caller_host: &str,
-    now: &str,
-) -> Result<SessionRequest, String> {
+/// close, so the window is the one the close cleared.
+pub fn new_close_request(task: &Task, window: &str, now: &str) -> Result<SessionRequest, String> {
     Ok(SessionRequest {
         task_id: task.id,
         kind: SESSION_KIND_CLOSE.into(),
         action: ACTION_DONE.into(),
-        host: if task.host.is_empty() {
-            caller_host.into()
-        } else {
-            task.host.clone()
-        },
         state: SESSION_REQUESTED.into(),
         requested_at: now.into(),
         tmux_window: window.into(),
@@ -758,10 +744,8 @@ pub(crate) fn respawn_phoenix_successor_of(
 pub fn request_wrap_up(
     ctx: &ReducerContext,
     task_id: i64,
-    host: String,
     action: String,
 ) -> Result<(), String> {
-    require_named_host(&host)?;
     validate_wrap_up_action(&action)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
@@ -771,7 +755,7 @@ pub fn request_wrap_up(
     prune_terminal_requests(ctx)?;
     let row = ctx.db.session_requests().insert(SessionRequest {
         requested_by: caller_identity(ctx),
-        ..new_wrap_up_request(task_id, &host, &action, &now(ctx))?
+        ..new_wrap_up_request(task_id, &action, &now(ctx))?
     });
     if session_request_has_host_work(&row) {
         schedule_session_request_timer(ctx, &row);
@@ -779,16 +763,11 @@ pub fn request_wrap_up(
     Ok(())
 }
 
-/// `HostClaimsSessionRequest`: the row's host takes it, requested -> running,
-/// clearing a Conflict sub_status in the same transaction. Of two boards, or a
-/// row delivered twice, exactly one claim is accepted.
+/// `HostClaimsSessionRequest`: the board takes the row, requested -> running,
+/// clearing a Conflict sub_status in the same transaction. Of a row delivered
+/// twice, exactly one claim is accepted.
 #[spacetimedb::reducer]
-pub fn claim_session_request(
-    ctx: &ReducerContext,
-    request_id: i64,
-    host: String,
-) -> Result<(), String> {
-    require_named_host(&host)?;
+pub fn claim_session_request(ctx: &ReducerContext, request_id: i64) -> Result<(), String> {
     let row = find_session_request(ctx, request_id)?;
     let stamp = now(ctx);
     validate_session_request_claim(&row, &stamp)?;
@@ -809,12 +788,7 @@ pub fn claim_session_request(
 /// repeat of a report the row already records is accepted and writes nothing
 /// (`HostRepeatsSessionRequestDone`).
 #[spacetimedb::reducer]
-pub fn report_session_request_done(
-    ctx: &ReducerContext,
-    request_id: i64,
-    reporter: String,
-) -> Result<(), String> {
-    require_named_host(&reporter)?;
+pub fn report_session_request_done(ctx: &ReducerContext, request_id: i64) -> Result<(), String> {
     let row = find_session_request(ctx, request_id)?;
     if session_report_is_repeat(&row) {
         return Ok(());
@@ -836,11 +810,9 @@ pub fn report_session_request_done(
 pub fn report_session_request_failed(
     ctx: &ReducerContext,
     request_id: i64,
-    reporter: String,
     reason: String,
     conflict: bool,
 ) -> Result<(), String> {
-    require_named_host(&reporter)?;
     let row = find_session_request(ctx, request_id)?;
     validate_session_report(&row)?;
     validate_session_failure_report(&row, conflict)?;
@@ -922,14 +894,12 @@ pub fn request_exit_session(
 /// `RequestCloseTask` (`update_tasks`' done path): ONE transaction that fails
 /// the task's open session request ("task closed"), applies the Done close,
 /// respawns a phoenix task that enters Done, rolls up the epic chain and, when
-/// there is host work and the teardown host is the caller's, writes a `close`
-/// row with its backstop timer. No token is issued, checked or consumed. A
+/// there is host work, writes a `close` row with its backstop timer. No token is issued, checked or consumed. A
 /// missing task is refused.
 #[spacetimedb::reducer]
 pub fn close_task(
     ctx: &ReducerContext,
     task_id: i64,
-    host: String,
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
@@ -953,12 +923,11 @@ pub fn close_task(
     close_agent_session(&mut AgentTables(ctx), task_id);
     recalculate_epic_chain(ctx, epic_id);
 
-    request_close_teardown(ctx, &task, &window, &host, &stamp)
+    request_close_teardown(ctx, &task, &window, &stamp)
 }
 
 /// A close's host work, as a `close` row with its backstop timer: written only
-/// when there is host work (a live `window` or a pr-typed url on `task`), for
-/// the task's own host, else `host`.
+/// when there is host work (a live `window` or a pr-typed url on `task`).
 ///
 /// An open session request on the task is failed first, so the one-open-row
 /// rule holds and a stuck wrap_up cannot outlive the close.
@@ -966,10 +935,9 @@ pub(crate) fn request_close_teardown(
     ctx: &ReducerContext,
     task: &Task,
     window: &str,
-    host: &str,
     stamp: &str,
 ) -> Result<(), String> {
-    let row = new_close_request(task, window, host, stamp)?;
+    let row = new_close_request(task, window, stamp)?;
     if close_has_host_work(task, window) {
         fail_open_session_requests_for_close(ctx, task.id);
         let row = ctx.db.session_requests().insert(SessionRequest {
@@ -984,8 +952,7 @@ pub(crate) fn request_close_teardown(
 /// `HostRestartFailsInterruptedSessionRequests`: a starting board fails every
 /// running row ("host restarted"), whatever host it names.
 #[spacetimedb::reducer]
-pub fn fail_interrupted_session_requests(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    require_named_host(&host)?;
+pub fn fail_interrupted_session_requests(ctx: &ReducerContext) -> Result<(), String> {
     for row in interrupted_session_requests(ctx.db.session_requests().iter()) {
         fail_session_request(ctx, row, SESSION_REASON_HOST_RESTARTED);
     }

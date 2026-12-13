@@ -184,19 +184,14 @@ async fn the_board_orchestrator_resolves_the_keeps_dying_item_after_a_turn() {
     let who = board(&state).await;
     let epic = epic_with_work(&state, "E").await;
     text_of(&switch(&state, &who, epic, true, false).await);
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
     let db = state.db_write();
-    db.ensure_orchestrator(epic, &host).await.unwrap();
+    db.ensure_orchestrator(epic).await.unwrap();
     let o = state.db.list_orchestrators().await.remove(0);
     for _ in 0..2 {
-        db.start_orchestrator_session(o.id, &host, false)
-            .await
-            .unwrap();
-        db.end_orchestrator_session(o.id, &host, true)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(o.id, false).await.unwrap();
+        db.end_orchestrator_session(o.id, true).await.unwrap();
     }
-    db.raise_orchestrator_down_item(o.id, &host).await.unwrap();
+    db.raise_orchestrator_down_item(o.id).await.unwrap();
     let item = state
         .db
         .list_waiting_items()
@@ -239,9 +234,7 @@ async fn the_board_orchestrator_resolves_the_keeps_dying_item_after_a_turn() {
         "{}",
         error_message(&refused)
     );
-    db.start_orchestrator_session(o.id, &host, false)
-        .await
-        .unwrap();
+    db.start_orchestrator_session(o.id, false).await.unwrap();
     db.orchestrator_turn_completed(&o.name).await.unwrap();
 
     let reply = text_of(&resolve(who).await);
@@ -262,20 +255,17 @@ async fn after_a_second_death_the_board_orchestrator_passes_the_item_on() {
     let who = board(&state).await;
     let epic = epic_with_work(&state, "E").await;
     text_of(&switch(&state, &who, epic, true, false).await);
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
     let db = state.db_write();
-    db.ensure_orchestrator(epic, &host).await.unwrap();
+    db.ensure_orchestrator(epic).await.unwrap();
     let id = state.db.list_orchestrators().await[0].id;
     let die_twice = || async {
         for _ in 0..2 {
-            db.start_orchestrator_session(id, &host, false)
-                .await
-                .unwrap();
-            db.end_orchestrator_session(id, &host, true).await.unwrap();
+            db.start_orchestrator_session(id, false).await.unwrap();
+            db.end_orchestrator_session(id, true).await.unwrap();
         }
     };
     die_twice().await;
-    db.raise_orchestrator_down_item(id, &host).await.unwrap();
+    db.raise_orchestrator_down_item(id).await.unwrap();
     let item = state
         .db
         .list_waiting_items()
@@ -293,10 +283,8 @@ async fn after_a_second_death_the_board_orchestrator_passes_the_item_on() {
         )
     };
     text_of(&restart().await);
-    db.start_orchestrator_session(id, &host, false)
-        .await
-        .unwrap();
-    db.end_orchestrator_session(id, &host, true).await.unwrap();
+    db.start_orchestrator_session(id, false).await.unwrap();
+    db.end_orchestrator_session(id, true).await.unwrap();
 
     let refused = restart().await;
     assert!(
@@ -372,15 +360,12 @@ async fn the_board_orchestrators_restart_is_once_more() {
     let who = board(&state).await;
     let epic = epic_with_work(&state, "E").await;
     text_of(&switch(&state, &who, epic, true, false).await);
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
     let db = state.db_write();
-    db.ensure_orchestrator(epic, &host).await.unwrap();
+    db.ensure_orchestrator(epic).await.unwrap();
     let id = state.db.list_orchestrators().await[0].id;
     for _ in 0..2 {
-        db.start_orchestrator_session(id, &host, false)
-            .await
-            .unwrap();
-        db.end_orchestrator_session(id, &host, true).await.unwrap();
+        db.start_orchestrator_session(id, false).await.unwrap();
+        db.end_orchestrator_session(id, true).await.unwrap();
     }
 
     let reply = text_of(
@@ -399,10 +384,8 @@ async fn the_board_orchestrators_restart_is_once_more() {
         "{log:?}"
     );
 
-    db.start_orchestrator_session(id, &host, false)
-        .await
-        .unwrap();
-    db.end_orchestrator_session(id, &host, true).await.unwrap();
+    db.start_orchestrator_session(id, false).await.unwrap();
+    db.end_orchestrator_session(id, true).await.unwrap();
     let refused = tool_as(
         &state,
         "orchestrator_restart",

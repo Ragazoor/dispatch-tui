@@ -27,23 +27,15 @@ impl FeedRequestStore for Store {
     }
 
     async fn request_feed_refresh(&self, epic: EpicId) -> Result<FeedRefreshAnswer> {
-        Ok(
-            match self
-                .caller
-                .request_feed_refresh(epic, self.host.clone())
-                .await?
-            {
-                ReducerOutcome::Applied(_) => FeedRefreshAnswer::Requested,
-                ReducerOutcome::Refused(why) => FeedRefreshAnswer::Refused(why),
-            },
-        )
+        Ok(match self.caller.request_feed_refresh(epic).await? {
+            ReducerOutcome::Applied(_) => FeedRefreshAnswer::Requested,
+            ReducerOutcome::Refused(why) => FeedRefreshAnswer::Refused(why),
+        })
     }
 
     async fn claim_feed_request(&self, id: FeedRequestId) -> Result<bool> {
         Ok(won_logged(
-            self.caller
-                .claim_feed_request(id, self.host.clone())
-                .await?,
+            self.caller.claim_feed_request(id).await?,
             "feed request claim",
             id,
         ))
@@ -51,9 +43,7 @@ impl FeedRequestStore for Store {
 
     async fn report_feed_request_done(&self, id: FeedRequestId) -> Result<bool> {
         Ok(won_logged(
-            self.caller
-                .report_feed_request_done(id, self.host.clone())
-                .await?,
+            self.caller.report_feed_request_done(id).await?,
             "feed request done report",
             id,
         ))
@@ -62,7 +52,7 @@ impl FeedRequestStore for Store {
     async fn report_feed_request_failed(&self, id: FeedRequestId, reason: &str) -> Result<bool> {
         Ok(won_logged(
             self.caller
-                .report_feed_request_failed(id, self.host.clone(), reason.to_string())
+                .report_feed_request_failed(id, reason.to_string())
                 .await?,
             "feed request failure report",
             id,

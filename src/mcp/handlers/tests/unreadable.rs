@@ -132,8 +132,7 @@ async fn an_orchestrator_whose_row_cannot_be_decoded_is_told_so() {
     )
     .await
     .unwrap();
-    let host = crate::store::HostStore::host_id(&db).to_string();
-    db.ensure_orchestrator(epic.id, &host).await.unwrap();
+    db.ensure_orchestrator(epic.id).await.unwrap();
     let name = db.list_orchestrators().await[0].name.clone();
     db.corrupt_orchestrator_rows();
     let (state, _db) = state_over(

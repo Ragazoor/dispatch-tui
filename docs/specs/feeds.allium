@@ -3840,7 +3840,7 @@ rule ManualFeedTrigger {
         if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
             FeedCycleRequested(epic: epic)
         else:
-            split/FeedRefreshRequested(epic: epic, host: core/local_host())
+            split/FeedRefreshRequested(epic: epic)
 
     @guidance
         -- Implementation: src/runtime/epics.rs::exec_trigger_epic_feed, which is
@@ -3891,12 +3891,12 @@ rule ServeFeedRefreshRequest {
 
     ensures:
         -- Claimed first; nothing runs unless the claim is accepted.
-        split/FeedRequestDelivered(request: request, host: core/local_host())
+        split/FeedRequestDelivered(request: request)
         if not exists epic:
-            split/FeedRequestFailed(request: request, reporter: core/local_host(),
+            split/FeedRequestFailed(request: request,
                                     reason: "epic no longer exists")
         else if poll_owner(epic) != null and poll_owner(epic) != core/local_host():
-            split/FeedRequestFailed(request: request, reporter: core/local_host(),
+            split/FeedRequestFailed(request: request,
                                     reason: "this host no longer owns the poll")
         else:
             -- ONE cycle, through the same per-process claim as every other
@@ -3942,7 +3942,7 @@ rule ServeFeedTeardownRequest {
     requires: request.kind = teardown
 
     ensures:
-        split/FeedRequestDelivered(request: request, host: core/local_host())
+        split/FeedRequestDelivered(request: request)
         -- observable output; no rule listens
         FeedTaskReleased(
             repo_path: request.repo_path,

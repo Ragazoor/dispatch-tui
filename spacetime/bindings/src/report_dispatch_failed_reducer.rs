@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportDispatchFailedArgs {
     pub request_id: i64,
-    pub reporter: String,
     pub reason: String,
 }
 
@@ -16,7 +15,6 @@ impl From<ReportDispatchFailedArgs> for super::Reducer {
     fn from(args: ReportDispatchFailedArgs) -> Self {
         Self::ReportDispatchFailed {
             request_id: args.request_id,
-            reporter: args.reporter,
             reason: args.reason,
         }
     }
@@ -37,13 +35,8 @@ pub trait report_dispatch_failed {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`report_dispatch_failed:report_dispatch_failed_then`] to run a callback after the reducer completes.
-    fn report_dispatch_failed(
-        &self,
-        request_id: i64,
-        reporter: String,
-        reason: String,
-    ) -> __sdk::Result<()> {
-        self.report_dispatch_failed_then(request_id, reporter, reason, |_, _| {})
+    fn report_dispatch_failed(&self, request_id: i64, reason: String) -> __sdk::Result<()> {
+        self.report_dispatch_failed_then(request_id, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_dispatch_failed` to run as soon as possible,
@@ -55,7 +48,6 @@ pub trait report_dispatch_failed {
     fn report_dispatch_failed_then(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,20 +60,13 @@ impl report_dispatch_failed for super::RemoteReducers {
     fn report_dispatch_failed_then(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp.invoke_reducer_with_callback(
-            ReportDispatchFailedArgs {
-                request_id,
-                reporter,
-                reason,
-            },
-            callback,
-        )
+        self.imp
+            .invoke_reducer_with_callback(ReportDispatchFailedArgs { request_id, reason }, callback)
     }
 }

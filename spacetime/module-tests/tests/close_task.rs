@@ -16,7 +16,6 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
             request_dispatch(
                 ctx,
                 task_id,
-                HOST_A.into(),
                 "user".into(),
                 String::new(),
                 "operator".to_string(),
@@ -33,7 +32,7 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
         .expect("the request");
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, request, HOST_A.into())
+            claim_dispatch_request(ctx, request)
         })
         .expect("claim");
     store
@@ -41,7 +40,6 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
             report_dispatch_provisioned(
                 ctx,
                 request,
-                HOST_A.into(),
                 format!("/wt/{task_id}-t"),
                 format!("task-{task_id}"),
                 false,
@@ -72,9 +70,9 @@ fn wrappable(statuses: &[&str]) -> (Store, i64, Vec<i64>) {
     (store, epic, ids)
 }
 
-fn close(store: &Store, task: i64, host: &str) -> Result<(), String> {
+fn close(store: &Store, task: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
-        close_task(ctx, task, host.into(), "operator".to_string())
+        close_task(ctx, task, "operator".to_string())
     })
 }
 
@@ -142,7 +140,7 @@ fn close_task_applies_the_done_close_and_writes_a_close_row() {
     )
     .expect("stop_pending");
 
-    close(&store, id, HOST_B).expect("close_task");
+    close(&store, id).expect("close_task");
 
     let task = store.task(id);
     assert_eq!(task.status, "done");
@@ -156,7 +154,7 @@ fn close_task_applies_the_done_close_and_writes_a_close_row() {
     let row = session_row(&store, id, SESSION_KIND_CLOSE);
     assert_eq!(row.state, SESSION_REQUESTED);
     assert_eq!(row.action, "done");
-    assert_eq!(row.host, HOST_A, "the task's own host, not the argument");
+    assert_eq!(row.host, "", "the task's own host, not the argument");
     assert_eq!(row.tmux_window, format!("task-{id}"));
     assert_eq!(row.wrap_up_request, 0);
     assert_eq!(row.chained_task, 0);
@@ -172,17 +170,17 @@ fn close_task_applies_the_done_close_and_writes_a_close_row() {
 fn a_close_row_is_claimed_and_reported_like_a_teardown() {
     let (store, _, ids) = wrappable(&["running"]);
     let id = ids[0];
-    close(&store, id, HOST_A).expect("close_task");
+    close(&store, id).expect("close_task");
     let row = session_row(&store, id, SESSION_KIND_CLOSE);
 
     store
         .call("alice", |ctx| {
-            claim_session_request(ctx, row.id, HOST_A.into())
+            claim_session_request(ctx, row.id)
         })
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_session_request_done(ctx, row.id, HOST_A.into())
+            report_session_request_done(ctx, row.id)
         })
         .expect("report done");
 
@@ -209,7 +207,7 @@ fn close_task_without_host_work_writes_no_row() {
     )
     .expect("clear the window");
 
-    close(&store, id, HOST_A).expect("close_task");
+    close(&store, id).expect("close_task");
     assert_eq!(store.task(id).status, "done");
     assert_eq!(session_count(&store), 0);
 }
@@ -224,7 +222,6 @@ fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host() {
         id,
         TaskPatch {
             tmux_window: Some(String::new()),
-            host: Some(String::new()),
             url: Some("https://github.com/a/b/pull/1".into()),
             url_type: Some("pr".into()),
             ..TaskPatch::default()
@@ -232,9 +229,9 @@ fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host() {
     )
     .expect("clear the host and set the pr");
 
-    close(&store, id, HOST_B).expect("close_task");
+    close(&store, id).expect("close_task");
     let row = session_row(&store, id, SESSION_KIND_CLOSE);
-    assert_eq!(row.host, HOST_B);
+    assert_eq!(row.host, "");
     assert_eq!(row.tmux_window, "");
 }
 
@@ -256,7 +253,7 @@ fn close_task_on_a_teammates_host_writes_its_row() {
     store.register_host_for("their-host", "bob");
     hand_to_their_host(&store, id);
 
-    close(&store, id, HOST_A).expect("close_task");
+    close(&store, id).expect("close_task");
     assert_eq!(store.task(id).status, "done");
     assert_eq!(session_count(&store), 1);
 }
@@ -269,13 +266,13 @@ fn close_task_fails_the_open_session_request() {
     let id = ids[0];
     store
         .call("alice", |ctx| {
-            request_wrap_up(ctx, id, HOST_A.into(), "rebase".into())
+            request_wrap_up(ctx, id, "rebase".into())
         })
         .expect("request_wrap_up");
     let wrap = session_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(timers_for(&store, wrap.id), 1);
 
-    close(&store, id, HOST_A).expect("close_task");
+    close(&store, id).expect("close_task");
 
     let wrap_after = session_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(wrap_after.state, SESSION_FAILED);
@@ -287,7 +284,7 @@ fn close_task_fails_the_open_session_request() {
     );
     // A late report from the failed rebase is refused.
     let late = store.call("alice", |ctx| {
-        report_session_request_done(ctx, wrap.id, HOST_A.into())
+        report_session_request_done(ctx, wrap.id)
     });
     assert!(late.is_err());
 }
@@ -297,7 +294,7 @@ fn close_task_fails_the_open_session_request() {
 fn a_reclose_fails_the_earlier_open_close_row_and_keeps_completed_at() {
     let (store, _, ids) = wrappable(&["running"]);
     let id = ids[0];
-    close(&store, id, HOST_A).expect("close_task");
+    close(&store, id).expect("close_task");
     let first = session_row(&store, id, SESSION_KIND_CLOSE).id;
     let completed = store.task(id).completed_at;
     // Give the task a window again, as a hand-edit would, so the re-close has work.
@@ -311,7 +308,7 @@ fn a_reclose_fails_the_earlier_open_close_row_and_keeps_completed_at() {
     )
     .expect("a window again");
 
-    close(&store, id, HOST_A).expect("re-close");
+    close(&store, id).expect("re-close");
 
     assert_eq!(store.task(id).completed_at, completed);
     let first_row = store
@@ -334,7 +331,7 @@ fn a_reclose_fails_the_earlier_open_close_row_and_keeps_completed_at() {
 #[test]
 fn close_task_of_a_missing_task_is_refused() {
     let (store, _, _) = wrappable(&["running"]);
-    assert!(close(&store, 99, HOST_A).is_err());
+    assert!(close(&store, 99).is_err());
     assert_eq!(session_count(&store), 0);
 }
 
@@ -355,11 +352,11 @@ fn close_task_respawns_a_phoenix_task_once() {
     .expect("phoenix");
     assert_eq!(task_count(&store), 1);
 
-    close(&store, id, HOST_A).expect("close_task");
+    close(&store, id).expect("close_task");
     assert_eq!(task_count(&store), 2);
     assert!(!store.task(id).phoenix);
 
-    close(&store, id, HOST_A).expect("re-close");
+    close(&store, id).expect("re-close");
     assert_eq!(task_count(&store), 2);
 }
 
@@ -459,7 +456,6 @@ fn update_to(store: &Store, id: i64, patch: TaskPatch) -> Result<(), String> {
             id,
             None,
             String::new(),
-            HOST_A.into(),
             patch,
             String::new(),
             None,
@@ -554,7 +550,7 @@ fn a_hand_move_to_backlog_releases_a_window_the_patch_did_not_name() {
     assert_eq!(current_agent(&store, id).tmux_window, "", "window released");
     let row = session_row(&store, id, SESSION_KIND_CLOSE);
     assert_eq!(row.tmux_window, format!("task-{id}"));
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(row.state, SESSION_REQUESTED);
     assert_eq!(row.action, ACTION_DONE);
     assert_eq!(timers_for(&store, row.id), 1);
@@ -610,7 +606,7 @@ fn a_released_window_fails_the_open_session_request() {
     let id = ids[0];
     store
         .call("alice", |ctx| {
-            request_wrap_up(ctx, id, HOST_A.into(), "rebase".into())
+            request_wrap_up(ctx, id, "rebase".into())
         })
         .expect("request_wrap_up");
 
@@ -639,6 +635,6 @@ fn update_task_into_done_releasing_a_window_writes_one_close_row() {
         .try_into()
         .expect("one close row");
     assert_eq!(row.tmux_window, format!("task-{id}"));
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(current_agent(&store, id).tmux_window, "", "window released");
 }

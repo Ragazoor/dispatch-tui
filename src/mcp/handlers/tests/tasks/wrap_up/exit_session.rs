@@ -26,12 +26,10 @@ async fn seed_task_with_worktree(
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some(&format!(
-                "/repo/.worktrees/{}-task-{suffix}",
-                task_id.0
-            ))),
+        &store::TaskPatch::new().worktree(Some(&format!(
+            "/repo/.worktrees/{}-task-{suffix}",
+            task_id.0
+        ))),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -488,7 +486,6 @@ async fn wrap_up_rebase_does_not_kill_window() {
     // Set up worktree + tmux_window so wrap_up_block passes.
     let window = test_tmux_window("task-rebase-window");
     let patch = crate::store::TaskPatch::new()
-        .host(Some(crate::store::MEMORY_HOST_ID))
         .worktree(Some("/repo/.worktrees/task-rebase"))
         .tmux_window(Some(&window));
     state.db_write().give_agent(task_id);
@@ -735,7 +732,6 @@ async fn wrap_up_then_exit_session_end_to_end() {
     db.patch_task(
         task_id,
         &crate::store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/e2e"))
             .tmux_window(Some(&test_tmux_window("e2e-window"))),
         &crate::models::ChangeActor::Operator,
@@ -822,7 +818,6 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-done-task"))
             .tmux_window(Some(&test_tmux_window("task-1"))),
         &crate::models::ChangeActor::Operator,

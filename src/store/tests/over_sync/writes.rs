@@ -51,14 +51,14 @@ enum Sent {
     CreateTaskSignalled(Box<bindings::Task>),
     MarkTaskSeen(String, TaskId),
     SetBookmark(String, TaskId, bool),
-    SwitchOrchestratorOn(EpicId, String, Option<String>, Option<i64>),
-    ChangeOrchestratorSettings(EpicId, String, Option<String>, Option<i64>),
-    SwitchOrchestratorOff(EpicId, String),
+    SwitchOrchestratorOn(EpicId, Option<String>, Option<i64>),
+    ChangeOrchestratorSettings(EpicId, Option<String>, Option<i64>),
+    SwitchOrchestratorOff(EpicId),
     MarkTaskReady(TaskId, String, String),
     ClearReadyMark(TaskId),
-    EnsureOrchestrator(EpicId, String),
-    StartOrchestratorSession(i64, String, bool),
-    EndOrchestratorSession(i64, String, bool),
+    EnsureOrchestrator(EpicId),
+    StartOrchestratorSession(i64, bool),
+    EndOrchestratorSession(i64, bool),
     OrchestratorTurnCompleted(String),
     SetDisplayName(String),
     /// A call recorded by name only.
@@ -67,7 +67,6 @@ enum Sent {
     UpdateTask(
         TaskId,
         Option<i64>,
-        String,
         String,
         Box<bindings::TaskPatch>,
         Option<bool>,
@@ -105,29 +104,29 @@ enum Sent {
     RecordUserPromptSubmit(i64, String, String),
     MarkPrLearningsGateShown(i64, String),
     IngestFeed(i64, usize, bool, String, String),
-    RequestFeedRefresh(i64, String),
-    ClaimFeedRequest(i64, String),
-    ReportFeedRequestDone(i64, String),
-    ReportFeedRequestFailed(i64, String, String),
+    RequestFeedRefresh(i64),
+    ClaimFeedRequest(i64),
+    ReportFeedRequestDone(i64),
+    ReportFeedRequestFailed(i64, String),
     ClaimPollOwner(String, i64, String),
     OverridePollOwner(String, i64, String),
     BatchPatchSubStatus(usize),
     RegisterHost(String, String, String),
-    RequestDispatch(TaskId, String, String, String),
-    ClaimDispatchRequest(i64, String),
-    ReportDispatchProvisioned(i64, String, String, String, bool),
-    ReportDispatchFailed(i64, String, String),
-    FailInterruptedDispatchRequests(String),
-    RequestWrapUp(TaskId, String, String),
-    ClaimSessionRequest(i64, String),
-    ReportSessionRequestDone(i64, String),
-    ReportSessionRequestFailed(i64, String, String, bool),
-    ReportPrStatus(i64, String, String, String),
-    ReportPrUnreadable(i64, String, String),
+    RequestDispatch(TaskId, String, String),
+    ClaimDispatchRequest(i64),
+    ReportDispatchProvisioned(i64, String, String, bool),
+    ReportDispatchFailed(i64, String),
+    FailInterruptedDispatchRequests,
+    RequestWrapUp(TaskId, String),
+    ClaimSessionRequest(i64),
+    ReportSessionRequestDone(i64),
+    ReportSessionRequestFailed(i64, String, bool),
+    ReportPrStatus(i64, String, String),
+    ReportPrUnreadable(i64, String),
     RequestExitSession(TaskId, i64, String, String),
-    CloseTask(TaskId, String),
+    CloseTask(TaskId),
     EnsureManagedEpics(String, i64, String, i64),
-    FailInterruptedSessionRequests(String),
+    FailInterruptedSessionRequests,
     SaveSetting(String, String, String),
     ClearSetting(String, String),
     SetManagedFeedSettings(String, Vec<(String, Option<String>)>),
@@ -333,39 +332,27 @@ impl ReducerCaller for RecordingCaller {
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SwitchOrchestratorOn(
-            epic,
-            host,
-            start_rule,
-            max_parallel,
-        ))
+        self.answer(Sent::SwitchOrchestratorOn(epic, start_rule, max_parallel))
     }
 
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::ChangeOrchestratorSettings(
             epic,
-            host,
             start_rule,
             max_parallel,
         ))
     }
 
-    async fn switch_orchestrator_off(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SwitchOrchestratorOff(epic, host))
+    async fn switch_orchestrator_off(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::SwitchOrchestratorOff(epic))
     }
 
     async fn mark_task_ready(
@@ -385,44 +372,34 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::ClearReadyMark(task))
     }
 
-    async fn ensure_orchestrator(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::EnsureOrchestrator(epic, host))
+    async fn ensure_orchestrator(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::EnsureOrchestrator(epic))
     }
 
     async fn start_orchestrator_session(
         &self,
         id: i64,
-        host: String,
         resumed: bool,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::StartOrchestratorSession(id, host, resumed))
+        self.answer(Sent::StartOrchestratorSession(id, resumed))
     }
 
-    async fn ensure_board_orchestrator(&self, _host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn ensure_board_orchestrator(&self) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("ensure_board_orchestrator"))
     }
 
     async fn start_board_orchestrator_session(
         &self,
-        _host: String,
         _resumed: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("start_board_orchestrator_session"))
     }
 
-    async fn end_board_orchestrator_session(
-        &self,
-        _host: String,
-        _died: bool,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn end_board_orchestrator_session(&self, _died: bool) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("end_board_orchestrator_session"))
     }
 
-    async fn open_board_orchestrator(&self, _host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn open_board_orchestrator(&self) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("open_board_orchestrator"))
     }
 
@@ -433,16 +410,12 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::Named("board_orchestrator_turn_completed"))
     }
 
-    async fn raise_board_orchestrator_down_item(
-        &self,
-        _host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn raise_board_orchestrator_down_item(&self) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("raise_board_orchestrator_down_item"))
     }
 
     async fn raise_board_orchestrator_item(
         &self,
-        _host: String,
         _about: String,
         _tried: String,
         _options: Vec<crate::models::ItemOption>,
@@ -453,28 +426,22 @@ impl ReducerCaller for RecordingCaller {
     async fn pass_on_waiting_item(
         &self,
         _id: i64,
-        _host: String,
         _reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("pass_on_waiting_item"))
     }
 
-    async fn board_orchestrator_resolve_item(
-        &self,
-        _id: i64,
-        _host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn board_orchestrator_resolve_item(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("board_orchestrator_resolve_item"))
     }
 
-    async fn triage_wait_ran_out(&self, _id: i64, _host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn triage_wait_ran_out(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("triage_wait_ran_out"))
     }
 
     async fn board_switch_orchestrator_on(
         &self,
         _epic_id: i64,
-        _host: String,
         _reason: String,
         _limit_full: bool,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -484,33 +451,23 @@ impl ReducerCaller for RecordingCaller {
     async fn board_switch_orchestrator_off(
         &self,
         _epic_id: i64,
-        _host: String,
         _restructure: bool,
         _reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("board_switch_orchestrator_off"))
     }
 
-    async fn board_restart_orchestrator(
-        &self,
-        _id: i64,
-        _host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn board_restart_orchestrator(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("board_restart_orchestrator"))
     }
 
-    async fn board_resolve_down_item(
-        &self,
-        _id: i64,
-        _host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn board_resolve_down_item(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("board_resolve_down_item"))
     }
 
     async fn orchestrator_request_dispatch(
         &self,
         _task: TaskId,
-        _requester: String,
         _name: String,
         _reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -564,16 +521,11 @@ impl ReducerCaller for RecordingCaller {
         _text: String,
         _answered_by: String,
         _answer_rule: String,
-        _host: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("answer_waiting_item"))
     }
 
-    async fn raise_orchestrator_down_item(
-        &self,
-        _id: i64,
-        _host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn raise_orchestrator_down_item(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("raise_orchestrator_down_item"))
     }
 
@@ -606,21 +558,16 @@ impl ReducerCaller for RecordingCaller {
     async fn end_orchestrator_session(
         &self,
         id: i64,
-        host: String,
         died: bool,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::EndOrchestratorSession(id, host, died))
+        self.answer(Sent::EndOrchestratorSession(id, died))
     }
 
     async fn orchestrator_turn_completed(&self, name: String) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::OrchestratorTurnCompleted(name))
     }
 
-    async fn restart_orchestrator(
-        &self,
-        _id: i64,
-        _host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn restart_orchestrator(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("restart_orchestrator"))
     }
 
@@ -638,7 +585,6 @@ impl ReducerCaller for RecordingCaller {
         id: TaskId,
         epic_id: Option<Option<EpicId>>,
         owner: String,
-        host: String,
         patch: bindings::TaskPatch,
         _subscriber: String,
         bookmarked: Option<bool>,
@@ -649,7 +595,6 @@ impl ReducerCaller for RecordingCaller {
             id,
             epic_id,
             owner,
-            host,
             Box::new(patch),
             bookmarked,
         ))
@@ -1094,37 +1039,30 @@ impl ReducerCaller for RecordingCaller {
         Ok(outcome)
     }
 
-    async fn request_feed_refresh(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RequestFeedRefresh(epic.0, host))
+    async fn request_feed_refresh(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::RequestFeedRefresh(epic.0))
     }
 
     async fn claim_feed_request(
         &self,
         id: crate::models::FeedRequestId,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ClaimFeedRequest(id.0, host))
+        self.answer(Sent::ClaimFeedRequest(id.0))
     }
 
     async fn report_feed_request_done(
         &self,
         id: crate::models::FeedRequestId,
-        reporter: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportFeedRequestDone(id.0, reporter))
+        self.answer(Sent::ReportFeedRequestDone(id.0))
     }
 
     async fn report_feed_request_failed(
         &self,
         id: crate::models::FeedRequestId,
-        reporter: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportFeedRequestFailed(id.0, reporter, reason))
+        self.answer(Sent::ReportFeedRequestFailed(id.0, reason))
     }
 
     async fn ensure_managed_epics(
@@ -1253,33 +1191,29 @@ impl ReducerCaller for RecordingCaller {
     async fn request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         origin: String,
         mode: String,
         _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RequestDispatch(task, requester, origin, mode))
+        self.answer(Sent::RequestDispatch(task, origin, mode))
     }
 
     async fn claim_dispatch_request(
         &self,
         id: crate::models::DispatchRequestId,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ClaimDispatchRequest(id.0, host))
+        self.answer(Sent::ClaimDispatchRequest(id.0))
     }
 
     async fn report_dispatch_provisioned(
         &self,
         id: crate::models::DispatchRequestId,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::ReportDispatchProvisioned(
             id.0,
-            reporter,
             worktree,
             tmux_window,
             reused_worktree,
@@ -1289,73 +1223,61 @@ impl ReducerCaller for RecordingCaller {
     async fn report_dispatch_failed(
         &self,
         id: crate::models::DispatchRequestId,
-        reporter: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportDispatchFailed(id.0, reporter, reason))
+        self.answer(Sent::ReportDispatchFailed(id.0, reason))
     }
 
-    async fn fail_interrupted_dispatch_requests(
-        &self,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::FailInterruptedDispatchRequests(host))
+    async fn fail_interrupted_dispatch_requests(&self) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::FailInterruptedDispatchRequests)
     }
 
     async fn request_wrap_up(
         &self,
         task: TaskId,
-        host: String,
         action: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RequestWrapUp(task, host, action))
+        self.answer(Sent::RequestWrapUp(task, action))
     }
 
     async fn claim_session_request(
         &self,
         id: crate::models::SessionRequestId,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ClaimSessionRequest(id.0, host))
+        self.answer(Sent::ClaimSessionRequest(id.0))
     }
 
     async fn report_session_request_done(
         &self,
         id: crate::models::SessionRequestId,
-        reporter: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportSessionRequestDone(id.0, reporter))
+        self.answer(Sent::ReportSessionRequestDone(id.0))
     }
 
     async fn report_session_request_failed(
         &self,
         id: crate::models::SessionRequestId,
-        reporter: String,
         reason: String,
         conflict: bool,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportSessionRequestFailed(
-            id.0, reporter, reason, conflict,
-        ))
+        self.answer(Sent::ReportSessionRequestFailed(id.0, reason, conflict))
     }
 
     async fn report_pr_status(
         &self,
         task: TaskId,
-        host: String,
         state: String,
         review_decision: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportPrStatus(task.0, host, state, review_decision))
+        self.answer(Sent::ReportPrStatus(task.0, state, review_decision))
     }
 
     async fn report_pr_unreadable(
         &self,
         task: TaskId,
-        host: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportPrUnreadable(task.0, host, reason))
+        self.answer(Sent::ReportPrUnreadable(task.0, reason))
     }
 
     async fn request_exit_session(
@@ -1369,30 +1291,21 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::RequestExitSession(task, token.0, action, pr_url))
     }
 
-    async fn close_task(
-        &self,
-        task: TaskId,
-        host: String,
-        _actor: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::CloseTask(task, host))
+    async fn close_task(&self, task: TaskId, _actor: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::CloseTask(task))
     }
 
     async fn orchestrator_close_task(
         &self,
         _task: TaskId,
-        _host: String,
         _name: String,
         _reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("orchestrator_close_task"))
     }
 
-    async fn fail_interrupted_session_requests(
-        &self,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::FailInterruptedSessionRequests(host))
+    async fn fail_interrupted_session_requests(&self) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::FailInterruptedSessionRequests)
     }
 }
 

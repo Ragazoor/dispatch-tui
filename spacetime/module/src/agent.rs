@@ -39,10 +39,9 @@ pub struct Agent {
     /// its agents' names.
     #[unique]
     pub name: String,
-    /// The machine its session runs on: the requester of the claim that
-    /// started it, or the task's host for a backfilled agent. `""` while
-    /// assigned. Indexed: the views read every row through this index, and
-    /// the slot count reads one host's agents.
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared. A backfilled agent copies its task's. Indexed: the views
+    /// read every row through this index.
     #[index(btree)]
     pub host: String,
     /// [`AGENT_START_MODES`], `""` while assigned.
@@ -776,7 +775,6 @@ pub fn end_current_agent<S: AgentStore + ?Sized>(store: &mut S, task_id: i64, re
 pub fn start_agent_on_fresh_launch<S: AgentStore + ?Sized>(
     store: &mut S,
     task: &Task,
-    requester: &str,
     start_mode: &str,
 ) {
     // The task's launch count carries over (`core.allium: Agent.window_launch`).
@@ -798,7 +796,7 @@ pub fn start_agent_on_fresh_launch<S: AgentStore + ?Sized>(
     let launched = Agent {
         last_pre_tool_use_at: claimed_at.clone(),
         window_launch: launches,
-        ..new_agent(task.id, &name, requester, start_mode, &claimed_at)
+        ..new_agent(task.id, &name, "", start_mode, &claimed_at)
     };
     match waiting {
         Some(agent) => store.update_agent(Agent {

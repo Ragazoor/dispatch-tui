@@ -25,25 +25,22 @@ pub fn name_taken(r: &impl StoreReads, name: &str) -> bool {
 
 /// `BoardRunsItsOrchestrators`'s create: the row to insert for `epic_id`,
 /// its name picked from `seed`, or `None` when the epic has one
-/// (`OneOrchestratorPerEpic`). Its id is left for the store; `host` is only
-/// written to its host column.
+/// (`OneOrchestratorPerEpic`). Its id is left for the store.
 pub fn check_ensure_orchestrator(
     r: &impl StoreReads,
     epic_id: i64,
-    host: &str,
     seed: u64,
 ) -> Result<Option<Orchestrator>, String> {
     if r.orchestration_of(epic_id).is_none() {
         return Err(format!("epic {epic_id} has no orchestrator"));
     }
-    check_host(host)?;
     if !r.orchestrators_of_epic(epic_id).is_empty() {
         return Ok(None);
     }
     Ok(Some(Orchestrator {
         id: 0,
         epic_id,
-        host: host.to_string(),
+        host: String::new(),
         name: pick_agent_name(seed, |n| name_taken(r, n)),
         tmux_window: String::new(),
         started_at: String::new(),
@@ -164,9 +161,9 @@ pub fn orchestrators_of_held(r: &impl StoreReads, who: &str) -> Vec<Orchestrator
 }
 
 #[spacetimedb::reducer]
-pub fn ensure_orchestrator(ctx: &ReducerContext, epic_id: i64, host: String) -> Result<(), String> {
+pub fn ensure_orchestrator(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
     let seed = ctx.timestamp.to_micros_since_unix_epoch() as u64;
-    if let Some(row) = check_ensure_orchestrator(ctx, epic_id, &host, seed)? {
+    if let Some(row) = check_ensure_orchestrator(ctx, epic_id, seed)? {
         ctx.db.orchestrators().insert(row);
     }
     Ok(())
@@ -178,10 +175,8 @@ pub fn ensure_orchestrator(ctx: &ReducerContext, epic_id: i64, host: String) -> 
 pub fn start_orchestrator_session(
     ctx: &ReducerContext,
     id: i64,
-    host: String,
     resumed: bool,
 ) -> Result<(), String> {
-    let _ = host;
     let row = check_start_orchestrator_session(ctx, id)?;
     insert_log_entry(ctx, session_entry(&row, start_entry_text(resumed)));
     ctx.db.orchestrators().id().update(Orchestrator {
@@ -195,10 +190,8 @@ pub fn start_orchestrator_session(
 pub fn end_orchestrator_session(
     ctx: &ReducerContext,
     id: i64,
-    host: String,
     died: bool,
 ) -> Result<(), String> {
-    let _ = host;
     let row = check_end_orchestrator_session(ctx, id, died)?;
     insert_log_entry(ctx, session_entry(&row, end_entry_text(died)));
     ctx.db.orchestrators().id().update(row);
@@ -217,8 +210,7 @@ pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result
 }
 
 #[spacetimedb::reducer]
-pub fn restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    let _ = host;
+pub fn restart_orchestrator(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let row = check_restart_orchestrator(ctx, id)?;
     ctx.db.orchestrators().id().update(row);
     Ok(())

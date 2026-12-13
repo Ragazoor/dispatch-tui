@@ -13,7 +13,7 @@ use super::super::types::TaskDraft;
 /// base_branch, labels, ...) at every call site for fields it never reads.
 ///
 /// Field names and types mirror `Task`'s corresponding fields. A `None`
-/// `worktree`, `host` or `tmux_window` means "leave the store's value alone",
+/// `worktree` or `tmux_window` means "leave the store's value alone",
 /// not "clear it": the board's copy can be stale, and sending its absence as a
 /// clear would wipe a pointer the board never saw (tasks.allium:
 /// ABoardWriteLeavesThePointersAlone). A caller that means to clear says so
@@ -28,18 +28,13 @@ pub struct PersistFields {
     pub sub_status: SubStatus,
     pub worktree: Option<String>,
     pub tmux_window: Option<TmuxWindow>,
-    /// Paired with `worktree` per core/Task's `HostTracksWorktree` invariant
-    /// (docs/specs/core.allium) — every caller that changes `worktree` on the
-    /// board's copy changes `host` in the same breath, so persisting them
-    /// together is the only shape that keeps the pair coherent.
-    pub host: Option<String>,
     pub url: Option<TaskUrl>,
     pub sort_order: Option<i64>,
     /// The Done column's ordering key. Carried alongside `sort_order` because
     /// a manual reorder in Done writes this field instead — see
     /// `App::handle_reorder_item`.
     pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// Clear `worktree` and `host` (and the window with them) in the store.
+    /// Clear `worktree` (and the window with it) in the store.
     /// Only RetryFresh sets it.
     pub release_worktree: bool,
     /// Clear `tmux_window` in the store: a detach or a window that went away
@@ -76,7 +71,6 @@ impl PersistFields {
             sub_status: task.sub_status,
             worktree: task.worktree.clone(),
             tmux_window: None,
-            host: task.host.clone(),
             url: task.url.clone(),
             sort_order: task.sort_order,
             completed_at: task.completed_at,
@@ -85,7 +79,7 @@ impl PersistFields {
         }
     }
 
-    /// RetryFresh's release: the store's worktree, host and window are cleared.
+    /// RetryFresh's release: the store's worktree and window are cleared.
     pub fn releasing_worktree(mut self) -> Self {
         self.release_worktree = true;
         self.release_tmux_window = true;
@@ -93,7 +87,7 @@ impl PersistFields {
     }
 
     /// Send only the window release and, when `reset_sub_status` is set, the
-    /// sub_status reset: a detach, an epic releasing its subtasks' windows. The board's `status`, worktree, host,
+    /// sub_status reset: a detach, an epic releasing its subtasks' windows. The board's `status`, worktree,
     /// URL and ordering keys are never sent: each can be older than the store's
     /// (`DetachTmux` in `docs/specs/split-pane.allium`;
     /// `tasks.allium: AWindowReleaseWritesNoStatus`).
@@ -132,7 +126,6 @@ impl PersistFields {
 
     fn without_board_copies(mut self) -> Self {
         self.worktree = None;
-        self.host = None;
         self.url = None;
         self.sort_order = None;
         self.completed_at = None;

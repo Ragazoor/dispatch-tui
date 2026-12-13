@@ -553,7 +553,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 task,
                 Some(Some(EpicId(other))),
                 String::new(),
-                String::new(),
                 illegal_with_repo.clone(),
                 String::new(),
                 None,
@@ -564,7 +563,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             mem.update_task(
                 task,
                 Some(Some(EpicId(other))),
-                String::new(),
                 String::new(),
                 illegal_with_repo,
                 String::new(),
@@ -590,7 +588,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 task,
                 Some(Some(missing)),
                 String::new(),
-                String::new(),
                 retitle.clone(),
                 String::new(),
                 None,
@@ -601,7 +598,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             mem.update_task(
                 task,
                 Some(Some(missing)),
-                String::new(),
                 String::new(),
                 retitle,
                 String::new(),
@@ -620,7 +616,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 gone,
                 None,
                 String::new(),
-                String::new(),
                 blank_task_patch(),
                 String::new(),
                 None,
@@ -631,7 +626,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             mem.update_task(
                 gone,
                 None,
-                String::new(),
                 String::new(),
                 blank_task_patch(),
                 String::new(),
@@ -699,7 +693,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             done_real,
             None,
             String::new(),
-            String::new(),
             to_done.clone(),
             String::new(),
             None,
@@ -712,7 +705,6 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         mem.update_task(
             done_mem,
             None,
-            String::new(),
             String::new(),
             to_done,
             String::new(),

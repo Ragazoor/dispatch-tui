@@ -14,7 +14,6 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
             request_dispatch(
                 ctx,
                 task_id,
-                HOST_A.into(),
                 "user".into(),
                 String::new(),
                 "operator".to_string(),
@@ -31,7 +30,7 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
         .expect("the request");
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req, HOST_A.into())
+            claim_dispatch_request(ctx, req)
         })
         .expect("claim");
     store
@@ -39,7 +38,6 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
             report_dispatch_provisioned(
                 ctx,
                 req,
-                HOST_A.into(),
                 format!("/wt/{task_id}"),
                 format!("task-{task_id}"),
                 false,
@@ -53,7 +51,7 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
 
 fn wrap_up(store: &Store, task_id: i64, action: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        request_wrap_up(ctx, task_id, HOST_A.into(), action.into())
+        request_wrap_up(ctx, task_id, action.into())
     })
 }
 
@@ -73,12 +71,12 @@ fn finished_rebase_wrap_up(store: &Store, task_id: i64) -> i64 {
     let row = session_rows(store, task_id, SESSION_KIND_WRAP_UP).remove(0);
     store
         .call("alice", |ctx| {
-            claim_session_request(ctx, row.id, HOST_A.into())
+            claim_session_request(ctx, row.id)
         })
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_session_request_done(ctx, row.id, HOST_A.into())
+            report_session_request_done(ctx, row.id)
         })
         .expect("report done");
     row.id
@@ -296,12 +294,12 @@ fn the_session_backstop_leaves_a_request_that_already_finished() {
     let row = session_rows(&store, id, SESSION_KIND_WRAP_UP).remove(0);
     store
         .call("alice", |ctx| {
-            claim_session_request(ctx, row.id, HOST_A.into())
+            claim_session_request(ctx, row.id)
         })
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_session_request_done(ctx, row.id, HOST_A.into())
+            report_session_request_done(ctx, row.id)
         })
         .expect("done");
 
@@ -330,25 +328,24 @@ fn moved_clearing_window(status: &str) -> TaskPatch {
     }
 }
 
-fn claim(store: &Store, row: i64, host: &str) -> Result<(), String> {
-    store.call("alice", |ctx| claim_session_request(ctx, row, host.into()))
+fn claim(store: &Store, row: i64) -> Result<(), String> {
+    store.call("alice", |ctx| claim_session_request(ctx, row))
 }
 
-fn report_done(store: &Store, row: i64, host: &str) -> Result<(), String> {
+fn report_done(store: &Store, row: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
-        report_session_request_done(ctx, row, host.into())
+        report_session_request_done(ctx, row)
     })
 }
 
 fn report_failed(
     store: &Store,
     row: i64,
-    host: &str,
     reason: &str,
     conflict: bool,
 ) -> Result<(), String> {
     store.call("alice", |ctx| {
-        report_session_request_failed(ctx, row, host.into(), reason.into(), conflict)
+        report_session_request_failed(ctx, row, reason.into(), conflict)
     })
 }
 
@@ -416,7 +413,7 @@ fn a_rebase_wrap_up_row_names_its_host_and_requester_and_the_task_is_untouched()
     wrap_up(&store, id, "rebase").expect("request_wrap_up");
 
     let row = only_row(&store, id, SESSION_KIND_WRAP_UP);
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(row.requested_by, identity_of("alice"));
     assert!(!row.requested_at.is_empty());
     assert!(!row.deadline.is_empty());
@@ -468,15 +465,15 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
     patch(&store, done, moved_clearing_window("done"));
 
     let mut cases = vec![
-        (backlog, HOST_A, "cannot be wrapped up"),
-        (done, HOST_A, "cannot be wrapped up"),
-        (99, HOST_A, "99"),
+        (backlog, "cannot be wrapped up"),
+        (done, "cannot be wrapped up"),
+        (99, "99"),
     ];
-    cases.extend(tagged.iter().map(|id| (*id, HOST_A, "retag")));
-    for (task, host, why) in cases {
+    cases.extend(tagged.iter().map(|id| (*id, "retag")));
+    for (task, why) in cases {
         let refused = store
             .call("alice", |ctx| {
-                request_wrap_up(ctx, task, host.into(), "rebase".into())
+                request_wrap_up(ctx, task, "rebase".into())
             })
             .expect_err("a refusal");
         assert!(
@@ -485,7 +482,7 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
         );
     }
     let unknown = store.call("alice", |ctx| {
-        request_wrap_up(ctx, running, HOST_A.into(), "merge".into())
+        request_wrap_up(ctx, running, "merge".into())
     });
     assert!(unknown.is_err());
     assert_eq!(store.db().session_requests().iter().count(), 0);
@@ -493,9 +490,9 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
 
     store
         .call("alice", |ctx| {
-            request_wrap_up(ctx, running, HOST_B.into(), "rebase".into())
+            request_wrap_up(ctx, running, "rebase".into())
         })
-        .expect("one machine: a wrap-up naming another host is taken");
+        .expect("the wrap-up is taken");
 }
 
 #[test]
@@ -506,8 +503,8 @@ fn a_second_wrap_up_is_refused_until_the_first_finishes() {
     assert!(refused.contains("open session request"), "{refused}");
 
     let row = only_row(&store, id, SESSION_KIND_WRAP_UP);
-    claim(&store, row.id, HOST_A).expect("claim");
-    report_done(&store, row.id, HOST_A).expect("done");
+    claim(&store, row.id).expect("claim");
+    report_done(&store, row.id).expect("done");
     wrap_up(&store, id, "done").expect("a new one after the first finished");
 }
 
@@ -524,13 +521,13 @@ fn the_claim_is_taken_once_and_clears_a_conflict() {
     );
 
     store.register_host_for(HOST_B, "alice");
-    claim(&store, row.id, HOST_B).expect("one machine: any host claims");
+    claim(&store, row.id).expect("one machine: any host claims");
     let claimed = only_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(claimed.state, SESSION_RUNNING);
     assert!(!claimed.claimed_at.is_empty());
     assert_eq!(store.task(id).sub_status, "active");
 
-    assert!(claim(&store, row.id, HOST_A).is_err(), "only once");
+    assert!(claim(&store, row.id).is_err(), "only once");
 }
 
 #[test]
@@ -539,18 +536,18 @@ fn a_done_report_finishes_the_row_cancels_the_timer_and_may_repeat() {
     wrap_up(&store, id, "rebase").expect("request_wrap_up");
     let row = only_row(&store, id, SESSION_KIND_WRAP_UP);
 
-    assert!(report_done(&store, row.id, HOST_A).is_err(), "unclaimed");
-    claim(&store, row.id, HOST_A).expect("claim");
+    assert!(report_done(&store, row.id).is_err(), "unclaimed");
+    claim(&store, row.id).expect("claim");
     store.register_host_for(HOST_B, "alice");
 
-    report_done(&store, row.id, HOST_B).expect("one machine: any host reports");
+    report_done(&store, row.id).expect("one machine: any host reports");
     let done = only_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(done.state, SESSION_DONE);
     assert!(!done.finished_at.is_empty());
     assert_eq!(timers_for(&store, row.id), 0);
 
     store.advance_secs(5);
-    report_done(&store, row.id, HOST_A).expect("a repeat is accepted");
+    report_done(&store, row.id).expect("a repeat is accepted");
     assert_eq!(
         only_row(&store, id, SESSION_KIND_WRAP_UP).finished_at,
         done.finished_at
@@ -567,24 +564,24 @@ fn a_failed_report_records_the_reason_and_a_conflict_sets_the_sub_status() {
             dispatch_to_running(&store, id);
             wrap_up(&store, id, "rebase").expect("request_wrap_up");
             let row = only_row(&store, id, SESSION_KIND_WRAP_UP);
-            claim(&store, row.id, HOST_A).expect("claim");
+            claim(&store, row.id).expect("claim");
             id
         })
         .collect();
     let first = only_row(&store, ids[0], SESSION_KIND_WRAP_UP).id;
     let second = only_row(&store, ids[1], SESSION_KIND_WRAP_UP).id;
 
-    report_failed(&store, first, HOST_A, "conflict in src/a.rs", true).expect("conflict");
+    report_failed(&store, first, "conflict in src/a.rs", true).expect("conflict");
     let row = only_row(&store, ids[0], SESSION_KIND_WRAP_UP);
     assert_eq!(row.state, SESSION_FAILED);
     assert_eq!(row.reason, "conflict in src/a.rs");
     assert_eq!(store.task(ids[0]).sub_status, "conflict");
     assert_eq!(timers_for(&store, first), 0);
 
-    report_failed(&store, second, HOST_A, "dirty primary worktree", false).expect("plain");
+    report_failed(&store, second, "dirty primary worktree", false).expect("plain");
     assert_eq!(store.task(ids[1]).sub_status, "active");
 
-    assert!(report_done(&store, first, HOST_A).is_err(), "a late report");
+    assert!(report_done(&store, first).is_err(), "a late report");
     assert_eq!(
         only_row(&store, ids[0], SESSION_KIND_WRAP_UP).state,
         SESSION_FAILED
@@ -596,11 +593,11 @@ fn a_conflict_report_leaves_a_task_that_moved_on_alone() {
     let (store, id) = ready();
     wrap_up(&store, id, "rebase").expect("request_wrap_up");
     let row = only_row(&store, id, SESSION_KIND_WRAP_UP);
-    claim(&store, row.id, HOST_A).expect("claim");
+    claim(&store, row.id).expect("claim");
     patch(&store, id, moved_clearing_window("done"));
     set_sub_status(&store, id, "none");
 
-    report_failed(&store, row.id, HOST_A, "conflict", true).expect("report");
+    report_failed(&store, row.id, "conflict", true).expect("report");
     assert_eq!(store.task(id).sub_status, "none");
 }
 
@@ -625,7 +622,7 @@ fn an_exit_session_applies_the_close_and_writes_the_teardown_row() {
 
     let exit = only_row(&store, id, SESSION_KIND_EXIT_SESSION);
     assert_eq!(exit.state, SESSION_REQUESTED);
-    assert_eq!(exit.host, HOST_A);
+    assert_eq!(exit.host, "");
     assert_eq!(exit.action, "rebase");
     assert_eq!(exit.tmux_window, format!("task-{id}"));
     assert_eq!(exit.wrap_up_request, token);
@@ -662,8 +659,8 @@ fn an_exit_token_is_consumed_by_the_close() {
     exit_session(&store, id, token, "done", "").expect("first");
     // Finish the teardown so the open-request check is not what refuses.
     let exit = only_row(&store, id, SESSION_KIND_EXIT_SESSION).id;
-    claim(&store, exit, HOST_A).expect("claim");
-    report_done(&store, exit, HOST_A).expect("done");
+    claim(&store, exit).expect("claim");
+    report_done(&store, exit).expect("done");
 
     let again = exit_session(&store, id, token, "done", "").expect_err("a spent token");
     assert!(
@@ -793,11 +790,11 @@ fn a_teammate_may_act_for_my_hosts_session_requests() {
     let row = only_row(&store, one, SESSION_KIND_WRAP_UP).id;
 
     store
-        .call("bob", |ctx| claim_session_request(ctx, row, HOST_A.into()))
+        .call("bob", |ctx| claim_session_request(ctx, row))
         .expect("claim");
     store
         .call("bob", |ctx| {
-            report_session_request_failed(ctx, row, HOST_A.into(), "x".into(), false)
+            report_session_request_failed(ctx, row, "x".into(), false)
         })
         .expect("report");
     assert_ne!(
@@ -814,16 +811,16 @@ fn a_failed_teardown_does_not_revert_the_close() {
     exit_session(&store, id, token, "done", "").expect("close");
     let exit = only_row(&store, id, SESSION_KIND_EXIT_SESSION).id;
 
-    claim(&store, exit, HOST_A).expect("claim");
+    claim(&store, exit).expect("claim");
     assert_eq!(store.task(id).sub_status, "none");
-    report_failed(&store, exit, HOST_A, "kill failed", false).expect("failed");
+    report_failed(&store, exit, "kill failed", false).expect("failed");
 
     let row = only_row(&store, id, SESSION_KIND_EXIT_SESSION);
     assert_eq!(row.state, SESSION_FAILED);
     assert_eq!(row.reason, "kill failed");
     assert_eq!(store.task(id).status, "done");
     assert_eq!(timers_for(&store, exit), 0);
-    assert!(report_failed(&store, exit, HOST_A, "again", true).is_err());
+    assert!(report_failed(&store, exit, "again", true).is_err());
 }
 
 #[test]
@@ -833,9 +830,9 @@ fn a_teardown_reported_done_finishes_the_row_and_cancels_the_timer() {
     let token = only_row(&store, id, SESSION_KIND_WRAP_UP).id;
     exit_session(&store, id, token, "done", "").expect("close");
     let exit = only_row(&store, id, SESSION_KIND_EXIT_SESSION).id;
-    claim(&store, exit, HOST_A).expect("claim");
+    claim(&store, exit).expect("claim");
 
-    report_done(&store, exit, HOST_A).expect("done");
+    report_done(&store, exit).expect("done");
     assert_eq!(
         only_row(&store, id, SESSION_KIND_EXIT_SESSION).state,
         SESSION_DONE
@@ -904,12 +901,12 @@ fn a_restart_fails_every_running_session_request_whatever_its_host() {
         })
         .collect();
     let first = only_row(&store, ids[0], SESSION_KIND_WRAP_UP).id;
-    claim(&store, first, HOST_A).expect("claim");
+    claim(&store, first).expect("claim");
 
     store.register_host_for(HOST_B, "alice");
     store
         .call("alice", |ctx| {
-            fail_interrupted_session_requests(ctx, HOST_B.into())
+            fail_interrupted_session_requests(ctx)
         })
         .expect("sweep");
 

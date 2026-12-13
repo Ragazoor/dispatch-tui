@@ -341,7 +341,7 @@ impl MemoryReducerCaller {
         if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        self.patch_task_row(id, patch, false, None, &actor)
+        self.patch_task_row(id, patch, false, false, &actor)
     }
 
     /// `apply_patch_task`'s body; `store_owns_completion` is the module's
@@ -351,7 +351,7 @@ impl MemoryReducerCaller {
         id: TaskId,
         patch: bindings::TaskPatch,
         store_owns_completion: bool,
-        close_host: Option<&str>,
+        writes_close_row: bool,
         actor: &str,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
@@ -360,7 +360,7 @@ impl MemoryReducerCaller {
             id,
             patch.mirror(),
             store_owns_completion,
-            close_host,
+            writes_close_row,
             actor,
         )
     }
@@ -374,7 +374,7 @@ impl MemoryReducerCaller {
         id: TaskId,
         patch: module::TaskPatch,
         store_owns_completion: bool,
-        close_host: Option<&str>,
+        writes_close_row: bool,
         actor: &str,
     ) -> Result<ReducerOutcome> {
         let Some(mut row) = tables.tasks.get(&id.0).cloned() else {
@@ -450,9 +450,8 @@ impl MemoryReducerCaller {
         let finished = status_changed && row.status == DONE;
         // Mirrors the module: a move into Done that leaves a pr-typed url
         // writes a windowless close row (`UpdateTaskDoneWritesACloseRow`).
-        let closed_task =
-            (close_host.is_some() && finished && module::close_has_host_work(&row, ""))
-                .then(|| row.clone());
+        let closed_task = (writes_close_row && finished && module::close_has_host_work(&row, ""))
+            .then(|| row.clone());
         let given_up = module::launch_given_up_by(&prior_status, &row.status);
         if let Err(why) = self.write_task(tables, row, actor) {
             return Ok(ReducerOutcome::Refused(why));
@@ -460,14 +459,14 @@ impl MemoryReducerCaller {
         // Mirrors the module: `HandMoveReleasesAWindowTheBoardDidNotSee`; its
         // row stands in for the windowless close row.
         let released_window = match given_up {
-            Some(_) => match self.release_unseen_window(tables, id.0, close_host) {
+            Some(_) => match self.release_unseen_window(tables, id.0) {
                 Ok(released) => released,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
             },
             None => false,
         };
-        if let (Some(task), Some(host), false) = (closed_task, close_host, released_window) {
-            if let Err(why) = self.request_close_teardown(tables, &task, "", host, &self.now()) {
+        if let (Some(task), false) = (closed_task, released_window) {
+            if let Err(why) = self.request_close_teardown(tables, &task, "", &self.now()) {
                 return Ok(ReducerOutcome::Refused(why));
             }
         }
@@ -509,7 +508,6 @@ impl MemoryReducerCaller {
         id: TaskId,
         epic_id: Option<i64>,
         owner: String,
-        host: String,
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
@@ -550,7 +548,7 @@ impl MemoryReducerCaller {
         }
         let relink_first = patch.repo_path.is_some();
         let written = match epic_id {
-            None => self.patch_task_row(id, patch, true, Some(&host), &actor)?,
+            None => self.patch_task_row(id, patch, true, true, &actor)?,
             Some(epic_id) => {
                 let epic = (epic_id != 0).then_some(EpicId(epic_id));
                 if relink_first {
@@ -558,9 +556,9 @@ impl MemoryReducerCaller {
                     if matches!(moved, ReducerOutcome::Refused(_)) {
                         return Ok(moved);
                     }
-                    self.patch_task_row(id, patch, true, Some(&host), &actor)?
+                    self.patch_task_row(id, patch, true, true, &actor)?
                 } else {
-                    let patched = self.patch_task_row(id, patch, true, Some(&host), &actor)?;
+                    let patched = self.patch_task_row(id, patch, true, true, &actor)?;
                     if matches!(patched, ReducerOutcome::Refused(_)) {
                         return Ok(patched);
                     }

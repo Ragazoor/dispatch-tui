@@ -21,10 +21,10 @@ fn setup(store: &Store, live: bool) -> (i64, i64, String) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, epic, HOST.to_string()))
+        .call("alice", |ctx| ensure_orchestrator(ctx, epic))
         .expect("ensure");
     let name = store
         .db()
@@ -35,12 +35,12 @@ fn setup(store: &Store, live: bool) -> (i64, i64, String) {
         .expect("the orchestrator")
         .name;
     store
-        .call("alice", |ctx| ensure_board_orchestrator(ctx, HOST.to_string()))
+        .call("alice", |ctx| ensure_board_orchestrator(ctx))
         .expect("ensure the board orchestrator");
     if live {
         store
             .call("alice", |ctx| {
-                start_board_orchestrator_session(ctx, HOST.to_string(), false)
+                start_board_orchestrator_session(ctx, false)
             })
             .expect("start the board orchestrator");
     }
@@ -96,7 +96,6 @@ fn raise_own(store: &Store, about: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         raise_board_orchestrator_item(
             ctx,
-            HOST.into(),
             about.into(),
             "the limit is 4".into(),
             options(),
@@ -106,33 +105,31 @@ fn raise_own(store: &Store, about: &str) -> Result<(), String> {
 
 fn pass(store: &Store, id: i64, reason: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        pass_on_waiting_item(ctx, id, HOST.into(), reason.into())
+        pass_on_waiting_item(ctx, id, reason.into())
     })
 }
 
 fn answer(store: &Store, id: i64, by: &str, rule: &str) -> Result<(), String> {
-    let host = if by == ANSWERED_BY_OPERATOR { "" } else { HOST };
     store.call("alice", |ctx| {
-        answer_waiting_item(ctx, id, 1, String::new(), by.into(), rule.into(), host.into())
+        answer_waiting_item(ctx, id, 1, String::new(), by.into(), rule.into())
     })
 }
 
 fn resolve_own(store: &Store, id: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
-        board_orchestrator_resolve_item(ctx, id, HOST.into())
+        board_orchestrator_resolve_item(ctx, id)
     })
 }
 
 fn triage(store: &Store, id: i64) -> Result<(), String> {
-    store.call("alice", |ctx| triage_wait_ran_out(ctx, id, HOST.into()))
+    store.call("alice", |ctx| triage_wait_ran_out(ctx, id))
 }
 
 fn log(store: &Store) -> Vec<(String, i64, String)> {
     let mut all: Vec<BoardLogEntry> = store
         .db()
         .board_log()
-        .host()
-        .filter(&HOST.to_string())
+        .iter()
         .filter(|e| e.kind != BOARD_LOG_SESSION)
         .collect();
     all.sort_by_key(|e| e.id);
@@ -169,14 +166,14 @@ fn an_item_raised_while_the_board_orchestrator_is_down_notifies_at_its_raise() {
     let end = |store: &Store| {
         store
             .call("alice", |ctx| {
-                end_board_orchestrator_session(ctx, HOST.to_string(), true)
+                end_board_orchestrator_session(ctx, true)
             })
             .expect("died");
     };
     end(&store);
     store
         .call("alice", |ctx| {
-            start_board_orchestrator_session(ctx, HOST.to_string(), false)
+            start_board_orchestrator_session(ctx, false)
         })
         .expect("restarted once");
     end(&store);
@@ -308,7 +305,7 @@ fn its_own_item_notifies_when_raised() {
 
     let own = newest_item(&store);
     assert_eq!(own.epic_id, 0);
-    assert_eq!(own.host, HOST);
+    assert_eq!(own.host, "");
     assert_eq!(own.notified_at, own.raised_at);
     assert_eq!(own.options.as_ref().map(Vec::len), Some(2));
     assert_eq!(
@@ -333,7 +330,6 @@ fn its_own_item_needs_its_text_options_and_row() {
     let one = store.call("alice", |ctx| {
         raise_board_orchestrator_item(
             ctx,
-            HOST.into(),
             "limit full".into(),
             "tried".into(),
             options()[..1].to_vec(),

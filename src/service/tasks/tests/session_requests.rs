@@ -247,7 +247,7 @@ async fn request_wrap_up_writes_a_row_naming_this_host_and_runs_nothing() {
     assert_eq!(row.task_id, task);
     assert_eq!(row.kind, SessionRequestKind::WrapUp);
     assert_eq!(row.action, WrapUpMode::Rebase);
-    assert_eq!(row.host, HOST, "the rebase runs where the worktree is");
+    assert_eq!(row.host, "", "a new row names no host");
     assert_eq!(row.state, SessionRequestState::Requested);
     assert!(row.deadline.is_some());
     assert!(runner.recorded_calls().is_empty());
@@ -1409,7 +1409,7 @@ async fn close_task_closes_through_the_module_and_kills_nothing() {
     assert!(stored.tmux_window.is_none());
     assert!(stored.completed_at.is_some());
     let row = fx.close_row(task).await;
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "", "a new row names no host");
     assert_eq!(row.state, SessionRequestState::Requested);
     assert!(row.tmux_window.is_some());
     assert!(row.wrap_up_request.is_none(), "no token");

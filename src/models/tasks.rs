@@ -344,12 +344,8 @@ pub struct Task {
     pub status: TaskStatus,
     pub worktree: Option<String>,
     pub tmux_window: Option<TmuxWindow>,
-    /// The opaque id of the machine holding this task's worktree; `None` means
-    /// no machine holds one. Coupled to `worktree`, never independently null
-    /// or set — see `core/Task`'s `HostTracksWorktree` invariant in
-    /// `docs/specs/core.allium`. Stamped by the dispatch write that records
-    /// the worktree (`src/service/tasks/dispatch.rs`) and cleared by the write
-    /// that forgets it (`clear_worktree_pointer` in `src/runtime/tasks.rs`).
+    /// The machine id an old row's dispatch wrote; `None` on every row since,
+    /// because no write sets it now.
     pub host: Option<String>,
     pub plan_path: Option<String>,
     pub epic_id: Option<EpicId>,

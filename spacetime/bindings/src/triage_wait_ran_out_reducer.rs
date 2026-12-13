@@ -8,15 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct TriageWaitRanOutArgs {
     pub id: i64,
-    pub host: String,
 }
 
 impl From<TriageWaitRanOutArgs> for super::Reducer {
     fn from(args: TriageWaitRanOutArgs) -> Self {
-        Self::TriageWaitRanOut {
-            id: args.id,
-            host: args.host,
-        }
+        Self::TriageWaitRanOut { id: args.id }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait triage_wait_ran_out {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`triage_wait_ran_out:triage_wait_ran_out_then`] to run a callback after the reducer completes.
-    fn triage_wait_ran_out(&self, id: i64, host: String) -> __sdk::Result<()> {
-        self.triage_wait_ran_out_then(id, host, |_, _| {})
+    fn triage_wait_ran_out(&self, id: i64) -> __sdk::Result<()> {
+        self.triage_wait_ran_out_then(id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `triage_wait_ran_out` to run as soon as possible,
@@ -48,7 +44,6 @@ pub trait triage_wait_ran_out {
     fn triage_wait_ran_out_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +55,12 @@ impl triage_wait_ran_out for super::RemoteReducers {
     fn triage_wait_ran_out_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(TriageWaitRanOutArgs { id, host }, callback)
+            .invoke_reducer_with_callback(TriageWaitRanOutArgs { id }, callback)
     }
 }

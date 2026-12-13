@@ -33,7 +33,6 @@ async fn wrap_up_done_recalculates_epic_status() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t"))
             .tmux_window(Some(&test_tmux_window("task-1"))),
         &crate::models::ChangeActor::Operator,
@@ -111,7 +110,6 @@ async fn wrap_up_pr_recalculates_epic_status() {
         .patch_task(
             task_id,
             &store::TaskPatch::new()
-                .host(Some(crate::store::MEMORY_HOST_ID))
                 .worktree(Some("/repo/.worktrees/1-t"))
                 .tmux_window(Some(&test_tmux_window("task-1"))),
             &crate::models::ChangeActor::Operator,

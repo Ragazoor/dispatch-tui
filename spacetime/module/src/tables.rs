@@ -68,8 +68,8 @@ pub struct Task {
     #[default("")]
     pub last_peer_message_received_at: String,
     pub phoenix: bool,
-    /// The machine holding this task's worktree. Null means no machine holds
-    /// one — coupled to `worktree`, not to `status`.
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared.
     #[default("")]
     pub host: String,
     /// The person whose user board this task sits on, set exactly when the task
@@ -599,10 +599,8 @@ pub struct UsageEvent {
 /// shared board does, and a task's `host` is meaningless unless the machine it
 /// names can be looked up.
 ///
-/// `core.allium: ExactlyOneLocalHost` is what constrains it now: exactly one
-/// row is the machine reading it, and every other row is somebody else's. The
-/// invariant was `Hosts.count = 1` until Phase 4, which is a statement this
-/// table makes false the moment two machines share a store.
+/// No reducer compares a task's or a request's `host` against it any more:
+/// the board models one machine, and new rows write `""` there.
 #[spacetimedb::table(accessor = hosts, public)]
 #[derive(Clone, Debug)]
 pub struct Host {
@@ -901,7 +899,8 @@ pub struct HostOrchestration {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
-    /// The host the switch-on named. Written, never compared, for an epic's orchestration (ADR 0007).
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared.
     pub host: String,
     pub start_rule: String,
     /// 0 follows the default limit.
@@ -921,7 +920,8 @@ pub struct Orchestrator {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
-    /// The host its first ensure named. Written, never compared, for an epic's orchestration (ADR 0007).
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared.
     pub host: String,
     /// Unique across this table, and no agent row holds it either
     /// (`OrchestratorNamesAreUnique`).
@@ -950,7 +950,8 @@ pub struct OrchestratorLogEntry {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
-    /// The host of the orchestrator or switch that wrote it. Written, never compared, for an epic's orchestration (ADR 0007).
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared.
     pub host: String,
     pub at: String,
     pub kind: String,
@@ -977,7 +978,8 @@ pub struct BoardOrchestrator {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
-    /// Written, never compared. Ensuring inserts no row while one exists,
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared. Ensuring inserts no row while one exists,
     /// and every read takes the lowest id (`core.allium:
     /// ExactlyOneBoardOrchestrator`).
     #[unique]
@@ -1003,7 +1005,8 @@ pub struct BoardLogEntry {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
-    /// Written, never compared; its index serves the view's full read.
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared. Its index serves the view's full read.
     #[index(btree)]
     pub host: String,
     pub at: String,
@@ -1026,8 +1029,8 @@ pub struct EpicNote {
     pub text: String,
     pub done: bool,
     pub written_at: String,
-    /// The host of the orchestrator that wrote it; `""` on a row older than
-    /// per-machine notes. Written, never compared, for an epic's orchestration (ADR 0007).
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared.
     #[default("")]
     pub host: String,
 }
@@ -1044,8 +1047,8 @@ pub struct WaitingItem {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
-    /// The host of the orchestrator that raised it. Written, never compared
-    /// (ADR 0007).
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared.
     pub host: String,
     #[index(btree)]
     pub task_id: i64,

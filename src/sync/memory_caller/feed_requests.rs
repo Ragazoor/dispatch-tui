@@ -53,23 +53,13 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_request_feed_refresh(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        outcome(self.request_feed_refresh_body(epic.0, &host))
+    pub(super) fn apply_request_feed_refresh(&self, epic: EpicId) -> Result<ReducerOutcome> {
+        outcome(self.request_feed_refresh_body(epic.0))
     }
 
-    fn request_feed_refresh_body(&self, epic_id: i64, host: &str) -> Result<(), String> {
-        module::require_named_host(host)?;
+    fn request_feed_refresh_body(&self, epic_id: i64) -> Result<(), String> {
         let mut tables = self.lock();
         let epic = tables.epics.get(&epic_id).cloned();
-        let owner_row = tables
-            .poll_owners
-            .values()
-            .find(|p| p.scope == "epic" && p.scope_id == epic_id)
-            .cloned();
         let requested_for_epic = tables
             .feed_requests
             .values()
@@ -77,20 +67,14 @@ impl MemoryReducerCaller {
         let decision = module::decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
         if decision == module::RefreshDecision::Write {
             self.prune_feed_requests(&mut tables);
-            let for_host = owner_row.map_or_else(|| host.to_string(), |p| p.host);
-            let row = module::new_refresh_request(epic_id, &for_host, &self.sender, &self.now());
+            let row = module::new_refresh_request(epic_id, &self.sender, &self.now());
             self.write_feed_request(&mut tables, row);
         }
         Ok(())
     }
 
-    pub(super) fn apply_claim_feed_request(
-        &self,
-        id: FeedRequestId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_claim_feed_request(&self, id: FeedRequestId) -> Result<ReducerOutcome> {
         outcome((|| {
-            module::require_named_host(&host)?;
             let mut tables = self.lock();
             let row = find_feed(&tables, id.0)?;
             module::validate_feed_request_claim(
@@ -108,10 +92,8 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_feed_request_done(
         &self,
         id: FeedRequestId,
-        reporter: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
-            module::require_named_host(&reporter)?;
             let mut tables = self.lock();
             let row = find_feed(&tables, id.0)?;
             module::validate_feed_request_report(&row)?;
@@ -123,11 +105,9 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_feed_request_failed(
         &self,
         id: FeedRequestId,
-        reporter: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
-            module::require_named_host(&reporter)?;
             let mut tables = self.lock();
             let row = find_feed(&tables, id.0)?;
             module::validate_feed_request_report(&row)?;

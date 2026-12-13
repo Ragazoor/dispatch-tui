@@ -157,7 +157,7 @@ rule AssignAgentOnTaskCreated {
 -- new agent. It launches a fresh Claude session, not a resume, so it is a new
 -- person picking up the work.
 rule StartAgentOnFreshLaunch {
-    when: store_split/DispatchRequested(task, requester, origin, mode?)
+    when: store_split/DispatchRequested(task, origin, mode?)
 
     -- Fires only when the claim succeeds (every requires of
     -- store-split.allium: RequestDispatch holds).
@@ -181,7 +181,7 @@ rule StartAgentOnFreshLaunch {
         if exists waiting:
             -- The agent picked at creation runs the work, under its name.
             waiting.state = current
-            waiting.host = requester
+            waiting.host = ""
             waiting.start_mode = start_mode
             waiting.started_at = now
             waiting.last_pre_tool_use_at = now
@@ -190,7 +190,7 @@ rule StartAgentOnFreshLaunch {
             core/Agent.created(
                 task: task,
                 name: fresh_agent_name(),
-                host: requester,
+                host: "",
                 start_mode: start_mode,
                 state: current,
                 started_at: now,

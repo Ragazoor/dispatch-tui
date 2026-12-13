@@ -553,14 +553,12 @@ async fn work_starts_it_and_two_deaths_raise_the_down_item_once() {
 #[tokio::test]
 async fn the_board_reads_the_pass_on_reason_from_the_log() {
     use crate::store::BoardReads;
-    use crate::sync::session::HostStore;
     let db = crate::runtime::tests::test_db().await;
     let epic = db.create_epic("E", "", None).await.unwrap();
     db.switch_orchestrator_on(epic.id, None, None)
         .await
         .unwrap();
-    let host = db.host_id().to_string();
-    db.ensure_orchestrator(epic.id, &host).await.unwrap();
+    db.ensure_orchestrator(epic.id).await.unwrap();
     db.ensure_board_orchestrator().await.unwrap();
     db.start_board_orchestrator_session(false).await.unwrap();
     let name = db.list_orchestrators().await.remove(0).name;

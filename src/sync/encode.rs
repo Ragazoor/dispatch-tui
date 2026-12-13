@@ -287,7 +287,6 @@ pub fn task_patch(patch: &TaskPatch<'_>) -> bindings::TaskPatch {
             String::new(),
         ),
         phoenix: patch.phoenix,
-        host: nullable(patch.host, str::to_string, String::new()),
         // Not patchable: `core.allium: OwnerTracksUserBoardTask` ties it to
         // `epic_id`, and a patch that could move one without the other would be
         // a task on two boards or on none.
@@ -390,12 +389,8 @@ pub fn create_epic_row_with(
     }
 }
 
-/// Translate an epic editor's switch change of `host`'s switch into the
-/// module's.
-pub fn switch_change(
-    change: crate::models::OrchestrationChange,
-    host: &str,
-) -> bindings::SwitchChange {
+/// Translate an epic editor's switch change into the module's.
+pub fn switch_change(change: crate::models::OrchestrationChange) -> bindings::SwitchChange {
     use crate::models::OrchestrationChange as C;
     let (kind, start_rule, max_parallel) = match change {
         C::On {
@@ -412,7 +407,6 @@ pub fn switch_change(
         kind: kind.to_string(),
         start_rule: start_rule.map(|r| r.as_str().to_string()),
         max_parallel,
-        host: host.to_string(),
     }
 }
 

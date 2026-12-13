@@ -180,37 +180,17 @@ fn memory_caller_serves_agents_like_the_real_module() {
             let mem = &mem;
             async move {
                 let r = request_id(
-                    real.request_dispatch(
-                        task,
-                        "host-a".into(),
-                        "user".into(),
-                        mode.into(),
-                        "operator".to_string(),
-                    )
-                    .await
-                    .unwrap(),
+                    real.request_dispatch(task, "user".into(), mode.into(), "operator".to_string())
+                        .await
+                        .unwrap(),
                 );
                 let m = request_id(
-                    mem.request_dispatch(
-                        task,
-                        "host-a".into(),
-                        "user".into(),
-                        mode.into(),
-                        "operator".to_string(),
-                    )
-                    .await
-                    .unwrap(),
+                    mem.request_dispatch(task, "user".into(), mode.into(), "operator".to_string())
+                        .await
+                        .unwrap(),
                 );
-                assert!(real
-                    .claim_dispatch_request(r, "host-a".into())
-                    .await
-                    .unwrap()
-                    .won());
-                assert!(mem
-                    .claim_dispatch_request(m, "host-a".into())
-                    .await
-                    .unwrap()
-                    .won());
+                assert!(real.claim_dispatch_request(r).await.unwrap().won());
+                assert!(mem.claim_dispatch_request(m).await.unwrap().won());
                 (r, m)
             }
         };
@@ -227,7 +207,6 @@ fn memory_caller_serves_agents_like_the_real_module() {
             assert!(caller
                 .report_dispatch_provisioned(
                     id,
-                    "host-a".into(),
                     "/repo/.worktrees/x".into(),
                     "task-x".into(),
                     false,
@@ -262,7 +241,7 @@ fn memory_caller_serves_agents_like_the_real_module() {
             (&mem as &dyn ReducerCaller, m),
         ] {
             assert!(caller
-                .report_dispatch_failed(id, "host-a".into(), "boom".into())
+                .report_dispatch_failed(id, "boom".into())
                 .await
                 .unwrap()
                 .won());
@@ -279,7 +258,6 @@ fn memory_caller_serves_agents_like_the_real_module() {
             bindings::TaskPatch {
                 worktree: Some(String::new()),
                 tmux_window: Some(String::new()),
-                host: Some(String::new()),
                 ..blank_task_patch()
             },
         )

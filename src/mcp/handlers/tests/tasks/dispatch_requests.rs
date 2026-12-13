@@ -134,7 +134,7 @@ async fn dispatch_task_requests_with_origin_mcp_and_lets_the_module_pick_the_mod
         .expect("task_dispatch writes a request");
     assert_eq!(row.origin, DispatchOrigin::Mcp);
     assert_eq!(row.mode, DispatchMode::Research);
-    assert_eq!(row.host, crate::store::MEMORY_HOST_ID);
+    assert_eq!(row.host, "", "a new row names no host");
 }
 
 /// Dispatched: today's success shape — the worktree path and the tmux window.
@@ -271,9 +271,7 @@ async fn dispatch_task_requests_a_task_naming_another_machine() {
     let task = create_task_fixture(&state).await;
     db.patch_task(
         task,
-        &store::TaskPatch::new()
-            .worktree(Some("/elsewhere/.worktrees/1-test-task"))
-            .host(Some("another-machine")),
+        &store::TaskPatch::new().worktree(Some("/elsewhere/.worktrees/1-test-task")),
         &crate::models::ChangeActor::Operator,
     )
     .await

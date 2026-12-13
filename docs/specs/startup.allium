@@ -1618,22 +1618,12 @@ rule AbortWhenTheHostIdentityStoreIsUnusable {
         -- unnamed machine ever reaches a write attempt, so only an unnamed
         -- machine's launch can hit the second face.
         --
-        -- IT ABORTS RATHER THAN DEGRADING, and the argument is not "be strict"
-        -- — tolerating it does not degrade, it corrupts. A dispatch would go
-        -- on to provision a worktree, while the step that stamps the owning
-        -- host onto the task skips itself for want of an id to stamp
-        -- (dispatch.allium: ProvisionDispatch, "THE HOST IS FIXED"). What is
-        -- left behind is a task row with a worktree and no host — a direct,
-        -- silent violation of core.allium's HostTracksWorktree, written to the
-        -- database and surviving every later launch, including the ones where
-        -- the identity reads fine again.
-        --
-        -- The second half of the argument is that there is nothing worth
+        -- IT ABORTS RATHER THAN DEGRADING, because there is nothing worth
         -- saving by carrying on. A board that cannot say which machine it is
-        -- cannot scope its settings, register its host or stamp a worktree,
-        -- and is not about to become useful a frame later. Failing here, on the operator's terminal, with the read
-        -- error attached, costs a launch that was going to fail anyway and
-        -- buys back the corruption above.
+        -- cannot scope its settings or register its host, and is not about
+        -- to become useful a frame later. Failing here, on the operator's
+        -- terminal, with the read error attached, costs a launch that was
+        -- going to fail anyway.
         --
         -- The remedy is not the one host_unnamed offers. Running interactively
         -- and typing a name changes nothing — on the first face nothing is
@@ -2698,7 +2688,7 @@ rule AbortWhenTheAgentPortIsTaken {
 -- never been named AND nobody is there to name it (see
 -- AbortWhenTheHostIsUnnamedAndNoOneCanAnswer). It is not "a configuration
 -- artefact is stale", which degrades; it is "the board cannot say which machine
--- it is", and every task this board would dispatch is stamped with that answer.
+-- it is", and every setting this board saves is scoped by that answer.
 -- Unlike the others it is fixable without touching the environment — one
 -- interactive launch resolves it permanently — which is why it can be the only
 -- abort reason that asks a human for something rather than reporting an
@@ -2713,13 +2703,8 @@ rule AbortWhenTheAgentPortIsTaken {
 -- which leaves the launch exactly as unable to name the machine as the first
 -- does. Two rules ensure the one reason, one per trigger that can discover the
 -- store is broken, rather than one rule with a guard spanning both — see
--- NameHostFromStartupPrompt's guidance for why. It is the one abort in this
--- list whose
--- alternative is not a degraded board but a corrupted database. A launch that
--- carried on would claim tasks, provision worktrees for them, and then skip
--- the stamp that records which machine owns the worktree, for want of an id.
--- The residue is rows that
--- violate core.allium's HostTracksWorktree, written durably and invisibly. It
+-- NameHostFromStartupPrompt's guidance for why. A launch that carried on
+-- could not scope its settings or register its host. It
 -- does not ask whether anybody can answer, because no answer exists: the
 -- remedy is repairing the store, not naming the machine.
 --

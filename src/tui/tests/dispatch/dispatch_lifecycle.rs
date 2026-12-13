@@ -6,7 +6,6 @@ fn dispatched_sets_fields_and_transitions_to_running() {
     let mut task = make_task(3, TaskStatus::Backlog);
     task.plan_path = Some("plan.md".into());
     let mut app = App::new(vec![task]);
-    app.set_local_host_id("this-machine".to_string());
     let cmds = app.update(Message::Task(TaskMessage::Dispatched {
         id: TaskId(3),
         worktree: "/wt".to_string(),
@@ -17,10 +16,6 @@ fn dispatched_sets_fields_and_transitions_to_running() {
     assert_eq!(task.status, TaskStatus::Running);
     assert_eq!(task.worktree.as_deref(), Some("/wt"));
     assert_eq!(task.tmux_window.as_ref().map(|w| w.as_str()), Some("win"));
-    // Paired with `worktree` per core/Task's `HostTracksWorktree` invariant
-    // (docs/specs/core.allium) — this write records the worktree, so it owes
-    // the host (`DispatchTask` in docs/specs/dispatch.allium).
-    assert_eq!(task.host.as_deref(), Some("this-machine"));
     // Stamped so ClassifyAgentActivity sees a recent PreToolUse and
     // does not flicker the freshly dispatched task into Stale.
     let stamped = task.last_pre_tool_use_at.expect("last_pre_tool_use_at set");
@@ -50,18 +45,12 @@ fn dispatched_sets_fields_and_transitions_to_running() {
     );
 }
 
-/// If bootstrap's mint failed, `App.local_host_id` is left at its empty-string
-/// default (see `App::local_host_id`'s doc comment). Stamping that literal
-/// value as a task's host would be worse than leaving it null: once a real id
-/// is later minted, the task would look permanently foreign-owned on its own
-/// machine.
+/// A dispatch writes no host, so the board's copy names none after it.
 #[test]
-fn dispatched_with_no_local_host_id_leaves_host_null() {
+fn dispatched_leaves_host_null() {
     let mut task = make_task(3, TaskStatus::Backlog);
     task.plan_path = Some("plan.md".into());
     let mut app = App::new(vec![task]);
-    // Deliberately not calling set_local_host_id — simulating a bootstrap
-    // whose mint failed.
 
     app.update(Message::Task(TaskMessage::Dispatched {
         id: TaskId(3),
@@ -220,7 +209,6 @@ fn retry_fresh_tears_down_a_window_with_no_worktree() {
 #[test]
 fn retry_resume_resumes_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("other-machine".to_string());
     app.board.tasks[0].sub_status = SubStatus::Stale;
@@ -238,7 +226,6 @@ fn retry_resume_resumes_a_task_whose_host_names_another_machine() {
 #[test]
 fn retry_fresh_redispatches_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("other-machine".to_string());
     app.board.tasks[0].sub_status = SubStatus::Stale;
@@ -261,7 +248,6 @@ fn retry_fresh_redispatches_a_task_whose_host_names_another_machine() {
 #[test]
 fn resume_task_resumes_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("other-machine".to_string());
@@ -280,7 +266,6 @@ fn resume_task_resumes_a_task_whose_host_names_another_machine() {
 #[test]
 fn resume_requested_launches_the_resume_with_the_message() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("this-machine".to_string());
@@ -303,7 +288,6 @@ fn resume_requested_launches_the_resume_with_the_message() {
 #[test]
 fn resume_requested_launches_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("other-machine".to_string());
@@ -497,7 +481,6 @@ fn manual_move_of_a_backlog_task_with_a_worktree_into_running_seeds() {
 /// A resume the board refuses never vanishes without a status message.
 fn detached_running_app() -> App {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("this-machine".to_string());
@@ -565,7 +548,6 @@ fn resume_requested_for_a_task_without_a_worktree_says_so() {
 
 fn resumable_app() -> App {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
     app.board.tasks[0].host = Some("this-machine".to_string());

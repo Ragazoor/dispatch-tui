@@ -8,15 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct RestartOrchestratorArgs {
     pub id: i64,
-    pub host: String,
 }
 
 impl From<RestartOrchestratorArgs> for super::Reducer {
     fn from(args: RestartOrchestratorArgs) -> Self {
-        Self::RestartOrchestrator {
-            id: args.id,
-            host: args.host,
-        }
+        Self::RestartOrchestrator { id: args.id }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait restart_orchestrator {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`restart_orchestrator:restart_orchestrator_then`] to run a callback after the reducer completes.
-    fn restart_orchestrator(&self, id: i64, host: String) -> __sdk::Result<()> {
-        self.restart_orchestrator_then(id, host, |_, _| {})
+    fn restart_orchestrator(&self, id: i64) -> __sdk::Result<()> {
+        self.restart_orchestrator_then(id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `restart_orchestrator` to run as soon as possible,
@@ -48,7 +44,6 @@ pub trait restart_orchestrator {
     fn restart_orchestrator_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +55,12 @@ impl restart_orchestrator for super::RemoteReducers {
     fn restart_orchestrator_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(RestartOrchestratorArgs { id, host }, callback)
+            .invoke_reducer_with_callback(RestartOrchestratorArgs { id }, callback)
     }
 }

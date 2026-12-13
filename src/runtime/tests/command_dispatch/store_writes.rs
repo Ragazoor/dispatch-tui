@@ -143,8 +143,7 @@ async fn dispatch_task_clear_worktree_pointer_clears_both_pointers() {
             task.id,
             &store::TaskPatch::new()
                 .worktree(Some("/repo/.worktrees/1-torn-down"))
-                .tmux_window(Some(&test_tmux_window("task-1")))
-                .host(Some(crate::store::MEMORY_HOST_ID)),
+                .tmux_window(Some(&test_tmux_window("task-1"))),
             &crate::models::ChangeActor::Operator,
         )
         .await
@@ -160,10 +159,6 @@ async fn dispatch_task_clear_worktree_pointer_clears_both_pointers() {
     let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.worktree, None);
     assert_eq!(stored.tmux_window, None);
-    // Paired with `worktree` per core/Task's `HostTracksWorktree` invariant
-    // (docs/specs/core.allium): this is the write that forgets the worktree,
-    // so it owes the clear (`RetryFresh` in docs/specs/dispatch.allium).
-    assert_eq!(stored.host, None);
 }
 
 #[tokio::test]
@@ -647,7 +642,6 @@ async fn store_moves_to(
         )
         .await
         .unwrap();
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
     dispatch_one(rt, app, Command::Task(TaskCommand::RefreshFromDb)).await;
 }
 
@@ -694,7 +688,6 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
 
     // The refreshed copy carries the store's host: this board's own.
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
     dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
     let cmds = app.update(Message::Task(
         crate::tui::messages::TaskMessage::WindowGone(id, seen),
@@ -808,7 +801,6 @@ async fn a_late_window_gone_from_before_a_crash_and_resume_leaves_the_resumed_ag
         )
         .await
         .unwrap();
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
     dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
     let first = seen_by_tick(&mut app, id);
     let late = seen_by_tick(&mut app, id);
@@ -864,7 +856,6 @@ async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
         )
         .await
         .unwrap();
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
     dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
     rt.db_write()
         .patch_task(
@@ -1426,7 +1417,7 @@ async fn dispatch_answer_item_writes_the_operators_answer() {
         .switch_orchestrator_on(epic.id, None, None)
         .await
         .unwrap();
-    db.ensure_orchestrator(epic.id, &rt.host_id).await.unwrap();
+    db.ensure_orchestrator(epic.id).await.unwrap();
     let name = rt.database.list_orchestrators().await.remove(0).name;
     let item = db
         .raise_waiting_item(

@@ -370,7 +370,6 @@ impl OrchestratorHost {
         self.opener.take_for_tick();
         self.errors.lock_unpoisoned().rotate();
         let db = &self.database;
-        let host = db.host_id().to_string();
         let snapshot = match db.orchestrator_tick_reads().await {
             store::OrchestratorTickReads::Ready(rows) => *rows,
             store::OrchestratorTickReads::Incomplete => {
@@ -485,7 +484,7 @@ impl OrchestratorHost {
                 }
                 OrchestratorAction::Ensure(_) | OrchestratorAction::CloseGone(_) => {}
             }
-            self.apply(&host, action, &snapshot, &hidden).await;
+            self.apply(action, &snapshot, &hidden).await;
         }
         let live: Vec<&Orchestrator> = orchestrators
             .iter()
@@ -719,7 +718,6 @@ impl OrchestratorHost {
 
     async fn apply(
         &self,
-        host: &str,
         action: OrchestratorAction,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
@@ -733,7 +731,7 @@ impl OrchestratorHost {
         } = snapshot;
         match action {
             OrchestratorAction::Ensure(epic) => {
-                if let Err(e) = db.ensure_orchestrator(epic, host).await {
+                if let Err(e) = db.ensure_orchestrator(epic).await {
                     self.failed(format!(
                         "Could not create the orchestrator of epic {}: {e:#}",
                         epic.0
@@ -742,7 +740,7 @@ impl OrchestratorHost {
             }
             OrchestratorAction::WindowLost(o) => {
                 tracing::info!(orchestrator = %o.name, epic = o.epic_id.0, "orchestrator window gone");
-                if let Err(e) = db.end_orchestrator_session(o.id, host, true).await {
+                if let Err(e) = db.end_orchestrator_session(o.id, true).await {
                     self.failed(format!(
                         "Could not record that orchestrator {}'s window went: {e:#}",
                         o.name
@@ -750,7 +748,7 @@ impl OrchestratorHost {
                 }
             }
             OrchestratorAction::Start(o) => {
-                self.start_session(host, &o, epics, orchestrations, tasks, hidden)
+                self.start_session(&o, epics, orchestrations, tasks, hidden)
                     .await;
                 if self.opener.started(o.epic_id) {
                     let Some(window) = TmuxWindow::parse(&o.name) else {
@@ -770,7 +768,7 @@ impl OrchestratorHost {
                         return;
                     }
                 }
-                if let Err(e) = db.end_orchestrator_session(o.id, host, false).await {
+                if let Err(e) = db.end_orchestrator_session(o.id, false).await {
                     self.failed(format!(
                         "Could not end orchestrator {}'s session: {e:#}",
                         o.name
@@ -797,7 +795,7 @@ impl OrchestratorHost {
                 if held {
                     return;
                 }
-                if let Err(e) = db.raise_orchestrator_down_item(o.id, host).await {
+                if let Err(e) = db.raise_orchestrator_down_item(o.id).await {
                     self.failed(format!(
                         "Could not raise the item for orchestrator {}, which is down: {e:#}",
                         o.name
@@ -835,7 +833,6 @@ impl OrchestratorHost {
 
     async fn start_session(
         &self,
-        host: &str,
         o: &Orchestrator,
         epics: &[Epic],
         orchestrations: &[EpicOrchestration],
@@ -867,7 +864,7 @@ impl OrchestratorHost {
         // starts fresh, and the prompt carries what it needs (O13).
         let resume =
             !o.session_died && crate::dispatch::holds_a_conversation(&self.claude_json, &dir);
-        if let Err(e) = db.start_orchestrator_session(o.id, host, resume).await {
+        if let Err(e) = db.start_orchestrator_session(o.id, resume).await {
             self.start_failed(o, &format!("the store refused the start: {e:#}"));
             return;
         }
@@ -895,7 +892,7 @@ impl OrchestratorHost {
         .await;
         let Err(e) = launched else { return };
         self.start_failed(o, &format!("{e:#}"));
-        if let Err(e) = db.end_orchestrator_session(o.id, host, true).await {
+        if let Err(e) = db.end_orchestrator_session(o.id, true).await {
             self.failed(format!(
                 "Could not record that orchestrator {}'s start failed: {e:#}",
                 o.name
@@ -1037,8 +1034,7 @@ mod tests {
         db: &std::sync::Arc<crate::store::Store>,
         epic: EpicId,
     ) -> TmuxWindow {
-        let host_id = crate::store::HostStore::host_id(&**db).to_string();
-        crate::store::OrchestratorStore::ensure_orchestrator(&**db, epic, &host_id)
+        crate::store::OrchestratorStore::ensure_orchestrator(&**db, epic)
             .await
             .unwrap();
         let row = crate::store::OrchestratorStore::list_orchestrators(&**db)
@@ -1920,8 +1916,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         // No open work and no session: a tick has nothing to start or end.
         db.patch_task(
             task,
@@ -2155,8 +2150,7 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         // The row never started here, so it records no window: the close
         // falls back to the older name.
         let window = TmuxWindow::legacy_for_orchestrator(epic.id);
@@ -2214,8 +2208,7 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(
             MockProcessRunner::new(vec![listing(""), listing(""), listing("")])
@@ -2426,12 +2419,9 @@ mod tests {
             )
             .await
             .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let id = db.list_orchestrators().await[0].id;
-        db.start_orchestrator_session(id, &host_id, false)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(id, false).await.unwrap();
         let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
@@ -2499,12 +2489,9 @@ mod tests {
         )
         .await
         .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
-        db.start_orchestrator_session(row.id, &host_id, false)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(row.id, false).await.unwrap();
         let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
@@ -2556,12 +2543,9 @@ mod tests {
         )
         .await
         .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
-        db.start_orchestrator_session(row.id, &host_id, false)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(row.id, false).await.unwrap();
         let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
@@ -2603,12 +2587,9 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
-        db.start_orchestrator_session(row.id, &host_id, false)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(row.id, false).await.unwrap();
         let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(MockProcessRunner::new(vec![listing(&format!(
             "board\t\n{}\tagent_tree\n",
@@ -2651,12 +2632,9 @@ mod tests {
         )
         .await
         .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
-        db.start_orchestrator_session(row.id, &host_id, false)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(row.id, false).await.unwrap();
         let runner = Arc::new(MockProcessRunner::new(vec![
             MockProcessRunner::fail("server exited unexpectedly"),
             MockProcessRunner::fail("server exited unexpectedly"),
@@ -2730,8 +2708,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let runner = Arc::new(MockProcessRunner::new(vec![
             // The plan's listing, the launch's two window checks, the new
             // window, then the switch to it.
@@ -2941,16 +2918,11 @@ mod tests {
         )
         .await
         .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let id = db.list_orchestrators().await[0].id;
         for _ in 0..2 {
-            db.start_orchestrator_session(id, &host_id, false)
-                .await
-                .unwrap();
-            db.end_orchestrator_session(id, &host_id, true)
-                .await
-                .unwrap();
+            db.start_orchestrator_session(id, false).await.unwrap();
+            db.end_orchestrator_session(id, true).await.unwrap();
         }
         let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
         let tmp = tempfile::tempdir().unwrap();
@@ -3013,12 +2985,9 @@ mod tests {
         )
         .await
         .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
-        db.start_orchestrator_session(row.id, &host_id, false)
-            .await
-            .unwrap();
+        db.start_orchestrator_session(row.id, false).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
         let (board, heard) = tokio::sync::mpsc::unbounded_channel();
         let host = OrchestratorHost::new(
@@ -3405,7 +3374,6 @@ mod tests {
         .reporting_to(board);
 
         host.apply(
-            HOST,
             Start(row(1, 7, HOST)),
             &snapshot(&db).await,
             &HashSet::new(),

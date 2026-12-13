@@ -235,8 +235,7 @@ async fn orchestrated_state() -> (Arc<McpState>, crate::models::Orchestrator) {
         .switch_orchestrator_on(epic.id, None, None)
         .await
         .unwrap();
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic.id, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic.id).await.unwrap();
     let row = state.db.list_orchestrators().await.remove(0);
     (state, row)
 }
@@ -247,10 +246,9 @@ async fn orchestrated_state() -> (Arc<McpState>, crate::models::Orchestrator) {
 async fn an_orchestrators_stop_records_its_turn() {
     use crate::hooks::wire::{HookResponse, ObserveOutcome, OrchestratorEvent};
     let (state, row) = orchestrated_state().await;
-    let host = state.db.host_id().to_string();
     state
         .db
-        .start_orchestrator_session(row.id, &host, false)
+        .start_orchestrator_session(row.id, false)
         .await
         .unwrap();
 

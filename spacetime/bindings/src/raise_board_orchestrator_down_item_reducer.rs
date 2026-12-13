@@ -6,13 +6,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct RaiseBoardOrchestratorDownItemArgs {
-    pub host: String,
-}
+pub(super) struct RaiseBoardOrchestratorDownItemArgs {}
 
 impl From<RaiseBoardOrchestratorDownItemArgs> for super::Reducer {
     fn from(args: RaiseBoardOrchestratorDownItemArgs) -> Self {
-        Self::RaiseBoardOrchestratorDownItem { host: args.host }
+        Self::RaiseBoardOrchestratorDownItem
     }
 }
 
@@ -31,8 +29,8 @@ pub trait raise_board_orchestrator_down_item {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`raise_board_orchestrator_down_item:raise_board_orchestrator_down_item_then`] to run a callback after the reducer completes.
-    fn raise_board_orchestrator_down_item(&self, host: String) -> __sdk::Result<()> {
-        self.raise_board_orchestrator_down_item_then(host, |_, _| {})
+    fn raise_board_orchestrator_down_item(&self) -> __sdk::Result<()> {
+        self.raise_board_orchestrator_down_item_then(|_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `raise_board_orchestrator_down_item` to run as soon as possible,
@@ -43,7 +41,6 @@ pub trait raise_board_orchestrator_down_item {
     ///  and its status can be observed with the `callback`.
     fn raise_board_orchestrator_down_item_then(
         &self,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -54,13 +51,12 @@ pub trait raise_board_orchestrator_down_item {
 impl raise_board_orchestrator_down_item for super::RemoteReducers {
     fn raise_board_orchestrator_down_item_then(
         &self,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(RaiseBoardOrchestratorDownItemArgs { host }, callback)
+            .invoke_reducer_with_callback(RaiseBoardOrchestratorDownItemArgs {}, callback)
     }
 }

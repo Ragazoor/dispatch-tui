@@ -12,27 +12,25 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const A: &str = "host-a";
 const B: &str = "host-b";
 
-fn on(store: &Store, epic: i64, host: &str) -> Result<(), String> {
-    on_with(store, epic, host, None, None)
+fn on(store: &Store, epic: i64) -> Result<(), String> {
+    on_with(store, epic, None, None)
 }
 
 fn on_with(
     store: &Store,
     epic: i64,
-    host: &str,
     rule: Option<&str>,
     max: Option<i64>,
 ) -> Result<(), String> {
     store.call("alice", |ctx| {
-        switch_orchestrator_on(ctx, epic, host.to_string(), rule.map(str::to_string), max)
+        switch_orchestrator_on(ctx, epic, rule.map(str::to_string), max)
     })
 }
 
-fn off(store: &Store, epic: i64, host: &str) -> Result<(), String> {
-    store.call("alice", |ctx| switch_orchestrator_off(ctx, epic, host.to_string()))
+fn off(store: &Store, epic: i64) -> Result<(), String> {
+    store.call("alice", |ctx| switch_orchestrator_off(ctx, epic))
 }
 
 fn switches(store: &Store, epic: i64) -> Vec<HostOrchestration> {
@@ -43,8 +41,8 @@ fn orchestrators(store: &Store, epic: i64) -> Vec<Orchestrator> {
     store.db().orchestrators().epic_id().filter(epic).collect()
 }
 
-fn ensure(store: &Store, epic: i64, host: &str) -> Result<(), String> {
-    store.call("alice", |ctx| ensure_orchestrator(ctx, epic, host.to_string()))
+fn ensure(store: &Store, epic: i64) -> Result<(), String> {
+    store.call("alice", |ctx| ensure_orchestrator(ctx, epic))
 }
 
 fn raise(store: &Store, name: &str) {
@@ -103,10 +101,10 @@ fn an_epic_has_one_switch_whatever_host_asks() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
 
-    on_with(&store, epic, A, Some("everything"), Some(5)).expect("on");
+    on_with(&store, epic, Some("everything"), Some(5)).expect("on");
 
     assert_eq!(
-        on(&store, epic, B).unwrap_err(),
+        on(&store, epic).unwrap_err(),
         format!("epic {epic} already has an orchestrator")
     );
     let only = switches(&store, epic);
@@ -115,26 +113,14 @@ fn an_epic_has_one_switch_whatever_host_asks() {
 }
 
 #[test]
-fn a_switch_still_takes_a_named_host() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-
-    assert_eq!(
-        on(&store, epic, " ").unwrap_err(),
-        "an orchestrator runs on a named host"
-    );
-    assert!(switches(&store, epic).is_empty());
-}
-
-#[test]
 fn any_host_changes_the_epics_settings() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
+    on(&store, epic).expect("on");
 
     store
         .call("alice", |ctx| {
-            change_orchestrator_settings(ctx, epic, B.to_string(), Some("everything".into()), Some(2))
+            change_orchestrator_settings(ctx, epic, Some("everything".into()), Some(2))
         })
         .expect("change");
 
@@ -148,14 +134,14 @@ fn one_orchestrator_on_a_path_holds_whatever_host_asks() {
     let store = Store::new();
     let parent = store.create_epic("alice", "Parent");
     let child = store.create_sub_epic("alice", parent);
-    on(&store, parent, A).expect("on the parent");
+    on(&store, parent).expect("on the parent");
 
-    assert!(on(&store, child, B)
+    assert!(on(&store, child)
         .unwrap_err()
         .ends_with("above this one has an orchestrator"));
-    off(&store, parent, A).expect("off the parent");
-    on(&store, child, B).expect("on the child");
-    assert!(on(&store, parent, A)
+    off(&store, parent).expect("off the parent");
+    on(&store, child).expect("on the child");
+    assert!(on(&store, parent)
         .unwrap_err()
         .ends_with("below this one has an orchestrator"));
 }
@@ -164,10 +150,10 @@ fn one_orchestrator_on_a_path_holds_whatever_host_asks() {
 fn an_epic_has_one_orchestrator_whatever_host_ensures_it() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
+    on(&store, epic).expect("on");
 
-    ensure(&store, epic, A).expect("ensure");
-    ensure(&store, epic, B).expect("ensure again");
+    ensure(&store, epic).expect("ensure");
+    ensure(&store, epic).expect("ensure again");
 
     assert_eq!(orchestrators(&store, epic).len(), 1);
 }
@@ -176,8 +162,8 @@ fn an_epic_has_one_orchestrator_whatever_host_ensures_it() {
 fn switching_off_ends_the_orchestrator_and_every_open_item_of_the_epic() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
-    ensure(&store, epic, A).expect("ensure");
+    on(&store, epic).expect("on");
+    ensure(&store, epic).expect("ensure");
     let orchestrator = orchestrators(&store, epic).remove(0);
     raise(&store, &orchestrator.name);
     let mut item = store
@@ -190,7 +176,7 @@ fn switching_off_ends_the_orchestrator_and_every_open_item_of_the_epic() {
     item.host = B.into();
     store.db().waiting_items().id().update(item);
 
-    off(&store, epic, B).expect("off");
+    off(&store, epic).expect("off");
 
     assert!(switches(&store, epic).is_empty());
     assert!(orchestrators(&store, epic).is_empty());
@@ -201,14 +187,14 @@ fn switching_off_ends_the_orchestrator_and_every_open_item_of_the_epic() {
 fn switching_off_removes_every_switch_row_an_older_store_left_on_the_epic() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
+    on(&store, epic).expect("on");
     let mut second = switches(&store, epic).remove(0);
     second.id = 0;
     second.host = B.into();
     store.db().host_orchestrations().insert(second);
     assert_eq!(switches(&store, epic).len(), 2);
 
-    off(&store, epic, A).expect("off");
+    off(&store, epic).expect("off");
 
     assert!(switches(&store, epic).is_empty());
 }
@@ -217,18 +203,18 @@ fn switching_off_removes_every_switch_row_an_older_store_left_on_the_epic() {
 fn any_host_starts_ends_and_restarts_the_epics_orchestrator() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
-    ensure(&store, epic, A).expect("ensure");
+    on(&store, epic).expect("on");
+    ensure(&store, epic).expect("ensure");
     let id = orchestrators(&store, epic)[0].id;
 
     store
-        .call("alice", |ctx| start_orchestrator_session(ctx, id, B.into(), false))
+        .call("alice", |ctx| start_orchestrator_session(ctx, id, false))
         .expect("start");
     store
-        .call("alice", |ctx| end_orchestrator_session(ctx, id, B.into(), false))
+        .call("alice", |ctx| end_orchestrator_session(ctx, id, false))
         .expect("end");
     store
-        .call("alice", |ctx| restart_orchestrator(ctx, id, B.into()))
+        .call("alice", |ctx| restart_orchestrator(ctx, id))
         .expect("restart");
 }
 
@@ -238,9 +224,9 @@ fn reparenting_under_an_orchestrated_epic_switches_the_moved_subtree_off() {
     let top = store.create_epic("alice", "Top");
     let moved = store.create_epic("alice", "Moved");
     let free = store.create_epic("alice", "Free");
-    on(&store, top, A).expect("on top");
-    on(&store, moved, B).expect("on moved");
-    on(&store, free, B).expect("on free");
+    on(&store, top).expect("on top");
+    on(&store, moved).expect("on moved");
+    on(&store, free).expect("on free");
 
     reparent(&store, moved, top);
     reparent(&store, free, moved);
@@ -255,7 +241,7 @@ fn reparenting_under_an_unorchestrated_epic_keeps_the_switch() {
     let store = Store::new();
     let top = store.create_epic("alice", "Top");
     let moved = store.create_epic("alice", "Moved");
-    on(&store, moved, A).expect("on moved");
+    on(&store, moved).expect("on moved");
 
     reparent(&store, moved, top);
 
@@ -266,7 +252,7 @@ fn reparenting_under_an_unorchestrated_epic_keeps_the_switch() {
 fn deleting_an_epic_switches_it_off() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
+    on(&store, epic).expect("on");
 
     store
         .call("alice", |ctx| delete_epic(ctx, epic))
@@ -279,8 +265,8 @@ fn deleting_an_epic_switches_it_off() {
 fn the_epics_orchestrator_changes_a_note_whatever_host_the_note_names() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, A).expect("on");
-    ensure(&store, epic, A).expect("ensure");
+    on(&store, epic).expect("on");
+    ensure(&store, epic).expect("ensure");
     let name = orchestrators(&store, epic)[0].name.clone();
     let note = store.db().epic_notes().insert(EpicNote {
         id: 0,
@@ -305,8 +291,8 @@ fn entering_review_is_logged_once_in_the_covering_switchs_log() {
     let child = store.create_sub_epic("alice", parent);
     let held = store.create("alice", epic_task("held", child, "backlog"));
     let free = store.create("alice", epic_task("free", child, "backlog"));
-    on(&store, parent, A).expect("on the parent");
-    dispatch_to_running(&store, held, B);
+    on(&store, parent).expect("on the parent");
+    dispatch_to_running(&store, held);
 
     for task in [held, free] {
         store
@@ -335,14 +321,13 @@ fn the_limit_counts_running_tasks_whatever_host_runs_them() {
     let epic = store.create_epic("alice", "E");
     let first = store.create("alice", epic_task("first", epic, "backlog"));
     let second = store.create("alice", epic_task("second", epic, "backlog"));
-    on_with(&store, epic, A, None, Some(1)).expect("on");
-    dispatch_to_running(&store, first, A);
+    on_with(&store, epic, None, Some(1)).expect("on");
+    dispatch_to_running(&store, first);
 
     let refused = store.call("alice", |ctx| {
         request_dispatch(
             ctx,
             second,
-            B.into(),
             "user".into(),
             String::new(),
             "operator".to_string(),

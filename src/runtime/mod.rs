@@ -430,19 +430,16 @@ struct Bootstrap {
 
 /// The host identity read at launch, on a blocking thread.
 ///
-/// ONE read of the host identity: the board needs its own host id and the
-/// writer needs it for the claim. The abort is the strict one on purpose —
-/// a board that cannot read its own identity must not draw.
+/// ONE read of the host identity: the writer needs it for the claim. The
+/// abort is the strict one on purpose — a board that cannot read its own
+/// identity must not draw.
 ///
 /// Mint (or read back) this install's Host identity — see
 /// host.allium: MintHostIdentity. A failure here is NOT best-effort:
 /// it aborts the launch (startup.allium:
-/// AbortWhenTheHostIdentityStoreIsUnusable) rather than leaving
-/// `local_host_id` empty and drawing anyway. Tolerating it does not
-/// degrade, it corrupts: a worktree gets provisioned while the host stamp
-/// is skipped for want of an id, a silent, durable violation of
-/// core.allium's `HostTracksWorktree`. A board that cannot read its own
-/// host file at startup is not going to stay useful either way, so this
+/// AbortWhenTheHostIdentityStoreIsUnusable) rather than drawing without
+/// it: settings, repo paths and poll claims are keyed by it. A board that
+/// cannot read its own host file at startup is not going to stay useful either way, so this
 /// fails loudly here instead.
 async fn read_launch_identity(data_dir: &Path) -> Result<(String, Option<String>)> {
     let dir = data_dir.to_path_buf();
@@ -1252,7 +1249,7 @@ impl TuiRuntime {
         )
         .await;
 
-        let mut app = hydrate_app(tasks, &host_id, &database, &*runner).await;
+        let mut app = hydrate_app(tasks, &database, &*runner).await;
         app.set_home(home_str);
         app.install_key_table(&key_table);
         app.set_store_server(Some(store_server.clone()));
@@ -1556,12 +1553,10 @@ async fn name_the_host(label: Option<String>, database: &store::Store) -> Result
 /// Create the `App` and hydrate all persisted settings.
 async fn hydrate_app(
     tasks: Vec<models::Task>,
-    host_id: &str,
     database: &store::Store,
     runner: &dyn ProcessRunner,
 ) -> App {
     let mut app = App::new(tasks);
-    app.set_local_host_id(host_id.to_string());
     let (repo_paths, base_branch_pairs, wrap_up_defaults) = tokio::join!(
         database.list_repo_paths(),
         database.list_all_base_branches(),

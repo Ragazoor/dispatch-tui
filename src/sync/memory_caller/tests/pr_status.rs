@@ -40,7 +40,7 @@ async fn report(
     decision: &str,
 ) -> ReducerOutcome {
     caller
-        .report_pr_status(task, HOST.into(), state.into(), decision.into())
+        .report_pr_status(task, state.into(), decision.into())
         .await
         .unwrap()
 }
@@ -107,7 +107,7 @@ async fn a_host_the_caller_does_not_own_is_answered() {
     let (caller, _rows) = caller();
     let task = review_task(&caller, "awaiting_review").await;
     let outcome = caller
-        .report_pr_status(task, "host-elsewhere".into(), "MERGED".into(), "".into())
+        .report_pr_status(task, "MERGED".into(), "".into())
         .await
         .unwrap();
     assert!(outcome.won(), "{outcome:?}");
@@ -118,7 +118,7 @@ async fn an_unreadable_report_marks_pr_unreachable() {
     let (caller, rows) = caller();
     let task = review_task(&caller, "awaiting_review").await;
     assert!(caller
-        .report_pr_unreadable(task, HOST.into(), "no access".into())
+        .report_pr_unreadable(task, "no access".into())
         .await
         .unwrap()
         .won());

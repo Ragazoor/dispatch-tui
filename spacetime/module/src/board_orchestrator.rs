@@ -31,17 +31,11 @@ pub const BOARD_DOWN_TRIED: &str = "restarted it once";
 pub const BOARD_DOWN_RECOMMENDATION: &str = "open its window with its key, which starts it again";
 
 /// A line of the board log, its `at` left for the caller. `item_id` and
-/// `epic_id` are `0` for none; `host` is only written to its host column.
-pub fn board_log_entry(
-    host: &str,
-    kind: &str,
-    item_id: i64,
-    epic_id: i64,
-    text: &str,
-) -> BoardLogEntry {
+/// `epic_id` are `0` for none.
+pub fn board_log_entry(kind: &str, item_id: i64, epic_id: i64, text: &str) -> BoardLogEntry {
     BoardLogEntry {
         id: 0,
-        host: host.to_string(),
+        host: String::new(),
         at: String::new(),
         kind: kind.to_string(),
         item_id,
@@ -51,12 +45,10 @@ pub fn board_log_entry(
 }
 
 /// `BoardRunsItsBoardOrchestrator`'s create: the row to insert, its name
-/// picked from `seed` and `host` only written to its host column, or `None`
-/// when the store holds one, whatever its host
-/// (`ExactlyOneBoardOrchestrator`). Its id is left for the store.
+/// picked from `seed`, or `None` when the store holds one, whatever its
+/// host (`ExactlyOneBoardOrchestrator`). Its id is left for the store.
 pub fn check_ensure_board_orchestrator(
     r: &impl StoreReads,
-    host: &str,
     seed: u64,
 ) -> Result<Option<BoardOrchestrator>, String> {
     if r.board_orchestrator().is_some() {
@@ -64,7 +56,7 @@ pub fn check_ensure_board_orchestrator(
     }
     Ok(Some(BoardOrchestrator {
         id: 0,
-        host: host.to_string(),
+        host: String::new(),
         name: pick_agent_name(seed, |n| name_taken(r, n)),
         tmux_window: String::new(),
         started_at: String::new(),
@@ -179,13 +171,10 @@ pub fn check_board_orchestrator_turn(
 }
 
 /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`: the own item to
-/// raise and its `raised` line, `host` only written to their host columns,
-/// or `None` when the board
-/// orchestrator is not down after a second death or such an item is already
+/// raise and its `raised` line, or `None` when the board orchestrator is not down after a second death or such an item is already
 /// open. Its stamps are left for the caller; it notifies when raised (B22).
 pub fn check_board_orchestrator_down_item(
     r: &impl StoreReads,
-    host: &str,
 ) -> Result<Option<(WaitingItem, BoardLogEntry)>, String> {
     board_of(r)?;
     let down = board_is_down(r);
@@ -196,7 +185,7 @@ pub fn check_board_orchestrator_down_item(
     let item = WaitingItem {
         id: 0,
         epic_id: 0,
-        host: host.to_string(),
+        host: String::new(),
         task_id: 0,
         about: BOARD_DOWN_ABOUT.to_string(),
         tried: BOARD_DOWN_TRIED.to_string(),
@@ -211,7 +200,7 @@ pub fn check_board_orchestrator_down_item(
         answer_rule: String::new(),
         notified_at: String::new(),
     };
-    let entry = board_log_entry(host, BOARD_LOG_RAISED, 0, 0, BOARD_DOWN_ABOUT);
+    let entry = board_log_entry(BOARD_LOG_RAISED, 0, 0, BOARD_DOWN_ABOUT);
     Ok(Some((item, entry)))
 }
 
@@ -256,7 +245,6 @@ pub fn board_answer_entry(item: &WaitingItem) -> Option<BoardLogEntry> {
         _ => return None,
     };
     Some(board_log_entry(
-        &item.host,
         BOARD_LOG_ANSWERED,
         item.id,
         item.epic_id,
@@ -265,11 +253,10 @@ pub fn board_answer_entry(item: &WaitingItem) -> Option<BoardLogEntry> {
 }
 
 /// `BoardOrchestratorRaisesItsOwnItem`: the own item (no epic) to raise on
-/// and its `raised` line, `host` only written to their host columns, its
-/// stamps and the line's item id left for the caller. It notifies when raised (B22).
+/// and its `raised` line, its stamps and the line's item id left for the
+/// caller. It notifies when raised (B22).
 pub fn check_raise_board_item(
     r: &impl StoreReads,
-    host: &str,
     about: &str,
     tried: &str,
     options: &[WaitingItemOption],
@@ -281,7 +268,7 @@ pub fn check_raise_board_item(
     let item = WaitingItem {
         id: 0,
         epic_id: 0,
-        host: host.to_string(),
+        host: String::new(),
         task_id: 0,
         about: about.clone(),
         tried,
@@ -296,7 +283,7 @@ pub fn check_raise_board_item(
         answer_rule: String::new(),
         notified_at: String::new(),
     };
-    let entry = board_log_entry(host, BOARD_LOG_RAISED, 0, 0, &about);
+    let entry = board_log_entry(BOARD_LOG_RAISED, 0, 0, &about);
     Ok((item, entry))
 }
 
@@ -320,7 +307,7 @@ pub fn check_pass_on_waiting_item(
         return Err(format!("waiting item {id} is already passed on"));
     }
     let reason = required("the reason for the pass-on", reason)?;
-    let entry = board_log_entry(&item.host, BOARD_LOG_PASSED_ON, id, item.epic_id, &reason);
+    let entry = board_log_entry(BOARD_LOG_PASSED_ON, id, item.epic_id, &reason);
     let notifies = item.notified_at.is_empty();
     Ok((item, entry, notifies))
 }
@@ -373,14 +360,14 @@ pub(crate) fn insert_board_log(ctx: &ReducerContext, entry: BoardLogEntry) {
     });
 }
 
-fn session_line(host: &str, text: &str) -> BoardLogEntry {
-    board_log_entry(host, BOARD_LOG_SESSION, 0, 0, text)
+fn session_line(text: &str) -> BoardLogEntry {
+    board_log_entry(BOARD_LOG_SESSION, 0, 0, text)
 }
 
 #[spacetimedb::reducer]
-pub fn ensure_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(), String> {
+pub fn ensure_board_orchestrator(ctx: &ReducerContext) -> Result<(), String> {
     let seed = ctx.timestamp.to_micros_since_unix_epoch() as u64;
-    if let Some(row) = check_ensure_board_orchestrator(ctx, &host, seed)? {
+    if let Some(row) = check_ensure_board_orchestrator(ctx, seed)? {
         ctx.db.board_orchestrators().insert(row);
     }
     Ok(())
@@ -389,13 +376,9 @@ pub fn ensure_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(
 /// `resumed`: the board continues the conversation it last held (B30),
 /// which the start's log line says.
 #[spacetimedb::reducer]
-pub fn start_board_orchestrator_session(
-    ctx: &ReducerContext,
-    host: String,
-    resumed: bool,
-) -> Result<(), String> {
+pub fn start_board_orchestrator_session(ctx: &ReducerContext, resumed: bool) -> Result<(), String> {
     let row = check_start_board_orchestrator_session(ctx)?;
-    insert_board_log(ctx, session_line(&host, start_entry_text(resumed)));
+    insert_board_log(ctx, session_line(start_entry_text(resumed)));
     ctx.db.board_orchestrators().id().update(BoardOrchestrator {
         started_at: now(ctx),
         ..row
@@ -404,20 +387,15 @@ pub fn start_board_orchestrator_session(
 }
 
 #[spacetimedb::reducer]
-pub fn end_board_orchestrator_session(
-    ctx: &ReducerContext,
-    host: String,
-    died: bool,
-) -> Result<(), String> {
+pub fn end_board_orchestrator_session(ctx: &ReducerContext, died: bool) -> Result<(), String> {
     let row = check_end_board_orchestrator_session(ctx, died)?;
-    insert_board_log(ctx, session_line(&host, end_entry_text(died)));
+    insert_board_log(ctx, session_line(end_entry_text(died)));
     ctx.db.board_orchestrators().id().update(row);
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn open_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    let _ = host;
+pub fn open_board_orchestrator(ctx: &ReducerContext) -> Result<(), String> {
     let row = check_open_board_orchestrator(ctx)?;
     ctx.db.board_orchestrators().id().update(row);
     Ok(())
@@ -442,11 +420,8 @@ pub fn board_orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> 
 }
 
 #[spacetimedb::reducer]
-pub fn raise_board_orchestrator_down_item(
-    ctx: &ReducerContext,
-    host: String,
-) -> Result<(), String> {
-    if let Some((item, entry)) = check_board_orchestrator_down_item(ctx, &host)? {
+pub fn raise_board_orchestrator_down_item(ctx: &ReducerContext) -> Result<(), String> {
+    if let Some((item, entry)) = check_board_orchestrator_down_item(ctx)? {
         let stamp = now(ctx);
         let item = ctx.db.waiting_items().insert(WaitingItem {
             raised_at: stamp.clone(),
@@ -469,12 +444,11 @@ pub fn raise_board_orchestrator_down_item(
 #[spacetimedb::reducer]
 pub fn raise_board_orchestrator_item(
     ctx: &ReducerContext,
-    host: String,
     about: String,
     tried: String,
     options: Vec<WaitingItemOption>,
 ) -> Result<(), String> {
-    let (item, entry) = check_raise_board_item(ctx, &host, &about, &tried, &options)?;
+    let (item, entry) = check_raise_board_item(ctx, &about, &tried, &options)?;
     let stamp = now(ctx);
     let item = ctx.db.waiting_items().insert(WaitingItem {
         raised_at: stamp.clone(),
@@ -495,7 +469,6 @@ pub fn raise_board_orchestrator_item(
 pub fn pass_on_waiting_item(
     ctx: &ReducerContext,
     id: i64,
-    _host: String,
     reason: String,
 ) -> Result<(), String> {
     let (item, entry, notifies) = check_pass_on_waiting_item(ctx, id, &reason)?;
@@ -510,11 +483,7 @@ pub fn pass_on_waiting_item(
 }
 
 #[spacetimedb::reducer]
-pub fn board_orchestrator_resolve_item(
-    ctx: &ReducerContext,
-    id: i64,
-    _host: String,
-) -> Result<(), String> {
+pub fn board_orchestrator_resolve_item(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let item = check_board_resolve_item(ctx, id)?;
     ctx.db.waiting_items().id().update(WaitingItem {
         resolved_at: now(ctx),
@@ -524,7 +493,7 @@ pub fn board_orchestrator_resolve_item(
 }
 
 #[spacetimedb::reducer]
-pub fn triage_wait_ran_out(ctx: &ReducerContext, id: i64, _host: String) -> Result<(), String> {
+pub fn triage_wait_ran_out(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     if let Some(item) = check_triage_wait_ran_out(ctx, id)? {
         ctx.db.waiting_items().id().update(WaitingItem {
             notified_at: now(ctx),

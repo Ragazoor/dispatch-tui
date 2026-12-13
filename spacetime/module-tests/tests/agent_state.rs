@@ -38,7 +38,6 @@ fn dispatch_running(store: Store, id: i64) -> (Store, i64) {
             request_dispatch(
                 ctx,
                 id,
-                HOST_A.into(),
                 "user".into(),
                 String::new(),
                 "operator".to_string(),
@@ -55,7 +54,7 @@ fn dispatch_running(store: Store, id: i64) -> (Store, i64) {
         .expect("a dispatch request");
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, request, HOST_A.into())
+            claim_dispatch_request(ctx, request)
         })
         .expect("claim");
     store
@@ -63,7 +62,6 @@ fn dispatch_running(store: Store, id: i64) -> (Store, i64) {
             report_dispatch_provisioned(
                 ctx,
                 request,
-                HOST_A.into(),
                 format!("/wt/{id}-t"),
                 format!("task-{id}"),
                 false,

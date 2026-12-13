@@ -575,7 +575,6 @@ async fn wrap_up_rebase_preserves_tmux_window() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-rebase-preserve"))
             .tmux_window(Some(&test_tmux_window("task-99"))),
         &crate::models::ChangeActor::Operator,
@@ -637,9 +636,7 @@ async fn wrap_up_rebase_conflict_sets_conflict_substatus() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-conflict-sub")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-conflict-sub")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -699,7 +696,6 @@ async fn wrap_up_rebase_clears_conflict_substatus_on_non_conflict_error() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-stale-conflict"))
             .sub_status(SubStatus::Conflict),
         &crate::models::ChangeActor::Operator,

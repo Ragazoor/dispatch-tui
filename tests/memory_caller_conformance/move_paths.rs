@@ -312,7 +312,6 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                                 task,
                                 Some(dest_epic),
                                 String::new(),
-                                String::new(),
                                 blank_task_patch(),
                                 String::new(),
                                 None,
@@ -323,7 +322,6 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                             .update_task(
                                 task,
                                 Some(dest_epic),
-                                String::new(),
                                 String::new(),
                                 blank_task_patch(),
                                 String::new(),
@@ -352,7 +350,6 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                     task,
                     Some(to_id),
                     String::new(),
-                    String::new(),
                     blank_task_patch(),
                     String::new(),
                     None,
@@ -379,7 +376,6 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                 both_apply!(p, |c| c.update_task(
                     task,
                     None,
-                    String::new(),
                     String::new(),
                     patch.clone(),
                     String::new(),

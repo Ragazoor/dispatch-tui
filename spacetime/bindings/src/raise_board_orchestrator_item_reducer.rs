@@ -9,7 +9,6 @@ use super::waiting_item_option_type::WaitingItemOption;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RaiseBoardOrchestratorItemArgs {
-    pub host: String,
     pub about: String,
     pub tried: String,
     pub options: Vec<WaitingItemOption>,
@@ -18,7 +17,6 @@ pub(super) struct RaiseBoardOrchestratorItemArgs {
 impl From<RaiseBoardOrchestratorItemArgs> for super::Reducer {
     fn from(args: RaiseBoardOrchestratorItemArgs) -> Self {
         Self::RaiseBoardOrchestratorItem {
-            host: args.host,
             about: args.about,
             tried: args.tried,
             options: args.options,
@@ -43,12 +41,11 @@ pub trait raise_board_orchestrator_item {
     /// /// Use [`raise_board_orchestrator_item:raise_board_orchestrator_item_then`] to run a callback after the reducer completes.
     fn raise_board_orchestrator_item(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
     ) -> __sdk::Result<()> {
-        self.raise_board_orchestrator_item_then(host, about, tried, options, |_, _| {})
+        self.raise_board_orchestrator_item_then(about, tried, options, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `raise_board_orchestrator_item` to run as soon as possible,
@@ -59,7 +56,6 @@ pub trait raise_board_orchestrator_item {
     ///  and its status can be observed with the `callback`.
     fn raise_board_orchestrator_item_then(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
@@ -73,7 +69,6 @@ pub trait raise_board_orchestrator_item {
 impl raise_board_orchestrator_item for super::RemoteReducers {
     fn raise_board_orchestrator_item_then(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
@@ -84,7 +79,6 @@ impl raise_board_orchestrator_item for super::RemoteReducers {
     ) -> __sdk::Result<()> {
         self.imp.invoke_reducer_with_callback(
             RaiseBoardOrchestratorItemArgs {
-                host,
                 about,
                 tried,
                 options,

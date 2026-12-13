@@ -8,15 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct BoardRestartOrchestratorArgs {
     pub id: i64,
-    pub host: String,
 }
 
 impl From<BoardRestartOrchestratorArgs> for super::Reducer {
     fn from(args: BoardRestartOrchestratorArgs) -> Self {
-        Self::BoardRestartOrchestrator {
-            id: args.id,
-            host: args.host,
-        }
+        Self::BoardRestartOrchestrator { id: args.id }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait board_restart_orchestrator {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`board_restart_orchestrator:board_restart_orchestrator_then`] to run a callback after the reducer completes.
-    fn board_restart_orchestrator(&self, id: i64, host: String) -> __sdk::Result<()> {
-        self.board_restart_orchestrator_then(id, host, |_, _| {})
+    fn board_restart_orchestrator(&self, id: i64) -> __sdk::Result<()> {
+        self.board_restart_orchestrator_then(id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `board_restart_orchestrator` to run as soon as possible,
@@ -48,7 +44,6 @@ pub trait board_restart_orchestrator {
     fn board_restart_orchestrator_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +55,12 @@ impl board_restart_orchestrator for super::RemoteReducers {
     fn board_restart_orchestrator_then(
         &self,
         id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(BoardRestartOrchestratorArgs { id, host }, callback)
+            .invoke_reducer_with_callback(BoardRestartOrchestratorArgs { id }, callback)
     }
 }

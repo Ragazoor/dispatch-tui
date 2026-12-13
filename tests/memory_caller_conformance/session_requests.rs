@@ -134,7 +134,6 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                                 status: Some("running".into()),
                                 sub_status: Some("active".into()),
                                 worktree: Some(format!("/repo/.worktrees/{}-t", task.0)),
-                                host: Some("host-a".into()),
                                 ..blank_task_patch()
                             },
                             "operator".to_string(),
@@ -171,12 +170,10 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         let backlog = create(mine(0, "")).await;
         wait_for!(rows_real.task(backlog).is_some());
         both_refuse(
-            real.request_wrap_up(backlog, "host-a".into(), "rebase".into())
+            real.request_wrap_up(backlog, "rebase".into())
                 .await
                 .unwrap(),
-            mem.request_wrap_up(backlog, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
+            mem.request_wrap_up(backlog, "rebase".into()).await.unwrap(),
         );
         let reviewer = create(mine(0, "pr-review")).await;
         wait_for!(rows_real.task(reviewer).is_some());
@@ -185,18 +182,14 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             .task(reviewer)
             .is_some_and(|t| t.worktree.is_some()));
         both_refuse(
-            real.request_wrap_up(reviewer, "host-a".into(), "done".into())
-                .await
-                .unwrap(),
-            mem.request_wrap_up(reviewer, "host-a".into(), "done".into())
-                .await
-                .unwrap(),
+            real.request_wrap_up(reviewer, "done".into()).await.unwrap(),
+            mem.request_wrap_up(reviewer, "done".into()).await.unwrap(),
         );
         both_refuse(
-            real.request_wrap_up(reviewer, "host-a".into(), "squash".into())
+            real.request_wrap_up(reviewer, "squash".into())
                 .await
                 .unwrap(),
-            mem.request_wrap_up(reviewer, "host-a".into(), "squash".into())
+            mem.request_wrap_up(reviewer, "squash".into())
                 .await
                 .unwrap(),
         );
@@ -217,71 +210,33 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         wait_for!(rows_real.task(next).is_some());
         dispatched(task).await;
         wait_for!(rows_real.task(task).is_some_and(|t| t.worktree.is_some()));
-        let r_wrap = applied_id(
-            real.request_wrap_up(task, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
-        let m_wrap = applied_id(
-            mem.request_wrap_up(task, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
+        let r_wrap = applied_id(real.request_wrap_up(task, "rebase".into()).await.unwrap());
+        let m_wrap = applied_id(mem.request_wrap_up(task, "rebase".into()).await.unwrap());
         wait_for!(rows_real.session_request(r_wrap).unwrap().is_some());
         same_session(r_wrap, m_wrap);
         same_task(task);
         both_refuse(
-            real.request_wrap_up(task, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-            mem.request_wrap_up(task, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
+            real.request_wrap_up(task, "rebase".into()).await.unwrap(),
+            mem.request_wrap_up(task, "rebase".into()).await.unwrap(),
         );
         // Any host claims, once.
-        assert!(real
-            .claim_session_request(r_wrap, "host-b".into())
-            .await
-            .unwrap()
-            .won());
-        assert!(mem
-            .claim_session_request(m_wrap, "host-b".into())
-            .await
-            .unwrap()
-            .won());
+        assert!(real.claim_session_request(r_wrap).await.unwrap().won());
+        assert!(mem.claim_session_request(m_wrap).await.unwrap().won());
         wait_for!(rows_real
             .session_request(r_wrap)
             .unwrap()
             .is_some_and(|r| r.claimed_at.is_some()));
         same_session(r_wrap, m_wrap);
-        assert!(!real
-            .claim_session_request(r_wrap, "host-a".into())
-            .await
-            .unwrap()
-            .won());
-        assert!(!mem
-            .claim_session_request(m_wrap, "host-a".into())
-            .await
-            .unwrap()
-            .won());
+        assert!(!real.claim_session_request(r_wrap).await.unwrap().won());
+        assert!(!mem.claim_session_request(m_wrap).await.unwrap().won());
         // A conflict report: the MODULE sets the sub_status.
         assert!(real
-            .report_session_request_failed(
-                r_wrap,
-                "host-a".into(),
-                "Rebase conflict on b in a.rs".into(),
-                true
-            )
+            .report_session_request_failed(r_wrap, "Rebase conflict on b in a.rs".into(), true)
             .await
             .unwrap()
             .won());
         assert!(mem
-            .report_session_request_failed(
-                m_wrap,
-                "host-a".into(),
-                "Rebase conflict on b in a.rs".into(),
-                true
-            )
+            .report_session_request_failed(m_wrap, "Rebase conflict on b in a.rs".into(), true)
             .await
             .unwrap()
             .won());
@@ -292,47 +247,27 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         same_task(task);
 
         // -- A second rebase succeeds: the claim cleared the Conflict ---------------
-        let r_wrap = applied_id(
-            real.request_wrap_up(task, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
-        let m_wrap = applied_id(
-            mem.request_wrap_up(task, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
-        real.claim_session_request(r_wrap, "host-a".into())
-            .await
-            .unwrap();
-        mem.claim_session_request(m_wrap, "host-a".into())
-            .await
-            .unwrap();
+        let r_wrap = applied_id(real.request_wrap_up(task, "rebase".into()).await.unwrap());
+        let m_wrap = applied_id(mem.request_wrap_up(task, "rebase".into()).await.unwrap());
+        real.claim_session_request(r_wrap).await.unwrap();
+        mem.claim_session_request(m_wrap).await.unwrap();
         wait_for!(rows_real
             .task(task)
             .is_some_and(|t| t.sub_status != dispatch_tui::models::SubStatus::Conflict));
         same_task(task);
         assert!(real
-            .report_session_request_done(r_wrap, "host-a".into())
+            .report_session_request_done(r_wrap)
             .await
             .unwrap()
             .won());
-        assert!(mem
-            .report_session_request_done(m_wrap, "host-a".into())
-            .await
-            .unwrap()
-            .won());
+        assert!(mem.report_session_request_done(m_wrap).await.unwrap().won());
         // A repeated done report is accepted on both sides.
         assert!(real
-            .report_session_request_done(r_wrap, "host-a".into())
+            .report_session_request_done(r_wrap)
             .await
             .unwrap()
             .won());
-        assert!(mem
-            .report_session_request_done(m_wrap, "host-a".into())
-            .await
-            .unwrap()
-            .won());
+        assert!(mem.report_session_request_done(m_wrap).await.unwrap().won());
         wait_for!(rows_real
             .session_request(r_wrap)
             .unwrap()
@@ -443,33 +378,15 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         );
 
         // -- The teardown reports, and a failed one does not revert the close ---------------
+        assert!(real.claim_session_request(r_exit).await.unwrap().won());
+        assert!(mem.claim_session_request(m_exit).await.unwrap().won());
         assert!(real
-            .claim_session_request(r_exit, "host-a".into())
+            .report_session_request_failed(r_exit, "tmux kill-window failed".into(), false)
             .await
             .unwrap()
             .won());
         assert!(mem
-            .claim_session_request(m_exit, "host-a".into())
-            .await
-            .unwrap()
-            .won());
-        assert!(real
-            .report_session_request_failed(
-                r_exit,
-                "host-a".into(),
-                "tmux kill-window failed".into(),
-                false
-            )
-            .await
-            .unwrap()
-            .won());
-        assert!(mem
-            .report_session_request_failed(
-                m_exit,
-                "host-a".into(),
-                "tmux kill-window failed".into(),
-                false
-            )
+            .report_session_request_failed(m_exit, "tmux kill-window failed".into(), false)
             .await
             .unwrap()
             .won());
@@ -484,16 +401,8 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         let pr_task = create(mine(0, "")).await;
         wait_for!(rows_real.task(pr_task).is_some());
         dispatched(pr_task).await;
-        let r_pr = applied_id(
-            real.request_wrap_up(pr_task, "host-a".into(), "pr".into())
-                .await
-                .unwrap(),
-        );
-        let m_pr = applied_id(
-            mem.request_wrap_up(pr_task, "host-a".into(), "pr".into())
-                .await
-                .unwrap(),
-        );
+        let r_pr = applied_id(real.request_wrap_up(pr_task, "pr".into()).await.unwrap());
+        let m_pr = applied_id(mem.request_wrap_up(pr_task, "pr".into()).await.unwrap());
         wait_for!(rows_real.session_request(r_pr).unwrap().is_some());
         same_session(r_pr, m_pr);
         let url = "https://github.com/o/r/pull/9";
@@ -551,28 +460,20 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         wait_for!(rows_real.task(running).is_some());
         dispatched(running).await;
         let r_run = applied_id(
-            real.request_wrap_up(running, "host-a".into(), "rebase".into())
+            real.request_wrap_up(running, "rebase".into())
                 .await
                 .unwrap(),
         );
-        let m_run = applied_id(
-            mem.request_wrap_up(running, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
-        real.claim_session_request(r_run, "host-a".into())
-            .await
-            .unwrap();
-        mem.claim_session_request(m_run, "host-a".into())
-            .await
-            .unwrap();
+        let m_run = applied_id(mem.request_wrap_up(running, "rebase".into()).await.unwrap());
+        real.claim_session_request(r_run).await.unwrap();
+        mem.claim_session_request(m_run).await.unwrap();
         // A row naming another host fails too (`SubscribeToSessionRequests`).
-        real.fail_interrupted_session_requests("host-b".into())
+        real.fail_interrupted_session_requests()
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.fail_interrupted_session_requests("host-b".into())
+        mem.fail_interrupted_session_requests()
             .await
             .unwrap()
             .applied()
@@ -596,16 +497,8 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         let doomed = create(mine(0, "")).await;
         wait_for!(rows_real.task(doomed).is_some());
         dispatched(doomed).await;
-        let r_doom = applied_id(
-            real.request_wrap_up(doomed, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
-        let m_doom = applied_id(
-            mem.request_wrap_up(doomed, "host-a".into(), "rebase".into())
-                .await
-                .unwrap(),
-        );
+        let r_doom = applied_id(real.request_wrap_up(doomed, "rebase".into()).await.unwrap());
+        let m_doom = applied_id(mem.request_wrap_up(doomed, "rebase".into()).await.unwrap());
         // A task is deleted only from Done (`tasks.allium: DeleteTask`).
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller

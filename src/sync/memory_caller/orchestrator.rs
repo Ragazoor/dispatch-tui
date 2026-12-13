@@ -12,14 +12,10 @@ use super::super::writes::ReducerOutcome;
 use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
-    pub(super) fn apply_ensure_orchestrator(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_ensure_orchestrator(&self, epic: EpicId) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         let seed = self.clock.now().timestamp_micros() as u64;
-        match module::check_ensure_orchestrator(&*tables, epic.0, &host, seed) {
+        match module::check_ensure_orchestrator(&*tables, epic.0, seed) {
             Ok(Some(row)) => {
                 let id = Self::assign_id(0, &mut tables.next_orchestrator_id);
                 self.write_orchestrator(&mut tables, module::Orchestrator { id, ..row });
@@ -33,7 +29,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_start_orchestrator_session(
         &self,
         id: i64,
-        _host: String,
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
@@ -57,7 +52,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_end_orchestrator_session(
         &self,
         id: i64,
-        _host: String,
         died: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
@@ -92,11 +86,7 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_restart_orchestrator(
-        &self,
-        id: i64,
-        _host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_restart_orchestrator(&*tables, id) {
             Ok(row) => {

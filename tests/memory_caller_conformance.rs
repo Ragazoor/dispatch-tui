@@ -187,7 +187,6 @@ fn blank_task_patch() -> bindings::TaskPatch {
         last_peer_message_sent_at: None,
         last_peer_message_received_at: None,
         phoenix: None,
-        host: None,
         owner: None,
         completed_at: None,
         schedule: None,

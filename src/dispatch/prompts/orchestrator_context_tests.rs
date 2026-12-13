@@ -2,9 +2,7 @@
 //! (`orchestrators.allium: TaskAgentUnderAnOrchestrator`).
 
 use super::*;
-use crate::store::{
-    CreateTaskRequest, EpicCrud, HostStore, OrchestratorStore, Store, TaskCrud, TaskRead,
-};
+use crate::store::{CreateTaskRequest, EpicCrud, OrchestratorStore, Store, TaskCrud, TaskRead};
 
 async fn task_in(db: &Store, epic_id: EpicId) -> crate::models::Task {
     let id = db
@@ -33,8 +31,7 @@ async fn orchestrated_epic_with_a_sub_epic(db: &Store) -> (EpicId, EpicId) {
 async fn a_covered_task_names_this_machines_orchestrator_of_the_covering_epic() {
     let db = Store::open_in_memory().unwrap();
     let (root, sub) = orchestrated_epic_with_a_sub_epic(&db).await;
-    let host = db.host_id().to_string();
-    db.ensure_orchestrator(root, &host).await.unwrap();
+    db.ensure_orchestrator(root).await.unwrap();
     let name = db.list_orchestrators().await[0].name.clone();
     let task = task_in(&db, sub).await;
 

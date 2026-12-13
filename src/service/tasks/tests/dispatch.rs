@@ -92,39 +92,13 @@ mod dispatch_seam {
             stored.worktree.as_deref(),
             Some(result.worktree_path.as_str())
         );
-        // Paired with `worktree` per core/Task's `HostTracksWorktree`
-        // invariant (docs/specs/core.allium).
-        let (local_host_id, _label) = db.ensure_host_identity().await.unwrap();
-        assert_eq!(stored.host.as_deref(), Some(local_host_id.as_str()));
+        assert_eq!(stored.host, None, "a dispatch writes no host");
         let prompt =
             std::fs::read_to_string(format!("{}/.claude-prompt", result.worktree_path)).unwrap();
         assert!(
             !prompt.contains(crate::dispatch::RESEARCH_AGENT_INTRO),
             "standard dispatch must not reach build_research_prompt: {prompt}"
         );
-    }
-
-    /// The stamp is the host the store handle was built with — the request
-    /// row's host, written when the request was made — not a second read of
-    /// the host file. With no host file at all there is nothing to re-read,
-    /// and the dispatch still records this machine (`dispatch.allium:
-    /// ProvisionDispatch`, "THE HOST IS FIXED BEFORE ANYTHING IS PROVISIONED").
-    #[tokio::test]
-    async fn the_stamp_is_the_host_the_store_was_built_with() {
-        let empty = tempfile::tempdir().unwrap();
-        let db: Arc<dyn store::TaskStore> = Arc::new(Store::in_memory_with_host_file(empty.path()));
-        let runner = DispatchScript::dispatch().shared_runner();
-        let (svc, task, _dir) = fixture(&db, runner).await;
-        let id = task.id;
-
-        let outcome = request_and_serve(&svc, id).await;
-
-        assert!(
-            matches!(outcome, ServedDispatch::Dispatched(_)),
-            "expected Dispatched, got {outcome:?}"
-        );
-        let stored = svc.get_task(id).await.unwrap();
-        assert_eq!(stored.host.as_deref(), Some(crate::store::MEMORY_HOST_ID));
     }
 
     /// One machine (`store-split.allium: RequestDispatch`): a task whose
@@ -136,9 +110,7 @@ mod dispatch_seam {
         let (svc, task, _dir) = fixture(&db, runner.clone()).await;
         db.patch_task(
             task.id,
-            &store::TaskPatch::new()
-                .worktree(Some("/elsewhere/.worktrees/1-x"))
-                .host(Some("some-other-machine")),
+            &store::TaskPatch::new().worktree(Some("/elsewhere/.worktrees/1-x")),
             &crate::models::ChangeActor::Operator,
         )
         .await

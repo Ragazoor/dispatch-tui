@@ -94,7 +94,7 @@ pub trait IngestStore {
 }
 
 /// [`IngestStore`] over a reducer's live tables.
-pub(crate) struct ReducerStore<'a>(pub(crate) &'a ReducerContext, pub(crate) String);
+pub(crate) struct ReducerStore<'a>(pub(crate) &'a ReducerContext);
 
 impl IngestStore for ReducerStore<'_> {
     fn epic(&self, id: i64) -> Option<Epic> {
@@ -149,7 +149,7 @@ impl IngestStore for ReducerStore<'_> {
         delete_absent: bool,
         held: &HashSet<&str>,
     ) -> Result<(), String> {
-        upsert_feed_tasks_inner(self.0, epic_id, items, created_by, delete_absent, held, &self.1)
+        upsert_feed_tasks_inner(self.0, epic_id, items, created_by, delete_absent, held)
     }
     fn delete_stale_feed_tasks_in_epic(
         &mut self,
@@ -157,7 +157,7 @@ impl IngestStore for ReducerStore<'_> {
         keep: &HashSet<&str>,
         held: &HashSet<&str>,
     ) -> Result<(), String> {
-        delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, held, &self.1)
+        delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, held)
     }
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
         delete_all_feed_tasks_in_epic(self.0, epic_id)
@@ -201,7 +201,7 @@ pub fn ingest_feed(
     check_ingest_claim(claim.as_ref().map(|p| p.host.as_str()), &host, epic_id)?;
     let created_by = caller_stamp(ctx, created_by);
     ingest_into(
-        &mut ReducerStore(ctx, host),
+        &mut ReducerStore(ctx),
         epic_id,
         items,
         additive,

@@ -708,9 +708,7 @@ async fn wrap_up_rebase_does_not_change_status() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-rebase-done")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-rebase-done")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -766,9 +764,7 @@ async fn wrap_up_rebase_does_not_recalculate_epic_status() {
     .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-only-task")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-only-task")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -815,9 +811,7 @@ async fn wrap_up_accepts_string_task_id() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-t")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-t")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -883,7 +877,6 @@ async fn get_task_shows_all_fields() {
         .patch_task(
             task_id,
             &store::TaskPatch::new()
-                .host(Some(crate::store::MEMORY_HOST_ID))
                 .worktree(Some("/repo/.worktrees/1-full"))
                 .tmux_window(Some(&test_tmux_window("task-1")))
                 .url(Some(&full_url))

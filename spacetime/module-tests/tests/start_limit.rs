@@ -10,16 +10,15 @@ use spacetimedb::Table;
 fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
     store.ensure_host_for(HOST_A, "alice");
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST_A.into(), None, max))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, max))
         .expect("switch on");
 }
 
-fn request_on(store: &Store, task: i64, host: &str, origin: &str) -> Result<(), String> {
+fn request_on(store: &Store, task: i64, origin: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         request_dispatch(
             ctx,
             task,
-            host.into(),
             origin.into(),
             String::new(),
             "operator".to_string(),
@@ -28,7 +27,7 @@ fn request_on(store: &Store, task: i64, host: &str, origin: &str) -> Result<(), 
 }
 
 fn request(store: &Store, task: i64) -> Result<(), String> {
-    request_on(store, task, HOST_A, "user")
+    request_on(store, task, "user")
 }
 
 fn open_request_id(store: &Store, task: i64) -> i64 {
@@ -48,7 +47,7 @@ fn claimed(store: &Store, task: i64) -> i64 {
     let req = open_request_id(store, task);
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req, HOST_A.into())
+            claim_dispatch_request(ctx, req)
         })
         .expect("claim");
     req
@@ -62,7 +61,6 @@ fn start_live(store: &Store, task: i64) {
             report_dispatch_provisioned(
                 ctx,
                 req,
-                HOST_A.into(),
                 format!("/wt/{task}"),
                 format!("task-{task}"),
                 false,
@@ -142,7 +140,7 @@ fn a_failed_request_gives_its_slot_back() {
     let req = claimed(&store, ids[0]);
     store
         .call("alice", |ctx| {
-            report_dispatch_failed(ctx, req, HOST_A.into(), "boom".into())
+            report_dispatch_failed(ctx, req, "boom".into())
         })
         .expect("report failed");
 
@@ -205,10 +203,10 @@ fn tasks_on_any_host_count() {
     let (epic, ids) = epic_with(&store, 2);
     store.register_host_for(HOST_B, "alice");
     switch_on(&store, epic, Some(1));
-    request_on(&store, ids[0], HOST_B, "user").expect("on host b");
+    request_on(&store, ids[0], "user").expect("on host b");
     let req = open_request_id(&store, ids[0]);
     store
-        .call("alice", |ctx| claim_dispatch_request(ctx, req, HOST_B.into()))
+        .call("alice", |ctx| claim_dispatch_request(ctx, req))
         .expect("claim on host b");
 
     let why = request(&store, ids[1]).unwrap_err();
@@ -225,7 +223,7 @@ fn every_origin_is_held_to_the_limit() {
         request(&store, ids[0]).expect("first");
 
         assert_eq!(
-            request_on(&store, ids[1], HOST_A, origin).unwrap_err(),
+            request_on(&store, ids[1], origin).unwrap_err(),
             at_limit(epic, 1, 1),
             "origin {origin}"
         );
@@ -240,8 +238,8 @@ fn two_machines_cannot_both_start_one_task() {
     let (_, ids) = epic_with(&store, 1);
     store.register_host_for(HOST_B, "alice");
 
-    request_on(&store, ids[0], HOST_A, "mcp").expect("host a wins");
-    assert!(request_on(&store, ids[0], HOST_B, "mcp").is_err());
+    request_on(&store, ids[0], "mcp").expect("host a wins");
+    assert!(request_on(&store, ids[0], "mcp").is_err());
 
     assert_eq!(store.db().dispatch_requests().iter().count(), 1);
     let only = store
@@ -250,5 +248,5 @@ fn two_machines_cannot_both_start_one_task() {
         .iter()
         .next()
         .expect("one row");
-    assert_eq!(only.host, HOST_A);
+    assert_eq!(only.host, "");
 }

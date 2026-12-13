@@ -98,11 +98,6 @@ impl MemoryReducerCaller {
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return;
         };
-        module::start_agent_on_fresh_launch(
-            &mut self.agent_store(&mut tables),
-            &task,
-            &task.host,
-            "dispatch",
-        );
+        module::start_agent_on_fresh_launch(&mut self.agent_store(&mut tables), &task, "dispatch");
     }
 }

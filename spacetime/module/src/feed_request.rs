@@ -35,8 +35,8 @@ pub struct FeedRequest {
     /// writes a teardown row since rules version 101, and a board still
     /// serves an open one.
     pub kind: String,
-    /// The machine the row was written for. Written, never compared on the
-    /// read path. Indexed: the views read every row through this index.
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared. Indexed: the views read every row through this index.
     #[index(btree)]
     pub host: String,
     /// On a refresh row: the feed epic to run. `0` on a teardown row.
@@ -109,15 +109,9 @@ pub fn blank_feed_request() -> FeedRequest {
 }
 
 /// `RequestFeedRefresh`'s row.
-pub fn new_refresh_request(
-    epic_id: i64,
-    owner_host: &str,
-    requested_by: &str,
-    now: &str,
-) -> FeedRequest {
+pub fn new_refresh_request(epic_id: i64, requested_by: &str, now: &str) -> FeedRequest {
     FeedRequest {
         kind: FEED_REQUEST_REFRESH.into(),
-        host: owner_host.into(),
         epic_id,
         requested_by: requested_by.into(),
         state: FEED_REQUESTED.into(),
@@ -282,22 +276,10 @@ pub fn is_requested_refresh_of(row: &FeedRequest, epic_id: i64) -> bool {
     row.kind == FEED_REQUEST_REFRESH && row.epic_id == epic_id && row.state == FEED_REQUESTED
 }
 
-/// `RequestFeedRefresh`: ask for one feed cycle of the epic. The row is for the
-/// epic's poll owner when it has one, else for the asking host.
+/// `RequestFeedRefresh`: ask for one feed cycle of the epic.
 #[spacetimedb::reducer]
-pub fn request_feed_refresh(
-    ctx: &ReducerContext,
-    epic_id: i64,
-    host: String,
-) -> Result<(), String> {
-    require_named_host(&host)?;
+pub fn request_feed_refresh(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
     let epic = ctx.db.epics().id().find(epic_id);
-    let owner_row = ctx
-        .db
-        .poll_owners()
-        .scope_id()
-        .filter(&epic_id)
-        .find(|p| p.scope == POLL_SCOPE_EPIC);
     let requested_for_epic = ctx
         .db
         .feed_requests()
@@ -306,10 +288,8 @@ pub fn request_feed_refresh(
     let decision = decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
     if decision == RefreshDecision::Write {
         prune_feed_requests(ctx);
-        let for_host = owner_row.map_or(host, |p| p.host);
         ctx.db.feed_requests().insert(new_refresh_request(
             epic_id,
-            &for_host,
             &caller_identity(ctx),
             &now(ctx),
         ));
@@ -319,12 +299,7 @@ pub fn request_feed_refresh(
 
 /// `HostClaimsFeedRequest`.
 #[spacetimedb::reducer]
-pub fn claim_feed_request(
-    ctx: &ReducerContext,
-    request_id: i64,
-    host: String,
-) -> Result<(), String> {
-    require_named_host(&host)?;
+pub fn claim_feed_request(ctx: &ReducerContext, request_id: i64) -> Result<(), String> {
     let row = find_feed_request(ctx, request_id)?;
     validate_feed_request_claim(
         &row,
@@ -339,12 +314,7 @@ pub fn claim_feed_request(
 
 /// `HostReportsFeedRequestDone`.
 #[spacetimedb::reducer]
-pub fn report_feed_request_done(
-    ctx: &ReducerContext,
-    request_id: i64,
-    reporter: String,
-) -> Result<(), String> {
-    require_named_host(&reporter)?;
+pub fn report_feed_request_done(ctx: &ReducerContext, request_id: i64) -> Result<(), String> {
     let row = find_feed_request(ctx, request_id)?;
     validate_feed_request_report(&row)?;
     ctx.db
@@ -359,10 +329,8 @@ pub fn report_feed_request_done(
 pub fn report_feed_request_failed(
     ctx: &ReducerContext,
     request_id: i64,
-    reporter: String,
     reason: String,
 ) -> Result<(), String> {
-    require_named_host(&reporter)?;
     let row = find_feed_request(ctx, request_id)?;
     validate_feed_request_report(&row)?;
     ctx.db

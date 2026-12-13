@@ -284,7 +284,6 @@ impl TaskCrud for Store {
                 id,
                 epic,
                 owner,
-                self.host.clone(),
                 encode::task_patch(patch),
                 subscriber,
                 bookmarked,

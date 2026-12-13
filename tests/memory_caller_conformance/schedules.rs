@@ -222,7 +222,6 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
         both_refuse(
             real.request_dispatch(
                 armed,
-                "host-a".into(),
                 "schedule".into(),
                 String::new(),
                 "operator".to_string(),
@@ -231,7 +230,6 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
             .unwrap(),
             mem.request_dispatch(
                 armed,
-                "host-a".into(),
                 "schedule".into(),
                 String::new(),
                 "operator".to_string(),
@@ -309,7 +307,6 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
         let (r, m) = (
             real.request_dispatch(
                 claimed,
-                "host-a".into(),
                 "user".into(),
                 String::new(),
                 "operator".to_string(),
@@ -318,7 +315,6 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
             .unwrap(),
             mem.request_dispatch(
                 claimed,
-                "host-a".into(),
                 "user".into(),
                 String::new(),
                 "operator".to_string(),
@@ -336,10 +332,10 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
             "the claim keeps it"
         );
         let (r, m) = (
-            real.close_task(claimed, "host-a".into(), "operator".to_string())
+            real.close_task(claimed, "operator".to_string())
                 .await
                 .unwrap(),
-            mem.close_task(claimed, "host-a".into(), "operator".to_string())
+            mem.close_task(claimed, "operator".to_string())
                 .await
                 .unwrap(),
         );

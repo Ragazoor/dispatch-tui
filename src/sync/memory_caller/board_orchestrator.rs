@@ -10,10 +10,10 @@ use super::super::writes::ReducerOutcome;
 use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
-    pub(super) fn apply_ensure_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
+    pub(super) fn apply_ensure_board_orchestrator(&self) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         let seed = self.clock.now().timestamp_micros() as u64;
-        match module::check_ensure_board_orchestrator(&*tables, &host, seed) {
+        match module::check_ensure_board_orchestrator(&*tables, seed) {
             Ok(Some(row)) => {
                 let id = Self::assign_id(0, &mut tables.next_board_orchestrator_id);
                 self.write_board_orchestrator(&mut tables, module::BoardOrchestrator { id, ..row });
@@ -26,16 +26,12 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_start_board_orchestrator_session(
         &self,
-        host: String,
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_start_board_orchestrator_session(&*tables) {
             Ok(row) => {
-                self.insert_board_log(
-                    &mut tables,
-                    session_line(&host, module::start_entry_text(resumed)),
-                );
+                self.insert_board_log(&mut tables, session_line(module::start_entry_text(resumed)));
                 let row = module::BoardOrchestrator {
                     started_at: self.now(),
                     ..row
@@ -49,16 +45,12 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_end_board_orchestrator_session(
         &self,
-        host: String,
         died: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_end_board_orchestrator_session(&*tables, died) {
             Ok(row) => {
-                self.insert_board_log(
-                    &mut tables,
-                    session_line(&host, module::end_entry_text(died)),
-                );
+                self.insert_board_log(&mut tables, session_line(module::end_entry_text(died)));
                 self.write_board_orchestrator(&mut tables, row);
                 Ok(ReducerOutcome::Applied(vec![]))
             }
@@ -66,7 +58,7 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_open_board_orchestrator(&self, _host: String) -> Result<ReducerOutcome> {
+    pub(super) fn apply_open_board_orchestrator(&self) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_open_board_orchestrator(&*tables) {
             Ok(row) => {
@@ -110,12 +102,9 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_raise_board_orchestrator_down_item(
-        &self,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_raise_board_orchestrator_down_item(&self) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_board_orchestrator_down_item(&*tables, &host) {
+        match module::check_board_orchestrator_down_item(&*tables) {
             Ok(Some((item, entry))) => {
                 let stamp = self.now();
                 let id = Self::assign_id(0, &mut tables.next_waiting_item_id);
@@ -144,14 +133,13 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_raise_board_orchestrator_item(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome> {
         let options: Vec<module::WaitingItemOption> = options.into_iter().map(Into::into).collect();
         let mut tables = self.lock();
-        match module::check_raise_board_item(&*tables, &host, &about, &tried, &options) {
+        match module::check_raise_board_item(&*tables, &about, &tried, &options) {
             Ok((item, entry)) => {
                 let stamp = self.now();
                 let id = Self::assign_id(0, &mut tables.next_waiting_item_id);
@@ -180,7 +168,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_pass_on_waiting_item(
         &self,
         id: i64,
-        _host: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
@@ -203,11 +190,7 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_board_orchestrator_resolve_item(
-        &self,
-        id: i64,
-        _host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_board_orchestrator_resolve_item(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_board_resolve_item(&*tables, id) {
             Ok(item) => {
@@ -225,11 +208,7 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_triage_wait_ran_out(
-        &self,
-        id: i64,
-        _host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_triage_wait_ran_out(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_triage_wait_ran_out(&*tables, id) {
             Ok(Some(item)) => {
@@ -266,6 +245,6 @@ impl MemoryReducerCaller {
     }
 }
 
-fn session_line(host: &str, text: &str) -> module::BoardLogEntry {
-    module::board_log_entry(host, module::BOARD_LOG_SESSION, 0, 0, text)
+fn session_line(text: &str) -> module::BoardLogEntry {
+    module::board_log_entry(module::BOARD_LOG_SESSION, 0, 0, text)
 }

@@ -120,39 +120,16 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
 
         // Switch on, with the defaults, and the refusals.
         assert_eq!(
-            both!(switch_orchestrator_on(
-                sub,
-                HOST.to_string(),
-                none_rule,
-                none_max
-            )),
+            both!(switch_orchestrator_on(sub, none_rule, none_max)),
             None
         );
-        let below = both!(switch_orchestrator_on(
-            root,
-            HOST.to_string(),
-            none_rule,
-            none_max
-        ))
-        .expect("an orchestrator below refuses");
+        let below = both!(switch_orchestrator_on(root, none_rule, none_max))
+            .expect("an orchestrator below refuses");
         assert!(below.contains("below this one"), "{below}");
-        assert!(both!(switch_orchestrator_on(
-            sub,
-            HOST.to_string(),
-            none_rule,
-            none_max
-        ))
-        .is_some());
+        assert!(both!(switch_orchestrator_on(sub, none_rule, none_max)).is_some());
+        assert!(both!(switch_orchestrator_on(other, none_rule, Some(0_i64))).is_some());
         assert!(both!(switch_orchestrator_on(
             other,
-            HOST.to_string(),
-            none_rule,
-            Some(0_i64)
-        ))
-        .is_some());
-        assert!(both!(switch_orchestrator_on(
-            other,
-            HOST.to_string(),
             Some("sometimes".to_string()),
             none_max
         ))
@@ -164,40 +141,23 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         assert_eq!(
             both!(change_orchestrator_settings(
                 sub,
-                HOST.to_string(),
                 Some("everything".to_string()),
                 Some(4_i64)
             )),
             None
         );
-        assert!(both!(change_orchestrator_settings(
-            other,
-            HOST.to_string(),
-            none_rule,
-            Some(2_i64)
-        ))
-        .is_some());
+        assert!(both!(change_orchestrator_settings(other, none_rule, Some(2_i64))).is_some());
         assert_eq!(switch_of(&rows_mem, sub), Some(("everything".into(), 4)));
         wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 4)));
         // A limit of 0 sets it back to the default.
         assert_eq!(
-            both!(change_orchestrator_settings(
-                sub,
-                HOST.to_string(),
-                none_rule,
-                Some(0_i64)
-            )),
+            both!(change_orchestrator_settings(sub, none_rule, Some(0_i64))),
             None
         );
         assert_eq!(switch_of(&rows_mem, sub), Some(("everything".into(), 0)));
         wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 0)));
         assert_eq!(
-            both!(change_orchestrator_settings(
-                sub,
-                HOST.to_string(),
-                none_rule,
-                Some(4_i64)
-            )),
+            both!(change_orchestrator_settings(sub, none_rule, Some(4_i64))),
             None
         );
         wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 4)));
@@ -280,12 +240,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
 
         // A re-parent under an orchestrated epic switches the moved switch off.
         assert_eq!(
-            both!(switch_orchestrator_on(
-                other,
-                HOST.to_string(),
-                none_rule,
-                none_max
-            )),
+            both!(switch_orchestrator_on(other, none_rule, none_max)),
             None
         );
         wait_for!(switch_of(&rows_real, other).is_some());
@@ -299,21 +254,15 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         assert!(switch_of(&rows_mem, sub).is_some(), "the one above stays");
 
         // Switch off.
-        assert_eq!(both!(switch_orchestrator_off(sub, HOST.to_string())), None);
-        let off_again =
-            both!(switch_orchestrator_off(sub, HOST.to_string())).expect("nothing to switch off");
+        assert_eq!(both!(switch_orchestrator_off(sub)), None);
+        let off_again = both!(switch_orchestrator_off(sub)).expect("nothing to switch off");
         assert_eq!(off_again, format!("epic {} has no orchestrator", sub.0));
         assert_eq!(switch_of(&rows_mem, sub), None);
         wait_for!(switch_of(&rows_real, sub).is_none());
 
         // A delete takes the switch with the epic.
         assert_eq!(
-            both!(switch_orchestrator_on(
-                doomed,
-                HOST.to_string(),
-                none_rule,
-                none_max
-            )),
+            both!(switch_orchestrator_on(doomed, none_rule, none_max)),
             None
         );
         wait_for!(switch_of(&rows_real, doomed).is_some());
@@ -435,30 +384,24 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         mem.align_next_epic_id(epic.0);
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
-        let host = "host-a".to_string();
 
-        let refused = both!(ensure_orchestrator(epic, host)).expect("no switch");
+        let refused = both!(ensure_orchestrator(epic)).expect("no switch");
         assert_eq!(refused, format!("epic {} has no orchestrator", epic.0));
 
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
         assert_eq!(
-            both!(switch_orchestrator_on(
-                epic,
-                HOST.to_string(),
-                none_rule,
-                none_max
-            )),
+            both!(switch_orchestrator_on(epic, none_rule, none_max)),
             None
         );
-        assert_eq!(both!(ensure_orchestrator(epic, host)), None);
+        assert_eq!(both!(ensure_orchestrator(epic)), None);
         assert_eq!(
-            both!(ensure_orchestrator(epic, host)),
+            both!(ensure_orchestrator(epic)),
             None,
             "a second ensure is no error"
         );
         wait_for!(orchestrator_of(&rows_real, epic).is_some());
-        let fresh = Some((host.clone(), String::new(), false, false, false));
+        let fresh = Some((String::new(), String::new(), false, false, false));
         assert_eq!(orchestrator_of(&rows_mem, epic), fresh);
         assert_eq!(orchestrator_of(&rows_real, epic), fresh);
         assert_eq!(rows_mem.orchestrators().len(), 1);
@@ -470,25 +413,25 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let window = OWN_NAME.to_string();
 
         // Start, die, the one restart, die again: the budget is spent.
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        let refused = both!(start_orchestrator_session(id, host, false)).expect("already live");
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        let refused = both!(start_orchestrator_session(id, false)).expect("already live");
         assert!(refused.contains("already running"), "{refused}");
-        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        let restarted = Some((host.clone(), window.clone(), true, false, false));
+        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        let restarted = Some((String::new(), window.clone(), true, false, false));
         assert_eq!(orchestrator_of(&rows_mem, epic), restarted);
         wait_for!(orchestrator_of(&rows_real, epic) == restarted);
-        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
-        let refused = both!(start_orchestrator_session(id, host, false)).expect("died twice");
+        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        let refused = both!(start_orchestrator_session(id, false)).expect("died twice");
         assert!(refused.contains("died twice in a row"), "{refused}");
 
         // The operator's ask gives a fresh restart; a live one is refused.
-        assert_eq!(both!(restart_orchestrator(id, host)), None);
-        let asked = Some((host.clone(), String::new(), false, true, false));
+        assert_eq!(both!(restart_orchestrator(id)), None);
+        let asked = Some((String::new(), String::new(), false, true, false));
         assert_eq!(orchestrator_of(&rows_mem, epic), asked);
         wait_for!(orchestrator_of(&rows_real, epic) == asked);
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        let refused = both!(restart_orchestrator(id, host)).expect("live");
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        let refused = both!(restart_orchestrator(id)).expect("live");
         assert!(refused.contains("already running"), "{refused}");
 
         // A turn of the live session gives the restart back.
@@ -506,10 +449,10 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
             .unwrap()
             .applied()
             .is_ok());
-        let after_turn = Some((host.clone(), window.clone(), false, false, true));
+        let after_turn = Some((String::new(), window.clone(), false, false, true));
         assert_eq!(orchestrator_of(&rows_mem, epic), after_turn);
         wait_for!(orchestrator_of(&rows_real, epic) == after_turn);
-        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
+        assert_eq!(both!(end_orchestrator_session(id, true)), None);
 
         // A late turn of the session that died is refused.
         let refused_real = real
@@ -529,15 +472,15 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
             format!("{refused_mem}").contains("is not running"),
             "{refused_mem}"
         );
-        assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
-        assert_eq!(both!(end_orchestrator_session(id, host, false)), None);
-        let refused = both!(end_orchestrator_session(id, host, false)).expect("not running");
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        assert_eq!(both!(end_orchestrator_session(id, false)), None);
+        let refused = both!(end_orchestrator_session(id, false)).expect("not running");
         assert!(refused.contains("is not running"), "{refused}");
         let refused = both!(orchestrator_turn_completed("nobody".to_string())).expect("unknown");
         assert_eq!(refused, "no orchestrator is named nobody");
 
         // The switch takes the row with it.
-        assert_eq!(both!(switch_orchestrator_off(epic, HOST.to_string())), None);
+        assert_eq!(both!(switch_orchestrator_off(epic)), None);
         assert!(rows_mem.orchestrators().is_empty());
         wait_for!(rows_real.orchestrators().is_empty());
     });
@@ -634,13 +577,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
         let none_rule: Option<String> = None;
-        both!(switch_orchestrator_on(
-            epic,
-            HOST.to_string(),
-            none_rule,
-            Some(1_i64)
-        ))
-        .expect("switch on");
+        both!(switch_orchestrator_on(epic, none_rule, Some(1_i64))).expect("switch on");
 
         let task_row = bindings::Task {
             created_by: identity.clone(),
@@ -648,30 +585,14 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         };
         let first = create_task_both(&real, &mem, &rows_real, &rows_mem, task_row.clone()).await;
         let second = create_task_both(&real, &mem, &rows_real, &rows_mem, task_row).await;
-        let (host_a, host_b, mcp, derive) = (
-            "host-a".to_string(),
-            "host-b".to_string(),
-            "mcp".to_string(),
-            String::new(),
-        );
+        let (mcp, derive, operator_actor) =
+            ("mcp".to_string(), String::new(), "operator".to_string());
 
         // A burst stops at the limit, on both sides, in the same words.
-        let (r_ids, m_ids) = both!(request_dispatch(
-            first,
-            host_a,
-            mcp,
-            derive,
-            "operator".to_string()
-        ))
-        .expect("the first start");
-        let refused = both!(request_dispatch(
-            second,
-            host_a,
-            mcp,
-            derive,
-            "operator".to_string()
-        ))
-        .expect_err("the epic is at its limit");
+        let (r_ids, m_ids) =
+            both!(request_dispatch(first, mcp, derive, operator_actor)).expect("the first start");
+        let refused = both!(request_dispatch(second, mcp, derive, operator_actor))
+            .expect_err("the epic is at its limit");
         assert_eq!(
             refused,
             format!("epic {} already runs 1 of 1 tasks", epic.0)
@@ -679,19 +600,12 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
 
         // Another machine has its own slots; but the first claim on a task
         // wins, so host b cannot start the task host a holds.
-        assert!(both!(request_dispatch(
-            first,
-            host_b,
-            mcp,
-            derive,
-            "operator".to_string()
-        ))
-        .is_err());
+        assert!(both!(request_dispatch(first, mcp, derive, operator_actor)).is_err());
 
         // An epic has one switch (OneOrchestrationPerEpic), whatever host
         // asks for a second one, on both sides, in the same words.
         let none_max: Option<i64> = None;
-        let again = both!(switch_orchestrator_on(epic, host_b, none_rule, none_max))
+        let again = both!(switch_orchestrator_on(epic, none_rule, none_max))
             .expect_err("the epic already has a switch");
         assert_eq!(
             again,
@@ -708,13 +622,13 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
             (&mem as &dyn ReducerCaller, m_req),
         ] {
             caller
-                .claim_dispatch_request(req, host_a.clone())
+                .claim_dispatch_request(req)
                 .await
                 .unwrap()
                 .applied()
                 .unwrap();
             caller
-                .report_dispatch_failed(req, host_a.clone(), "boom".into())
+                .report_dispatch_failed(req, "boom".into())
                 .await
                 .unwrap()
                 .applied()
@@ -724,14 +638,8 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
             .dispatch_request(r_req)
             .unwrap()
             .is_some_and(|r| !r.is_open()));
-        both!(request_dispatch(
-            second,
-            host_a,
-            mcp,
-            derive,
-            "operator".to_string()
-        ))
-        .expect("the slot is free again");
+        both!(request_dispatch(second, mcp, derive, operator_actor))
+            .expect("the slot is free again");
     });
 }
 
@@ -881,17 +789,10 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         };
         let first = create_task_both(&real, &mem, &rows_real, &rows_mem, task_row.clone()).await;
         let second = create_task_both(&real, &mem, &rows_real, &rows_mem, task_row).await;
-        let host = "host-a".to_string();
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
-        both!(switch_orchestrator_on(
-            epic,
-            HOST.to_string(),
-            none_rule,
-            none_max
-        ))
-        .expect("switch on");
-        both!(ensure_orchestrator(epic, host)).expect("ensure");
+        both!(switch_orchestrator_on(epic, none_rule, none_max)).expect("switch on");
+        both!(ensure_orchestrator(epic)).expect("ensure");
         wait_for!(!rows_real.orchestrators().is_empty());
         let (o_real, o_mem) = (
             rows_real.orchestrators()[0].clone(),
@@ -919,15 +820,15 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
 
         // The session's start and end write their entries; a second death in
         // a row raises one epic-wide item, however often it is asked.
-        both!(start_orchestrator_session(id, host, true)).expect("start");
-        both!(end_orchestrator_session(id, host, false)).expect("end");
-        both!(raise_orchestrator_down_item(id, host)).expect("not down: nothing");
+        both!(start_orchestrator_session(id, true)).expect("start");
+        both!(end_orchestrator_session(id, false)).expect("end");
+        both!(raise_orchestrator_down_item(id)).expect("not down: nothing");
         for _ in 0..2 {
-            both!(start_orchestrator_session(id, host, false)).expect("start");
-            both!(end_orchestrator_session(id, host, true)).expect("died");
+            both!(start_orchestrator_session(id, false)).expect("start");
+            both!(end_orchestrator_session(id, true)).expect("died");
         }
-        both!(raise_orchestrator_down_item(id, host)).expect("down");
-        both!(raise_orchestrator_down_item(id, host)).expect("down, asked again");
+        both!(raise_orchestrator_down_item(id)).expect("down");
+        both!(raise_orchestrator_down_item(id)).expect("down, asked again");
 
         // A start of a task outside the epic is refused on both sides.
         let outside_epic = bindings::Epic {
@@ -956,7 +857,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             (&mem as &dyn ReducerCaller, o_mem.name.clone()),
         ] {
             match caller
-                .orchestrator_request_dispatch(outside, host.clone(), name, "r".into())
+                .orchestrator_request_dispatch(outside, name, "r".into())
                 .await
                 .unwrap()
             {
@@ -983,7 +884,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             (&mem as &dyn ReducerCaller, o_mem.name.clone()),
         ] {
             match caller
-                .orchestrator_close_task(outside, host.clone(), name.clone(), "r".into())
+                .orchestrator_close_task(outside, name.clone(), "r".into())
                 .await
                 .unwrap()
             {
@@ -992,7 +893,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             }
             assert_eq!(
                 caller
-                    .orchestrator_close_task(third, host.clone(), name, " ".into())
+                    .orchestrator_close_task(third, name, " ".into())
                     .await
                     .unwrap(),
                 ReducerOutcome::Refused("the reason must not be empty".into())
@@ -1013,11 +914,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         )
         .await;
         let r = real
-            .orchestrator_close_task(with_pr, host.clone(), o_real.name.clone(), "r".into())
+            .orchestrator_close_task(with_pr, o_real.name.clone(), "r".into())
             .await
             .unwrap();
         let m = mem
-            .orchestrator_close_task(with_pr, host.clone(), o_mem.name.clone(), "r".into())
+            .orchestrator_close_task(with_pr, o_mem.name.clone(), "r".into())
             .await
             .unwrap();
         assert_eq!(r, m);
@@ -1030,7 +931,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             }
             other => panic!("a close of a task with a PR must be refused: {other:?}"),
         }
-        both!(close_task(with_pr, host, "operator".to_string())).expect("the operator's close");
+        both!(close_task(with_pr, "operator".to_string())).expect("the operator's close");
 
         // Y2 (tasks.allium: OrchestratorMoveKeepsAWorkingAgent): a move back
         // to backlog by the orchestrator would kill the live window, so both
@@ -1048,13 +949,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         .await;
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             let ids = match caller
-                .request_dispatch(
-                    working,
-                    host.clone(),
-                    "mcp".into(),
-                    String::new(),
-                    "operator".to_string(),
-                )
+                .request_dispatch(working, "mcp".into(), String::new(), "operator".to_string())
                 .await
                 .unwrap()
             {
@@ -1063,7 +958,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             };
             let request = dispatch_tui::models::DispatchRequestId(ids[0]);
             caller
-                .claim_dispatch_request(request, host.clone())
+                .claim_dispatch_request(request)
                 .await
                 .unwrap()
                 .applied()
@@ -1071,7 +966,6 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             assert!(caller
                 .report_dispatch_provisioned(
                     request,
-                    host.clone(),
                     "/repo/.worktrees/w".into(),
                     "task-w".into(),
                     false,
@@ -1089,7 +983,6 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                 working,
                 None,
                 String::new(),
-                host.clone(),
                 backlog.clone(),
                 String::new(),
                 None,
@@ -1102,7 +995,6 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                 working,
                 None,
                 String::new(),
-                host.clone(),
                 backlog,
                 String::new(),
                 None,
@@ -1125,14 +1017,14 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             rows_mem.task(working).map(|t| t.status),
             Some(dispatch_tui::models::TaskStatus::Running)
         );
-        both!(close_task(working, host, "operator".to_string())).expect("the operator's close");
+        both!(close_task(working, "operator".to_string())).expect("the operator's close");
         let scoped_out = String::from("the operator scoped it out");
         let r = real
-            .orchestrator_close_task(third, host.clone(), o_real.name.clone(), scoped_out.clone())
+            .orchestrator_close_task(third, o_real.name.clone(), scoped_out.clone())
             .await
             .unwrap();
         let m = mem
-            .orchestrator_close_task(third, host.clone(), o_mem.name.clone(), scoped_out)
+            .orchestrator_close_task(third, o_mem.name.clone(), scoped_out)
             .await
             .unwrap();
         assert!(r.won() && m.won(), "{r:?} {m:?}");
@@ -1142,11 +1034,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let blank = String::from(" ");
         let reason = String::from("first step of the plan");
         let r = real
-            .orchestrator_request_dispatch(first, host.clone(), o_real.name.clone(), blank.clone())
+            .orchestrator_request_dispatch(first, o_real.name.clone(), blank.clone())
             .await
             .unwrap();
         let m = mem
-            .orchestrator_request_dispatch(first, host.clone(), o_mem.name.clone(), blank)
+            .orchestrator_request_dispatch(first, o_mem.name.clone(), blank)
             .await
             .unwrap();
         assert_eq!(r, m);
@@ -1155,11 +1047,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             ReducerOutcome::Refused("the reason must not be empty".into())
         );
         let r = real
-            .orchestrator_request_dispatch(first, host.clone(), o_real.name.clone(), reason.clone())
+            .orchestrator_request_dispatch(first, o_real.name.clone(), reason.clone())
             .await
             .unwrap();
         let m = mem
-            .orchestrator_request_dispatch(first, host.clone(), o_mem.name.clone(), reason)
+            .orchestrator_request_dispatch(first, o_mem.name.clone(), reason)
             .await
             .unwrap();
         assert!(r.won() && m.won(), "{r:?} {m:?}");
@@ -1232,16 +1124,14 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             each!(raise_waiting_item(0_i64, about, tried, no_choice)).expect_err("one option");
         assert_eq!(refused, "a waiting item needs 2 to 4 options, not 1");
         let (blank, out_of_range) = (" ".to_string(), String::new());
-        let (operator, board, no_rule, no_host, here) = (
+        let (operator, board, no_rule) = (
             dispatch_spacetime_module::ANSWERED_BY_OPERATOR.to_string(),
             dispatch_spacetime_module::ANSWERED_BY_BOARD_ORCHESTRATOR.to_string(),
             String::new(),
-            String::new(),
-            HOST.to_string(),
         );
         let rule = "board.md:3 \"Answer wrap-up questions with rebase\"".to_string();
         let refused = both!(answer_waiting_item(
-            r_item[0], 0_i64, blank, operator, no_rule, no_host
+            r_item[0], 0_i64, blank, operator, no_rule
         ))
         .expect_err("no answer");
         assert_eq!(refused, "an answer needs an option or a text");
@@ -1250,8 +1140,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             3_i64,
             out_of_range,
             operator,
-            no_rule,
-            no_host
+            no_rule
         ))
         .expect_err("option 3");
         assert_eq!(
@@ -1263,11 +1152,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         );
         let typed = " tell the team ".to_string();
         both!(answer_waiting_item(
-            r_item[0], 2_i64, typed, operator, no_rule, no_host
+            r_item[0], 2_i64, typed, operator, no_rule
         ))
         .expect("answer");
         let refused = both!(answer_waiting_item(
-            r_item[0], 1_i64, typed, operator, no_rule, no_host
+            r_item[0], 1_i64, typed, operator, no_rule
         ))
         .expect_err("answer again");
         assert_eq!(
@@ -1275,18 +1164,14 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             format!("waiting item {} is already answered", r_item[0])
         );
         // Only the board orchestrator's answer cites a rule, and it must.
-        let refused = both!(answer_waiting_item(
-            wide, 1_i64, no_rule, board, no_rule, here
-        ))
-        .expect_err("a board answer with no rule");
+        let refused = both!(answer_waiting_item(wide, 1_i64, no_rule, board, no_rule))
+            .expect_err("a board answer with no rule");
         assert_eq!(
             refused,
             "an answer by the board orchestrator cites a rule as <file>:<line> with its text quoted"
         );
-        let refused = both!(answer_waiting_item(
-            wide, 1_i64, no_rule, operator, rule, no_host
-        ))
-        .expect_err("an operator answer with a rule");
+        let refused = both!(answer_waiting_item(wide, 1_i64, no_rule, operator, rule))
+            .expect_err("an operator answer with a rule");
         assert_eq!(refused, "only the board orchestrator's answer cites a rule");
         let note = "v3 is next".to_string();
         let (r_note, m_note) = each!(write_epic_note(note)).expect("note");
@@ -1346,11 +1231,8 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             "another identity must be answered on both sides: {real_change:?} / {mem_change:?}"
         );
         // One machine: the answer may name another host.
-        let elsewhere = "host-b".to_string();
-        both!(answer_waiting_item(
-            wide, 1_i64, no_rule, board, rule, elsewhere
-        ))
-        .expect("the board orchestrator answers under a rule");
+        both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule))
+            .expect("the board orchestrator answers under a rule");
 
         // A finished task resolves its items; switch-off resolves the rest.
         let done_patch = bindings::TaskPatch {
@@ -1365,7 +1247,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         assert_eq!(expected.2.len(), 3, "{:?}", expected.2);
         wait_for!(memory_of(&rows_real, epic) == expected);
 
-        both!(switch_orchestrator_off(epic, HOST.to_string())).expect("off");
+        both!(switch_orchestrator_off(epic)).expect("off");
         assert!(memory_of(&rows_mem, epic).2.iter().all(|i| !i.2));
         wait_for!(memory_of(&rows_real, epic) == memory_of(&rows_mem, epic));
 
@@ -1500,12 +1382,7 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
         assert_eq!(
-            both!(switch_orchestrator_on(
-                above,
-                HOST.to_string(),
-                none_rule,
-                none_max
-            )),
+            both!(switch_orchestrator_on(above, none_rule, none_max)),
             None
         );
 
@@ -1517,7 +1394,6 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
             kind: "on".into(),
             start_rule: Some("everything".into()),
             max_parallel: Some(2),
-            host: HOST.into(),
         });
         let title_of = |rows: &SharedRows, id: EpicId| rows.epic(id).map(|e| e.title);
         let grouped =

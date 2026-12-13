@@ -319,7 +319,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         }
         // A call naming a feed request: each side gets its own generated id.
         macro_rules! both_req {
-            ($call:ident($rid:expr, $mid:expr, $($arg:expr),*)) => {{
+            ($call:ident($rid:expr, $mid:expr $(, $arg:expr)*)) => {{
                 let r = real.$call($rid, $($arg.clone()),*).await.unwrap();
                 let m = mem.$call($mid, $($arg.clone()),*).await.unwrap();
                 assert_eq!(r.won(), m.won(), "{}: real {r:?} vs memory {m:?}", stringify!($call));
@@ -332,22 +332,18 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         assert!(both!(claim_poll_owner(a, host_a)));
         // The owner may ask itself, and a second ask coalesces into the open
         // request.
-        assert!(both!(request_feed_refresh(root_id, host_a)));
-        assert!(both!(request_feed_refresh(root_id, host_b)));
+        assert!(both!(request_feed_refresh(root_id)));
+        assert!(both!(request_feed_refresh(root_id)));
         wait_for!(rows_real.feed_requests().len() == 1);
         assert_eq!(rows_mem.feed_requests().len(), 1);
-        assert_eq!(rows_mem.feed_requests()[0].host, "host-a");
+        assert_eq!(rows_mem.feed_requests()[0].host, "");
         let real_id = rows_real.feed_requests()[0].id;
         let mem_id = rows_mem.feed_requests()[0].id;
         // A report needs a running row; any host claims.
-        assert!(!both_req!(report_feed_request_done(
-            real_id, mem_id, host_a
-        )));
-        assert!(both_req!(claim_feed_request(real_id, mem_id, host_b)));
-        assert!(both_req!(report_feed_request_done(real_id, mem_id, host_a)));
-        assert!(!both_req!(report_feed_request_done(
-            real_id, mem_id, host_a
-        )));
+        assert!(!both_req!(report_feed_request_done(real_id, mem_id)));
+        assert!(both_req!(claim_feed_request(real_id, mem_id)));
+        assert!(both_req!(report_feed_request_done(real_id, mem_id)));
+        assert!(!both_req!(report_feed_request_done(real_id, mem_id)));
         wait_for!(
             rows_real.feed_requests()[0].state == dispatch_tui::models::FeedRequestState::Done
         );
@@ -357,7 +353,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         );
 
         // -- review Q8: an ask after the first finished is a new row -------------------
-        assert!(both!(request_feed_refresh(root_id, host_b)));
+        assert!(both!(request_feed_refresh(root_id)));
         wait_for!(rows_real.feed_requests().len() == 2);
         assert_eq!(rows_mem.feed_requests().len(), 2);
         let second = rows_real
@@ -373,10 +369,10 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
             .max()
             .unwrap();
         // -- review Q4: a running row is not claimed again inside the grace ------------
-        assert!(both_req!(claim_feed_request(second, second_mem, host_a)));
-        assert!(!both_req!(claim_feed_request(second, second_mem, host_a)));
+        assert!(both_req!(claim_feed_request(second, second_mem)));
+        assert!(!both_req!(claim_feed_request(second, second_mem)));
         // -- review Q8: an ask while the owner runs the second is a third row ----------
-        assert!(both!(request_feed_refresh(root_id, host_b)));
+        assert!(both!(request_feed_refresh(root_id)));
         wait_for!(rows_real.feed_requests().len() == 3);
         assert_eq!(rows_mem.feed_requests().len(), 3);
 
@@ -423,7 +419,6 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
                     id9,
                     bindings::TaskPatch {
                         worktree: Some("/repo/.worktrees/9-pr".into()),
-                        host: Some("host-b".into()),
                         ..blank_task_patch()
                     },
                     "operator".to_string(),

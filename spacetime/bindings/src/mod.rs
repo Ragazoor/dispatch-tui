@@ -522,7 +522,6 @@ pub enum Reducer {
         text: String,
         answered_by: String,
         answer_rule: String,
-        host: String,
     },
     ApplyLearningVerdicts {
         task_id: i64,
@@ -542,28 +541,23 @@ pub enum Reducer {
     },
     BoardOrchestratorResolveItem {
         id: i64,
-        host: String,
     },
     BoardOrchestratorTurnCompleted {
         name: String,
     },
     BoardResolveDownItem {
         id: i64,
-        host: String,
     },
     BoardRestartOrchestrator {
         id: i64,
-        host: String,
     },
     BoardSwitchOrchestratorOff {
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
     },
     BoardSwitchOrchestratorOn {
         epic_id: i64,
-        host: String,
         reason: String,
         limit_full: bool,
     },
@@ -579,17 +573,14 @@ pub enum Reducer {
     },
     ChangeOrchestratorSettings {
         epic_id: i64,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
     ClaimDispatchRequest {
         request_id: i64,
-        host: String,
     },
     ClaimFeedRequest {
         request_id: i64,
-        host: String,
     },
     ClaimPollOwner {
         scope: String,
@@ -598,7 +589,6 @@ pub enum Reducer {
     },
     ClaimSessionRequest {
         request_id: i64,
-        host: String,
     },
     ClaimStoreOwner,
     ClearReadyMark {
@@ -611,7 +601,6 @@ pub enum Reducer {
     },
     CloseTask {
         task_id: i64,
-        host: String,
         actor: String,
     },
     CreateEpic {
@@ -658,17 +647,13 @@ pub enum Reducer {
         switch: Option<SwitchChange>,
     },
     EndBoardOrchestratorSession {
-        host: String,
         died: bool,
     },
     EndOrchestratorSession {
         id: i64,
-        host: String,
         died: bool,
     },
-    EnsureBoardOrchestrator {
-        host: String,
-    },
+    EnsureBoardOrchestrator,
     EnsureManagedEpics {
         reviews_command: String,
         reviews_interval_secs: i64,
@@ -677,17 +662,12 @@ pub enum Reducer {
     },
     EnsureOrchestrator {
         epic_id: i64,
-        host: String,
     },
     ExpireBackgroundWait {
         id: i64,
     },
-    FailInterruptedDispatchRequests {
-        host: String,
-    },
-    FailInterruptedSessionRequests {
-        host: String,
-    },
+    FailInterruptedDispatchRequests,
+    FailInterruptedSessionRequests,
     FlattenEpic {
         root_id: i64,
     },
@@ -725,18 +705,14 @@ pub enum Reducer {
         subscriber: String,
         task_id: i64,
     },
-    OpenBoardOrchestrator {
-        host: String,
-    },
+    OpenBoardOrchestrator,
     OrchestratorCloseTask {
         task_id: i64,
-        host: String,
         name: String,
         reason: String,
     },
     OrchestratorRequestDispatch {
         task_id: i64,
-        requester: String,
         name: String,
         reason: String,
     },
@@ -750,7 +726,6 @@ pub enum Reducer {
     },
     PassOnWaitingItem {
         id: i64,
-        host: String,
         reason: String,
     },
     PatchEpic {
@@ -771,18 +746,14 @@ pub enum Reducer {
         patch: WorkPackagePatch,
     },
     ProbeGeneratedTaskId,
-    RaiseBoardOrchestratorDownItem {
-        host: String,
-    },
+    RaiseBoardOrchestratorDownItem,
     RaiseBoardOrchestratorItem {
-        host: String,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
     },
     RaiseOrchestratorDownItem {
         id: i64,
-        host: String,
     },
     RaiseWaitingItem {
         name: String,
@@ -860,49 +831,40 @@ pub enum Reducer {
     },
     ReportDispatchFailed {
         request_id: i64,
-        reporter: String,
         reason: String,
     },
     ReportDispatchProvisioned {
         request_id: i64,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
     },
     ReportFeedRequestDone {
         request_id: i64,
-        reporter: String,
     },
     ReportFeedRequestFailed {
         request_id: i64,
-        reporter: String,
         reason: String,
     },
     ReportPrStatus {
         task_id: i64,
-        host: String,
         state: String,
         review_decision: String,
     },
     ReportPrUnreadable {
         task_id: i64,
-        host: String,
         reason: String,
     },
     ReportSessionRequestDone {
         request_id: i64,
-        reporter: String,
     },
     ReportSessionRequestFailed {
         request_id: i64,
-        reporter: String,
         reason: String,
         conflict: bool,
     },
     RequestDispatch {
         task_id: i64,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
@@ -916,11 +878,9 @@ pub enum Reducer {
     },
     RequestFeedRefresh {
         epic_id: i64,
-        host: String,
     },
     RequestWrapUp {
         task_id: i64,
-        host: String,
         action: String,
     },
     ResolveWaitingItem {
@@ -928,7 +888,6 @@ pub enum Reducer {
     },
     RestartOrchestrator {
         id: i64,
-        host: String,
     },
     SaveRepoPath {
         path: String,
@@ -1049,12 +1008,10 @@ pub enum Reducer {
         command: String,
     },
     StartBoardOrchestratorSession {
-        host: String,
         resumed: bool,
     },
     StartOrchestratorSession {
         id: i64,
-        host: String,
         resumed: bool,
     },
     SubagentClear {
@@ -1080,17 +1037,14 @@ pub enum Reducer {
     },
     SwitchOrchestratorOff {
         epic_id: i64,
-        host: String,
     },
     SwitchOrchestratorOn {
         epic_id: i64,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
     TriageWaitRanOut {
         id: i64,
-        host: String,
     },
     TryRecordStop {
         id: i64,
@@ -1114,7 +1068,6 @@ pub enum Reducer {
         id: i64,
         epic_id: Option<i64>,
         owner: String,
-        host: String,
         patch: TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
@@ -1177,12 +1130,12 @@ impl __sdk::Reducer for Reducer {
             Reducer::EditEpic { .. } => "edit_epic",
             Reducer::EndBoardOrchestratorSession { .. } => "end_board_orchestrator_session",
             Reducer::EndOrchestratorSession { .. } => "end_orchestrator_session",
-            Reducer::EnsureBoardOrchestrator { .. } => "ensure_board_orchestrator",
+            Reducer::EnsureBoardOrchestrator => "ensure_board_orchestrator",
             Reducer::EnsureManagedEpics { .. } => "ensure_managed_epics",
             Reducer::EnsureOrchestrator { .. } => "ensure_orchestrator",
             Reducer::ExpireBackgroundWait { .. } => "expire_background_wait",
-            Reducer::FailInterruptedDispatchRequests { .. } => "fail_interrupted_dispatch_requests",
-            Reducer::FailInterruptedSessionRequests { .. } => "fail_interrupted_session_requests",
+            Reducer::FailInterruptedDispatchRequests => "fail_interrupted_dispatch_requests",
+            Reducer::FailInterruptedSessionRequests => "fail_interrupted_session_requests",
             Reducer::FlattenEpic { .. } => "flatten_epic",
             Reducer::IngestFeed { .. } => "ingest_feed",
             Reducer::LinkWorkPackageItem { .. } => "link_work_package_item",
@@ -1191,7 +1144,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::MarkPrLearningsGateShown { .. } => "mark_pr_learnings_gate_shown",
             Reducer::MarkTaskReady { .. } => "mark_task_ready",
             Reducer::MarkTaskSeen { .. } => "mark_task_seen",
-            Reducer::OpenBoardOrchestrator { .. } => "open_board_orchestrator",
+            Reducer::OpenBoardOrchestrator => "open_board_orchestrator",
             Reducer::OrchestratorCloseTask { .. } => "orchestrator_close_task",
             Reducer::OrchestratorRequestDispatch { .. } => "orchestrator_request_dispatch",
             Reducer::OrchestratorTurnCompleted { .. } => "orchestrator_turn_completed",
@@ -1202,7 +1155,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::PatchTask { .. } => "patch_task",
             Reducer::PatchWorkPackage { .. } => "patch_work_package",
             Reducer::ProbeGeneratedTaskId => "probe_generated_task_id",
-            Reducer::RaiseBoardOrchestratorDownItem { .. } => "raise_board_orchestrator_down_item",
+            Reducer::RaiseBoardOrchestratorDownItem => "raise_board_orchestrator_down_item",
             Reducer::RaiseBoardOrchestratorItem { .. } => "raise_board_orchestrator_item",
             Reducer::RaiseOrchestratorDownItem { .. } => "raise_orchestrator_down_item",
             Reducer::RaiseWaitingItem { .. } => "raise_waiting_item",
@@ -1306,14 +1259,12 @@ impl __sdk::Reducer for Reducer {
                 text,
                 answered_by,
                 answer_rule,
-                host,
 }             => __sats::bsatn::to_vec(&answer_waiting_item_reducer::AnswerWaitingItemArgs {
                 id: id.clone(),
                 option: option.clone(),
                 text: text.clone(),
                 answered_by: answered_by.clone(),
                 answer_rule: answer_rule.clone(),
-                host: host.clone(),
 }),
             Reducer::ApplyLearningVerdicts{
                 task_id,
@@ -1345,10 +1296,8 @@ Reducer::BatchDelete{
 }),
             Reducer::BoardOrchestratorResolveItem{
                 id,
-                host,
 }             => __sats::bsatn::to_vec(&board_orchestrator_resolve_item_reducer::BoardOrchestratorResolveItemArgs {
                 id: id.clone(),
-                host: host.clone(),
 }),
             Reducer::BoardOrchestratorTurnCompleted{
                 name,
@@ -1357,37 +1306,29 @@ Reducer::BatchDelete{
 }),
             Reducer::BoardResolveDownItem{
                 id,
-                host,
 }             => __sats::bsatn::to_vec(&board_resolve_down_item_reducer::BoardResolveDownItemArgs {
                 id: id.clone(),
-                host: host.clone(),
 }),
             Reducer::BoardRestartOrchestrator{
                 id,
-                host,
 }             => __sats::bsatn::to_vec(&board_restart_orchestrator_reducer::BoardRestartOrchestratorArgs {
                 id: id.clone(),
-                host: host.clone(),
 }),
             Reducer::BoardSwitchOrchestratorOff{
                 epic_id,
-                host,
                 restructure,
                 reason,
 }             => __sats::bsatn::to_vec(&board_switch_orchestrator_off_reducer::BoardSwitchOrchestratorOffArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
                 restructure: restructure.clone(),
                 reason: reason.clone(),
 }),
             Reducer::BoardSwitchOrchestratorOn{
                 epic_id,
-                host,
                 reason,
                 limit_full,
 }             => __sats::bsatn::to_vec(&board_switch_orchestrator_on_reducer::BoardSwitchOrchestratorOnArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
                 reason: reason.clone(),
                 limit_full: limit_full.clone(),
 }),
@@ -1411,28 +1352,22 @@ Reducer::BatchDelete{
 }),
             Reducer::ChangeOrchestratorSettings{
                 epic_id,
-                host,
                 start_rule,
                 max_parallel,
 }             => __sats::bsatn::to_vec(&change_orchestrator_settings_reducer::ChangeOrchestratorSettingsArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
                 start_rule: start_rule.clone(),
                 max_parallel: max_parallel.clone(),
 }),
             Reducer::ClaimDispatchRequest{
                 request_id,
-                host,
 }             => __sats::bsatn::to_vec(&claim_dispatch_request_reducer::ClaimDispatchRequestArgs {
                 request_id: request_id.clone(),
-                host: host.clone(),
 }),
             Reducer::ClaimFeedRequest{
                 request_id,
-                host,
 }             => __sats::bsatn::to_vec(&claim_feed_request_reducer::ClaimFeedRequestArgs {
                 request_id: request_id.clone(),
-                host: host.clone(),
 }),
             Reducer::ClaimPollOwner{
                 scope,
@@ -1445,10 +1380,8 @@ Reducer::BatchDelete{
 }),
             Reducer::ClaimSessionRequest{
                 request_id,
-                host,
 }             => __sats::bsatn::to_vec(&claim_session_request_reducer::ClaimSessionRequestArgs {
                 request_id: request_id.clone(),
-                host: host.clone(),
 }),
             Reducer::ClaimStoreOwner => __sats::bsatn::to_vec(&claim_store_owner_reducer::ClaimStoreOwnerArgs {
                 }),
@@ -1468,11 +1401,9 @@ Reducer::ClearReadyMark{
 }),
             Reducer::CloseTask{
                 task_id,
-                host,
                 actor,
 }             => __sats::bsatn::to_vec(&close_task_reducer::CloseTaskArgs {
                 task_id: task_id.clone(),
-                host: host.clone(),
                 actor: actor.clone(),
 }),
             Reducer::CreateEpic{
@@ -1550,27 +1481,20 @@ Reducer::ClearReadyMark{
                 switch: switch.clone(),
 }),
             Reducer::EndBoardOrchestratorSession{
-                host,
                 died,
 }             => __sats::bsatn::to_vec(&end_board_orchestrator_session_reducer::EndBoardOrchestratorSessionArgs {
-                host: host.clone(),
                 died: died.clone(),
 }),
             Reducer::EndOrchestratorSession{
                 id,
-                host,
                 died,
 }             => __sats::bsatn::to_vec(&end_orchestrator_session_reducer::EndOrchestratorSessionArgs {
                 id: id.clone(),
-                host: host.clone(),
                 died: died.clone(),
 }),
-            Reducer::EnsureBoardOrchestrator{
-                host,
-}             => __sats::bsatn::to_vec(&ensure_board_orchestrator_reducer::EnsureBoardOrchestratorArgs {
-                host: host.clone(),
-}),
-            Reducer::EnsureManagedEpics{
+            Reducer::EnsureBoardOrchestrator => __sats::bsatn::to_vec(&ensure_board_orchestrator_reducer::EnsureBoardOrchestratorArgs {
+                }),
+Reducer::EnsureManagedEpics{
                 reviews_command,
                 reviews_interval_secs,
                 cve_command,
@@ -1583,27 +1507,19 @@ Reducer::ClearReadyMark{
 }),
             Reducer::EnsureOrchestrator{
                 epic_id,
-                host,
 }             => __sats::bsatn::to_vec(&ensure_orchestrator_reducer::EnsureOrchestratorArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
 }),
             Reducer::ExpireBackgroundWait{
                 id,
 }             => __sats::bsatn::to_vec(&expire_background_wait_reducer::ExpireBackgroundWaitArgs {
                 id: id.clone(),
 }),
-            Reducer::FailInterruptedDispatchRequests{
-                host,
-}             => __sats::bsatn::to_vec(&fail_interrupted_dispatch_requests_reducer::FailInterruptedDispatchRequestsArgs {
-                host: host.clone(),
-}),
-            Reducer::FailInterruptedSessionRequests{
-                host,
-}             => __sats::bsatn::to_vec(&fail_interrupted_session_requests_reducer::FailInterruptedSessionRequestsArgs {
-                host: host.clone(),
-}),
-            Reducer::FlattenEpic{
+            Reducer::FailInterruptedDispatchRequests => __sats::bsatn::to_vec(&fail_interrupted_dispatch_requests_reducer::FailInterruptedDispatchRequestsArgs {
+                }),
+Reducer::FailInterruptedSessionRequests => __sats::bsatn::to_vec(&fail_interrupted_session_requests_reducer::FailInterruptedSessionRequestsArgs {
+                }),
+Reducer::FlattenEpic{
                 root_id,
 }             => __sats::bsatn::to_vec(&flatten_epic_reducer::FlattenEpicArgs {
                 root_id: root_id.clone(),
@@ -1669,30 +1585,23 @@ Reducer::ClearReadyMark{
                 subscriber: subscriber.clone(),
                 task_id: task_id.clone(),
 }),
-            Reducer::OpenBoardOrchestrator{
-                host,
-}             => __sats::bsatn::to_vec(&open_board_orchestrator_reducer::OpenBoardOrchestratorArgs {
-                host: host.clone(),
-}),
-            Reducer::OrchestratorCloseTask{
+            Reducer::OpenBoardOrchestrator => __sats::bsatn::to_vec(&open_board_orchestrator_reducer::OpenBoardOrchestratorArgs {
+                }),
+Reducer::OrchestratorCloseTask{
                 task_id,
-                host,
                 name,
                 reason,
 }             => __sats::bsatn::to_vec(&orchestrator_close_task_reducer::OrchestratorCloseTaskArgs {
                 task_id: task_id.clone(),
-                host: host.clone(),
                 name: name.clone(),
                 reason: reason.clone(),
 }),
             Reducer::OrchestratorRequestDispatch{
                 task_id,
-                requester,
                 name,
                 reason,
 }             => __sats::bsatn::to_vec(&orchestrator_request_dispatch_reducer::OrchestratorRequestDispatchArgs {
                 task_id: task_id.clone(),
-                requester: requester.clone(),
                 name: name.clone(),
                 reason: reason.clone(),
 }),
@@ -1712,11 +1621,9 @@ Reducer::ClearReadyMark{
 }),
             Reducer::PassOnWaitingItem{
                 id,
-                host,
                 reason,
 }             => __sats::bsatn::to_vec(&pass_on_waiting_item_reducer::PassOnWaitingItemArgs {
                 id: id.clone(),
-                host: host.clone(),
                 reason: reason.clone(),
 }),
             Reducer::PatchEpic{
@@ -1751,28 +1658,21 @@ Reducer::ClearReadyMark{
 }),
             Reducer::ProbeGeneratedTaskId => __sats::bsatn::to_vec(&probe_generated_task_id_reducer::ProbeGeneratedTaskIdArgs {
                 }),
-Reducer::RaiseBoardOrchestratorDownItem{
-                host,
-}             => __sats::bsatn::to_vec(&raise_board_orchestrator_down_item_reducer::RaiseBoardOrchestratorDownItemArgs {
-                host: host.clone(),
-}),
-            Reducer::RaiseBoardOrchestratorItem{
-                host,
+Reducer::RaiseBoardOrchestratorDownItem => __sats::bsatn::to_vec(&raise_board_orchestrator_down_item_reducer::RaiseBoardOrchestratorDownItemArgs {
+                }),
+Reducer::RaiseBoardOrchestratorItem{
                 about,
                 tried,
                 options,
 }             => __sats::bsatn::to_vec(&raise_board_orchestrator_item_reducer::RaiseBoardOrchestratorItemArgs {
-                host: host.clone(),
                 about: about.clone(),
                 tried: tried.clone(),
                 options: options.clone(),
 }),
             Reducer::RaiseOrchestratorDownItem{
                 id,
-                host,
 }             => __sats::bsatn::to_vec(&raise_orchestrator_down_item_reducer::RaiseOrchestratorDownItemArgs {
                 id: id.clone(),
-                host: host.clone(),
 }),
             Reducer::RaiseWaitingItem{
                 name,
@@ -1909,89 +1809,71 @@ Reducer::RaiseBoardOrchestratorDownItem{
 }),
             Reducer::ReportDispatchFailed{
                 request_id,
-                reporter,
                 reason,
 }             => __sats::bsatn::to_vec(&report_dispatch_failed_reducer::ReportDispatchFailedArgs {
                 request_id: request_id.clone(),
-                reporter: reporter.clone(),
                 reason: reason.clone(),
 }),
             Reducer::ReportDispatchProvisioned{
                 request_id,
-                reporter,
                 worktree,
                 tmux_window,
                 reused_worktree,
 }             => __sats::bsatn::to_vec(&report_dispatch_provisioned_reducer::ReportDispatchProvisionedArgs {
                 request_id: request_id.clone(),
-                reporter: reporter.clone(),
                 worktree: worktree.clone(),
                 tmux_window: tmux_window.clone(),
                 reused_worktree: reused_worktree.clone(),
 }),
             Reducer::ReportFeedRequestDone{
                 request_id,
-                reporter,
 }             => __sats::bsatn::to_vec(&report_feed_request_done_reducer::ReportFeedRequestDoneArgs {
                 request_id: request_id.clone(),
-                reporter: reporter.clone(),
 }),
             Reducer::ReportFeedRequestFailed{
                 request_id,
-                reporter,
                 reason,
 }             => __sats::bsatn::to_vec(&report_feed_request_failed_reducer::ReportFeedRequestFailedArgs {
                 request_id: request_id.clone(),
-                reporter: reporter.clone(),
                 reason: reason.clone(),
 }),
             Reducer::ReportPrStatus{
                 task_id,
-                host,
                 state,
                 review_decision,
 }             => __sats::bsatn::to_vec(&report_pr_status_reducer::ReportPrStatusArgs {
                 task_id: task_id.clone(),
-                host: host.clone(),
                 state: state.clone(),
                 review_decision: review_decision.clone(),
 }),
             Reducer::ReportPrUnreadable{
                 task_id,
-                host,
                 reason,
 }             => __sats::bsatn::to_vec(&report_pr_unreadable_reducer::ReportPrUnreadableArgs {
                 task_id: task_id.clone(),
-                host: host.clone(),
                 reason: reason.clone(),
 }),
             Reducer::ReportSessionRequestDone{
                 request_id,
-                reporter,
 }             => __sats::bsatn::to_vec(&report_session_request_done_reducer::ReportSessionRequestDoneArgs {
                 request_id: request_id.clone(),
-                reporter: reporter.clone(),
 }),
             Reducer::ReportSessionRequestFailed{
                 request_id,
-                reporter,
                 reason,
                 conflict,
 }             => __sats::bsatn::to_vec(&report_session_request_failed_reducer::ReportSessionRequestFailedArgs {
                 request_id: request_id.clone(),
-                reporter: reporter.clone(),
                 reason: reason.clone(),
                 conflict: conflict.clone(),
 }),
             Reducer::RequestDispatch{
                 task_id,
-                requester,
                 origin,
                 mode,
                 actor,
 }             => __sats::bsatn::to_vec(&request_dispatch_reducer::RequestDispatchArgs {
                 task_id: task_id.clone(),
-                requester: requester.clone(),
                 origin: origin.clone(),
                 mode: mode.clone(),
                 actor: actor.clone(),
@@ -2011,18 +1893,14 @@ Reducer::RaiseBoardOrchestratorDownItem{
 }),
             Reducer::RequestFeedRefresh{
                 epic_id,
-                host,
 }             => __sats::bsatn::to_vec(&request_feed_refresh_reducer::RequestFeedRefreshArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
 }),
             Reducer::RequestWrapUp{
                 task_id,
-                host,
                 action,
 }             => __sats::bsatn::to_vec(&request_wrap_up_reducer::RequestWrapUpArgs {
                 task_id: task_id.clone(),
-                host: host.clone(),
                 action: action.clone(),
 }),
             Reducer::ResolveWaitingItem{
@@ -2032,10 +1910,8 @@ Reducer::RaiseBoardOrchestratorDownItem{
 }),
             Reducer::RestartOrchestrator{
                 id,
-                host,
 }             => __sats::bsatn::to_vec(&restart_orchestrator_reducer::RestartOrchestratorArgs {
                 id: id.clone(),
-                host: host.clone(),
 }),
             Reducer::SaveRepoPath{
                 path,
@@ -2240,19 +2116,15 @@ Reducer::RaiseBoardOrchestratorDownItem{
                 command: command.clone(),
 }),
             Reducer::StartBoardOrchestratorSession{
-                host,
                 resumed,
 }             => __sats::bsatn::to_vec(&start_board_orchestrator_session_reducer::StartBoardOrchestratorSessionArgs {
-                host: host.clone(),
                 resumed: resumed.clone(),
 }),
             Reducer::StartOrchestratorSession{
                 id,
-                host,
                 resumed,
 }             => __sats::bsatn::to_vec(&start_orchestrator_session_reducer::StartOrchestratorSessionArgs {
                 id: id.clone(),
-                host: host.clone(),
                 resumed: resumed.clone(),
 }),
             Reducer::SubagentClear{
@@ -2294,28 +2166,22 @@ Reducer::RaiseBoardOrchestratorDownItem{
 }),
             Reducer::SwitchOrchestratorOff{
                 epic_id,
-                host,
 }             => __sats::bsatn::to_vec(&switch_orchestrator_off_reducer::SwitchOrchestratorOffArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
 }),
             Reducer::SwitchOrchestratorOn{
                 epic_id,
-                host,
                 start_rule,
                 max_parallel,
 }             => __sats::bsatn::to_vec(&switch_orchestrator_on_reducer::SwitchOrchestratorOnArgs {
                 epic_id: epic_id.clone(),
-                host: host.clone(),
                 start_rule: start_rule.clone(),
                 max_parallel: max_parallel.clone(),
 }),
             Reducer::TriageWaitRanOut{
                 id,
-                host,
 }             => __sats::bsatn::to_vec(&triage_wait_ran_out_reducer::TriageWaitRanOutArgs {
                 id: id.clone(),
-                host: host.clone(),
 }),
             Reducer::TryRecordStop{
                 id,
@@ -2353,7 +2219,6 @@ Reducer::RaiseBoardOrchestratorDownItem{
                 id,
                 epic_id,
                 owner,
-                host,
                 patch,
                 subscriber,
                 bookmarked,
@@ -2362,7 +2227,6 @@ Reducer::RaiseBoardOrchestratorDownItem{
                 id: id.clone(),
                 epic_id: epic_id.clone(),
                 owner: owner.clone(),
-                host: host.clone(),
                 patch: patch.clone(),
                 subscriber: subscriber.clone(),
                 bookmarked: bookmarked.clone(),

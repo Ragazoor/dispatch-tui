@@ -33,12 +33,7 @@ impl PrStatusStore for Store {
     ) -> Result<bool> {
         Ok(won_logged(
             self.caller
-                .report_pr_status(
-                    task,
-                    self.host.clone(),
-                    state.to_string(),
-                    review_decision.to_string(),
-                )
+                .report_pr_status(task, state.to_string(), review_decision.to_string())
                 .await?,
             "PR status report",
             task,
@@ -48,7 +43,7 @@ impl PrStatusStore for Store {
     async fn report_pr_unreadable(&self, task: TaskId, reason: &str) -> Result<bool> {
         Ok(won_logged(
             self.caller
-                .report_pr_unreadable(task, self.host.clone(), reason.to_string())
+                .report_pr_unreadable(task, reason.to_string())
                 .await?,
             "PR unreadable report",
             task,

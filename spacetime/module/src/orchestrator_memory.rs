@@ -9,7 +9,7 @@
 //! `ChangeEpicNote`, `RemoveEpicNote`).
 //!
 //! Every write but an item's resolve is an orchestrator's own: it names the
-//! orchestrator, and the epic and host come from its row. The checks are pure
+//! orchestrator, and the epic comes from its row. The checks are pure
 //! over [`StoreReads`], so `MemoryReducerCaller` calls the same functions.
 
 use super::*;
@@ -73,16 +73,16 @@ pub fn orchestrator_writing(r: &impl StoreReads, name: &str) -> Result<Orchestra
         .ok_or_else(|| format!("no orchestrator is named {name}"))
 }
 
-/// A log entry of `o`'s epic and host, its `at` left for the caller.
+/// A log entry of `o`'s epic, its `at` left for the caller.
 pub fn log_entry(o: &Orchestrator, kind: &str, task_id: i64, text: &str) -> OrchestratorLogEntry {
-    entry_of(o.epic_id, &o.host, kind, task_id, text)
+    entry_of(o.epic_id, kind, task_id, text)
 }
 
-fn entry_of(epic_id: i64, host: &str, kind: &str, task_id: i64, text: &str) -> OrchestratorLogEntry {
+fn entry_of(epic_id: i64, kind: &str, task_id: i64, text: &str) -> OrchestratorLogEntry {
     OrchestratorLogEntry {
         id: 0,
         epic_id,
-        host: host.to_string(),
+        host: String::new(),
         at: String::new(),
         kind: kind.to_string(),
         task_id,
@@ -304,7 +304,7 @@ pub fn review_entries(
     }
     Ok(covering_orchestration(r, next.epic_id)?
         .into_iter()
-        .map(|on| entry_of(on.epic_id, &on.host, LOG_REVIEW, next.id, REVIEW_ENTERED))
+        .map(|on| entry_of(on.epic_id, LOG_REVIEW, next.id, REVIEW_ENTERED))
         .collect())
 }
 
@@ -373,7 +373,7 @@ fn raised(
     let item = WaitingItem {
         id: 0,
         epic_id: o.epic_id,
-        host: o.host.clone(),
+        host: String::new(),
         task_id,
         about: about.to_string(),
         tried: tried.to_string(),
@@ -522,7 +522,7 @@ pub fn check_write_epic_note(r: &impl StoreReads, name: &str, text: &str) -> Res
         text,
         done: false,
         written_at: String::new(),
-        host: o.host,
+        host: String::new(),
     })
 }
 
@@ -656,7 +656,6 @@ pub(crate) fn delete_orchestrator_memory(ctx: &ReducerContext, epic_id: i64) {
 pub fn orchestrator_request_dispatch(
     ctx: &ReducerContext,
     task_id: i64,
-    requester: String,
     name: String,
     reason: String,
 ) -> Result<(), String> {
@@ -665,7 +664,6 @@ pub fn orchestrator_request_dispatch(
     request_dispatch(
         ctx,
         task_id,
-        requester,
         "mcp".to_string(),
         String::new(),
         actor,
@@ -680,12 +678,11 @@ pub fn orchestrator_request_dispatch(
 pub fn orchestrator_close_task(
     ctx: &ReducerContext,
     task_id: i64,
-    host: String,
     name: String,
     reason: String,
 ) -> Result<(), String> {
     let entry = check_orchestrator_close(ctx, &name, task_id, &reason)?;
-    close_task(ctx, task_id, host, orchestrator_actor(&name))?;
+    close_task(ctx, task_id, orchestrator_actor(&name))?;
     insert_log_entry(ctx, entry);
     Ok(())
 }
@@ -739,8 +736,7 @@ pub fn raise_waiting_item(
 }
 
 #[spacetimedb::reducer]
-pub fn raise_orchestrator_down_item(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    let _ = host;
+pub fn raise_orchestrator_down_item(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     if let Some(raised) = check_orchestrator_down_item(ctx, id)? {
         insert_raised(ctx, raised);
     }
@@ -762,10 +758,7 @@ pub fn answer_waiting_item(
     text: String,
     answered_by: String,
     answer_rule: String,
-    host: String,
 ) -> Result<(), String> {
-    // The bindings name this argument; it goes with the host arguments.
-    let _ = host;
     let item = check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule)?;
     if let Some(entry) = board_answer_entry(&item) {
         insert_board_log(ctx, entry);

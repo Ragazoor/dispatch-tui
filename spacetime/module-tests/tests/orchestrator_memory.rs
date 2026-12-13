@@ -23,11 +23,11 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {
-            ensure_orchestrator(ctx, epic, HOST.to_string())
+            ensure_orchestrator(ctx, epic)
         })
         .expect("ensure");
     let o = store
@@ -104,8 +104,7 @@ fn answer_by(
     by: &str,
     rule: &str,
 ) -> Result<(), String> {
-    let host = if by == ANSWERED_BY_OPERATOR { "" } else { HOST };
-    answer_on(store, caller, id, option, text, by, rule, host)
+    answer_on(store, caller, id, option, text, by, rule)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -117,10 +116,9 @@ fn answer_on(
     text: &str,
     by: &str,
     rule: &str,
-    host: &str,
 ) -> Result<(), String> {
     store.call(caller, |ctx| {
-        answer_waiting_item(ctx, id, option, text.into(), by.into(), rule.into(), host.into())
+        answer_waiting_item(ctx, id, option, text.into(), by.into(), rule.into())
     })
 }
 
@@ -141,7 +139,7 @@ fn an_orchestrators_start_writes_its_reason_in_the_same_write() {
 
     store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, task, HOST.into(), o.name.clone(), "first step".into())
+            orchestrator_request_dispatch(ctx, task, o.name.clone(), "first step".into())
         })
         .expect("start");
 
@@ -150,7 +148,7 @@ fn an_orchestrators_start_writes_its_reason_in_the_same_write() {
     assert_eq!(entries[0].kind, LOG_STARTED_TASK);
     assert_eq!(entries[0].task_id, task);
     assert_eq!(entries[0].text, "first step");
-    assert_eq!(entries[0].host, HOST);
+    assert_eq!(entries[0].host, "");
     assert!(!entries[0].at.is_empty());
     assert_eq!(store.task(task).status, "running");
 }
@@ -163,7 +161,7 @@ fn a_refused_start_leaves_no_entry() {
 
     let why = store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, task, HOST.into(), o.name.clone(), "again".into())
+            orchestrator_request_dispatch(ctx, task, o.name.clone(), "again".into())
         })
         .unwrap_err();
 
@@ -178,14 +176,14 @@ fn a_start_needs_a_reason_and_a_known_orchestrator() {
 
     let blank = store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, task, HOST.into(), o.name.clone(), " ".into())
+            orchestrator_request_dispatch(ctx, task, o.name.clone(), " ".into())
         })
         .unwrap_err();
     assert!(blank.contains("the reason must not be empty"), "{blank}");
 
     let unknown = store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, task, HOST.into(), "nobody".into(), "r".into())
+            orchestrator_request_dispatch(ctx, task, "nobody".into(), "r".into())
         })
         .unwrap_err();
     assert!(unknown.contains("no orchestrator is named nobody"), "{unknown}");
@@ -194,7 +192,7 @@ fn a_start_needs_a_reason_and_a_known_orchestrator() {
 
 fn close(store: &Store, task: i64, name: &str, reason: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        orchestrator_close_task(ctx, task, HOST.into(), name.into(), reason.into())
+        orchestrator_close_task(ctx, task, name.into(), reason.into())
     })
 }
 
@@ -213,7 +211,7 @@ fn an_orchestrators_close_writes_its_reason_in_the_same_write() {
     assert_eq!(entries[0].kind, LOG_CLOSED_TASK);
     assert_eq!(entries[0].task_id, task);
     assert_eq!(entries[0].text, "scoped out by the operator");
-    assert_eq!(entries[0].host, HOST);
+    assert_eq!(entries[0].host, "");
 }
 
 /// A task of a sub-epic is the orchestrator's too: it covers the subtree.
@@ -271,7 +269,7 @@ fn patch(store: &Store, task: i64, patch: TaskPatch) {
 fn an_orchestrator_cannot_close_a_task_with_a_live_agent() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
-    dispatch_to_running(&store, task, HOST);
+    dispatch_to_running(&store, task);
 
     let why = close(&store, task, &o.name, "obsolete").unwrap_err();
 
@@ -293,7 +291,7 @@ fn an_orchestrator_cannot_close_a_task_with_a_live_agent() {
 fn an_orchestrator_closes_a_running_task_with_no_window() {
     let store = Store::new();
     let (_, task, o) = setup(&store);
-    dispatch_to_running(&store, task, HOST);
+    dispatch_to_running(&store, task);
     patch(
         &store,
         task,
@@ -357,7 +355,6 @@ fn orchestrator_update(store: &Store, task: i64, name: &str, patch: TaskPatch) -
             task,
             None,
             String::new(),
-            HOST.into(),
             patch,
             String::new(),
             None,
@@ -372,7 +369,7 @@ fn orchestrator_update(store: &Store, task: i64, name: &str, patch: TaskPatch) -
 fn an_orchestrators_move_to_backlog_cannot_kill_a_live_agent() {
     let store = Store::new();
     let (_, task, o) = setup(&store);
-    dispatch_to_running(&store, task, HOST);
+    dispatch_to_running(&store, task);
     let window = held_window(&store, task);
     assert!(!window.is_empty());
 
@@ -418,7 +415,7 @@ fn an_orchestrators_move_to_backlog_of_a_task_naming_another_host_lands() {
 fn an_orchestrators_other_writes_of_a_running_task_go_through() {
     let store = Store::new();
     let (_, task, o) = setup(&store);
-    dispatch_to_running(&store, task, HOST);
+    dispatch_to_running(&store, task);
 
     orchestrator_update(
         &store,
@@ -467,7 +464,7 @@ fn an_orchestrator_cannot_start_a_task_outside_its_epic() {
 
     let why = store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, outside, HOST.into(), o.name.clone(), "r".into())
+            orchestrator_request_dispatch(ctx, outside, o.name.clone(), "r".into())
         })
         .unwrap_err();
 
@@ -491,7 +488,7 @@ fn an_orchestrator_starts_a_phoenix_task_like_any_other() {
 
     store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, phoenix, HOST.into(), o.name.clone(), "r".into())
+            orchestrator_request_dispatch(ctx, phoenix, o.name.clone(), "r".into())
         })
         .expect("the orchestrator's start");
 
@@ -515,7 +512,7 @@ fn an_orchestrator_may_start_a_task_before_its_scheduled_time() {
 
     store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, scheduled, HOST.into(), o.name.clone(), "r".into())
+            orchestrator_request_dispatch(ctx, scheduled, o.name.clone(), "r".into())
         })
         .expect("the orchestrator's start");
 
@@ -573,7 +570,7 @@ fn a_raised_item_writes_its_passed_on_entry() {
 
     let item = items(&store, epic).pop().expect("an item");
     assert_eq!(item.task_id, task);
-    assert_eq!(item.host, HOST);
+    assert_eq!(item.host, "");
     assert!(item.resolved_at.is_empty() && !item.raised_at.is_empty());
     assert_eq!(item.options, Some(two_options()));
     assert_eq!(item.recommendation, "");
@@ -754,7 +751,7 @@ fn switching_off_resolves_the_epics_items_and_keeps_its_memory() {
         .expect("note");
 
     store
-        .call("alice", |ctx| switch_orchestrator_off(ctx, epic, HOST.into()))
+        .call("alice", |ctx| switch_orchestrator_off(ctx, epic))
         .expect("off");
 
     assert!(items(&store, epic).iter().all(|i| !i.resolved_at.is_empty()));
@@ -827,12 +824,12 @@ fn another_epics_orchestrator_cannot_touch_a_note() {
     store.create("alice", epic_task("y", other, "backlog"));
     store
         .call("alice", |ctx| {
-            switch_orchestrator_on(ctx, other, HOST.into(), None, None)
+            switch_orchestrator_on(ctx, other, None, None)
         })
         .expect("switch on");
     store
         .call("alice", |ctx| {
-            ensure_orchestrator(ctx, other, HOST.to_string())
+            ensure_orchestrator(ctx, other)
         })
         .expect("ensure");
     let theirs = store.db().orchestrators().epic_id().filter(other).next().unwrap();
@@ -882,22 +879,22 @@ fn the_session_writes_its_start_and_end() {
 
     store
         .call("alice", |ctx| {
-            start_orchestrator_session(ctx, o.id, HOST.into(), false)
+            start_orchestrator_session(ctx, o.id, false)
         })
         .expect("start");
     store
         .call("alice", |ctx| {
-            end_orchestrator_session(ctx, o.id, HOST.into(), true)
+            end_orchestrator_session(ctx, o.id, true)
         })
         .expect("died");
     store
         .call("alice", |ctx| {
-            start_orchestrator_session(ctx, o.id, HOST.into(), true)
+            start_orchestrator_session(ctx, o.id, true)
         })
         .expect("restart");
     store
         .call("alice", |ctx| {
-            end_orchestrator_session(ctx, o.id, HOST.into(), false)
+            end_orchestrator_session(ctx, o.id, false)
         })
         .expect("end");
 
@@ -924,7 +921,7 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
     let down = |store: &Store| {
         store
             .call("alice", |ctx| {
-                raise_orchestrator_down_item(ctx, o.id, HOST.into())
+                raise_orchestrator_down_item(ctx, o.id)
             })
             .expect("raise down item")
     };
@@ -935,12 +932,12 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
     for _ in 0..2 {
         store
             .call("alice", |ctx| {
-                start_orchestrator_session(ctx, o.id, HOST.into(), false)
+                start_orchestrator_session(ctx, o.id, false)
             })
             .expect("start");
         store
             .call("alice", |ctx| {
-                end_orchestrator_session(ctx, o.id, HOST.into(), true)
+                end_orchestrator_session(ctx, o.id, true)
             })
             .expect("died");
     }
@@ -1165,7 +1162,7 @@ fn a_board_orchestrators_answer_naming_another_host_lands() {
     let id = items(&store, epic)[0].id;
     store.register_host_for("host-b", "alice");
 
-    answer_on(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, RULE, "host-b")
+    answer_on(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, RULE)
         .expect("answer");
     assert!(!items(&store, epic)[0].answered_at.is_empty());
 }

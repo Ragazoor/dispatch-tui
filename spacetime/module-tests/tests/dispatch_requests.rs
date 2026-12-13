@@ -21,7 +21,6 @@ fn request(store: &Store, task_id: i64) -> Result<(), String> {
         request_dispatch(
             ctx,
             task_id,
-            HOST_A.into(),
             "user".into(),
             String::new(),
             "operator".to_string(),
@@ -43,7 +42,6 @@ fn request_as(
     store: &Store,
     who: &str,
     task_id: i64,
-    host: &str,
     origin: &str,
     mode: &str,
 ) -> Result<(), String> {
@@ -51,7 +49,6 @@ fn request_as(
         request_dispatch(
             ctx,
             task_id,
-            host.into(),
             origin.into(),
             mode.into(),
             "operator".to_string(),
@@ -59,22 +56,20 @@ fn request_as(
     })
 }
 
-fn claim(store: &Store, who: &str, req: i64, host: &str) -> Result<(), String> {
-    store.call(who, |ctx| claim_dispatch_request(ctx, req, host.into()))
+fn claim(store: &Store, who: &str, req: i64) -> Result<(), String> {
+    store.call(who, |ctx| claim_dispatch_request(ctx, req))
 }
 
 fn report_dispatched(
     store: &Store,
     who: &str,
     req: i64,
-    host: &str,
     worktree: &str,
 ) -> Result<(), String> {
     store.call(who, |ctx| {
         report_dispatch_provisioned(
             ctx,
             req,
-            host.into(),
             worktree.into(),
             "task-1".into(),
             false,
@@ -82,15 +77,15 @@ fn report_dispatched(
     })
 }
 
-fn report_failed(store: &Store, who: &str, req: i64, host: &str) -> Result<(), String> {
+fn report_failed(store: &Store, who: &str, req: i64) -> Result<(), String> {
     store.call(who, |ctx| {
-        report_dispatch_failed(ctx, req, host.into(), "boom".into())
+        report_dispatch_failed(ctx, req, "boom".into())
     })
 }
 
-fn sweep(store: &Store, who: &str, host: &str) -> Result<(), String> {
+fn sweep(store: &Store, who: &str) -> Result<(), String> {
     store.call(who, |ctx| {
-        fail_interrupted_dispatch_requests(ctx, host.into())
+        fail_interrupted_dispatch_requests(ctx)
     })
 }
 
@@ -135,9 +130,9 @@ fn make_epic_stale(store: &Store, epic: i64) {
 fn provisioning_under_a_stale_epic(store: &Store) -> (i64, i64) {
     store.register_host_for(HOST_A, "alice");
     let (epic, ids) = epic_with_tasks(store, 1);
-    request_as(store, "alice", ids[0], HOST_A, "user", "").expect("request");
+    request_as(store, "alice", ids[0], "user", "").expect("request");
     let req = request_for(store, ids[0]).id;
-    claim(store, "alice", req, HOST_A).expect("claim");
+    claim(store, "alice", req).expect("claim");
     make_epic_stale(store, epic);
     (epic, req)
 }
@@ -184,7 +179,6 @@ fn any_caller_may_request_on_a_host() {
             request_dispatch(
                 ctx,
                 id,
-                HOST_A.into(),
                 "user".into(),
                 String::new(),
                 "operator".to_string(),
@@ -203,7 +197,7 @@ fn claim_then_report_dispatched_records_the_worktree_and_cancels_the_timer() {
 
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req, HOST_A.into())
+            claim_dispatch_request(ctx, req)
         })
         .expect("claim");
     store
@@ -211,7 +205,6 @@ fn claim_then_report_dispatched_records_the_worktree_and_cancels_the_timer() {
             report_dispatch_provisioned(
                 ctx,
                 req,
-                HOST_A.into(),
                 "/wt/1-t".into(),
                 "task-1".into(),
                 false,
@@ -233,12 +226,12 @@ fn a_failed_report_releases_the_bare_claim() {
     let req = only_request(&store).id;
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req, HOST_A.into())
+            claim_dispatch_request(ctx, req)
         })
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_dispatch_failed(ctx, req, HOST_A.into(), "no tmux".into())
+            report_dispatch_failed(ctx, req, "no tmux".into())
         })
         .expect("report failed");
 
@@ -302,12 +295,12 @@ fn the_backstop_leaves_a_request_that_already_finished() {
         .expect("the backstop timer row");
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req, HOST_A.into())
+            claim_dispatch_request(ctx, req)
         })
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_dispatch_failed(ctx, req, HOST_A.into(), "boom".into())
+            report_dispatch_failed(ctx, req, "boom".into())
         })
         .expect("report failed");
 
@@ -325,7 +318,7 @@ fn a_request_stores_its_deadline_sixty_seconds_after_it_was_requested() {
 
     let row = only_request(&store);
     assert_eq!(row.kind, DISPATCH_REQUEST_KIND);
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(row.origin, "user");
     assert_eq!(row.mode, "dispatch");
     assert_eq!(row.requested_by, identity_of("alice"));
@@ -349,8 +342,8 @@ fn a_request_clears_the_tasks_subagent_state() {
     let id = host_and_task(&store);
     request(&store, id).expect("request_dispatch");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
-    report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").expect("report");
+    claim(&store, "alice", req).expect("claim");
+    report_dispatched(&store, "alice", req, "/wt/1-t").expect("report");
     store
         .call("alice", |ctx| {
             subagent_start(
@@ -380,31 +373,12 @@ fn a_request_clears_the_tasks_subagent_state() {
 }
 
 #[test]
-fn a_request_for_a_task_naming_another_host_is_taken() {
-    let store = Store::new();
-    let id = host_and_task(&store);
-    store.register_host_for(HOST_B, "alice");
-    patch(
-        &store,
-        id,
-        TaskPatch {
-            host: Some(HOST_A.into()),
-            ..TaskPatch::default()
-        },
-    );
-
-    request_as(&store, "alice", id, HOST_B, "user", "").expect("one machine: taken");
-    assert_eq!(store.task(id).status, "running");
-    assert_eq!(only_request(&store).host, HOST_B);
-}
-
-#[test]
 fn a_second_request_says_the_task_is_already_claimed() {
     let store = Store::new();
     let id = host_and_task(&store);
     store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("first");
-    let refused = request_as(&store, "alice", id, HOST_B, "mcp", "").unwrap_err();
+    let refused = request_as(&store, "alice", id, "mcp", "").unwrap_err();
     assert!(refused.contains("already claimed"), "{refused}");
 }
 
@@ -416,7 +390,7 @@ fn a_backlog_task_with_an_open_request_is_refused() {
     // Claimed: a request still waiting would fail on the move back
     // (`GivingUpTheLaunchCancelsTheDispatch`).
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
+    claim(&store, "alice", req).expect("claim");
     patch(&store, id, status_patch("backlog"));
 
     let refused = request(&store, id).unwrap_err();
@@ -450,7 +424,7 @@ fn the_request_mode_is_derived_when_omitted_and_kept_when_named() {
         (quick, "quick", "quick"),
         (named, "user", "research"),
     ] {
-        request_as(&store, "alice", task, HOST_A, origin, mode).expect("request");
+        request_as(&store, "alice", task, origin, mode).expect("request");
     }
     assert_eq!(request_for(&store, plain).mode, "dispatch");
     assert_eq!(request_for(&store, research).mode, "research");
@@ -468,12 +442,12 @@ fn a_request_is_claimed_only_once_whichever_host_claims_it() {
     request(&store, id).expect("request");
     let req = only_request(&store).id;
 
-    claim(&store, "alice", req, HOST_B).expect("claim");
+    claim(&store, "alice", req).expect("claim");
     let row = only_request(&store);
     assert_eq!(row.state, DISPATCH_PROVISIONING);
     assert_eq!(row.claimed_at.len(), 23);
 
-    assert!(claim(&store, "alice", req, HOST_A).is_err(), "only once");
+    assert!(claim(&store, "alice", req).is_err(), "only once");
 }
 
 #[test]
@@ -482,13 +456,12 @@ fn a_dispatched_report_records_the_result_on_the_row_and_the_task() {
     let id = host_and_task(&store);
     request(&store, id).expect("request");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
+    claim(&store, "alice", req).expect("claim");
     store
         .call("alice", |ctx| {
             report_dispatch_provisioned(
                 ctx,
                 req,
-                HOST_A.into(),
                 "/wt/1-t".into(),
                 "task-1".into(),
                 true,
@@ -504,7 +477,7 @@ fn a_dispatched_report_records_the_result_on_the_row_and_the_task() {
     assert!(row.reused_worktree, "the host's answer is kept on the row");
     let task = store.task(id);
     assert_eq!(task.worktree, "/wt/1-t");
-    assert_eq!(task.host, HOST_A);
+    assert_eq!(task.host, "");
     assert_eq!(task.status, "running");
     let agent = store
         .db()
@@ -521,17 +494,17 @@ fn a_repeated_dispatched_report_is_accepted_and_changes_nothing() {
     let id = host_and_task(&store);
     request(&store, id).expect("request");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
-    report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").expect("first");
+    claim(&store, "alice", req).expect("claim");
+    report_dispatched(&store, "alice", req, "/wt/1-t").expect("first");
     let finished_at = only_request(&store).finished_at;
     let updated_at = store.task(id).updated_at;
     store.advance_secs(5);
 
-    report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").expect("repeat");
+    report_dispatched(&store, "alice", req, "/wt/1-t").expect("repeat");
     assert_eq!(only_request(&store).finished_at, finished_at);
     assert_eq!(store.task(id).updated_at, updated_at);
 
-    assert!(report_dispatched(&store, "alice", req, HOST_A, "/wt/other").is_err());
+    assert!(report_dispatched(&store, "alice", req, "/wt/other").is_err());
     assert_eq!(only_request(&store).worktree, "/wt/1-t");
 }
 
@@ -542,7 +515,7 @@ fn a_new_epic_chain_request_is_refused() {
     let store = Store::new();
     let id = host_and_task(&store);
 
-    let refused = request_as(&store, "alice", id, HOST_A, "epic_chain", "").unwrap_err();
+    let refused = request_as(&store, "alice", id, "epic_chain", "").unwrap_err();
     assert!(refused.contains("epic_chain"), "{refused}");
     assert_eq!(store.db().dispatch_requests().iter().count(), 0);
     assert_eq!(store.task(id).status, "backlog");
@@ -555,8 +528,8 @@ fn a_report_on_an_unclaimed_row_is_refused() {
     request(&store, id).expect("request");
     let req = only_request(&store).id;
 
-    assert!(report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").is_err());
-    assert!(report_failed(&store, "alice", req, HOST_A).is_err());
+    assert!(report_dispatched(&store, "alice", req, "/wt/1-t").is_err());
+    assert!(report_failed(&store, "alice", req).is_err());
 
     assert_eq!(only_request(&store).state, DISPATCH_REQUESTED);
     assert_eq!(store.task(id).worktree, "");
@@ -570,9 +543,9 @@ fn a_report_naming_another_host_lands() {
     store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("request");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
+    claim(&store, "alice", req).expect("claim");
 
-    report_dispatched(&store, "alice", req, HOST_B, "/wt/1-t").expect("report");
+    report_dispatched(&store, "alice", req, "/wt/1-t").expect("report");
     assert_eq!(only_request(&store).state, DISPATCH_DISPATCHED);
     assert_eq!(store.task(id).worktree, "/wt/1-t");
 }
@@ -583,8 +556,8 @@ fn a_failed_report_fails_the_row_and_releases_the_claim_completely() {
     let id = host_and_task(&store);
     request(&store, id).expect("request");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
-    report_failed(&store, "alice", req, HOST_A).expect("report failed");
+    claim(&store, "alice", req).expect("claim");
+    report_failed(&store, "alice", req).expect("report failed");
 
     assert_eq!(only_request(&store).finished_at.len(), 23);
     let task = store.task(id);
@@ -608,7 +581,7 @@ fn a_failed_report_leaves_a_task_that_got_a_worktree_alone() {
     let id = host_and_task(&store);
     request(&store, id).expect("request");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
+    claim(&store, "alice", req).expect("claim");
     patch(
         &store,
         id,
@@ -618,7 +591,7 @@ fn a_failed_report_leaves_a_task_that_got_a_worktree_alone() {
         },
     );
 
-    report_failed(&store, "alice", req, HOST_A).expect("report failed");
+    report_failed(&store, "alice", req).expect("report failed");
     assert_eq!(only_request(&store).state, DISPATCH_FAILED);
     assert_eq!(store.task(id).status, "running");
 }
@@ -629,10 +602,10 @@ fn a_dispatched_report_after_the_row_failed_is_refused() {
     let id = host_and_task(&store);
     request(&store, id).expect("request");
     let req = only_request(&store).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
-    sweep(&store, "alice", HOST_A).expect("sweep");
+    claim(&store, "alice", req).expect("claim");
+    sweep(&store, "alice").expect("sweep");
 
-    assert!(report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").is_err());
+    assert!(report_dispatched(&store, "alice", req, "/wt/1-t").is_err());
     let row = only_request(&store);
     assert_eq!(row.state, DISPATCH_FAILED);
     assert_eq!(row.worktree, "");
@@ -649,15 +622,15 @@ fn a_restart_fails_every_provisioning_request_whatever_its_host() {
     let ids: Vec<i64> = (0..3)
         .map(|_| store.create("alice", user_task("t", "alice")))
         .collect();
-    request_as(&store, "alice", ids[0], HOST_A, "user", "").unwrap();
-    request_as(&store, "alice", ids[1], HOST_A, "user", "").unwrap();
-    request_as(&store, "alice", ids[2], HOST_B, "user", "").unwrap();
+    request_as(&store, "alice", ids[0], "user", "").unwrap();
+    request_as(&store, "alice", ids[1], "user", "").unwrap();
+    request_as(&store, "alice", ids[2], "user", "").unwrap();
     let first = request_for(&store, ids[0]).id;
     let third = request_for(&store, ids[2]).id;
-    claim(&store, "alice", first, HOST_A).unwrap();
-    claim(&store, "alice", third, HOST_B).unwrap();
+    claim(&store, "alice", first).unwrap();
+    claim(&store, "alice", third).unwrap();
 
-    sweep(&store, "alice", HOST_A).expect("sweep");
+    sweep(&store, "alice").expect("sweep");
 
     let row = request_for(&store, ids[0]);
     assert_eq!(row.state, DISPATCH_FAILED);
@@ -696,7 +669,7 @@ fn close_task_fails_the_tasks_open_dispatch_request() {
 
     store
         .call("alice", |ctx| {
-            close_task(ctx, id, HOST_A.into(), "operator".to_string())
+            close_task(ctx, id, "operator".to_string())
         })
         .expect("close_task");
 
@@ -713,10 +686,10 @@ fn batch_delete_fails_the_open_requests_of_the_tasks_it_deletes() {
     store.register_host_for(HOST_A, "alice");
     let a = store.create("alice", user_task("a", "alice"));
     let b = store.create("alice", user_task("b", "alice"));
-    request_as(&store, "alice", a, HOST_A, "user", "").unwrap();
-    request_as(&store, "alice", b, HOST_A, "user", "").unwrap();
+    request_as(&store, "alice", a, "user", "").unwrap();
+    request_as(&store, "alice", b, "user", "").unwrap();
     let second = request_for(&store, b).id;
-    claim(&store, "alice", second, HOST_A).unwrap();
+    claim(&store, "alice", second).unwrap();
     patch(&store, a, status_patch("done"));
     patch(&store, b, status_patch("done"));
 
@@ -733,7 +706,7 @@ fn deleting_an_epic_fails_the_open_requests_of_its_subtree_tasks() {
     let store = Store::new();
     store.register_host_for(HOST_A, "alice");
     let (epic, ids) = epic_with_tasks(&store, 1);
-    request_as(&store, "alice", ids[0], HOST_A, "user", "").unwrap();
+    request_as(&store, "alice", ids[0], "user", "").unwrap();
     patch(&store, ids[0], status_patch("done"));
 
     store
@@ -803,7 +776,7 @@ fn a_feed_ingest_that_keeps_a_claimed_stale_task_fails_its_open_request() {
         .find(|t| t.external_id == "ext-1")
         .expect("the feed task")
         .id;
-    request_as(&store, "alice", task, HOST_A, "user", "").expect("request");
+    request_as(&store, "alice", task, "user", "").expect("request");
 
     ingest(vec![]).expect("second ingest");
 
@@ -824,7 +797,7 @@ fn a_request_rolls_up_the_claimed_subtasks_epic() {
     let (epic, ids) = epic_with_tasks(&store, 1);
     make_epic_stale(&store, epic);
 
-    request_as(&store, "alice", ids[0], HOST_A, "user", "").expect("request");
+    request_as(&store, "alice", ids[0], "user", "").expect("request");
 
     assert_eq!(store.epic(epic).status, "backlog");
 }
@@ -833,7 +806,7 @@ fn a_request_rolls_up_the_claimed_subtasks_epic() {
 fn a_failed_report_rolls_up_the_released_subtasks_epic() {
     let store = Store::new();
     let (epic, req) = provisioning_under_a_stale_epic(&store);
-    report_failed(&store, "alice", req, HOST_A).expect("report failed");
+    report_failed(&store, "alice", req).expect("report failed");
     assert_eq!(store.epic(epic).status, "backlog");
 }
 
@@ -841,7 +814,7 @@ fn a_failed_report_rolls_up_the_released_subtasks_epic() {
 fn a_restart_sweep_rolls_up_the_released_subtasks_epic() {
     let store = Store::new();
     let (epic, _) = provisioning_under_a_stale_epic(&store);
-    sweep(&store, "alice", HOST_A).expect("sweep");
+    sweep(&store, "alice").expect("sweep");
     assert_eq!(store.epic(epic).status, "backlog");
 }
 
@@ -849,7 +822,7 @@ fn a_restart_sweep_rolls_up_the_released_subtasks_epic() {
 fn a_dispatched_report_rolls_up_the_subtasks_epic() {
     let store = Store::new();
     let (epic, req) = provisioning_under_a_stale_epic(&store);
-    report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").expect("report");
+    report_dispatched(&store, "alice", req, "/wt/1-t").expect("report");
     assert_eq!(store.epic(epic).status, "backlog");
 }
 
@@ -918,7 +891,7 @@ fn provisioning(store: &Store) -> (i64, i64) {
     let id = host_and_task(store);
     request(store, id).expect("request");
     let req = only_request(store).id;
-    claim(store, "alice", req, HOST_A).expect("claim");
+    claim(store, "alice", req).expect("claim");
     (id, req)
 }
 
@@ -949,7 +922,7 @@ fn moving_back_to_backlog_fails_a_request_still_waiting_for_its_host() {
     assert_eq!(agent.state, "ended");
     assert_eq!(agent.end_reason, "launch_failed");
 
-    assert!(claim(&store, "alice", req, HOST_A).is_err());
+    assert!(claim(&store, "alice", req).is_err());
     request(&store, id).expect("nothing is in flight, so it can be requested again");
 }
 
@@ -970,7 +943,7 @@ fn a_dispatched_report_for_a_task_moved_back_to_backlog_is_refused() {
     let (id, req) = provisioning(&store);
     patch(&store, id, status_patch("backlog"));
 
-    let refused = report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").unwrap_err();
+    let refused = report_dispatched(&store, "alice", req, "/wt/1-t").unwrap_err();
     assert!(refused.contains("backlog"), "{refused}");
     let task = store.task(id);
     assert_eq!(task.worktree, "");
@@ -984,7 +957,7 @@ fn the_failure_report_after_a_move_back_ends_the_agent_and_frees_the_task() {
     let store = Store::new();
     let (id, req) = provisioning(&store);
     patch(&store, id, status_patch("backlog"));
-    report_failed(&store, "alice", req, HOST_A).expect("report failed");
+    report_failed(&store, "alice", req).expect("report failed");
 
     assert_eq!(only_request(&store).state, DISPATCH_FAILED);
     let task = store.task(id);
@@ -1001,7 +974,7 @@ fn a_move_on_to_review_keeps_the_launch() {
     let (id, req) = provisioning(&store);
     patch(&store, id, status_patch("review"));
 
-    report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").expect("accepted");
+    report_dispatched(&store, "alice", req, "/wt/1-t").expect("accepted");
     assert_eq!(store.task(id).worktree, "/wt/1-t");
 }
 
@@ -1013,7 +986,7 @@ fn moving_to_done_fails_a_waiting_request_and_refuses_a_provisioning_report() {
     request(&store, waiting).expect("request");
     request(&store, provisioning).expect("request");
     let req = request_for(&store, provisioning).id;
-    claim(&store, "alice", req, HOST_A).expect("claim");
+    claim(&store, "alice", req).expect("claim");
     patch(&store, waiting, status_patch("done"));
     patch(&store, provisioning, status_patch("done"));
 
@@ -1022,11 +995,11 @@ fn moving_to_done_fails_a_waiting_request_and_refuses_a_provisioning_report() {
     assert_eq!(row.reason, "task moved to done");
     assert_eq!(request_for(&store, provisioning).state, DISPATCH_PROVISIONING);
 
-    assert!(report_dispatched(&store, "alice", req, HOST_A, "/wt/2-u").is_err());
+    assert!(report_dispatched(&store, "alice", req, "/wt/2-u").is_err());
     let task = store.task(provisioning);
     assert_eq!(task.worktree, "");
     assert_eq!(task.status, "done");
-    report_failed(&store, "alice", req, HOST_A).expect("report failed");
+    report_failed(&store, "alice", req).expect("report failed");
     let agent = claims_agent(&store, provisioning);
     assert_eq!(agent.end_reason, "launch_failed");
 }

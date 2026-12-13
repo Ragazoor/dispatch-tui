@@ -63,15 +63,15 @@ fn requested_and_provisioning_are_open_and_the_finished_states_are_not() {
     assert!(!dispatch_request_is_open("failed"));
 }
 
-/// `RequestDispatch`'s `DispatchRequest.created(...)`: kind dispatch, the
-/// requester as host, state requested, requested_at from the module clock,
+/// `RequestDispatch`'s `DispatchRequest.created(...)`: kind dispatch, no
+/// host, state requested, requested_at from the module clock,
 /// and every result column absent.
 #[test]
-fn a_new_request_is_requested_on_the_requesting_host() {
-    let row = new_dispatch_request(1, HOST_A, "research", "mcp", NOW).unwrap();
+fn a_new_request_is_requested_with_no_host() {
+    let row = new_dispatch_request(1, "research", "mcp", NOW).unwrap();
     assert_eq!(row.task_id, 1);
     assert_eq!(row.kind, "dispatch");
-    assert_eq!(row.host, HOST_A);
+    assert_eq!(row.host, "");
     assert_eq!(row.mode, "research");
     assert_eq!(row.origin, "mcp");
     assert_eq!(row.state, "requested");
@@ -88,7 +88,7 @@ fn a_new_request_is_requested_on_the_requesting_host() {
 /// it from a copy of the config (D4).
 #[test]
 fn a_new_request_stores_its_deadline() {
-    let row = new_dispatch_request(1, HOST_A, "dispatch", "user", NOW).unwrap();
+    let row = new_dispatch_request(1, "dispatch", "user", NOW).unwrap();
     assert_eq!(row.deadline, "2026-10-10 12:01:00.000");
     assert_eq!(Ok(row.deadline), dispatch_request_deadline(&row.requested_at));
 }
@@ -97,7 +97,7 @@ fn a_new_request_stores_its_deadline() {
 fn an_unparseable_requested_at_is_refused() {
     assert!(dispatch_request_deadline("").is_err());
     assert!(dispatch_request_deadline("yesterday").is_err());
-    assert!(new_dispatch_request(1, HOST_A, "dispatch", "user", "yesterday").is_err());
+    assert!(new_dispatch_request(1, "dispatch", "user", "yesterday").is_err());
 }
 
 #[test]
@@ -373,10 +373,10 @@ fn a_repeat_of_the_dispatched_report_is_recognised() {
     assert!(!dispatch_report_is_repeat(&request("provisioning", HOST_A), "", ""));
 }
 
-/// The writes today's post-provision patch made: worktree, window, and the
-/// host paired with the worktree (`HostTracksWorktree`).
+/// The writes today's post-provision patch made: the worktree on the task,
+/// the window on its agent.
 #[test]
-fn a_dispatched_report_writes_the_tasks_worktree_and_host_and_the_window_goes_to_the_agent() {
+fn a_dispatched_report_writes_the_tasks_worktree_and_the_window_goes_to_the_agent() {
     let running = apply_dispatch_claim(backlog_task(), NOW);
     let row = dispatched_request_row(
         request("provisioning", HOST_A),
@@ -385,11 +385,12 @@ fn a_dispatched_report_writes_the_tasks_worktree_and_host_and_the_window_goes_to
         false,
         LATER,
     );
+    let prior_host = running.host.clone();
     let task = apply_dispatched_to_task(running, &row);
     assert_eq!(task.worktree, "/wt/1-task");
     assert_eq!(task.tmux_window, "", "the window is the agent's");
     assert_eq!(row.tmux_window, "task-1");
-    assert_eq!(task.host, HOST_A);
+    assert_eq!(task.host, prior_host, "the report writes no host");
     assert_eq!(task.status, "running");
 }
 

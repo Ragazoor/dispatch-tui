@@ -86,7 +86,6 @@ async fn wrappable_task(db: &Arc<dyn store::TaskStore>) -> TaskId {
         id,
         &store::TaskPatch::new()
             .worktree(Some(WORKTREE))
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .tmux_window(Some(&window)),
         &crate::models::ChangeActor::Operator,
     )
@@ -303,7 +302,7 @@ async fn wrap_up_rebase_waits_for_the_host_and_answers_with_the_token() {
     let handle = wrap_up_call(&state, task, "rebase");
     let row = row_written_for(&db, task).await;
     assert_eq!(row.state, SessionRequestState::Requested);
-    assert_eq!(row.host, crate::store::MEMORY_HOST_ID);
+    assert_eq!(row.host, "", "a new row names no host");
     assert!(db.claim_session_request(row.id).await.unwrap());
     assert!(
         !handle.is_finished(),
@@ -822,6 +821,57 @@ async fn update_tasks_done_closes_in_the_module_and_writes_a_close_row_without_a
         db.get_task(task).await.unwrap().unwrap().status,
         TaskStatus::Done
     );
+}
+
+/// `HandMoveReleasesAWindowTheBoardDidNotSee` fires only on a move that gives
+/// the launch up: `task_update` between running and review keeps the agent and
+/// its window and writes no close row, whatever host the task names; a move to
+/// backlog releases the window with a close row that names no host.
+#[tokio::test]
+async fn task_update_between_running_and_review_keeps_the_window() {
+    let (state, db) = state_with_wait_cap(Duration::ZERO, 0);
+    let task = wrappable_task(&db).await;
+    let window = TmuxWindow::legacy_for_task(task);
+    let move_to = |status: &'static str| {
+        let state = state.clone();
+        async move {
+            call(
+                &state,
+                "tools/call",
+                Some(json!({"name": "task_update", "arguments": {"task_ids": [task.0], "status": status}})),
+            )
+            .await
+        }
+    };
+
+    for status in ["review", "running", "review"] {
+        let resp = move_to(status).await;
+        assert!(resp.error.is_none(), "{status}: {resp:?}");
+        assert_eq!(
+            db.get_task(task).await.unwrap().unwrap().status.as_str(),
+            status,
+            "{}",
+            extract_response_text(&resp)
+        );
+        assert!(
+            db.session_requests().await.is_empty(),
+            "{status}: no close row"
+        );
+        assert_eq!(
+            db.get_task(task).await.unwrap().unwrap().tmux_window,
+            Some(window.clone()),
+            "{status}: the window stays"
+        );
+    }
+
+    let resp = move_to("backlog").await;
+    assert!(resp.error.is_none(), "{resp:?}");
+    let rows = db.session_requests().await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].kind, SessionRequestKind::Close);
+    assert_eq!(rows[0].host, "");
+    assert_eq!(rows[0].tmux_window, Some(window));
+    assert_eq!(db.get_task(task).await.unwrap().unwrap().tmux_window, None);
 }
 
 /// The tool descriptions stay consistent with the spec: wrap_up says it

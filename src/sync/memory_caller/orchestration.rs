@@ -15,18 +15,13 @@ impl MemoryReducerCaller {
     pub(super) fn apply_switch_orchestrator_on(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_host(&host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let row = match module::check_switch_orchestrator_on(
             &*tables,
             epic.0,
-            &host,
             start_rule.as_deref(),
             max_parallel,
         ) {
@@ -40,14 +35,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_change_orchestrator_settings(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_host(&host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let row = match module::check_change_orchestrator_settings(
             &*tables,
             epic.0,
@@ -61,15 +52,8 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_switch_orchestrator_off(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_switch_orchestrator_off(&self, epic: EpicId) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_host(&host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let row = match module::check_switch_orchestrator_off(&*tables, epic.0) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),

@@ -616,7 +616,7 @@ async fn the_epics_read_shows_its_memory_whatever_host_the_rows_name() {
     let e = epic(&state, "E", None).await;
     store.seed_foreign_switch(e, "host-b").await;
     let db = state.db_write();
-    db.ensure_orchestrator(e, "host-b").await.unwrap();
+    db.ensure_orchestrator(e).await.unwrap();
     let theirs = state
         .db
         .list_orchestrators()
@@ -785,8 +785,7 @@ async fn orchestrator_of(state: &Arc<McpState>, epic: EpicId) -> String {
         .switch_orchestrator_on(epic, None, None)
         .await
         .unwrap();
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic).await.unwrap();
     state
         .db
         .list_orchestrators()
@@ -1674,8 +1673,7 @@ async fn a_hidden_epics_orchestrator_is_refused_a_restart_and_reads_hidden() {
     )
     .await
     .unwrap();
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
-    db.ensure_orchestrator(e, &host).await.unwrap();
+    db.ensure_orchestrator(e).await.unwrap();
     state
         .db
         .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", e.0))
@@ -1712,8 +1710,7 @@ async fn a_restart_is_refused_while_the_hide_list_is_unreadable() {
     )
     .await
     .unwrap();
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
-    db.ensure_orchestrator(e, &host).await.unwrap();
+    db.ensure_orchestrator(e).await.unwrap();
     state
         .db
         .set_setting_string(crate::models::HIDDEN_EPICS_KEY, "{")
@@ -1751,19 +1748,14 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
         error_message(&refused)
     );
 
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
-    db.ensure_orchestrator(e, &host).await.unwrap();
+    db.ensure_orchestrator(e).await.unwrap();
     let id = state.db.list_orchestrators().await[0].id;
     for _ in 0..2 {
-        db.start_orchestrator_session(id, &host, false)
-            .await
-            .unwrap();
-        db.end_orchestrator_session(id, &host, true).await.unwrap();
+        db.start_orchestrator_session(id, false).await.unwrap();
+        db.end_orchestrator_session(id, true).await.unwrap();
     }
     assert!(
-        db.start_orchestrator_session(id, &host, false)
-            .await
-            .is_err(),
+        db.start_orchestrator_session(id, false).await.is_err(),
         "down"
     );
 
@@ -1771,9 +1763,7 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
     assert!(reply.contains("Restarted orchestrator"), "{reply}");
     assert!(!state.db.list_orchestrators().await[0].restarted_once);
 
-    db.start_orchestrator_session(id, &host, false)
-        .await
-        .unwrap();
+    db.start_orchestrator_session(id, false).await.unwrap();
     let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
     assert!(
         error_message(&refused).contains("is running"),

@@ -61,18 +61,11 @@ pub(super) fn request_id(outcome: ReducerOutcome) -> DispatchRequestId {
 pub(super) async fn request(
     caller: &MemoryReducerCaller,
     task: TaskId,
-    host: &str,
     origin: &str,
     mode: &str,
 ) -> ReducerOutcome {
     caller
-        .request_dispatch(
-            task,
-            host.into(),
-            origin.into(),
-            mode.into(),
-            "operator".to_string(),
-        )
+        .request_dispatch(task, origin.into(), mode.into(), "operator".to_string())
         .await
         .unwrap()
 }
@@ -84,12 +77,8 @@ async fn provisioning_request(caller: &MemoryReducerCaller) -> (TaskId, Dispatch
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let id = request_id(request(caller, task, HOST, "user", "dispatch").await);
-    assert!(caller
-        .claim_dispatch_request(id, HOST.into())
-        .await
-        .unwrap()
-        .won());
+    let id = request_id(request(caller, task, "user", "dispatch").await);
+    assert!(caller.claim_dispatch_request(id).await.unwrap().won());
     (task, id)
 }
 
@@ -106,7 +95,7 @@ async fn request_dispatch_claims_the_task_and_writes_a_requested_row() {
         .await
         .unwrap();
 
-    let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    let id = request_id(request(&caller, task, "user", "dispatch").await);
 
     let claimed = rows.task(task).unwrap();
     assert_eq!(claimed.status, TaskStatus::Running);
@@ -121,7 +110,7 @@ async fn request_dispatch_claims_the_task_and_writes_a_requested_row() {
         .unwrap()
         .expect("the row reaches SharedRows");
     assert_eq!(row.task_id, task);
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "", "a new row names no host");
     assert_eq!(row.origin, DispatchOrigin::User);
     assert_eq!(row.mode, DispatchMode::Dispatch);
     assert_eq!(row.state, DispatchRequestState::Requested);
@@ -160,9 +149,9 @@ async fn request_dispatch_derives_the_mode_only_when_none_is_named() {
         .await
         .unwrap();
 
-    let r = request_id(request(&caller, research, HOST, "mcp", "").await);
-    let p = request_id(request(&caller, plain, HOST, "user", "").await);
-    let q = request_id(request(&caller, quick, HOST, "quick", "quick").await);
+    let r = request_id(request(&caller, research, "mcp", "").await);
+    let p = request_id(request(&caller, plain, "user", "").await);
+    let q = request_id(request(&caller, quick, "quick", "quick").await);
 
     assert_eq!(
         rows.dispatch_request(r).unwrap().unwrap().mode,
@@ -198,9 +187,9 @@ async fn request_dispatch_refuses_and_writes_nothing() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    request_id(request(&caller, claimed, HOST, "user", "dispatch").await);
+    request_id(request(&caller, claimed, "user", "dispatch").await);
     let before = rows.dispatch_requests().len();
-    match request(&caller, claimed, HOST, "mcp", "").await {
+    match request(&caller, claimed, "mcp", "").await {
         ReducerOutcome::Refused(why) => assert!(why.contains("backlog"), "{why}"),
         other => panic!("a claimed task must be refused, got {other:?}"),
     }
@@ -223,7 +212,7 @@ async fn request_dispatch_refuses_and_writes_nothing() {
         .unwrap();
     assert!(
         matches!(
-            request(&caller, elsewhere, HOST, "user", "dispatch").await,
+            request(&caller, elsewhere, "user", "dispatch").await,
             ReducerOutcome::Applied(_)
         ),
         "a task naming another machine is requested"
@@ -244,7 +233,7 @@ async fn request_dispatch_refuses_and_writes_nothing() {
         )
         .await
         .unwrap();
-    match request(&caller, moved_back, HOST, "user", "dispatch").await {
+    match request(&caller, moved_back, "user", "dispatch").await {
         ReducerOutcome::Refused(why) => assert!(why.contains("open"), "{why}"),
         other => panic!("OneOpenDispatchRequestPerTask must refuse, got {other:?}"),
     }
@@ -260,15 +249,11 @@ async fn request_dispatch_refuses_an_unknown_origin_or_mode() {
         .unwrap();
 
     assert!(matches!(
-        request(&caller, task, HOST, "cron", "").await,
+        request(&caller, task, "cron", "").await,
         ReducerOutcome::Refused(_)
     ));
     assert!(matches!(
-        request(&caller, task, HOST, "user", "turbo").await,
-        ReducerOutcome::Refused(_)
-    ));
-    assert!(matches!(
-        request(&caller, task, "", "user", "").await,
+        request(&caller, task, "user", "turbo").await,
         ReducerOutcome::Refused(_)
     ));
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Backlog);
@@ -285,25 +270,18 @@ async fn claim_dispatch_request_happens_once_whichever_host_claims() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    let id = request_id(request(&caller, task, "user", "dispatch").await);
 
-    assert!(caller
-        .claim_dispatch_request(id, OTHER_HOST.into())
-        .await
-        .unwrap()
-        .won());
+    assert!(caller.claim_dispatch_request(id).await.unwrap().won());
     let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Provisioning);
     assert!(row.claimed_at.is_some());
 
-    let twice = caller
-        .claim_dispatch_request(id, HOST.into())
-        .await
-        .unwrap();
+    let twice = caller.claim_dispatch_request(id).await.unwrap();
     assert!(!twice.won(), "a redelivered row is claimed exactly once");
 
     let missing = caller
-        .claim_dispatch_request(DispatchRequestId(9999), HOST.into())
+        .claim_dispatch_request(DispatchRequestId(9999))
         .await
         .unwrap();
     assert!(!missing.won());
@@ -318,13 +296,7 @@ async fn report_dispatch_provisioned_records_the_result_on_the_row_and_the_task(
     let (task, id) = provisioning_request(&caller).await;
 
     let outcome = caller
-        .report_dispatch_provisioned(
-            id,
-            HOST.into(),
-            "/repo/.worktrees/1-t".into(),
-            "task-1".into(),
-            false,
-        )
+        .report_dispatch_provisioned(id, "/repo/.worktrees/1-t".into(), "task-1".into(), false)
         .await
         .unwrap();
     assert!(outcome.won(), "{outcome:?}");
@@ -340,7 +312,6 @@ async fn report_dispatch_provisioned_records_the_result_on_the_row_and_the_task(
     assert_eq!(t.status, TaskStatus::Running);
     assert_eq!(t.worktree.as_deref(), Some("/repo/.worktrees/1-t"));
     assert_eq!(t.tmux_window.as_ref().map(|w| w.as_str()), Some("task-1"));
-    assert_eq!(t.host.as_deref(), Some(HOST), "HostTracksWorktree");
 }
 
 /// The host's reused-worktree answer is kept on the row
@@ -355,7 +326,7 @@ async fn report_dispatch_provisioned_records_whether_the_worktree_was_reused() {
     );
 
     caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), true)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), true)
         .await
         .unwrap();
 
@@ -370,7 +341,7 @@ async fn a_repeated_dispatched_report_is_accepted_and_changes_nothing() {
     let (caller, rows, clock) = caller_with_clock();
     let (task, id) = provisioning_request(&caller).await;
     assert!(caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), false)
         .await
         .unwrap()
         .won());
@@ -379,7 +350,7 @@ async fn a_repeated_dispatched_report_is_accepted_and_changes_nothing() {
 
     clock.advance(chrono::Duration::seconds(120));
     let again = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), false)
         .await
         .unwrap();
     assert!(again.won(), "{again:?}");
@@ -387,7 +358,7 @@ async fn a_repeated_dispatched_report_is_accepted_and_changes_nothing() {
     assert_eq!(rows.task(task).unwrap().updated_at, stored.updated_at);
 
     let other = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/other".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/other".into(), "task-1".into(), false)
         .await
         .unwrap();
     assert!(!other.won(), "a different worktree is not a repeat");
@@ -403,7 +374,7 @@ async fn a_dispatched_report_past_the_deadline_is_refused() {
 
     clock.advance(chrono::Duration::seconds(60));
     let late = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), false)
         .await
         .unwrap();
 
@@ -428,7 +399,7 @@ async fn a_new_epic_chain_request_is_refused() {
         .await
         .unwrap();
 
-    match request(&caller, task, HOST, "epic_chain", "").await {
+    match request(&caller, task, "epic_chain", "").await {
         ReducerOutcome::Refused(why) => assert!(why.contains("epic_chain"), "{why}"),
         other => panic!("a new epic_chain request must be refused, got {other:?}"),
     }
@@ -444,20 +415,17 @@ async fn reports_land_from_any_host_on_a_provisioning_row_only() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    let id = request_id(request(&caller, task, "user", "dispatch").await);
 
     let unclaimed = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), false)
         .await
         .unwrap();
     assert!(!unclaimed.won(), "a requested row has not been claimed yet");
 
-    caller
-        .claim_dispatch_request(id, HOST.into())
-        .await
-        .unwrap();
+    caller.claim_dispatch_request(id).await.unwrap();
     let other = caller
-        .report_dispatch_failed(id, OTHER_HOST.into(), "nope".into())
+        .report_dispatch_failed(id, "nope".into())
         .await
         .unwrap();
     assert!(other.won(), "another host's report lands");
@@ -473,7 +441,7 @@ async fn report_dispatch_failed_fails_the_row_and_releases_the_claim() {
     let (task, id) = provisioning_request(&caller).await;
 
     assert!(caller
-        .report_dispatch_failed(id, HOST.into(), "git worktree add failed".into())
+        .report_dispatch_failed(id, "git worktree add failed".into())
         .await
         .unwrap()
         .won());
@@ -492,7 +460,7 @@ async fn report_dispatch_failed_fails_the_row_and_releases_the_claim() {
     assert!(t.last_pre_tool_use_at.is_none());
 
     // Released, so the task can be requested again at once.
-    request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    request_id(request(&caller, task, "user", "dispatch").await);
 }
 
 /// The release is conditional: a task that got a worktree meanwhile is left
@@ -506,7 +474,6 @@ async fn a_failure_does_not_release_a_task_that_moved_on() {
             task,
             bindings::TaskPatch {
                 worktree: Some("/manual".into()),
-                host: Some(HOST.into()),
                 ..blank_task_patch()
             },
             "operator".to_string(),
@@ -515,7 +482,7 @@ async fn a_failure_does_not_release_a_task_that_moved_on() {
         .unwrap();
 
     caller
-        .report_dispatch_failed(id, HOST.into(), "late".into())
+        .report_dispatch_failed(id, "late".into())
         .await
         .unwrap();
 
@@ -543,7 +510,7 @@ async fn the_backstop_fails_an_open_row_and_a_late_report_is_refused() {
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Backlog);
 
     let late = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), false)
         .await
         .unwrap();
     assert!(
@@ -563,7 +530,7 @@ async fn the_backstop_leaves_a_finished_row_alone() {
     let (caller, rows) = caller();
     let (_task, id) = provisioning_request(&caller).await;
     caller
-        .report_dispatch_provisioned(id, HOST.into(), "/w".into(), "task-1".into(), false)
+        .report_dispatch_provisioned(id, "/w".into(), "task-1".into(), false)
         .await
         .unwrap();
 
@@ -590,19 +557,16 @@ async fn fail_interrupted_fails_every_provisioning_row() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let waiting = request_id(request(&caller, waiting_task, HOST, "user", "dispatch").await);
+    let waiting = request_id(request(&caller, waiting_task, "user", "dispatch").await);
     let other_task = caller
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let other = request_id(request(&caller, other_task, OTHER_HOST, "user", "dispatch").await);
-    caller
-        .claim_dispatch_request(other, OTHER_HOST.into())
-        .await
-        .unwrap();
+    let other = request_id(request(&caller, other_task, "user", "dispatch").await);
+    caller.claim_dispatch_request(other).await.unwrap();
 
     assert!(caller
-        .fail_interrupted_dispatch_requests(HOST.into())
+        .fail_interrupted_dispatch_requests()
         .await
         .unwrap()
         .won());
@@ -640,7 +604,7 @@ async fn deleting_a_task_removes_its_request_rows() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let batched_req = request_id(request(&caller, batched, HOST, "user", "dispatch").await);
+    let batched_req = request_id(request(&caller, batched, "user", "dispatch").await);
     // Only a done task may be deleted (`tasks.allium: DeleteTask`): both are
     // moved to done by hand while their requests are still open.
     for task in [single, batched] {
@@ -685,7 +649,7 @@ async fn close_task_fails_an_open_dispatch_request() {
     let (task, id) = provisioning_request(&caller).await;
 
     caller
-        .close_task(task, HOST.into(), "operator".to_string())
+        .close_task(task, "operator".to_string())
         .await
         .unwrap()
         .applied()
@@ -708,7 +672,7 @@ async fn a_new_request_prunes_old_finished_dispatch_rows() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let old = request_id(request(&caller, old_task, HOST, "user", "dispatch").await);
+    let old = request_id(request(&caller, old_task, "user", "dispatch").await);
     assert!(caller.expire_dispatch_request(old).won());
 
     clock.advance(chrono::Duration::days(15));
@@ -716,14 +680,14 @@ async fn a_new_request_prunes_old_finished_dispatch_rows() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let recent = request_id(request(&caller, recent_task, HOST, "user", "dispatch").await);
+    let recent = request_id(request(&caller, recent_task, "user", "dispatch").await);
     assert!(caller.expire_dispatch_request(recent).won());
     clock.advance(chrono::Duration::days(1));
     let next_task = caller
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let next = request_id(request(&caller, next_task, HOST, "user", "dispatch").await);
+    let next = request_id(request(&caller, next_task, "user", "dispatch").await);
 
     assert!(
         rows.dispatch_request(old).unwrap().is_none(),
@@ -748,7 +712,7 @@ async fn request_rows_are_pushed_into_shared_rows_for_the_board() {
         .unwrap();
     changed.borrow_and_update();
 
-    request_id(request(&caller, task, HOST, "user", "research").await);
+    request_id(request(&caller, task, "user", "research").await);
 
     assert!(
         changed.has_changed().unwrap(),
@@ -770,7 +734,7 @@ async fn a_request_records_its_caller_as_requested_by() {
         .await
         .unwrap();
 
-    let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    let id = request_id(request(&caller, task, "user", "dispatch").await);
 
     assert_eq!(rows.dispatch_request(id).unwrap().unwrap().requested_by, ME);
 }
@@ -786,7 +750,7 @@ async fn a_request_for_a_host_another_person_owns_is_written() {
         .await
         .unwrap();
 
-    let outcome = request(&caller, task, "their-host", "user", "dispatch").await;
+    let outcome = request(&caller, task, "user", "dispatch").await;
     assert!(outcome.won(), "{outcome:?}");
     assert_eq!(rows.dispatch_requests().len(), 1);
 }
@@ -801,16 +765,12 @@ async fn claims_and_reports_are_answered_for_a_host_the_caller_does_not_own() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let waiting = request_id(request(&caller, waiting_task, HOST, "user", "dispatch").await);
+    let waiting = request_id(request(&caller, waiting_task, "user", "dispatch").await);
     let caller = caller.with_registered_host(HOST, "beef");
 
+    assert!(caller.claim_dispatch_request(waiting).await.unwrap().won());
     assert!(caller
-        .claim_dispatch_request(waiting, HOST.into())
-        .await
-        .unwrap()
-        .won());
-    assert!(caller
-        .report_dispatch_failed(provisioning, HOST.into(), "x".into())
+        .report_dispatch_failed(provisioning, "x".into())
         .await
         .unwrap()
         .won());
@@ -844,7 +804,7 @@ async fn moving_back_to_backlog_fails_a_waiting_request() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    let id = request_id(request(&caller, task, "user", "dispatch").await);
 
     caller
         .patch_task(task, to_status("backlog"), "operator".to_string())
@@ -858,7 +818,7 @@ async fn moving_back_to_backlog_fails_a_waiting_request() {
         rows.current_agent(task).is_none(),
         "the claim's agent ended"
     );
-    request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    request_id(request(&caller, task, "user", "dispatch").await);
 }
 
 /// A provisioning request stays open on a move back to backlog, so a second
@@ -878,12 +838,12 @@ async fn moving_back_to_backlog_refuses_the_provisioning_report() {
         DispatchRequestState::Provisioning
     );
     assert!(matches!(
-        request(&caller, task, HOST, "user", "dispatch").await,
+        request(&caller, task, "user", "dispatch").await,
         ReducerOutcome::Refused(_)
     ));
 
     let report = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/wt/x".into(), "task-x".into(), false)
+        .report_dispatch_provisioned(id, "/wt/x".into(), "task-x".into(), false)
         .await
         .unwrap();
     assert!(!report.won(), "the report for a backlog task is refused");
@@ -893,7 +853,7 @@ async fn moving_back_to_backlog_refuses_the_provisioning_report() {
     assert_eq!(t.status, TaskStatus::Backlog);
 
     assert!(caller
-        .report_dispatch_failed(id, HOST.into(), "refused".into())
+        .report_dispatch_failed(id, "refused".into())
         .await
         .unwrap()
         .won());
@@ -901,7 +861,7 @@ async fn moving_back_to_backlog_refuses_the_provisioning_report() {
         rows.current_agent(task).is_none(),
         "the claim's agent ended"
     );
-    request_id(request(&caller, task, HOST, "user", "dispatch").await);
+    request_id(request(&caller, task, "user", "dispatch").await);
 }
 
 /// A hand move into done gives up the launch as a move back to backlog does:
@@ -914,7 +874,7 @@ async fn moving_to_done_gives_up_the_launch() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    let waiting_id = request_id(request(&caller, waiting, HOST, "user", "dispatch").await);
+    let waiting_id = request_id(request(&caller, waiting, "user", "dispatch").await);
     let (provisioning, id) = provisioning_request(&caller).await;
     caller
         .patch_task(waiting, to_status("done"), "operator".to_string())
@@ -928,7 +888,7 @@ async fn moving_to_done_gives_up_the_launch() {
     let row = rows.dispatch_request(waiting_id).unwrap().unwrap();
     assert_eq!(row.reason.as_deref(), Some("task moved to done"));
     let report = caller
-        .report_dispatch_provisioned(id, HOST.into(), "/wt/x".into(), "task-x".into(), false)
+        .report_dispatch_provisioned(id, "/wt/x".into(), "task-x".into(), false)
         .await
         .unwrap();
     assert!(!report.won(), "the report for a done task is refused");

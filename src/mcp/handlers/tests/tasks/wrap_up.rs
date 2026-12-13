@@ -61,9 +61,7 @@ async fn create_wrappable_task(db: &Arc<dyn store::TaskStore>) -> crate::models:
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-t")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-t")),
         &crate::models::ChangeActor::Operator,
     )
     .await

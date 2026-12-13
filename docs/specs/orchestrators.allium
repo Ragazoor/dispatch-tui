@@ -21,7 +21,7 @@
 --           own approve or merge); the knowledge base's tools and its
 --           sorting rule (learnings.allium: Curation), of which this spec
 --           says only when the orchestrator curates and what it may do.
--- Dependencies: Epic, Task, Agent, Host, TmuxWindow and core/local_host()
+-- Dependencies: Epic, Task, Agent, Host and TmuxWindow
 --               from core.allium; DispatchRequested and DispatchRequest from
 --               store-split.allium.
 --
@@ -211,8 +211,8 @@
 --     2026-12-13 (docs/adr/0007-one-database-one-user-one-machine.md).
 --     Dispatch assumes one database, one user and one machine, so an epic
 --     has one switch, one orchestrator, one log, one set of notes and one
---     set of waiting items. The host columns stay, written and never
---     compared.
+--     set of waiting items. The host columns stay: new rows write "" and
+--     nothing compares them.
 
 use "./core.allium" as core
 use "./store-split.allium" as split
@@ -341,10 +341,9 @@ config {
 
 -- == The switch ==
 
--- The host on each switch trigger is only written into the row's host
--- column (ADR 0007); no switch rule compares it.
+-- No switch trigger names a host; a new row's host is "" (ADR 0007).
 rule SwitchOrchestratorOn {
-    when: OrchestratorSwitchedOn(epic, host, start_rule?, max_parallel?)
+    when: OrchestratorSwitchedOn(epic, start_rule?, max_parallel?)
 
     requires: orchestration_of(epic) = null
     -- O4. The refusal names the epic that already has one.
@@ -354,7 +353,7 @@ rule SwitchOrchestratorOn {
 
     ensures: core/EpicOrchestration.created(
         epic: epic,
-        host: host,
+        host: "",
         start_rule: if start_rule != null: start_rule else: marked_only,
         max_parallel: max_parallel,
         switched_on_at: now
@@ -373,7 +372,7 @@ rule SwitchOrchestratorOn {
 }
 
 rule ChangeOrchestratorSettings {
-    when: OrchestratorSettingsChanged(epic, host, start_rule?, max_parallel?)
+    when: OrchestratorSettingsChanged(epic, start_rule?, max_parallel?)
 
     requires: orchestration_of(epic) != null
     requires: max_parallel = null or max_parallel >= 0
@@ -396,7 +395,7 @@ rule ChangeOrchestratorSettings {
 }
 
 rule SwitchOrchestratorOff {
-    when: OrchestratorSwitchedOff(epic, host)
+    when: OrchestratorSwitchedOff(epic)
 
     requires: orchestration_of(epic) != null
 
@@ -533,8 +532,6 @@ rule SecondMachinesLeftoversGo {
 rule BoardRunsItsOrchestrators {
     when: core/Tick()
 
-    let host = core/local_host()
-
     -- observability.allium: AnUnreadableRowDrivesNoDestructiveAction. A tick
     -- reads tasks, epics, switches, orchestrators and the ready marks its
     -- prompts show, and its wakes read the waiting items, task changes and
@@ -556,15 +553,14 @@ rule BoardRunsItsOrchestrators {
     -- judged wanted, so the tick plans nothing.
     requires: hide_list_readable()
 
-    -- The board, on its tick, for every orchestrated epic. host is only
-    -- written into a new row.
+    -- The board, on its tick, for every orchestrated epic.
     ensures:
         for orchestration in core/EpicOrchestrations:
             if needs_session(orchestration.epic)
                and not exists core/Orchestrator{orchestration: orchestration}:
                 core/Orchestrator.created(
                     orchestration: orchestration,
-                    host: host,
+                    host: "",
                     name: fresh_agent_name(),
                     tmux_window: null,
                     started_at: null
@@ -662,7 +658,7 @@ rule OrchestratorWindowGone {
     ensures: orchestrator.tmux_window = null
     ensures: orchestrator.session_died = true
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: session, task: null, question: null, trouble: null,
         text: "session died"
     )
@@ -689,7 +685,7 @@ rule StartOrchestratorSession {
         if orchestrator.session_died: orchestrator.restarted_once = true
     ensures: orchestrator.session_died = false
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: session, task: null, question: null, trouble: null,
         text: if resumes_conversation(orchestrator): "session resumed"
               else: "session started"
@@ -767,7 +763,7 @@ rule OrchestratorThatKeepsDyingWaitsForTheOperator {
     requires: not exists core/WaitingItem{epic: orchestrator.epic, task: null, resolved_at: null}
 
     ensures: WaitingItemRaised(
-        epic: orchestrator.epic, host: orchestrator.host, task: null,
+        epic: orchestrator.epic, task: null,
         about: "the orchestrator's session died twice in a row",
         tried: "restarted it once",
         options: [],
@@ -850,7 +846,7 @@ rule EndOrchestratorSession {
     ensures: orchestrator.tmux_window = null
     ensures: orchestrator.session_died = false
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: session, task: null, question: null, trouble: null,
         text: "session ended"
     )
@@ -916,7 +912,7 @@ rule OrchestratorRecordsItsSummary {
     requires: text != ""
 
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: summary, task: null, question: null, trouble: null,
         text: text
     )
@@ -995,11 +991,10 @@ rule OrchestratorStartsATask {
 
     ensures: split/DispatchRequested(
         task: task,
-        requester: orchestrator.host,
         origin: mcp
     )
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: started_task, task: task, question: null, trouble: null,
         text: reason
     )
@@ -1072,9 +1067,9 @@ rule OrchestratorClosesATask {
     requires: core/current_agent(task).tmux_window = null
     requires: not (task.url != null and task.url.url_type = pr and task.external_id = null)
 
-    ensures: split/CloseTaskRequested(task: task, host: orchestrator.host)
+    ensures: split/CloseTaskRequested(task: task)
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: closed_task, task: task, question: null, trouble: null,
         text: reason
     )
@@ -1118,7 +1113,7 @@ rule OrchestratorAnswersAnAgent {
     requires: covering(task) = orchestrator.orchestration
 
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: answered, task: task, question: question, trouble: null,
         text: answer_line(answer, reason)
     )
@@ -1140,7 +1135,7 @@ rule OrchestratorRecordsATroubleAction {
     requires: not already_retried(task, trouble)
 
     ensures: core/OrchestratorLogEntry.created(
-        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        epic: orchestrator.epic, host: "", at: now,
         kind: acted_on_trouble, task: task, question: null,
         trouble: trouble, text: text
     )
@@ -1155,10 +1150,10 @@ rule OrchestratorRecordsATroubleAction {
 }
 
 rule OrchestratorPassesOnToTheOperator {
-    when: WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
+    when: WaitingItemRaised(epic, task?, about, tried, options, recommendation?)
 
     ensures: core/WaitingItem.created(
-        epic: epic, host: host, task: task,
+        epic: epic, host: "", task: task,
         about: about, tried: tried,
         options: options, recommendation: recommendation,
         raised_at: now, answered_at: null, answer_option: null,
@@ -1167,7 +1162,7 @@ rule OrchestratorPassesOnToTheOperator {
         resolved_at: null
     )
     ensures: core/OrchestratorLogEntry.created(
-        epic: epic, host: host, at: now,
+        epic: epic, host: "", at: now,
         kind: passed_on, task: task, question: about, trouble: null,
         text: if recommendation != null: recommendation else: recommended_label(options)
     )
@@ -1201,7 +1196,7 @@ rule OrchestratorPassesOnToTheOperator {
 -- (epic-pane.allium: SendAnswer) or through waiting-item_answer
 -- (mcp-task-tools.allium: AnswerWaitingItemViaMcp).
 rule OperatorAnswersAWaitingItem {
-    when: WaitingItemAnswered(item, option?, text?, by, rule?, writer, machine?)
+    when: WaitingItemAnswered(item, option?, text?, by, rule?, writer)
 
     requires: item.is_open
     requires: not item.is_answered
@@ -1236,9 +1231,7 @@ rule OperatorAnswersAWaitingItem {
         -- AnswerWaitingItemViaMcp); board_orchestrator and
         -- operator_in_board_chat only from the board orchestrator
         -- (board-orchestrator.allium: BoardOrchestratorAnswersAnItem,
-        -- BoardOrchestratorRecordsADialogAnswer). machine is the board
-        -- orchestrator's host, passed and never compared; null on the
-        -- operator's answer.
+        -- BoardOrchestratorRecordsADialogAnswer).
         -- cites_a_rule(rule): it
         -- names general.md or board.md, a line number from 1, and a quoted
         -- text that is not blank (orchestrator-rules.allium:
@@ -1308,11 +1301,11 @@ rule DeletedTaskResolvesItsItems {
 -- == Notes ==
 
 rule WriteEpicNote {
-    when: EpicNoteWritten(epic, host, text)
+    when: EpicNoteWritten(epic, text)
 
     requires: text != ""
 
-    ensures: core/EpicNote.created(epic: epic, host: host, text: text, written_at: now)
+    ensures: core/EpicNote.created(epic: epic, host: "", text: text, written_at: now)
 
     @guidance
         -- What the orchestrator would otherwise carry in its head and repeat
@@ -1370,7 +1363,7 @@ rule TaskEnteringReviewIsLogged {
     ensures:
         for o in core/EpicOrchestrations where covering(task) = o:
             core/OrchestratorLogEntry.created(
-                epic: o.epic, host: o.host, at: now,
+                epic: o.epic, host: "", at: now,
                 kind: review, task: task, question: null, trouble: null,
                 text: "entered review"
             )
@@ -1410,7 +1403,7 @@ rule AgentIsStale {
             AgentPinged(live_orchestrator_for(task), task)
             core/OrchestratorLogEntry.created(
                 epic: live_orchestrator_for(task).epic,
-                host: live_orchestrator_for(task).host, at: now,
+                host: "", at: now,
                 kind: acted_on_trouble, task: task, question: null,
                 trouble: stale, text: "asked the agent for status"
             )
@@ -1435,7 +1428,7 @@ rule StaleAgentDidNotAnswer {
     requires: not exists core/WaitingItem{task: task, resolved_at: null}
 
     ensures: WaitingItemRaised(
-        epic: orchestrator.epic, host: orchestrator.host, task: task,
+        epic: orchestrator.epic, task: task,
         about: "the agent is stale and did not answer",
         tried: "asked it for status",
         options: stale_options(orchestrator, task)
@@ -1461,13 +1454,13 @@ rule AgentCrashed {
         if not already_retried(task, crashed):
             TaskResumeRequested(task)
             core/OrchestratorLogEntry.created(
-                epic: orchestrator.epic, host: orchestrator.host, at: now,
+                epic: orchestrator.epic, host: "", at: now,
                 kind: acted_on_trouble, task: task, question: null,
                 trouble: crashed, text: "resumed the agent after a crash"
             )
         else:
             WaitingItemRaised(
-                epic: orchestrator.epic, host: orchestrator.host, task: task,
+                epic: orchestrator.epic, task: task,
                 about: "the agent crashed again after a resume",
                 tried: "resumed it once",
                 options: crash_options(orchestrator, task)
@@ -1486,7 +1479,7 @@ rule StartFailed {
     ensures:
         if not already_retried(request.task, start_failed):
             core/OrchestratorLogEntry.created(
-                epic: orchestrator.epic, host: orchestrator.host, at: now,
+                epic: orchestrator.epic, host: "", at: now,
                 kind: acted_on_trouble, task: request.task, question: null,
                 trouble: start_failed, text: request.reason
             )
@@ -1495,7 +1488,7 @@ rule StartFailed {
                 "retry after a failed start: " + request.reason)
         else:
             WaitingItemRaised(
-                epic: orchestrator.epic, host: orchestrator.host, task: request.task,
+                epic: orchestrator.epic, task: request.task,
                 about: "the task could not be started",
                 tried: "started it twice",
                 options: start_failed_options(orchestrator, request)
@@ -1519,13 +1512,13 @@ rule WrapUpConflict {
         if not already_retried(task, conflict):
             AgentToldToResolveConflict(orchestrator, task)
             core/OrchestratorLogEntry.created(
-                epic: orchestrator.epic, host: orchestrator.host, at: now,
+                epic: orchestrator.epic, host: "", at: now,
                 kind: acted_on_trouble, task: task, question: null,
                 trouble: conflict, text: "told the agent to resolve the conflict and wrap up again"
             )
         else:
             WaitingItemRaised(
-                epic: orchestrator.epic, host: orchestrator.host, task: task,
+                epic: orchestrator.epic, task: task,
                 about: "the wrap-up hit a conflict again",
                 tried: "told the agent to resolve it once",
                 options: conflict_options(orchestrator, task)
@@ -1552,7 +1545,6 @@ rule LongWaitInReview {
 
     ensures: WaitingItemRaised(
         epic: live_orchestrator_for(task).epic,
-        host: live_orchestrator_for(task).host,
         task: task,
         about: "the task has waited in review",
         tried: "nothing: a review is the operator's",
@@ -1873,15 +1865,15 @@ surface OrchestratorMcpTools {
         OrchestratorSummaryRecorded(orchestrator, text)
         OrchestratorCurates(orchestrator)
         OrchestratorActedOnTrouble(orchestrator, task, trouble, text)
-        WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
+        WaitingItemRaised(epic, task?, about, tried, options, recommendation?)
         -- waiting-item_answer, from the operator's own session; never from
         -- an epic orchestrator or a task agent.
-        WaitingItemAnswered(item, option?, text?, operator, null, writer, null)
+        WaitingItemAnswered(item, option?, text?, operator, null, writer)
         WaitingItemResolved(item)
         -- orchestrator_restart: the epic's orchestrator,
         -- when it is down (OperatorRestartsADownOrchestrator).
         OrchestratorRestartAsked(orchestrator)
-        EpicNoteWritten(epic, host, text)
+        EpicNoteWritten(epic, text)
         EpicNoteChanged(note, text?, done?)
         EpicNoteRemoved(note)
 
@@ -1898,7 +1890,7 @@ surface OrchestratorMcpTools {
     @guarantee OnlyTheOrchestratorWritesItsLog
         -- A start, an answer, a trouble action, an item raised and a summary
         -- write their own log entry, stamped with the calling orchestrator's
-        -- epic and host. The store writes the session entries and the review
+        -- epic. The store writes the session entries and the review
         -- entry itself (TaskEnteringReviewIsLogged). No tool appends a free
         -- line to the log or edits one. The tools are mcp-task-tools.allium's
         -- (OrchestratorMemoryViaMcp).

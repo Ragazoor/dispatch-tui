@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportFeedRequestFailedArgs {
     pub request_id: i64,
-    pub reporter: String,
     pub reason: String,
 }
 
@@ -16,7 +15,6 @@ impl From<ReportFeedRequestFailedArgs> for super::Reducer {
     fn from(args: ReportFeedRequestFailedArgs) -> Self {
         Self::ReportFeedRequestFailed {
             request_id: args.request_id,
-            reporter: args.reporter,
             reason: args.reason,
         }
     }
@@ -37,13 +35,8 @@ pub trait report_feed_request_failed {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`report_feed_request_failed:report_feed_request_failed_then`] to run a callback after the reducer completes.
-    fn report_feed_request_failed(
-        &self,
-        request_id: i64,
-        reporter: String,
-        reason: String,
-    ) -> __sdk::Result<()> {
-        self.report_feed_request_failed_then(request_id, reporter, reason, |_, _| {})
+    fn report_feed_request_failed(&self, request_id: i64, reason: String) -> __sdk::Result<()> {
+        self.report_feed_request_failed_then(request_id, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_feed_request_failed` to run as soon as possible,
@@ -55,7 +48,6 @@ pub trait report_feed_request_failed {
     fn report_feed_request_failed_then(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,7 +60,6 @@ impl report_feed_request_failed for super::RemoteReducers {
     fn report_feed_request_failed_then(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -76,11 +67,7 @@ impl report_feed_request_failed for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp.invoke_reducer_with_callback(
-            ReportFeedRequestFailedArgs {
-                request_id,
-                reporter,
-                reason,
-            },
+            ReportFeedRequestFailedArgs { request_id, reason },
             callback,
         )
     }

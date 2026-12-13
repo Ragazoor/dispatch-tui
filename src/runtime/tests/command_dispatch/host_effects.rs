@@ -99,6 +99,85 @@ async fn dispatch_pr_check_status_if_owned_polls_when_unclaimed() {
     }
 }
 
+/// A task dispatched since the store stopped writing a host reaches the board
+/// with none, and a PR in review on it is still polled: the tick routes it
+/// through the ownership check, which claims the unclaimed poll and runs `gh`
+/// (`pr-workflow.allium: PollPrStatus`).
+#[tokio::test]
+async fn a_newly_dispatched_pr_task_with_no_host_is_polled() {
+    use crate::store::{DispatchRequestStore, RequestDispatchAnswer};
+    let mut h = harness(MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"OPEN\nAPPROVED\n"),
+    ]))
+    .await;
+    let task =
+        h.db.create_task(
+            crate::store::CreateTaskRequest::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let RequestDispatchAnswer::Requested(request) =
+        h.db.request_dispatch(
+            task,
+            crate::models::DispatchOrigin::User,
+            Some(crate::models::DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("the request was refused");
+    };
+    assert!(h.db.claim_dispatch_request(request).await.unwrap());
+    assert!(h
+        .db
+        .report_dispatch_provisioned(
+            request,
+            "/repo/.worktrees/1-t",
+            &crate::models::TmuxWindow::legacy_for_task(task),
+            false,
+        )
+        .await
+        .unwrap());
+    let pr = crate::models::TaskUrl::new(
+        "https://github.com/org/repo/pull/42",
+        crate::models::UrlType::Pr,
+    );
+    h.db.patch_task(
+        task,
+        &crate::models::TaskPatch::new()
+            .status(crate::models::TaskStatus::Review)
+            .url(Some(&pr)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    let tasks = h.db.list_all().await;
+    assert_eq!(
+        tasks.iter().find(|t| t.id == task).unwrap().host,
+        None,
+        "a dispatch writes no host"
+    );
+
+    let mut app = App::new(tasks);
+    let poll = app
+        .update(Message::System(crate::tui::messages::SystemMessage::Tick))
+        .into_iter()
+        .find(|c| matches!(c, Command::Pr(_)))
+        .expect("the tick polls the PR");
+    assert!(
+        matches!(poll, Command::Pr(PrCommand::CheckStatusIfOwned { id, .. }) if id == task),
+        "got {poll:?}"
+    );
+    h.dispatch(poll).await;
+
+    match h.next_msg().await {
+        Message::Pr(crate::tui::messages::PrMessage::ReviewState(id)) => assert_eq!(id, task),
+        other => panic!("expected a PR review state, got {other:?}"),
+    }
+}
+
 // --- FeedCommand -------------------------------------------------------
 
 #[tokio::test]

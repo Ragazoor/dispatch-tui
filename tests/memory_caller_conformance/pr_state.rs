@@ -91,11 +91,11 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
             let mem = &mem;
             async move {
                 let r = real
-                    .report_pr_status(task, "host-a".into(), state.into(), decision.into())
+                    .report_pr_status(task, state.into(), decision.into())
                     .await
                     .unwrap();
                 let m = mem
-                    .report_pr_status(task, "host-a".into(), state.into(), decision.into())
+                    .report_pr_status(task, state.into(), decision.into())
                     .await
                     .unwrap();
                 match (r, m) {
@@ -125,7 +125,7 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
 
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             assert!(caller
-                .report_pr_unreadable(task, "host-a".into(), "no access".into())
+                .report_pr_unreadable(task, "no access".into())
                 .await
                 .unwrap()
                 .won());

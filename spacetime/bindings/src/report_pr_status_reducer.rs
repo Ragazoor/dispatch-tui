@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportPrStatusArgs {
     pub task_id: i64,
-    pub host: String,
     pub state: String,
     pub review_decision: String,
 }
@@ -17,7 +16,6 @@ impl From<ReportPrStatusArgs> for super::Reducer {
     fn from(args: ReportPrStatusArgs) -> Self {
         Self::ReportPrStatus {
             task_id: args.task_id,
-            host: args.host,
             state: args.state,
             review_decision: args.review_decision,
         }
@@ -42,11 +40,10 @@ pub trait report_pr_status {
     fn report_pr_status(
         &self,
         task_id: i64,
-        host: String,
         state: String,
         review_decision: String,
     ) -> __sdk::Result<()> {
-        self.report_pr_status_then(task_id, host, state, review_decision, |_, _| {})
+        self.report_pr_status_then(task_id, state, review_decision, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_pr_status` to run as soon as possible,
@@ -58,7 +55,6 @@ pub trait report_pr_status {
     fn report_pr_status_then(
         &self,
         task_id: i64,
-        host: String,
         state: String,
         review_decision: String,
 
@@ -72,7 +68,6 @@ impl report_pr_status for super::RemoteReducers {
     fn report_pr_status_then(
         &self,
         task_id: i64,
-        host: String,
         state: String,
         review_decision: String,
 
@@ -83,7 +78,6 @@ impl report_pr_status for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             ReportPrStatusArgs {
                 task_id,
-                host,
                 state,
                 review_decision,
             },

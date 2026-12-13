@@ -178,10 +178,7 @@ async fn request_dispatch_writes_a_row_naming_this_host_and_provisions_nothing()
 
     let row = fx.row(id).await;
     assert_eq!(row.task_id, task.id);
-    assert_eq!(
-        row.host, HOST,
-        "a request is always provisioned by its requester"
-    );
+    assert_eq!(row.host, "", "a new row names no host");
     assert_eq!(row.origin, DispatchOrigin::User);
     assert_eq!(row.mode, DispatchMode::Dispatch);
     assert_eq!(row.state, DispatchRequestState::Requested);
@@ -305,7 +302,6 @@ async fn serve_claims_provisions_and_reports_dispatched() {
         stored.tmux_window.as_ref().map(|w| w.as_str()),
         Some(result.tmux_window.as_str())
     );
-    assert_eq!(stored.host.as_deref(), Some(HOST), "HostTracksWorktree");
 }
 
 /// D3: the mode is read from the row, never re-derived. A plain task whose row
@@ -389,12 +385,7 @@ async fn serve_provisions_nothing_when_its_claim_is_refused() {
         .unwrap(),
     );
     let stale_copy = fx.row(id).await;
-    assert!(fx
-        .caller
-        .claim_dispatch_request(id, HOST.into())
-        .await
-        .unwrap()
-        .won());
+    assert!(fx.caller.claim_dispatch_request(id).await.unwrap().won());
 
     let outcome = svc.serve_dispatch_request(stale_copy).await;
 

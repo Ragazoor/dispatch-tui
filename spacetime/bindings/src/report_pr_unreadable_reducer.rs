@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportPrUnreadableArgs {
     pub task_id: i64,
-    pub host: String,
     pub reason: String,
 }
 
@@ -16,7 +15,6 @@ impl From<ReportPrUnreadableArgs> for super::Reducer {
     fn from(args: ReportPrUnreadableArgs) -> Self {
         Self::ReportPrUnreadable {
             task_id: args.task_id,
-            host: args.host,
             reason: args.reason,
         }
     }
@@ -37,13 +35,8 @@ pub trait report_pr_unreadable {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`report_pr_unreadable:report_pr_unreadable_then`] to run a callback after the reducer completes.
-    fn report_pr_unreadable(
-        &self,
-        task_id: i64,
-        host: String,
-        reason: String,
-    ) -> __sdk::Result<()> {
-        self.report_pr_unreadable_then(task_id, host, reason, |_, _| {})
+    fn report_pr_unreadable(&self, task_id: i64, reason: String) -> __sdk::Result<()> {
+        self.report_pr_unreadable_then(task_id, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_pr_unreadable` to run as soon as possible,
@@ -55,7 +48,6 @@ pub trait report_pr_unreadable {
     fn report_pr_unreadable_then(
         &self,
         task_id: i64,
-        host: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,20 +60,13 @@ impl report_pr_unreadable for super::RemoteReducers {
     fn report_pr_unreadable_then(
         &self,
         task_id: i64,
-        host: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp.invoke_reducer_with_callback(
-            ReportPrUnreadableArgs {
-                task_id,
-                host,
-                reason,
-            },
-            callback,
-        )
+        self.imp
+            .invoke_reducer_with_callback(ReportPrUnreadableArgs { task_id, reason }, callback)
     }
 }

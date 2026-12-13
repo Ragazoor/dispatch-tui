@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ReportSessionRequestFailedArgs {
     pub request_id: i64,
-    pub reporter: String,
     pub reason: String,
     pub conflict: bool,
 }
@@ -17,7 +16,6 @@ impl From<ReportSessionRequestFailedArgs> for super::Reducer {
     fn from(args: ReportSessionRequestFailedArgs) -> Self {
         Self::ReportSessionRequestFailed {
             request_id: args.request_id,
-            reporter: args.reporter,
             reason: args.reason,
             conflict: args.conflict,
         }
@@ -42,11 +40,10 @@ pub trait report_session_request_failed {
     fn report_session_request_failed(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
         conflict: bool,
     ) -> __sdk::Result<()> {
-        self.report_session_request_failed_then(request_id, reporter, reason, conflict, |_, _| {})
+        self.report_session_request_failed_then(request_id, reason, conflict, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_session_request_failed` to run as soon as possible,
@@ -58,7 +55,6 @@ pub trait report_session_request_failed {
     fn report_session_request_failed_then(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
         conflict: bool,
 
@@ -72,7 +68,6 @@ impl report_session_request_failed for super::RemoteReducers {
     fn report_session_request_failed_then(
         &self,
         request_id: i64,
-        reporter: String,
         reason: String,
         conflict: bool,
 
@@ -83,7 +78,6 @@ impl report_session_request_failed for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             ReportSessionRequestFailedArgs {
                 request_id,
-                reporter,
                 reason,
                 conflict,
             },

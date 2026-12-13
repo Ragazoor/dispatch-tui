@@ -76,19 +76,12 @@ impl MemoryReducerCaller {
     pub(super) fn apply_request_wrap_up(
         &self,
         task: TaskId,
-        host: String,
         action: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.request_wrap_up_body(task.0, &host, &action))
+        outcome(self.request_wrap_up_body(task.0, &action))
     }
 
-    fn request_wrap_up_body(
-        &self,
-        task_id: i64,
-        host: &str,
-        action: &str,
-    ) -> Result<Vec<i64>, String> {
-        module::require_named_host(host)?;
+    fn request_wrap_up_body(&self, task_id: i64, action: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         module::validate_wrap_up_action(action)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
@@ -100,7 +93,7 @@ impl MemoryReducerCaller {
             &mut tables,
             module::SessionRequest {
                 requested_by: self.sender.clone(),
-                ..module::new_wrap_up_request(task_id, host, action, &self.now())?
+                ..module::new_wrap_up_request(task_id, action, &self.now())?
             },
         );
         Ok(vec![id])
@@ -109,13 +102,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_claim_session_request(
         &self,
         id: SessionRequestId,
-        host: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.claim_session_request_body(id.0, &host))
+        outcome(self.claim_session_request_body(id.0))
     }
 
-    fn claim_session_request_body(&self, id: i64, host: &str) -> Result<Vec<i64>, String> {
-        module::require_named_host(host)?;
+    fn claim_session_request_body(&self, id: i64) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
         let stamp = self.now();
@@ -133,17 +124,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_session_request_done(
         &self,
         id: SessionRequestId,
-        reporter: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.report_session_request_done_body(id.0, &reporter))
+        outcome(self.report_session_request_done_body(id.0))
     }
 
-    fn report_session_request_done_body(
-        &self,
-        id: i64,
-        reporter: &str,
-    ) -> Result<Vec<i64>, String> {
-        module::require_named_host(reporter)?;
+    fn report_session_request_done_body(&self, id: i64) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
         if module::session_report_is_repeat(&row) {
@@ -159,21 +144,18 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_session_request_failed(
         &self,
         id: SessionRequestId,
-        reporter: String,
         reason: String,
         conflict: bool,
     ) -> Result<ReducerOutcome> {
-        outcome(self.report_session_request_failed_body(id.0, &reporter, &reason, conflict))
+        outcome(self.report_session_request_failed_body(id.0, &reason, conflict))
     }
 
     fn report_session_request_failed_body(
         &self,
         id: i64,
-        reporter: &str,
         reason: &str,
         conflict: bool,
     ) -> Result<Vec<i64>, String> {
-        module::require_named_host(reporter)?;
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
         module::validate_session_report(&row)?;
@@ -271,22 +253,17 @@ impl MemoryReducerCaller {
         Ok(vec![id])
     }
 
-    pub(super) fn apply_close_task(
-        &self,
-        task: TaskId,
-        host: String,
-        actor: String,
-    ) -> Result<ReducerOutcome> {
-        outcome(self.close_task_body(task.0, &host, &actor))
+    pub(super) fn apply_close_task(&self, task: TaskId, actor: String) -> Result<ReducerOutcome> {
+        outcome(self.close_task_body(task.0, &actor))
     }
 
     /// Mirrors the module's `close_task` (`RequestCloseTask`): fail the open
     /// session request, apply the Done close, respawn a phoenix task, roll the
     /// epic up and write the close row when there is host work and its host is
     /// the caller's own. One transaction, which the held lock stands for.
-    fn close_task_body(&self, task_id: i64, host: &str, actor: &str) -> Result<Vec<i64>, String> {
+    fn close_task_body(&self, task_id: i64, actor: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
-        self.close_task_locked(&mut tables, task_id, host, actor)
+        self.close_task_locked(&mut tables, task_id, actor)
     }
 
     /// `close_task_body` under a lock the caller already holds, so a reducer
@@ -295,7 +272,6 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         task_id: i64,
-        host: &str,
         actor: &str,
     ) -> Result<Vec<i64>, String> {
         module::validate_actor(&*tables, actor)?;
@@ -318,7 +294,7 @@ impl MemoryReducerCaller {
         module::close_agent_session(&mut self.agent_store(tables), task_id);
         self.recalculate_epic_chain(tables, epic_id);
 
-        self.request_close_teardown(tables, &task, &window, host, &stamp)?;
+        self.request_close_teardown(tables, &task, &window, &stamp)?;
         Ok(vec![])
     }
 
@@ -344,10 +320,9 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         task: &module::Task,
         window: &str,
-        host: &str,
         stamp: &str,
     ) -> Result<(), String> {
-        let row = module::new_close_request(task, window, host, stamp)?;
+        let row = module::new_close_request(task, window, stamp)?;
         if module::close_has_host_work(task, window) {
             self.fail_open_session_requests_for_close(tables, task.id);
             self.write_session_request(
@@ -367,7 +342,6 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         task_id: i64,
-        call_host: Option<&str>,
     ) -> Result<bool, String> {
         let window = module::session_window(&self.agent_store(tables), task_id);
         if window.is_empty() {
@@ -376,11 +350,8 @@ impl MemoryReducerCaller {
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Ok(false);
         };
-        let Some(host) = module::window_release_host(&task.host, call_host) else {
-            return Ok(false);
-        };
         module::close_agent_session(&mut self.agent_store(tables), task_id);
-        self.request_close_teardown(tables, &task, &window, host, &self.now())?;
+        self.request_close_teardown(tables, &task, &window, &self.now())?;
         Ok(true)
     }
 
@@ -398,15 +369,11 @@ impl MemoryReducerCaller {
         self.write_task(tables, successor, &actor).is_ok()
     }
 
-    pub(super) fn apply_fail_interrupted_session_requests(
-        &self,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        outcome(self.fail_interrupted_session_requests_body(&host))
+    pub(super) fn apply_fail_interrupted_session_requests(&self) -> Result<ReducerOutcome> {
+        outcome(self.fail_interrupted_session_requests_body())
     }
 
-    fn fail_interrupted_session_requests_body(&self, host: &str) -> Result<Vec<i64>, String> {
-        module::require_named_host(host)?;
+    fn fail_interrupted_session_requests_body(&self) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         let rows = module::StoreReads::all_session_requests(&*tables);
         for row in module::interrupted_session_requests(rows) {

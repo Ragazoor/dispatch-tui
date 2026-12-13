@@ -11,12 +11,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_board_switch_orchestrator_on(
         &self,
         epic_id: i64,
-        host: String,
         reason: String,
         limit_full: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_board_switch_on(&*tables, epic_id, &host, &reason, limit_full) {
+        match module::check_board_switch_on(&*tables, epic_id, &reason, limit_full) {
             Ok(write) => {
                 self.write_board_switch(&mut tables, write);
                 Ok(ReducerOutcome::Applied(vec![]))
@@ -28,12 +27,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_board_switch_orchestrator_off(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_board_switch_off(&*tables, epic_id, &host, restructure, &reason) {
+        match module::check_board_switch_off(&*tables, epic_id, restructure, &reason) {
             Ok(write) => {
                 self.write_board_switch(&mut tables, write);
                 Ok(ReducerOutcome::Applied(vec![]))
@@ -42,13 +40,9 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_board_restart_orchestrator(
-        &self,
-        id: i64,
-        host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_board_restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_board_restart_orchestrator(&*tables, id, &host) {
+        match module::check_board_restart_orchestrator(&*tables, id) {
             Ok((row, entry)) => {
                 self.write_orchestrator(&mut tables, row);
                 self.insert_board_log(&mut tables, entry);
@@ -58,11 +52,7 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_board_resolve_down_item(
-        &self,
-        id: i64,
-        _host: String,
-    ) -> Result<ReducerOutcome> {
+    pub(super) fn apply_board_resolve_down_item(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_board_resolve_down_item(&*tables, id) {
             Ok((item, row)) => {

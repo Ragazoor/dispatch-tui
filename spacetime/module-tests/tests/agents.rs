@@ -62,7 +62,6 @@ fn dispatch(store: &Store, task: i64, mode: &str) -> Result<(), String> {
         request_dispatch(
             ctx,
             task,
-            HOST_A.into(),
             "user".into(),
             mode.into(),
             "operator".to_string(),
@@ -84,7 +83,7 @@ fn open_request(store: &Store, task: i64) -> i64 {
 fn claim(store: &Store, request: i64) {
     store
         .call("alice", |ctx| {
-            claim_dispatch_request(ctx, request, HOST_A.into())
+            claim_dispatch_request(ctx, request)
         })
         .expect("claim");
 }
@@ -95,7 +94,6 @@ fn report_provisioned(store: &Store, request: i64, task: i64) {
             report_dispatch_provisioned(
                 ctx,
                 request,
-                HOST_A.into(),
                 format!("/wt/{task}-t"),
                 format!("task-{task}"),
                 false,
@@ -199,7 +197,7 @@ fn a_dispatch_starts_a_named_agent_that_holds_the_window() {
     dispatch(&store, id, "research").expect("request_dispatch");
     assert_eq!(current_count(&store, id), 1);
     let agent = current_agent(&store, id);
-    assert_eq!(agent.host, HOST_A);
+    assert_eq!(agent.host, "");
     assert_eq!(agent.start_mode, "research");
     assert_eq!(agent.tmux_window, "");
     assert_eq!(agent.name, name, "the assigned agent runs the work");
@@ -240,7 +238,7 @@ fn a_failed_launch_ends_the_agent() {
 
     store
         .call("alice", |ctx| {
-            report_dispatch_failed(ctx, request, HOST_A.into(), "boom".into())
+            report_dispatch_failed(ctx, request, "boom".into())
         })
         .expect("report_dispatch_failed");
 
@@ -264,7 +262,6 @@ fn clearing_the_worktree_ends_the_agent_and_the_relaunch_starts_another() {
         TaskPatch {
             worktree: Some(String::new()),
             tmux_window: Some(String::new()),
-            host: Some(String::new()),
             ..TaskPatch::default()
         },
     )

@@ -146,7 +146,6 @@ fn an_empty_patch_names_no_field() {
     assert_eq!(empty.title, None);
     assert_eq!(empty.status, None);
     assert_eq!(empty.sub_status, None);
-    assert_eq!(empty.host, None);
     assert_eq!(empty.completed_at, None);
     assert_eq!(empty.auto_run_plan, None);
     assert_eq!(empty.phoenix, None);
@@ -283,7 +282,6 @@ fn a_cleared_field_uses_the_sentinel_the_snapshot_declares() {
             .external_id(None)
             .wrap_up_mode(None)
             .url(None)
-            .host(None)
             .completed_at(None)
             .last_pre_tool_use_at(None)
             .last_notification_at(None)
@@ -299,7 +297,6 @@ fn a_cleared_field_uses_the_sentinel_the_snapshot_declares() {
         ("wrap_up_mode", cleared.wrap_up_mode.clone()),
         ("url", cleared.url.clone()),
         ("url_type", cleared.url_type.clone()),
-        ("host", cleared.host.clone()),
         ("completed_at", cleared.completed_at.clone()),
         ("last_pre_tool_use_at", cleared.last_pre_tool_use_at.clone()),
         ("last_notification_at", cleared.last_notification_at.clone()),

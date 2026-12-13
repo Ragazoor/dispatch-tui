@@ -119,7 +119,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
         wait_for!(rows_real.bookmarked_task_ids() == vec![task]);
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
-                .report_pr_status(task, "host-a".into(), "MERGED".into(), String::new())
+                .report_pr_status(task, "MERGED".into(), String::new())
                 .await
                 .unwrap()
                 .applied()
@@ -190,7 +190,6 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
                     live,
                     None,
                     String::new(),
-                    "host-a".into(),
                     retitle("after"),
                     identity.clone(),
                     Some(true),
@@ -216,7 +215,6 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
                     live,
                     None,
                     String::new(),
-                    "host-a".into(),
                     bindings::TaskPatch {
                         status: Some("done".into()),
                         title: Some("never".into()),

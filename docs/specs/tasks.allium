@@ -603,7 +603,7 @@ rule CreateQuickTask {
         -- quick mode, which the module never derives on its own, so the
         -- host's provisioning launches the quick-dispatch agent
         -- (dispatch.allium: ProvisionDispatch).
-        split/DispatchRequested(task: task, requester: core/local_host(), origin: quick, mode: quick)
+        split/DispatchRequested(task: task, origin: quick, mode: quick)
 
     @guidance
         -- Reached only through QuickDispatchTrustGate, i.e. once the repo
@@ -738,13 +738,7 @@ rule MoveTaskBackward {
         -- PendingStopOnlyWhileRunning invariant.
         -- sub_status is always reset to the default for the new status.
         -- The worktree is preserved so the task can be resumed later
-        -- via ResumeTask. Its host is preserved with it, and must be: a
-        -- backlog task that kept its worktree kept a directory on one
-        -- specific machine's disk, and core/Task's HostTracksWorktree
-        -- invariant pairs the two fields in both directions. This rule is the
-        -- reason "backlog tasks are unowned" is false — see that invariant's
-        -- comment, which states the point at length because the wrong reading
-        -- is the intuitive one.
+        -- via ResumeTask.
         -- A move back to backlog while the task's dispatch is still in flight
         -- gives up that launch: the task holds no window yet, so this rule
         -- kills none, and the store cancels the request instead — at once if
@@ -2126,9 +2120,8 @@ rule DeleteTask {
         --
         -- The delete is GATED on the teardown (TaskTeardown:
         -- WorktreeReleaseIsGated): if the worktree could not be removed, the
-        -- row is NOT deleted. The task stays in done and keeps its worktree,
-        -- host and tmux pointers (core/Task: HostTracksWorktree — the
-        -- directory is still on this machine's disk), the failure is surfaced
+        -- row is NOT deleted. The task stays in done and keeps its worktree
+        -- and tmux pointers (the directory is still on disk), the failure is surfaced
         -- and logged at ERROR, and pressing delete again retries. A task with
         -- no worktree has nothing to release, so it is deleted whatever the
         -- teardown reports; a window-only row still gets its window killed
@@ -2810,7 +2803,7 @@ rule PatchTaskNeverMovesAnEpic {
 }
 
 rule OrchestratorMoveKeepsAWorkingAgent {
-    when: TaskUpdateRequested(task, epic?, patch, host)
+    when: TaskUpdateRequested(task, epic?, patch)
 
     -- write_actor() is a black box: the actor the write names
     -- (ActorOfAClientWrite).
@@ -2843,9 +2836,8 @@ rule OrchestratorMoveKeepsAWorkingAgent {
 }
 
 rule UpdateTaskIsOneTransaction {
-    -- host is the calling board's own host; store-split.allium's
-    -- UpdateTaskDoneWritesACloseRow reads it from the same call.
-    when: TaskUpdateRequested(task, epic?, patch, host)
+    -- store-split.allium's UpdateTaskDoneWritesACloseRow reads the same call.
+    when: TaskUpdateRequested(task, epic?, patch)
 
     -- The board's update of a task (relink and field patch) is ONE reducer,
     -- update_task, so it cannot half-apply and does not depend on the board's
@@ -3043,7 +3035,7 @@ surface Board {
 
     @guarantee ABoardWriteLeavesThePointersAlone
         -- A board write (a reorder, a detach, an epic move, a lifecycle move,
-        -- a window that went away) writes task.worktree, task.host and
+        -- a window that went away) writes task.worktree and
         -- current_agent(task).tmux_window only when the operation means to.
         -- The board's copy of a task can be stale: a reorder pressed before
         -- the provisioned report reached this board sees no worktree, and
@@ -3051,7 +3043,7 @@ surface Board {
         -- end the task's agent (agents.allium: EndAgentWhenWorktreeGoes). So
         -- an absent value on the board's copy means "do not touch", never
         -- "clear". The operations that do mean to clear say so: RetryFresh
-        -- releases the worktree (its host and window with it), and a
+        -- releases the worktree (its window with it), and a
         -- detach, a window-gone or a crash clears the window only.
 
     @guarantee AWindowReleaseWritesNoStatus
@@ -3115,6 +3107,6 @@ surface TaskWriteReducers {
         SubStatusBatchPatched(updates)
         TaskPatchRequested(task, patch)
         TaskInsertRequested(written)
-        TaskUpdateRequested(task, epic?, patch, host)
+        TaskUpdateRequested(task, epic?, patch)
 }
 

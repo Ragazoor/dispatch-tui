@@ -85,7 +85,6 @@ pub(super) fn orchestrator_app(
 ) -> App {
     let mut app = App::new(tasks);
     app.board.epics = epics;
-    app.set_local_host_id(HERE.to_string());
     refresh(&mut app, board);
     cycle_lens_to(&mut app, Lens::Orchestrators);
     app
@@ -670,7 +669,6 @@ fn x_deletes_the_card_not_a_selection_from_flat() {
         make_task(2, TaskStatus::Done),
     ]);
     app.board.epics = vec![make_epic(10)];
-    app.set_local_host_id(HERE.to_string());
     refresh(&mut app, on_ten());
     app.update(Message::Task(
         crate::tui::messages::TaskMessage::ToggleSelect(TaskId(2)),
@@ -693,7 +691,6 @@ fn x_deletes_the_card_not_a_selection_from_flat() {
 fn a_selection_from_flat_is_kept_but_not_acted_on_in_the_orchestrator_view() {
     let mut app = App::new(vec![epic_task(1, 10, TaskStatus::Running)]);
     app.board.epics = vec![make_epic(10)];
-    app.set_local_host_id(HERE.to_string());
     refresh(&mut app, on_ten());
     app.update(Message::Task(
         crate::tui::messages::TaskMessage::ToggleSelect(TaskId(1)),

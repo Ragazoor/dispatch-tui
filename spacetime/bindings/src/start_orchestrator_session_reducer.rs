@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct StartOrchestratorSessionArgs {
     pub id: i64,
-    pub host: String,
     pub resumed: bool,
 }
 
@@ -16,7 +15,6 @@ impl From<StartOrchestratorSessionArgs> for super::Reducer {
     fn from(args: StartOrchestratorSessionArgs) -> Self {
         Self::StartOrchestratorSession {
             id: args.id,
-            host: args.host,
             resumed: args.resumed,
         }
     }
@@ -37,13 +35,8 @@ pub trait start_orchestrator_session {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`start_orchestrator_session:start_orchestrator_session_then`] to run a callback after the reducer completes.
-    fn start_orchestrator_session(
-        &self,
-        id: i64,
-        host: String,
-        resumed: bool,
-    ) -> __sdk::Result<()> {
-        self.start_orchestrator_session_then(id, host, resumed, |_, _| {})
+    fn start_orchestrator_session(&self, id: i64, resumed: bool) -> __sdk::Result<()> {
+        self.start_orchestrator_session_then(id, resumed, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `start_orchestrator_session` to run as soon as possible,
@@ -55,7 +48,6 @@ pub trait start_orchestrator_session {
     fn start_orchestrator_session_then(
         &self,
         id: i64,
-        host: String,
         resumed: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,16 +60,13 @@ impl start_orchestrator_session for super::RemoteReducers {
     fn start_orchestrator_session_then(
         &self,
         id: i64,
-        host: String,
         resumed: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp.invoke_reducer_with_callback(
-            StartOrchestratorSessionArgs { id, host, resumed },
-            callback,
-        )
+        self.imp
+            .invoke_reducer_with_callback(StartOrchestratorSessionArgs { id, resumed }, callback)
     }
 }

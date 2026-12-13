@@ -64,7 +64,6 @@ async fn wrap_up_accepts_running_blocked_task() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-my-task"))
             .sub_status(crate::models::SubStatus::NeedsInput),
         &crate::models::ChangeActor::Operator,
@@ -106,9 +105,7 @@ async fn wrap_up_accepts_running_active_task() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-t")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-t")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -152,9 +149,7 @@ async fn wrap_up_rebase_response_demands_exit_session_imperatively() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-t")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-t")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -252,9 +247,7 @@ async fn wrap_up_invalid_action() {
         .db_write()
         .patch_task(
             task_id,
-            &store::TaskPatch::new()
-                .host(Some(crate::store::MEMORY_HOST_ID))
-                .worktree(Some("/repo/.worktrees/1-t")),
+            &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-t")),
             &crate::models::ChangeActor::Operator,
         )
         .await
@@ -289,9 +282,7 @@ async fn wrap_up_rebase_returns_started() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-my-task")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-my-task")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -382,7 +373,6 @@ async fn wrap_up_done_returns_exit_token() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t"))
             .tmux_window(Some(&test_tmux_window("task-1"))),
         &crate::models::ChangeActor::Operator,
@@ -455,9 +445,7 @@ async fn wrap_up_pr_defers_review_and_url_to_exit_session() {
         .db_write()
         .patch_task(
             task_id,
-            &store::TaskPatch::new()
-                .host(Some(crate::store::MEMORY_HOST_ID))
-                .worktree(Some("/repo/.worktrees/1-pr-task")),
+            &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-pr-task")),
             &crate::models::ChangeActor::Operator,
         )
         .await
@@ -520,9 +508,7 @@ async fn wrap_up_pr_response_contains_token_and_no_retro_instruction() {
         .db_write()
         .patch_task(
             task_id,
-            &store::TaskPatch::new()
-                .host(Some(crate::store::MEMORY_HOST_ID))
-                .worktree(Some("/repo/.worktrees/1-t")),
+            &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-t")),
             &crate::models::ChangeActor::Operator,
         )
         .await
@@ -661,9 +647,7 @@ async fn wrap_up_rebase_conflict_returns_error() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-conflict-task")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-conflict-task")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -714,9 +698,7 @@ async fn wrap_up_rebase_dirty_primary_worktree_returns_error() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-dirty-primary-task")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-dirty-primary-task")),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -778,9 +760,7 @@ async fn wrap_up_rebase_not_on_main_returns_error() {
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new()
-            .host(Some(crate::store::MEMORY_HOST_ID))
-            .worktree(Some("/repo/.worktrees/1-wrong-branch")),
+        &store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-wrong-branch")),
         &crate::models::ChangeActor::Operator,
     )
     .await

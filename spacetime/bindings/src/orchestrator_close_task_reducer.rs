@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct OrchestratorCloseTaskArgs {
     pub task_id: i64,
-    pub host: String,
     pub name: String,
     pub reason: String,
 }
@@ -17,7 +16,6 @@ impl From<OrchestratorCloseTaskArgs> for super::Reducer {
     fn from(args: OrchestratorCloseTaskArgs) -> Self {
         Self::OrchestratorCloseTask {
             task_id: args.task_id,
-            host: args.host,
             name: args.name,
             reason: args.reason,
         }
@@ -42,11 +40,10 @@ pub trait orchestrator_close_task {
     fn orchestrator_close_task(
         &self,
         task_id: i64,
-        host: String,
         name: String,
         reason: String,
     ) -> __sdk::Result<()> {
-        self.orchestrator_close_task_then(task_id, host, name, reason, |_, _| {})
+        self.orchestrator_close_task_then(task_id, name, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `orchestrator_close_task` to run as soon as possible,
@@ -58,7 +55,6 @@ pub trait orchestrator_close_task {
     fn orchestrator_close_task_then(
         &self,
         task_id: i64,
-        host: String,
         name: String,
         reason: String,
 
@@ -72,7 +68,6 @@ impl orchestrator_close_task for super::RemoteReducers {
     fn orchestrator_close_task_then(
         &self,
         task_id: i64,
-        host: String,
         name: String,
         reason: String,
 
@@ -83,7 +78,6 @@ impl orchestrator_close_task for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             OrchestratorCloseTaskArgs {
                 task_id,
-                host,
                 name,
                 reason,
             },

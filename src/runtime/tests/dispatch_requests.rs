@@ -174,7 +174,7 @@ async fn the_dispatch_key_requests_and_provisions_nothing_inline() {
     .await;
 
     let row = r.request_for(task.id).await;
-    assert_eq!(row.host, crate::store::MEMORY_HOST_ID);
+    assert_eq!(row.host, "", "a new row names no host");
     assert_eq!(row.origin, DispatchOrigin::User);
     assert_eq!(row.mode, DispatchMode::Dispatch);
     assert_eq!(
@@ -431,7 +431,6 @@ async fn the_host_serves_requested_rows_whatever_their_host() {
         .caller
         .request_dispatch(
             theirs.id,
-            "other-host".into(),
             "user".into(),
             "dispatch".into(),
             "operator".to_string(),
@@ -575,7 +574,7 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
     // The previous board claimed it, then died mid-provision.
     assert!(r
         .caller
-        .claim_dispatch_request(interrupted_req, crate::store::MEMORY_HOST_ID.into())
+        .claim_dispatch_request(interrupted_req)
         .await
         .unwrap()
         .won());
@@ -711,21 +710,13 @@ mod bootstrap {
         );
         let task =
             ready(caller.create_task(stamped_task("Interrupted"), "operator".to_string())).unwrap();
-        ready(caller.request_dispatch(
-            task,
-            host.into(),
-            "user".into(),
-            String::new(),
-            "operator".to_string(),
-        ))
-        .unwrap()
-        .applied()
-        .unwrap();
-        assert!(
-            ready(caller.claim_dispatch_request(DispatchRequestId(1), host.into()))
-                .unwrap()
-                .won()
-        );
+        ready(caller.request_dispatch(task, "user".into(), String::new(), "operator".to_string()))
+            .unwrap()
+            .applied()
+            .unwrap();
+        assert!(ready(caller.claim_dispatch_request(DispatchRequestId(1)))
+            .unwrap()
+            .won());
         let settled_identity = Arc::new(sy::SettledIdentity::default());
         settled_identity.settle("c0ffee");
         let reducer_caller: Arc<dyn sy::ReducerCaller> = caller;

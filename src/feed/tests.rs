@@ -330,17 +330,6 @@ async fn tick_degraded_empty_emission_does_not_delete_existing_tasks() {
 /// wiring, and it is gone now that a caller exists.
 #[tokio::test]
 async fn tick_removed_task_tears_down_its_worktree() {
-    tick_tears_down_a_removed_task_dispatched_on(None).await;
-}
-
-/// One machine: the task's `host` naming another machine does not keep this
-/// board from tearing it down.
-#[tokio::test]
-async fn tick_tears_down_a_removed_task_whose_host_names_another_machine() {
-    tick_tears_down_a_removed_task_dispatched_on(Some("other-host")).await;
-}
-
-async fn tick_tears_down_a_removed_task_dispatched_on(host: Option<&str>) {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Reviews", "", None).await.unwrap();
 
@@ -373,8 +362,7 @@ async fn tick_tears_down_a_removed_task_dispatched_on(host: Option<&str>) {
         task.id,
         &TaskPatch::new()
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
-            .tmux_window(Some(&test_tmux_window("dispatch:pr-1")))
-            .host(host),
+            .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
         &crate::models::ChangeActor::Operator,
     )
     .await

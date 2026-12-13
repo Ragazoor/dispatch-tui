@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct PassOnWaitingItemArgs {
     pub id: i64,
-    pub host: String,
     pub reason: String,
 }
 
@@ -16,7 +15,6 @@ impl From<PassOnWaitingItemArgs> for super::Reducer {
     fn from(args: PassOnWaitingItemArgs) -> Self {
         Self::PassOnWaitingItem {
             id: args.id,
-            host: args.host,
             reason: args.reason,
         }
     }
@@ -37,8 +35,8 @@ pub trait pass_on_waiting_item {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`pass_on_waiting_item:pass_on_waiting_item_then`] to run a callback after the reducer completes.
-    fn pass_on_waiting_item(&self, id: i64, host: String, reason: String) -> __sdk::Result<()> {
-        self.pass_on_waiting_item_then(id, host, reason, |_, _| {})
+    fn pass_on_waiting_item(&self, id: i64, reason: String) -> __sdk::Result<()> {
+        self.pass_on_waiting_item_then(id, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `pass_on_waiting_item` to run as soon as possible,
@@ -50,7 +48,6 @@ pub trait pass_on_waiting_item {
     fn pass_on_waiting_item_then(
         &self,
         id: i64,
-        host: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -63,7 +60,6 @@ impl pass_on_waiting_item for super::RemoteReducers {
     fn pass_on_waiting_item_then(
         &self,
         id: i64,
-        host: String,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -71,6 +67,6 @@ impl pass_on_waiting_item for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(PassOnWaitingItemArgs { id, host, reason }, callback)
+            .invoke_reducer_with_callback(PassOnWaitingItemArgs { id, reason }, callback)
     }
 }

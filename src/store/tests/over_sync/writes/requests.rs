@@ -31,8 +31,8 @@ async fn a_request_names_the_machine_making_it() {
     assert_eq!(
         caller.sent(),
         vec![
-            Sent::RequestDispatch(TaskId(3), "host-me".into(), "mcp".into(), String::new()),
-            Sent::RequestDispatch(TaskId(4), "host-me".into(), "quick".into(), "quick".into()),
+            Sent::RequestDispatch(TaskId(3), "mcp".into(), String::new()),
+            Sent::RequestDispatch(TaskId(4), "quick".into(), "quick".into()),
         ]
     );
 }
@@ -94,7 +94,7 @@ async fn session_requests_name_the_machine_and_speak_the_modules_vocabulary() {
     assert_eq!(
         caller.sent(),
         vec![
-            Sent::RequestWrapUp(TaskId(3), "host-me".into(), "rebase".into()),
+            Sent::RequestWrapUp(TaskId(3), "rebase".into()),
             Sent::RequestExitSession(TaskId(3), 7, "done".into(), "ignored".into()),
             Sent::RequestExitSession(
                 TaskId(4),
@@ -102,11 +102,11 @@ async fn session_requests_name_the_machine_and_speak_the_modules_vocabulary() {
                 "pr".into(),
                 "https://github.com/o/r/pull/9".into()
             ),
-            Sent::ClaimSessionRequest(7, "host-me".into()),
-            Sent::ReportSessionRequestDone(7, "host-me".into()),
-            Sent::ReportSessionRequestFailed(8, "host-me".into(), "boom".into(), true),
-            Sent::CloseTask(TaskId(5), "host-me".into()),
-            Sent::FailInterruptedSessionRequests("host-me".into()),
+            Sent::ClaimSessionRequest(7),
+            Sent::ReportSessionRequestDone(7),
+            Sent::ReportSessionRequestFailed(8, "boom".into(), true),
+            Sent::CloseTask(TaskId(5)),
+            Sent::FailInterruptedSessionRequests,
         ]
     );
 

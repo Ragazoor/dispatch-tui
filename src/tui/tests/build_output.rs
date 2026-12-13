@@ -20,9 +20,7 @@ fn held(id: i64, status: TaskStatus, worktree: &str, host: &str) -> Task {
 }
 
 fn app_with(tasks: Vec<Task>) -> App {
-    let mut app = App::new(tasks);
-    app.set_local_host_id(HOST.to_string());
-    app
+    App::new(tasks)
 }
 
 /// The worktrees the tick asked to clear, in the order it named them.

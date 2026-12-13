@@ -267,40 +267,34 @@ impl ReducerCaller for SdkReducerCaller {
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "switching the orchestrator on",
-            switch_orchestrator_on_then(epic.0, host, start_rule, max_parallel)
+            switch_orchestrator_on_then(epic.0, start_rule, max_parallel)
         )
     }
 
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the orchestrator settings",
-            change_orchestrator_settings_then(epic.0, host, start_rule, max_parallel)
+            change_orchestrator_settings_then(epic.0, start_rule, max_parallel)
         )
     }
 
-    async fn switch_orchestrator_off(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn switch_orchestrator_off(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "switching the orchestrator off",
-            switch_orchestrator_off_then(epic.0, host)
+            switch_orchestrator_off_then(epic.0)
         )
     }
 
@@ -329,55 +323,46 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn ensure_orchestrator(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn ensure_orchestrator(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the orchestrator row",
-            ensure_orchestrator_then(epic.0, host)
+            ensure_orchestrator_then(epic.0)
         )
     }
 
-    async fn ensure_board_orchestrator(&self, host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn ensure_board_orchestrator(&self) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the board orchestrator row",
-            ensure_board_orchestrator_then(host)
+            ensure_board_orchestrator_then()
         )
     }
 
     async fn start_board_orchestrator_session(
         &self,
-        host: String,
         resumed: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "starting the board orchestrator's session",
-            start_board_orchestrator_session_then(host, resumed)
+            start_board_orchestrator_session_then(resumed)
         )
     }
 
-    async fn end_board_orchestrator_session(
-        &self,
-        host: String,
-        died: bool,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn end_board_orchestrator_session(&self, died: bool) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "ending the board orchestrator's session",
-            end_board_orchestrator_session_then(host, died)
+            end_board_orchestrator_session_then(died)
         )
     }
 
-    async fn open_board_orchestrator(&self, host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn open_board_orchestrator(&self) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "opening the board orchestrator",
-            open_board_orchestrator_then(host)
+            open_board_orchestrator_then()
         )
     }
 
@@ -392,14 +377,11 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn raise_board_orchestrator_down_item(
-        &self,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn raise_board_orchestrator_down_item(&self) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the down board orchestrator's item",
-            raise_board_orchestrator_down_item_then(host)
+            raise_board_orchestrator_down_item_then()
         )
     }
 
@@ -407,7 +389,6 @@ impl ReducerCaller for SdkReducerCaller {
     /// about the same thing.
     async fn raise_board_orchestrator_item(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,
@@ -417,7 +398,6 @@ impl ReducerCaller for SdkReducerCaller {
         let options = encode::item_options(options);
         awaiting_answer("the board orchestrator's item", move |tx| {
             connection.reducers.raise_board_orchestrator_item_then(
-                host,
                 about,
                 tried,
                 options,
@@ -446,94 +426,78 @@ impl ReducerCaller for SdkReducerCaller {
     async fn pass_on_waiting_item(
         &self,
         id: i64,
-        host: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "passing the item on",
-            pass_on_waiting_item_then(id, host, reason)
+            pass_on_waiting_item_then(id, reason)
         )
     }
 
-    async fn board_orchestrator_resolve_item(
-        &self,
-        id: i64,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn board_orchestrator_resolve_item(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "resolving the board orchestrator's item",
-            board_orchestrator_resolve_item_then(id, host)
+            board_orchestrator_resolve_item_then(id)
         )
     }
 
-    async fn triage_wait_ran_out(&self, id: i64, host: String) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the triage wait", triage_wait_ran_out_then(id, host))
+    async fn triage_wait_ran_out(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the triage wait", triage_wait_ran_out_then(id))
     }
 
     async fn board_switch_orchestrator_on(
         &self,
         epic_id: i64,
-        host: String,
         reason: String,
         limit_full: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the board orchestrator's switch-on",
-            board_switch_orchestrator_on_then(epic_id, host, reason, limit_full)
+            board_switch_orchestrator_on_then(epic_id, reason, limit_full)
         )
     }
 
     async fn board_switch_orchestrator_off(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the board orchestrator's switch-off",
-            board_switch_orchestrator_off_then(epic_id, host, restructure, reason)
+            board_switch_orchestrator_off_then(epic_id, restructure, reason)
         )
     }
 
-    async fn board_restart_orchestrator(
-        &self,
-        id: i64,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn board_restart_orchestrator(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the board orchestrator's restart",
-            board_restart_orchestrator_then(id, host)
+            board_restart_orchestrator_then(id)
         )
     }
 
-    async fn board_resolve_down_item(
-        &self,
-        id: i64,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn board_resolve_down_item(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the board orchestrator's resolve of the keeps-dying item",
-            board_resolve_down_item_then(id, host)
+            board_resolve_down_item_then(id)
         )
     }
 
     async fn start_orchestrator_session(
         &self,
         id: i64,
-        host: String,
         resumed: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "starting the orchestrator's session",
-            start_orchestrator_session_then(id, host, resumed)
+            start_orchestrator_session_then(id, resumed)
         )
     }
 
@@ -541,7 +505,6 @@ impl ReducerCaller for SdkReducerCaller {
     async fn orchestrator_request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         name: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -549,7 +512,6 @@ impl ReducerCaller for SdkReducerCaller {
         awaiting_answer("the orchestrator's dispatch request", move |tx| {
             connection.reducers.orchestrator_request_dispatch_then(
                 task.0,
-                requester,
                 name,
                 reason,
                 move |ctx, result| {
@@ -657,15 +619,11 @@ impl ReducerCaller for SdkReducerCaller {
         .await
     }
 
-    async fn raise_orchestrator_down_item(
-        &self,
-        id: i64,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn raise_orchestrator_down_item(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the down orchestrator's item",
-            raise_orchestrator_down_item_then(id, host)
+            raise_orchestrator_down_item_then(id)
         )
     }
 
@@ -676,12 +634,11 @@ impl ReducerCaller for SdkReducerCaller {
         text: String,
         answered_by: String,
         answer_rule: String,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "answering the item",
-            answer_waiting_item_then(id, option, text, answered_by, answer_rule, host)
+            answer_waiting_item_then(id, option, text, answered_by, answer_rule)
         )
     }
 
@@ -736,13 +693,12 @@ impl ReducerCaller for SdkReducerCaller {
     async fn end_orchestrator_session(
         &self,
         id: i64,
-        host: String,
         died: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "ending the orchestrator's session",
-            end_orchestrator_session_then(id, host, died)
+            end_orchestrator_session_then(id, died)
         )
     }
 
@@ -754,11 +710,11 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn restart_orchestrator(&self, id: i64, host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn restart_orchestrator(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "restarting the orchestrator",
-            restart_orchestrator_then(id, host)
+            restart_orchestrator_then(id)
         )
     }
 
@@ -776,7 +732,6 @@ impl ReducerCaller for SdkReducerCaller {
         id: TaskId,
         epic_id: Option<Option<EpicId>>,
         owner: String,
-        host: String,
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
@@ -789,7 +744,6 @@ impl ReducerCaller for SdkReducerCaller {
                 id.0,
                 epic_id.map(encode::epic_ref),
                 owner,
-                host,
                 patch,
                 subscriber,
                 bookmarked,
@@ -1452,52 +1406,39 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn request_feed_refresh(
-        &self,
-        epic: EpicId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn request_feed_refresh(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the feed refresh request",
-            request_feed_refresh_then(epic.0, host)
+            request_feed_refresh_then(epic.0)
         )
     }
 
-    async fn claim_feed_request(
-        &self,
-        id: FeedRequestId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn claim_feed_request(&self, id: FeedRequestId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the feed request claim",
-            claim_feed_request_then(id.0, host)
+            claim_feed_request_then(id.0)
         )
     }
 
-    async fn report_feed_request_done(
-        &self,
-        id: FeedRequestId,
-        reporter: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn report_feed_request_done(&self, id: FeedRequestId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the feed request done report",
-            report_feed_request_done_then(id.0, reporter)
+            report_feed_request_done_then(id.0)
         )
     }
 
     async fn report_feed_request_failed(
         &self,
         id: FeedRequestId,
-        reporter: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the feed request failure report",
-            report_feed_request_failed_then(id.0, reporter, reason)
+            report_feed_request_failed_then(id.0, reason)
         )
     }
 
@@ -1678,7 +1619,6 @@ impl ReducerCaller for SdkReducerCaller {
     async fn request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
@@ -1687,7 +1627,6 @@ impl ReducerCaller for SdkReducerCaller {
         awaiting_answer("the dispatch request", move |tx| {
             connection.reducers.request_dispatch_then(
                 task.0,
-                requester,
                 origin,
                 mode,
                 actor,
@@ -1714,19 +1653,17 @@ impl ReducerCaller for SdkReducerCaller {
     async fn claim_dispatch_request(
         &self,
         id: DispatchRequestId,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the dispatch request claim",
-            claim_dispatch_request_then(id.0, host)
+            claim_dispatch_request_then(id.0)
         )
     }
 
     async fn report_dispatch_provisioned(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
@@ -1734,37 +1671,27 @@ impl ReducerCaller for SdkReducerCaller {
         answered_call!(
             self,
             "the dispatched report",
-            report_dispatch_provisioned_then(
-                id.0,
-                reporter,
-                worktree,
-                tmux_window,
-                reused_worktree
-            )
+            report_dispatch_provisioned_then(id.0, worktree, tmux_window, reused_worktree)
         )
     }
 
     async fn report_dispatch_failed(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the dispatch failure report",
-            report_dispatch_failed_then(id.0, reporter, reason)
+            report_dispatch_failed_then(id.0, reason)
         )
     }
 
-    async fn fail_interrupted_dispatch_requests(
-        &self,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn fail_interrupted_dispatch_requests(&self) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the interrupted-dispatch sweep",
-            fail_interrupted_dispatch_requests_then(host)
+            fail_interrupted_dispatch_requests_then()
         )
     }
 
@@ -1777,14 +1704,13 @@ impl ReducerCaller for SdkReducerCaller {
     async fn request_wrap_up(
         &self,
         task: TaskId,
-        host: String,
         action: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
         awaiting_answer("the wrap-up request", move |tx| {
             connection
                 .reducers
-                .request_wrap_up_then(task.0, host, action, move |ctx, result| {
+                .request_wrap_up_then(task.0, action, move |ctx, result| {
                     fire(
                         tx,
                         outcome_with_ids(result, || {
@@ -1803,68 +1729,60 @@ impl ReducerCaller for SdkReducerCaller {
         .await
     }
 
-    async fn claim_session_request(
-        &self,
-        id: SessionRequestId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn claim_session_request(&self, id: SessionRequestId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the session request claim",
-            claim_session_request_then(id.0, host)
+            claim_session_request_then(id.0)
         )
     }
 
     async fn report_session_request_done(
         &self,
         id: SessionRequestId,
-        reporter: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the session request done report",
-            report_session_request_done_then(id.0, reporter)
+            report_session_request_done_then(id.0)
         )
     }
 
     async fn report_session_request_failed(
         &self,
         id: SessionRequestId,
-        reporter: String,
         reason: String,
         conflict: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the session request failure report",
-            report_session_request_failed_then(id.0, reporter, reason, conflict)
+            report_session_request_failed_then(id.0, reason, conflict)
         )
     }
 
     async fn report_pr_status(
         &self,
         task: TaskId,
-        host: String,
         state: String,
         review_decision: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the PR status report",
-            report_pr_status_then(task.0, host, state, review_decision)
+            report_pr_status_then(task.0, state, review_decision)
         )
     }
 
     async fn report_pr_unreadable(
         &self,
         task: TaskId,
-        host: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the PR unreadable report",
-            report_pr_unreadable_then(task.0, host, reason)
+            report_pr_unreadable_then(task.0, reason)
         )
     }
 
@@ -1911,37 +1829,28 @@ impl ReducerCaller for SdkReducerCaller {
         .await
     }
 
-    async fn close_task(
-        &self,
-        task: TaskId,
-        host: String,
-        actor: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the close", close_task_then(task.0, host, actor))
+    async fn close_task(&self, task: TaskId, actor: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the close", close_task_then(task.0, actor))
     }
 
     async fn orchestrator_close_task(
         &self,
         task: TaskId,
-        host: String,
         name: String,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the orchestrator's close",
-            orchestrator_close_task_then(task.0, host, name, reason)
+            orchestrator_close_task_then(task.0, name, reason)
         )
     }
 
-    async fn fail_interrupted_session_requests(
-        &self,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn fail_interrupted_session_requests(&self) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the interrupted-session sweep",
-            fail_interrupted_session_requests_then(host)
+            fail_interrupted_session_requests_then()
         )
     }
 }

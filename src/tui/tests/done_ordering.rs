@@ -389,7 +389,7 @@ fn reordering_a_task_card_in_done_sends_only_completed_at() {
         assert_eq!(f.sort_order, None);
         assert!(f.completed_at.is_some());
         assert_eq!(f.status_write, crate::tui::commands::StatusWrite::Neither);
-        assert!(f.tmux_window.is_none() && f.worktree.is_none() && f.host.is_none());
+        assert!(f.tmux_window.is_none() && f.worktree.is_none());
     }
 }
 

@@ -8,14 +8,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct RequestFeedRefreshArgs {
     pub epic_id: i64,
-    pub host: String,
 }
 
 impl From<RequestFeedRefreshArgs> for super::Reducer {
     fn from(args: RequestFeedRefreshArgs) -> Self {
         Self::RequestFeedRefresh {
             epic_id: args.epic_id,
-            host: args.host,
         }
     }
 }
@@ -35,8 +33,8 @@ pub trait request_feed_refresh {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`request_feed_refresh:request_feed_refresh_then`] to run a callback after the reducer completes.
-    fn request_feed_refresh(&self, epic_id: i64, host: String) -> __sdk::Result<()> {
-        self.request_feed_refresh_then(epic_id, host, |_, _| {})
+    fn request_feed_refresh(&self, epic_id: i64) -> __sdk::Result<()> {
+        self.request_feed_refresh_then(epic_id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `request_feed_refresh` to run as soon as possible,
@@ -48,7 +46,6 @@ pub trait request_feed_refresh {
     fn request_feed_refresh_then(
         &self,
         epic_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +57,12 @@ impl request_feed_refresh for super::RemoteReducers {
     fn request_feed_refresh_then(
         &self,
         epic_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(RequestFeedRefreshArgs { epic_id, host }, callback)
+            .invoke_reducer_with_callback(RequestFeedRefreshArgs { epic_id }, callback)
     }
 }

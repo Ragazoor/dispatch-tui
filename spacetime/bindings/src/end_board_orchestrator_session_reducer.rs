@@ -7,16 +7,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct EndBoardOrchestratorSessionArgs {
-    pub host: String,
     pub died: bool,
 }
 
 impl From<EndBoardOrchestratorSessionArgs> for super::Reducer {
     fn from(args: EndBoardOrchestratorSessionArgs) -> Self {
-        Self::EndBoardOrchestratorSession {
-            host: args.host,
-            died: args.died,
-        }
+        Self::EndBoardOrchestratorSession { died: args.died }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait end_board_orchestrator_session {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`end_board_orchestrator_session:end_board_orchestrator_session_then`] to run a callback after the reducer completes.
-    fn end_board_orchestrator_session(&self, host: String, died: bool) -> __sdk::Result<()> {
-        self.end_board_orchestrator_session_then(host, died, |_, _| {})
+    fn end_board_orchestrator_session(&self, died: bool) -> __sdk::Result<()> {
+        self.end_board_orchestrator_session_then(died, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `end_board_orchestrator_session` to run as soon as possible,
@@ -47,7 +43,6 @@ pub trait end_board_orchestrator_session {
     ///  and its status can be observed with the `callback`.
     fn end_board_orchestrator_session_then(
         &self,
-        host: String,
         died: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +54,6 @@ pub trait end_board_orchestrator_session {
 impl end_board_orchestrator_session for super::RemoteReducers {
     fn end_board_orchestrator_session_then(
         &self,
-        host: String,
         died: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -67,6 +61,6 @@ impl end_board_orchestrator_session for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(EndBoardOrchestratorSessionArgs { host, died }, callback)
+            .invoke_reducer_with_callback(EndBoardOrchestratorSessionArgs { died }, callback)
     }
 }

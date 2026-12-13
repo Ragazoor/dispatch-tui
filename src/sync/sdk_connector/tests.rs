@@ -636,7 +636,7 @@ mod unconnected {
         refused(
             "close_task",
             caller
-                .close_task(TaskId(1), "host".into(), "operator".to_string())
+                .close_task(TaskId(1), "operator".to_string())
                 .await
                 .unwrap_err(),
         );

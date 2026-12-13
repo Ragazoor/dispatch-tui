@@ -177,24 +177,12 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let theirs = create(mine("")).await;
         wait_for!(rows_real.task(theirs).is_some());
         let (r_theirs, m_theirs) = (
-            real.request_dispatch(
-                theirs,
-                "their-host".into(),
-                "user".into(),
-                String::new(),
-                "operator".to_string(),
-            )
-            .await
-            .unwrap(),
-            mem.request_dispatch(
-                theirs,
-                "their-host".into(),
-                "user".into(),
-                String::new(),
-                "operator".to_string(),
-            )
-            .await
-            .unwrap(),
+            real.request_dispatch(theirs, "user".into(), String::new(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.request_dispatch(theirs, "user".into(), String::new(), "operator".to_string())
+                .await
+                .unwrap(),
         );
         assert!(
             r_theirs.won() && m_theirs.won(),
@@ -207,7 +195,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let r_req = applied_id(
             real.request_dispatch(
                 research,
-                "host-a".into(),
                 "mcp".into(),
                 String::new(),
                 "operator".to_string(),
@@ -218,7 +205,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let m_req = applied_id(
             mem.request_dispatch(
                 research,
-                "host-a".into(),
                 "mcp".into(),
                 String::new(),
                 "operator".to_string(),
@@ -241,7 +227,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         both_refuse(
             real.request_dispatch(
                 research,
-                "host-a".into(),
                 "user".into(),
                 "dispatch".into(),
                 "operator".to_string(),
@@ -250,7 +235,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .unwrap(),
             mem.request_dispatch(
                 research,
-                "host-a".into(),
                 "user".into(),
                 "dispatch".into(),
                 "operator".to_string(),
@@ -262,69 +246,38 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let spare = create(mine("")).await;
         wait_for!(rows_real.task(spare).is_some());
         both_refuse(
-            real.request_dispatch(
-                spare,
-                "host-a".into(),
-                "cron".into(),
-                String::new(),
-                "operator".to_string(),
-            )
-            .await
-            .unwrap(),
-            mem.request_dispatch(
-                spare,
-                "host-a".into(),
-                "cron".into(),
-                String::new(),
-                "operator".to_string(),
-            )
-            .await
-            .unwrap(),
+            real.request_dispatch(spare, "cron".into(), String::new(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.request_dispatch(spare, "cron".into(), String::new(), "operator".to_string())
+                .await
+                .unwrap(),
         );
 
         // -- HostClaimsDispatch: any host claims, once ---------------------------
-        assert!(real
-            .claim_dispatch_request(r_req, "host-b".into())
-            .await
-            .unwrap()
-            .won());
-        assert!(mem
-            .claim_dispatch_request(m_req, "host-b".into())
-            .await
-            .unwrap()
-            .won());
+        assert!(real.claim_dispatch_request(r_req).await.unwrap().won());
+        assert!(mem.claim_dispatch_request(m_req).await.unwrap().won());
         wait_for!(rows_real
             .dispatch_request(r_req)
             .unwrap()
             .is_some_and(|r| r.claimed_at.is_some()));
         same_request(r_req, m_req);
         both_refuse(
-            real.claim_dispatch_request(r_req, "host-a".into())
-                .await
-                .unwrap(),
-            mem.claim_dispatch_request(m_req, "host-a".into())
-                .await
-                .unwrap(),
+            real.claim_dispatch_request(r_req).await.unwrap(),
+            mem.claim_dispatch_request(m_req).await.unwrap(),
         );
 
         // -- HostReportsDispatched -----------------------------------------------
-        let report = |id| {
-            (
-                id,
-                "host-a".to_string(),
-                "/repo/.worktrees/x".to_string(),
-                "task-x".to_string(),
-            )
-        };
-        let (id, who, wt, win) = report(r_req);
+        let report = |id| (id, "/repo/.worktrees/x".to_string(), "task-x".to_string());
+        let (id, wt, win) = report(r_req);
         assert!(real
-            .report_dispatch_provisioned(id, who, wt, win, false)
+            .report_dispatch_provisioned(id, wt, win, false)
             .await
             .unwrap()
             .won());
-        let (id, who, wt, win) = report(m_req);
+        let (id, wt, win) = report(m_req);
         assert!(mem
-            .report_dispatch_provisioned(id, who, wt, win, false)
+            .report_dispatch_provisioned(id, wt, win, false)
             .await
             .unwrap()
             .won());
@@ -340,7 +293,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let r_fail = applied_id(
             real.request_dispatch(
                 failing,
-                "host-a".into(),
                 "user".into(),
                 "dispatch".into(),
                 "operator".to_string(),
@@ -351,7 +303,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let m_fail = applied_id(
             mem.request_dispatch(
                 failing,
-                "host-a".into(),
                 "user".into(),
                 "dispatch".into(),
                 "operator".to_string(),
@@ -360,19 +311,15 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .unwrap(),
         );
         wait_for!(rows_real.dispatch_request(r_fail).unwrap().is_some());
-        real.claim_dispatch_request(r_fail, "host-a".into())
-            .await
-            .unwrap();
-        mem.claim_dispatch_request(m_fail, "host-a".into())
-            .await
-            .unwrap();
+        real.claim_dispatch_request(r_fail).await.unwrap();
+        mem.claim_dispatch_request(m_fail).await.unwrap();
         assert!(real
-            .report_dispatch_failed(r_fail, "host-a".into(), "worktree add failed".into())
+            .report_dispatch_failed(r_fail, "worktree add failed".into())
             .await
             .unwrap()
             .won());
         assert!(mem
-            .report_dispatch_failed(m_fail, "host-a".into(), "worktree add failed".into())
+            .report_dispatch_failed(m_fail, "worktree add failed".into())
             .await
             .unwrap()
             .won());
@@ -399,7 +346,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             let r = applied_id(
                 real.request_dispatch(
                     task,
-                    "host-a".into(),
                     "user".into(),
                     "dispatch".into(),
                     "operator".to_string(),
@@ -410,7 +356,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             let m = applied_id(
                 mem.request_dispatch(
                     task,
-                    "host-a".into(),
                     "user".into(),
                     "dispatch".into(),
                     "operator".to_string(),
@@ -421,12 +366,8 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             wait_for!(rows_real.dispatch_request(r).unwrap().is_some());
             moved.push((r, m));
         }
-        real.claim_dispatch_request(moved[1].0, "host-a".into())
-            .await
-            .unwrap();
-        mem.claim_dispatch_request(moved[1].1, "host-a".into())
-            .await
-            .unwrap();
+        real.claim_dispatch_request(moved[1].0).await.unwrap();
+        mem.claim_dispatch_request(moved[1].1).await.unwrap();
         for task in [unclaimed, claimed] {
             real.patch_task(task, to_backlog(), "operator".to_string())
                 .await
@@ -450,25 +391,25 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             same_request(*r, *m);
         }
         same_task(unclaimed);
-        let (id, who, wt, win) = report(moved[1].0);
+        let (id, wt, win) = report(moved[1].0);
         both_refuse(
-            real.report_dispatch_provisioned(id, who, wt, win, false)
+            real.report_dispatch_provisioned(id, wt, win, false)
                 .await
                 .unwrap(),
             {
-                let (id, who, wt, win) = report(moved[1].1);
-                mem.report_dispatch_provisioned(id, who, wt, win, false)
+                let (id, wt, win) = report(moved[1].1);
+                mem.report_dispatch_provisioned(id, wt, win, false)
                     .await
                     .unwrap()
             },
         );
         assert!(real
-            .report_dispatch_failed(moved[1].0, "host-a".into(), "refused".into())
+            .report_dispatch_failed(moved[1].0, "refused".into())
             .await
             .unwrap()
             .won());
         assert!(mem
-            .report_dispatch_failed(moved[1].1, "host-a".into(), "refused".into())
+            .report_dispatch_failed(moved[1].1, "refused".into())
             .await
             .unwrap()
             .won());
@@ -484,13 +425,10 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let waiting = create(mine("")).await;
         wait_for!(rows_real.task(waiting).is_some());
         let mut pairs = Vec::new();
-        // The waiting row names another host: the subscription delivers it
-        // all the same (sync.allium: SubscribeToDispatchRequests).
-        for (task, host) in [(interrupted, "host-a"), (waiting, "host-b")] {
+        for task in [interrupted, waiting] {
             let r = applied_id(
                 real.request_dispatch(
                     task,
-                    host.into(),
                     "user".into(),
                     "dispatch".into(),
                     "operator".to_string(),
@@ -501,7 +439,6 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             let m = applied_id(
                 mem.request_dispatch(
                     task,
-                    host.into(),
                     "user".into(),
                     "dispatch".into(),
                     "operator".to_string(),
@@ -512,19 +449,15 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             wait_for!(rows_real.dispatch_request(r).unwrap().is_some());
             pairs.push((r, m));
         }
-        real.claim_dispatch_request(pairs[0].0, "host-a".into())
-            .await
-            .unwrap();
-        mem.claim_dispatch_request(pairs[0].1, "host-a".into())
-            .await
-            .unwrap();
+        real.claim_dispatch_request(pairs[0].0).await.unwrap();
+        mem.claim_dispatch_request(pairs[0].1).await.unwrap();
         // A row naming another host fails too (`SubscribeToDispatchRequests`).
-        real.fail_interrupted_dispatch_requests("host-b".into())
+        real.fail_interrupted_dispatch_requests()
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.fail_interrupted_dispatch_requests("host-b".into())
+        mem.fail_interrupted_dispatch_requests()
             .await
             .unwrap()
             .applied()

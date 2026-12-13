@@ -67,7 +67,6 @@ fn app() -> App {
         },
         make_epic(3),
     ];
-    app.set_local_host_id(HERE.to_string());
     app
 }
 
@@ -260,7 +259,6 @@ fn the_prompt_counts_the_live_orchestrators_the_hide_pauses() {
 fn a_hide_with_no_agent_but_a_live_orchestrator_says_it_paused_it() {
     let mut app = App::new(vec![epic_task(11, 1, TaskStatus::Backlog)]);
     app.board.epics = vec![make_epic(1)];
-    app.set_local_host_id(HERE.to_string());
     app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
         Box::new(orchestrated(&[(1, true)])),
     )));

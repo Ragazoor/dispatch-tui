@@ -132,7 +132,7 @@ fn a_resume_sends_only_what_it_sets() {
         .expect("a persist");
     assert_eq!(fields.status, TaskStatus::Running);
     assert_eq!(fields.tmux_window, Some(test_tmux_window("task-4")));
-    assert!(fields.worktree.is_none() && fields.host.is_none());
+    assert!(fields.worktree.is_none());
     assert!(fields.url.is_none() && fields.sort_order.is_none());
     assert!(fields.completed_at.is_none());
 }

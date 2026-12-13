@@ -87,7 +87,6 @@ pub fn apply_pr_unreadable(task: Task, now: &str) -> Option<Task> {
 pub fn report_pr_status(
     ctx: &ReducerContext,
     task_id: i64,
-    _host: String,
     state: String,
     review_decision: String,
 ) -> Result<(), String> {
@@ -125,7 +124,6 @@ pub fn report_pr_status(
 pub fn report_pr_unreadable(
     ctx: &ReducerContext,
     task_id: i64,
-    _host: String,
     _reason: String,
 ) -> Result<(), String> {
     let Some(task) = ctx.db.tasks().id().find(task_id) else {

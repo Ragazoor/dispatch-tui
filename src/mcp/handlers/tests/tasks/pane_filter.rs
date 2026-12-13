@@ -168,8 +168,7 @@ pub(super) async fn orchestrator_of(
         .switch_orchestrator_on(epic.id, None, None)
         .await
         .unwrap();
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic.id, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic.id).await.unwrap();
     if live {
         let row = state
             .db
@@ -180,7 +179,7 @@ pub(super) async fn orchestrator_of(
             .unwrap();
         state
             .db
-            .start_orchestrator_session(row.id, &host, false)
+            .start_orchestrator_session(row.id, false)
             .await
             .unwrap();
     }

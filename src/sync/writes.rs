@@ -182,11 +182,9 @@ pub trait ReducerCaller: Send + Sync {
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: SwitchOrchestratorOn`. `None` takes the default
     /// start rule, or the default limit.
-    /// `host` is written to the switch's host column and compared with nothing.
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome>;
@@ -194,12 +192,11 @@ pub trait ReducerCaller: Send + Sync {
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
-        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: SwitchOrchestratorOff`.
-    async fn switch_orchestrator_off(&self, epic: EpicId, host: String) -> Result<ReducerOutcome>;
+    async fn switch_orchestrator_off(&self, epic: EpicId) -> Result<ReducerOutcome>;
     /// `tasks.allium: MarkTaskReady`. `agent_name` is empty for the operator's
     /// mark.
     async fn mark_task_ready(
@@ -211,63 +208,44 @@ pub trait ReducerCaller: Send + Sync {
     /// `tasks.allium: ClearReadyMark`.
     async fn clear_ready_mark(&self, task: TaskId, actor: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: BoardRunsItsOrchestrators`'s create, once per
-    /// epic and host.
-    async fn ensure_orchestrator(&self, epic: EpicId, host: String) -> Result<ReducerOutcome>;
+    /// epic.
+    async fn ensure_orchestrator(&self, epic: EpicId) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardRunsItsBoardOrchestrator`'s create,
-    /// once per host.
-    async fn ensure_board_orchestrator(&self, host: String) -> Result<ReducerOutcome>;
+    /// once per board.
+    async fn ensure_board_orchestrator(&self) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: StartBoardOrchestratorSession`.
     /// `resumed` is whether the board continues the conversation it last
     /// held (B30).
-    async fn start_board_orchestrator_session(
-        &self,
-        host: String,
-        resumed: bool,
-    ) -> Result<ReducerOutcome>;
+    async fn start_board_orchestrator_session(&self, resumed: bool) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: EndBoardOrchestratorSession` (`died`
     /// false) and `BoardOrchestratorWindowGone` (`died` true).
-    async fn end_board_orchestrator_session(
-        &self,
-        host: String,
-        died: bool,
-    ) -> Result<ReducerOutcome>;
+    async fn end_board_orchestrator_session(&self, died: bool) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: OperatorOpensTheBoardOrchestrator`.
-    async fn open_board_orchestrator(&self, host: String) -> Result<ReducerOutcome>;
+    async fn open_board_orchestrator(&self) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorTurnClearsTheRestartFlag`.
     async fn board_orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium:
     /// BoardOrchestratorThatKeepsDyingWaitsForTheOperator`.
-    async fn raise_board_orchestrator_down_item(&self, host: String) -> Result<ReducerOutcome>;
+    async fn raise_board_orchestrator_down_item(&self) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorRaisesItsOwnItem`. An
     /// applied call reads the new item's id back.
     async fn raise_board_orchestrator_item(
         &self,
-        host: String,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorPassesOn`.
-    async fn pass_on_waiting_item(
-        &self,
-        id: i64,
-        host: String,
-        reason: String,
-    ) -> Result<ReducerOutcome>;
+    async fn pass_on_waiting_item(&self, id: i64, reason: String) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorResolvesItsOwnItem`.
-    async fn board_orchestrator_resolve_item(
-        &self,
-        id: i64,
-        host: String,
-    ) -> Result<ReducerOutcome>;
+    async fn board_orchestrator_resolve_item(&self, id: i64) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: TriageWaitRunsOut`.
-    async fn triage_wait_ran_out(&self, id: i64, host: String) -> Result<ReducerOutcome>;
+    async fn triage_wait_ran_out(&self, id: i64) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorSwitchesOn`.
     /// `limit_full`: the board found `slots_taken` at the limit.
     async fn board_switch_orchestrator_on(
         &self,
         epic_id: i64,
-        host: String,
         reason: String,
         limit_full: bool,
     ) -> Result<ReducerOutcome>;
@@ -275,23 +253,17 @@ pub trait ReducerCaller: Send + Sync {
     async fn board_switch_orchestrator_off(
         &self,
         epic_id: i64,
-        host: String,
         restructure: bool,
         reason: String,
     ) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorRestartsAnOrchestrator`.
-    async fn board_restart_orchestrator(&self, id: i64, host: String) -> Result<ReducerOutcome>;
+    async fn board_restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorResolvesTheDownItem`.
-    async fn board_resolve_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome>;
+    async fn board_resolve_down_item(&self, id: i64) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: StartOrchestratorSession`. `resumed` is whether
     /// the board continues the conversation it last held, which the start's
     /// log entry says.
-    async fn start_orchestrator_session(
-        &self,
-        id: i64,
-        host: String,
-        resumed: bool,
-    ) -> Result<ReducerOutcome>;
+    async fn start_orchestrator_session(&self, id: i64, resumed: bool) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OrchestratorStartsATask`: `RequestDispatch`
     /// for orchestrator `name`, with its `started_task` log entry in the same
     /// transaction. An applied call reads the request's id back, as
@@ -299,17 +271,15 @@ pub trait ReducerCaller: Send + Sync {
     async fn orchestrator_request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome>;
-    /// `orchestrators.allium: OrchestratorClosesATask`: `RequestCloseTask` on
-    /// `host` for orchestrator `name`, with its `closed_task` log entry in
+    /// `orchestrators.allium: OrchestratorClosesATask`: `RequestCloseTask`
+    /// for orchestrator `name`, with its `closed_task` log entry in
     /// the same transaction.
     async fn orchestrator_close_task(
         &self,
         task: TaskId,
-        host: String,
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome>;
@@ -347,12 +317,11 @@ pub trait ReducerCaller: Send + Sync {
         options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OrchestratorThatKeepsDyingWaitsForTheOperator`.
-    async fn raise_orchestrator_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome>;
+    async fn raise_orchestrator_down_item(&self, id: i64) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OperatorAnswersAWaitingItem`. `option` counts
     /// from 1; `0` is none. `answered_by` is a `core.allium: AnsweredBy`
     /// name; `answer_rule` is `""` on any answer but the board
-    /// orchestrator's; `host` is the answering machine, `""` on the
-    /// operator's answer.
+    /// orchestrator's.
     async fn answer_waiting_item(
         &self,
         id: i64,
@@ -360,7 +329,6 @@ pub trait ReducerCaller: Send + Sync {
         text: String,
         answered_by: String,
         answer_rule: String,
-        host: String,
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: WaitingItemResolved`.
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome>;
@@ -379,16 +347,11 @@ pub trait ReducerCaller: Send + Sync {
     async fn remove_epic_note(&self, name: String, id: i64) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: EndOrchestratorSession` (`died` false) and
     /// `OrchestratorWindowGone` (`died` true).
-    async fn end_orchestrator_session(
-        &self,
-        id: i64,
-        host: String,
-        died: bool,
-    ) -> Result<ReducerOutcome>;
+    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OrchestratorTurnClearsTheRestartFlag`.
     async fn orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OperatorRestartsADownOrchestrator`.
-    async fn restart_orchestrator(&self, id: i64, host: String) -> Result<ReducerOutcome>;
+    async fn restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome>;
     async fn patch_task(
         &self,
         id: TaskId,
@@ -397,8 +360,8 @@ pub trait ReducerCaller: Send + Sync {
     ) -> Result<ReducerOutcome>;
     /// `tasks.allium: UpdateTaskIsOneTransaction`: the relink and the
     /// patch in one reducer call. `epic_id` is `None` to leave the epic alone.
-    /// `host` is the caller's own host: a move into Done that leaves a pr-typed
-    /// url writes a close row for it (`UpdateTaskDoneWritesACloseRow`).
+    /// A move into Done that leaves a pr-typed url writes a close row
+    /// (`UpdateTaskDoneWritesACloseRow`).
     /// `bookmarked` is `subscriber`'s own bookmark, written in the same
     /// transaction (`UpdateTaskViaMcp`); `None` leaves it alone.
     #[expect(
@@ -410,7 +373,6 @@ pub trait ReducerCaller: Send + Sync {
         id: TaskId,
         epic_id: Option<Option<EpicId>>,
         owner: String,
-        host: String,
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
@@ -708,22 +670,18 @@ pub trait ReducerCaller: Send + Sync {
         host: String,
     ) -> Result<ReducerOutcome>;
 
-    /// `RequestFeedRefresh`: a host that is not the epic's poll owner asks the
-    /// owner to run one feed cycle. Refused when the epic has no poll owner.
-    async fn request_feed_refresh(&self, epic: EpicId, host: String) -> Result<ReducerOutcome>;
+    /// `RequestFeedRefresh`: a board that is not the epic's poll owner asks
+    /// for one feed cycle. Refused when the epic is gone or has no feed
+    /// command.
+    async fn request_feed_refresh(&self, epic: EpicId) -> Result<ReducerOutcome>;
     /// `HostClaimsFeedRequest`.
-    async fn claim_feed_request(&self, id: FeedRequestId, host: String) -> Result<ReducerOutcome>;
+    async fn claim_feed_request(&self, id: FeedRequestId) -> Result<ReducerOutcome>;
     /// `HostReportsFeedRequestDone`.
-    async fn report_feed_request_done(
-        &self,
-        id: FeedRequestId,
-        reporter: String,
-    ) -> Result<ReducerOutcome>;
+    async fn report_feed_request_done(&self, id: FeedRequestId) -> Result<ReducerOutcome>;
     /// `HostReportsFeedRequestFailed`.
     async fn report_feed_request_failed(
         &self,
         id: FeedRequestId,
-        reporter: String,
         reason: String,
     ) -> Result<ReducerOutcome>;
 
@@ -816,17 +774,12 @@ pub trait ReducerCaller: Send + Sync {
     async fn request_dispatch(
         &self,
         task: TaskId,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
     ) -> Result<ReducerOutcome>;
-    /// `HostClaimsDispatch`: requested -> provisioning, by the row's host only.
-    async fn claim_dispatch_request(
-        &self,
-        id: DispatchRequestId,
-        host: String,
-    ) -> Result<ReducerOutcome>;
+    /// `HostClaimsDispatch`: requested -> provisioning, once.
+    async fn claim_dispatch_request(&self, id: DispatchRequestId) -> Result<ReducerOutcome>;
     /// `HostReportsDispatched`. Refused on a row that is no longer
     /// provisioning — a late report after the backstop failed it — and past
     /// the row's deadline. A repeat of the report the row already records is
@@ -834,7 +787,6 @@ pub trait ReducerCaller: Send + Sync {
     async fn report_dispatch_provisioned(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         worktree: String,
         tmux_window: String,
         reused_worktree: bool,
@@ -844,11 +796,10 @@ pub trait ReducerCaller: Send + Sync {
     async fn report_dispatch_failed(
         &self,
         id: DispatchRequestId,
-        reporter: String,
         reason: String,
     ) -> Result<ReducerOutcome>;
-    /// `HostRestartFailsInterrupted`: fail `host`'s provisioning rows.
-    async fn fail_interrupted_dispatch_requests(&self, host: String) -> Result<ReducerOutcome>;
+    /// `HostRestartFailsInterrupted`: fail every provisioning row.
+    async fn fail_interrupted_dispatch_requests(&self) -> Result<ReducerOutcome>;
 
     // -- Session requests (`store-split.allium: SessionRequest`) ----------------------------------
     //
@@ -857,57 +808,37 @@ pub trait ReducerCaller: Send + Sync {
     // lost race, a late report, a spent token and a redelivered claim all look
     // like this.
 
-    /// `RequestWrapUp`: write a wrap_up row for `task` on `host`. `action` is
+    /// `RequestWrapUp`: write a wrap_up row for `task`. `action` is
     /// `rebase`, `done` or `pr`; the last two are written already done. An
     /// applied call reads the new row's id back as the outcome's one id.
-    async fn request_wrap_up(
-        &self,
-        task: TaskId,
-        host: String,
-        action: String,
-    ) -> Result<ReducerOutcome>;
-    /// `HostClaimsSessionRequest`: requested -> running, by the row's host
-    /// only, clearing a Conflict sub_status for a wrap_up.
-    async fn claim_session_request(
-        &self,
-        id: SessionRequestId,
-        host: String,
-    ) -> Result<ReducerOutcome>;
+    async fn request_wrap_up(&self, task: TaskId, action: String) -> Result<ReducerOutcome>;
+    /// `HostClaimsSessionRequest`: requested -> running, once, clearing a
+    /// Conflict sub_status for a wrap_up.
+    async fn claim_session_request(&self, id: SessionRequestId) -> Result<ReducerOutcome>;
     /// `HostReportsSessionRequestDone`. Refused on a row that is no longer
     /// running, and, for a rebase, past the row's deadline. A repeat of a
     /// report the row already records is accepted and changes nothing
     /// (`HostRepeatsSessionRequestDone`).
-    async fn report_session_request_done(
-        &self,
-        id: SessionRequestId,
-        reporter: String,
-    ) -> Result<ReducerOutcome>;
+    async fn report_session_request_done(&self, id: SessionRequestId) -> Result<ReducerOutcome>;
     /// `HostReportsSessionRequestFailed`. `conflict` is true only for a genuine
     /// rebase conflict; the module then sets the Conflict sub_status.
     async fn report_session_request_failed(
         &self,
         id: SessionRequestId,
-        reporter: String,
         reason: String,
         conflict: bool,
     ) -> Result<ReducerOutcome>;
     /// `ReportPrStatus`: post what `gh pr view` printed, raw. The module parses
     /// it and writes the task; a state or review decision it does not know is
-    /// refused. `host` is the board's own host.
+    /// refused.
     async fn report_pr_status(
         &self,
         task: TaskId,
-        host: String,
         state: String,
         review_decision: String,
     ) -> Result<ReducerOutcome>;
     /// `ReportPrUnreadable`: the host gave up reading the task's PR.
-    async fn report_pr_unreadable(
-        &self,
-        task: TaskId,
-        host: String,
-        reason: String,
-    ) -> Result<ReducerOutcome>;
+    async fn report_pr_unreadable(&self, task: TaskId, reason: String) -> Result<ReducerOutcome>;
     /// `RequestExitSession`: check `token` (a done wrap_up row's id), apply the
     /// close and write the exit_session row, all in one
     /// transaction. `pr_url` is `""` unless the action is `pr`. An applied call
@@ -922,12 +853,11 @@ pub trait ReducerCaller: Send + Sync {
     ) -> Result<ReducerOutcome>;
     /// `RequestCloseTask` (`task_update`'s done path): fail the task's open
     /// session request, apply the Done close, respawn a phoenix task, roll the
-    /// epic up and, when there is host work and `host` (the caller's own) is
-    /// where it is, write a `close` row; all in one transaction. No token.
-    async fn close_task(&self, task: TaskId, host: String, actor: String)
-        -> Result<ReducerOutcome>;
-    /// `HostRestartFailsInterruptedSessionRequests`: fail `host`'s running rows.
-    async fn fail_interrupted_session_requests(&self, host: String) -> Result<ReducerOutcome>;
+    /// epic up and, when there is host work, write a `close` row; all in one
+    /// transaction. No token.
+    async fn close_task(&self, task: TaskId, actor: String) -> Result<ReducerOutcome>;
+    /// `HostRestartFailsInterruptedSessionRequests`: fail every running row.
+    async fn fail_interrupted_session_requests(&self) -> Result<ReducerOutcome>;
 }
 
 /// Push this machine's current host row to the store.

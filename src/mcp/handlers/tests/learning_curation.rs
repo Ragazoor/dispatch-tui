@@ -60,8 +60,7 @@ async fn orchestrator_of(state: &Arc<McpState>, epic: EpicId) -> String {
         .switch_orchestrator_on(epic, None, None)
         .await
         .unwrap();
-    let host = state.db.host_id().to_string();
-    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    state.db.ensure_orchestrator(epic).await.unwrap();
     state
         .db
         .list_orchestrators()

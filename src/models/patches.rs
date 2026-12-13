@@ -86,7 +86,6 @@ patch_struct! {
         plain    repo_path:    &'a str,
         nullable worktree:     &'a str,
         nullable tmux_window:  &'a crate::models::TmuxWindow,
-        nullable host:         &'a str,
         plain    sub_status:   SubStatus,
         nullable url:          &'a crate::models::TaskUrl,
         nullable tag:          TaskTag,

@@ -13,9 +13,8 @@
 --           changes the machine's label, and the validation it applies;
 --           adopting a UserIdentity offered by a shared store, confirming an
 --           unchanged one, and refusing a changed one.
--- Excludes: the Host entity's own shape and the ExactlyOneLocalHost invariant
---           (see core.allium); Task.host and the HostTracksWorktree
---           invariant (also core.allium); the worktree-release clears (see
+-- Excludes: the Host entity's own shape (see core.allium); Task.host
+--           (also core.allium); the worktree-release clears (see
 --           tasks.allium: DeleteTask). Also
 --           excluded: the connection that offers a UserIdentity in the first
 --           place, what subscribing means, and what the board does while the
@@ -153,9 +152,8 @@ rule MintHostIdentity {
         -- command never fires it — with no host file it fails instead
         -- (cli.allium: CliCommandsNeedAHostFile).
         --
-        -- Fires once, at installation, before any rule can read a Host. This
-        -- is what makes core/Host's ExactlyOneLocalHost invariant safe to
-        -- state without an "or zero" arm.
+        -- Fires once, at installation, before any rule can read a Host, so
+        -- no reader of core/local_host() needs an "or zero" arm.
         --
         -- THE ID IS GENERATED, NOT DERIVED. Nothing about the machine feeds
         -- it: not the hostname, not a MAC address, not a disk serial, not a
@@ -196,8 +194,8 @@ rule MintHostIdentity {
         -- whose host file exists keeps the id it holds, because task rows
         -- already name it. A second mint would orphan every one of them.
         -- The guard is the file, not a count of core/Hosts: the store's host
-        -- registry holds other machines' rows (core.allium:
-        -- ExactlyOneLocalHost), so no count says whether this one has an id.
+        -- registry may hold other rows, so no count says whether this one
+        -- has an id.
         -- The mint creates the file only if it is still absent: two launches
         -- racing on one data directory end with one id, and the launch whose
         -- mint finds a file already there reads that identity back instead

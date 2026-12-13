@@ -22,15 +22,15 @@
 --           (epic-pane.allium: the Decisions view); the switch itself
 --           (orchestrators.allium: SwitchOrchestratorOn).
 -- Dependencies: Host, Epic, Task, TmuxWindow, Orchestrator, WaitingItem,
---               ReadyMark and core/local_host() from core.allium; the switch,
+--               ReadyMark from core.allium; the switch,
 --               the answer and the restart events from orchestrators.allium.
 --               orchestrator-rules.allium is cited in comments. An epic
 --               has one switch, with its start rule and limit, and one
 --               orchestrator, whose log, notes and waiting items are the
 --               epic's (orchestrators.allium, O11; ADR 0007 reversed O20).
---               core/local_host() only fills the host a new row is
---               written with. BoardOrchestrator.host and BoardLogEntry.host
---               are written and never compared (ADR 0007).
+--               BoardOrchestrator.host and BoardLogEntry.host are kept
+--               columns: new rows write "" and nothing compares them
+--               (ADR 0007).
 --
 -- STATUS: SPECIFIED AHEAD OF ITS CODE. Built: the store's waiting item
 -- fields (core.allium: WaitingItem.epic optional, is_own_item, answered_by,
@@ -337,7 +337,7 @@ rule BoardRunsItsBoardOrchestrator {
     ensures:
         if board_of() = null:
             core/BoardOrchestrator.created(
-                host: core/local_host(), name: fresh_agent_name(),
+                host: "", name: fresh_agent_name(),
                 tmux_window: null, started_at: null
             )
     ensures:
@@ -355,8 +355,8 @@ rule BoardRunsItsBoardOrchestrator {
         -- it, and a tick that cannot read every row it needs plans nothing.
         -- The row comes at the first complete tick, so the operator can
         -- open a board orchestrator that was never wanted. The create makes
-        -- the row only when no BoardOrchestrator exists at all; the host it
-        -- writes is never compared. The name comes
+        -- the row only when no BoardOrchestrator exists at all, with host "".
+        -- The name comes
         -- from the picker agents and epic orchestrators draw from, and
         -- is unique across all three.
 }
@@ -370,7 +370,7 @@ rule BoardOrchestratorWindowGone {
     ensures: board.session_died = true
     ensures: board.operator_opened = false
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: session,
+        host: "", at: now, kind: session,
         item: null, epic: null, text: "session died"
     )
 }
@@ -388,7 +388,7 @@ rule StartBoardOrchestratorSession {
         if board.session_died: board.restarted_once = true
     ensures: board.session_died = false
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: session,
+        host: "", at: now, kind: session,
         item: null, epic: null,
         text: if resumed: "session resumed" else: "session started"
     )
@@ -418,7 +418,6 @@ rule BoardOrchestratorThatKeepsDyingWaitsForTheOperator {
     requires: not has_open_down_item()
 
     ensures: BoardItemRaised(
-        host: board.host,
         about: "the board orchestrator's session died twice in a row",
         tried: "restarted it once",
         options: [],
@@ -461,7 +460,7 @@ rule EndBoardOrchestratorSession {
     ensures: board.tmux_window = null
     ensures: board.session_died = false
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: session,
+        host: "", at: now, kind: session,
         item: null, epic: null, text: "session ended"
     )
 
@@ -488,10 +487,10 @@ rule OperatorOpensTheBoardOrchestrator {
 -- == The inbox and its own items ==
 
 rule BoardOrchestratorRaisesItsOwnItem {
-    when: BoardItemRaised(host, about, tried, options, recommendation?)
+    when: BoardItemRaised(about, tried, options, recommendation?)
 
     ensures: core/WaitingItem.created(
-        epic: null, host: host, task: null,
+        epic: null, host: "", task: null,
         about: about, tried: tried,
         options: options, recommendation: recommendation,
         raised_at: now, answered_at: null, answer_option: null,
@@ -499,7 +498,7 @@ rule BoardOrchestratorRaisesItsOwnItem {
         resolved_at: null, notified_at: now
     )
     ensures: core/BoardLogEntry.created(
-        host: host, at: now, kind: raised,
+        host: "", at: now, kind: raised,
         item: null, epic: null, text: about
     )
     ensures:
@@ -526,7 +525,7 @@ rule OperatorAnswersViaMcp {
 
     requires: caller = operator_session
 
-    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board, null)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
 
     @guidance
         -- The board's Decisions view and inbox answer as the operator too.
@@ -544,7 +543,7 @@ rule OperatorAnswersViaMcp {
 rule OperatorAnswersInTheInbox {
     when: InboxAnswerSent(item, option?, text?)
 
-    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board, null)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
 }
 
 rule BoardOrchestratorAnswersViaMcp {
@@ -573,9 +572,9 @@ rule BoardOrchestratorAnswersAnItem {
     -- The store's write checks the rule and the own item again
     -- (orchestrators.allium: OperatorAnswersAWaitingItem) and stamps
     -- answered_by and answer_rule.
-    ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board, board.host)
+    ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board)
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: answered,
+        host: "", at: now, kind: answered,
         item: item, epic: item.epic, text: rule_cited
     )
 
@@ -601,9 +600,9 @@ rule BoardOrchestratorRecordsADialogAnswer {
     -- WriteNeedsTheOperatorsAnswer).
     requires: not is_own_item(item)
 
-    ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board, board.host)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board)
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: answered,
+        host: "", at: now, kind: answered,
         item: item, epic: item.epic, text: "the operator answered in its chat"
     )
 
@@ -628,7 +627,7 @@ rule BoardOrchestratorPassesOn {
     requires: reason != ""
 
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: passed_on,
+        host: "", at: now, kind: passed_on,
         item: item, epic: item.epic, text: reason
     )
     ensures:
@@ -696,14 +695,13 @@ rule BoardOrchestratorSwitchesOn {
 
     ensures:
         if slots_taken().count < config.board_max_orchestrators:
-            orch/OrchestratorSwitchedOn(epic, board.host, null, null)
+            orch/OrchestratorSwitchedOn(epic, null, null)
             core/BoardLogEntry.created(
-                host: board.host, at: now, kind: switched_on,
+                host: "", at: now, kind: switched_on,
                 item: null, epic: epic, text: reason
             )
         else if not has_open_own_item(limit_full_about(epic)):
             BoardItemRaised(
-                host: board.host,
                 about: limit_full_about(epic),
                 tried: reason,
                 options: limit_full_options
@@ -753,7 +751,6 @@ rule BoardOrchestratorSwitchesOff {
         if has_open_item(epic):
             if not has_open_own_item(open_items_about(epic)):
                 BoardItemRaised(
-                    host: board.host,
                     about: open_items_about(epic),
                     tried: reason,
                     options: switch_off_options
@@ -761,15 +758,14 @@ rule BoardOrchestratorSwitchesOff {
         else if epic.status = done and not summary_recorded(epic):
             if not has_open_own_item(no_summary_about(epic)):
                 BoardItemRaised(
-                    host: board.host,
                     about: no_summary_about(epic),
                     tried: "no orchestrator session ran to record the summary",
                     options: switch_off_options
                 )
         else:
-            orch/OrchestratorSwitchedOff(epic, board.host)
+            orch/OrchestratorSwitchedOff(epic)
             core/BoardLogEntry.created(
-                host: board.host, at: now, kind: switched_off,
+                host: "", at: now, kind: switched_off,
                 item: null, epic: epic, text: reason
             )
 
@@ -810,7 +806,7 @@ rule BoardOrchestratorRestartsAnOrchestrator {
     ensures: orchestrator.last_turn_at = null
     ensures: orch/OrchestratorSessionWanted(orchestrator)
     ensures: core/BoardLogEntry.created(
-        host: board.host, at: now, kind: restarted,
+        host: "", at: now, kind: restarted,
         item: null, epic: orchestrator.epic, text: "restarted once more"
     )
 
@@ -1072,7 +1068,7 @@ surface BoardOrchestratorMcpTools {
         -- waiting-item_pass: its pass-on with the reason.
         BoardOrchestratorPassedOn(board, item, reason)
         -- board-orchestrator-item_create: its own item.
-        BoardItemRaised(host, about, tried, options, recommendation?)
+        BoardItemRaised(about, tried, options, recommendation?)
         -- orchestrator-switch_set: on with a reason, or off with a reason and
         -- whether it is a restructuring move.
         BoardOrchestratorSwitchOn(board, epic, reason)

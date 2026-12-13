@@ -16,11 +16,11 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {
-            ensure_orchestrator(ctx, epic, HOST.to_string())
+            ensure_orchestrator(ctx, epic)
         })
         .expect("ensure");
     let o = store
@@ -80,7 +80,7 @@ fn the_first_retry_is_recorded_with_its_trouble() {
     assert_eq!(entries[0].trouble, TROUBLE_CRASHED);
     assert_eq!(entries[0].task_id, task);
     assert_eq!(entries[0].text, "resumed the agent");
-    assert_eq!(entries[0].host, HOST);
+    assert_eq!(entries[0].host, "");
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn a_later_start_gives_the_retry_back_but_not_for_a_failed_start() {
     store.advance_secs(1);
     store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, task, HOST.into(), o.name.clone(), "retry".into())
+            orchestrator_request_dispatch(ctx, task, o.name.clone(), "retry".into())
         })
         .expect("the retry's start");
 
@@ -204,7 +204,7 @@ fn an_orchestrators_start_entry_carries_its_requests_stamp() {
 
     store
         .call("alice", |ctx| {
-            orchestrator_request_dispatch(ctx, task, HOST.into(), o.name.clone(), "go".into())
+            orchestrator_request_dispatch(ctx, task, o.name.clone(), "go".into())
         })
         .expect("start");
 

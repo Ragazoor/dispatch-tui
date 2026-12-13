@@ -8,14 +8,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ClaimFeedRequestArgs {
     pub request_id: i64,
-    pub host: String,
 }
 
 impl From<ClaimFeedRequestArgs> for super::Reducer {
     fn from(args: ClaimFeedRequestArgs) -> Self {
         Self::ClaimFeedRequest {
             request_id: args.request_id,
-            host: args.host,
         }
     }
 }
@@ -35,8 +33,8 @@ pub trait claim_feed_request {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`claim_feed_request:claim_feed_request_then`] to run a callback after the reducer completes.
-    fn claim_feed_request(&self, request_id: i64, host: String) -> __sdk::Result<()> {
-        self.claim_feed_request_then(request_id, host, |_, _| {})
+    fn claim_feed_request(&self, request_id: i64) -> __sdk::Result<()> {
+        self.claim_feed_request_then(request_id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `claim_feed_request` to run as soon as possible,
@@ -48,7 +46,6 @@ pub trait claim_feed_request {
     fn claim_feed_request_then(
         &self,
         request_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +57,12 @@ impl claim_feed_request for super::RemoteReducers {
     fn claim_feed_request_then(
         &self,
         request_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(ClaimFeedRequestArgs { request_id, host }, callback)
+            .invoke_reducer_with_callback(ClaimFeedRequestArgs { request_id }, callback)
     }
 }

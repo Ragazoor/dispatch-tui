@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct RequestDispatchArgs {
     pub task_id: i64,
-    pub requester: String,
     pub origin: String,
     pub mode: String,
     pub actor: String,
@@ -18,7 +17,6 @@ impl From<RequestDispatchArgs> for super::Reducer {
     fn from(args: RequestDispatchArgs) -> Self {
         Self::RequestDispatch {
             task_id: args.task_id,
-            requester: args.requester,
             origin: args.origin,
             mode: args.mode,
             actor: args.actor,
@@ -44,12 +42,11 @@ pub trait request_dispatch {
     fn request_dispatch(
         &self,
         task_id: i64,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
     ) -> __sdk::Result<()> {
-        self.request_dispatch_then(task_id, requester, origin, mode, actor, |_, _| {})
+        self.request_dispatch_then(task_id, origin, mode, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `request_dispatch` to run as soon as possible,
@@ -61,7 +58,6 @@ pub trait request_dispatch {
     fn request_dispatch_then(
         &self,
         task_id: i64,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
@@ -76,7 +72,6 @@ impl request_dispatch for super::RemoteReducers {
     fn request_dispatch_then(
         &self,
         task_id: i64,
-        requester: String,
         origin: String,
         mode: String,
         actor: String,
@@ -88,7 +83,6 @@ impl request_dispatch for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             RequestDispatchArgs {
                 task_id,
-                requester,
                 origin,
                 mode,
                 actor,

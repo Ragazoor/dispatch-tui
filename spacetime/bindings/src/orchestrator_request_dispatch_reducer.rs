@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct OrchestratorRequestDispatchArgs {
     pub task_id: i64,
-    pub requester: String,
     pub name: String,
     pub reason: String,
 }
@@ -17,7 +16,6 @@ impl From<OrchestratorRequestDispatchArgs> for super::Reducer {
     fn from(args: OrchestratorRequestDispatchArgs) -> Self {
         Self::OrchestratorRequestDispatch {
             task_id: args.task_id,
-            requester: args.requester,
             name: args.name,
             reason: args.reason,
         }
@@ -42,11 +40,10 @@ pub trait orchestrator_request_dispatch {
     fn orchestrator_request_dispatch(
         &self,
         task_id: i64,
-        requester: String,
         name: String,
         reason: String,
     ) -> __sdk::Result<()> {
-        self.orchestrator_request_dispatch_then(task_id, requester, name, reason, |_, _| {})
+        self.orchestrator_request_dispatch_then(task_id, name, reason, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `orchestrator_request_dispatch` to run as soon as possible,
@@ -58,7 +55,6 @@ pub trait orchestrator_request_dispatch {
     fn orchestrator_request_dispatch_then(
         &self,
         task_id: i64,
-        requester: String,
         name: String,
         reason: String,
 
@@ -72,7 +68,6 @@ impl orchestrator_request_dispatch for super::RemoteReducers {
     fn orchestrator_request_dispatch_then(
         &self,
         task_id: i64,
-        requester: String,
         name: String,
         reason: String,
 
@@ -83,7 +78,6 @@ impl orchestrator_request_dispatch for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             OrchestratorRequestDispatchArgs {
                 task_id,
-                requester,
                 name,
                 reason,
             },

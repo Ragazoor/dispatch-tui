@@ -6,13 +6,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct OpenBoardOrchestratorArgs {
-    pub host: String,
-}
+pub(super) struct OpenBoardOrchestratorArgs {}
 
 impl From<OpenBoardOrchestratorArgs> for super::Reducer {
     fn from(args: OpenBoardOrchestratorArgs) -> Self {
-        Self::OpenBoardOrchestrator { host: args.host }
+        Self::OpenBoardOrchestrator
     }
 }
 
@@ -31,8 +29,8 @@ pub trait open_board_orchestrator {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`open_board_orchestrator:open_board_orchestrator_then`] to run a callback after the reducer completes.
-    fn open_board_orchestrator(&self, host: String) -> __sdk::Result<()> {
-        self.open_board_orchestrator_then(host, |_, _| {})
+    fn open_board_orchestrator(&self) -> __sdk::Result<()> {
+        self.open_board_orchestrator_then(|_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `open_board_orchestrator` to run as soon as possible,
@@ -43,7 +41,6 @@ pub trait open_board_orchestrator {
     ///  and its status can be observed with the `callback`.
     fn open_board_orchestrator_then(
         &self,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -54,13 +51,12 @@ pub trait open_board_orchestrator {
 impl open_board_orchestrator for super::RemoteReducers {
     fn open_board_orchestrator_then(
         &self,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(OpenBoardOrchestratorArgs { host }, callback)
+            .invoke_reducer_with_callback(OpenBoardOrchestratorArgs {}, callback)
     }
 }

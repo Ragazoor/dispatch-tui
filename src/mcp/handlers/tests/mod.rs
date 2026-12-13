@@ -325,7 +325,6 @@ async fn create_running_task_with_window_in(
     // task whose worktree is on the machine asking (`RequestWrapUp`).
     let patch = crate::store::TaskPatch::new()
         .worktree(Some(worktree.as_str()))
-        .host(Some(crate::store::MEMORY_HOST_ID))
         .tmux_window(Some(&window));
     state.db_write().give_agent(task_id);
     state

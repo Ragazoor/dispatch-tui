@@ -63,7 +63,7 @@ impl SessionRequestStore for Store {
     ) -> Result<SessionRequestAnswer> {
         let outcome = self
             .caller
-            .request_wrap_up(task, self.host.clone(), action.as_str().to_string())
+            .request_wrap_up(task, action.as_str().to_string())
             .await?;
         requested(outcome, task, "wrap-up request")
     }
@@ -91,28 +91,21 @@ impl SessionRequestStore for Store {
 
     async fn close_task(&self, task: TaskId, actor: &ChangeActor) -> Result<()> {
         self.caller
-            .close_task(task, self.host.clone(), actor.as_store())
+            .close_task(task, actor.as_store())
             .await?
             .applied()
     }
 
     async fn close_orchestrated_task(&self, task: TaskId, name: &str, reason: &str) -> Result<()> {
         self.caller
-            .orchestrator_close_task(
-                task,
-                self.host.clone(),
-                name.to_string(),
-                reason.to_string(),
-            )
+            .orchestrator_close_task(task, name.to_string(), reason.to_string())
             .await?
             .applied()
     }
 
     async fn claim_session_request(&self, id: SessionRequestId) -> Result<bool> {
         Ok(won_logged(
-            self.caller
-                .claim_session_request(id, self.host.clone())
-                .await?,
+            self.caller.claim_session_request(id).await?,
             "session request claim",
             id,
         ))
@@ -120,9 +113,7 @@ impl SessionRequestStore for Store {
 
     async fn report_session_request_done(&self, id: SessionRequestId) -> Result<bool> {
         Ok(won_logged(
-            self.caller
-                .report_session_request_done(id, self.host.clone())
-                .await?,
+            self.caller.report_session_request_done(id).await?,
             "session request done report",
             id,
         ))
@@ -136,7 +127,7 @@ impl SessionRequestStore for Store {
     ) -> Result<bool> {
         Ok(won_logged(
             self.caller
-                .report_session_request_failed(id, self.host.clone(), reason.to_string(), conflict)
+                .report_session_request_failed(id, reason.to_string(), conflict)
                 .await?,
             "session request failure report",
             id,
@@ -145,7 +136,7 @@ impl SessionRequestStore for Store {
 
     async fn fail_interrupted_session_requests(&self) -> Result<()> {
         self.caller
-            .fail_interrupted_session_requests(self.host.clone())
+            .fail_interrupted_session_requests()
             .await?
             .applied()
     }

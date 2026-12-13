@@ -8,14 +8,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct SwitchOrchestratorOffArgs {
     pub epic_id: i64,
-    pub host: String,
 }
 
 impl From<SwitchOrchestratorOffArgs> for super::Reducer {
     fn from(args: SwitchOrchestratorOffArgs) -> Self {
         Self::SwitchOrchestratorOff {
             epic_id: args.epic_id,
-            host: args.host,
         }
     }
 }
@@ -35,8 +33,8 @@ pub trait switch_orchestrator_off {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`switch_orchestrator_off:switch_orchestrator_off_then`] to run a callback after the reducer completes.
-    fn switch_orchestrator_off(&self, epic_id: i64, host: String) -> __sdk::Result<()> {
-        self.switch_orchestrator_off_then(epic_id, host, |_, _| {})
+    fn switch_orchestrator_off(&self, epic_id: i64) -> __sdk::Result<()> {
+        self.switch_orchestrator_off_then(epic_id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `switch_orchestrator_off` to run as soon as possible,
@@ -48,7 +46,6 @@ pub trait switch_orchestrator_off {
     fn switch_orchestrator_off_then(
         &self,
         epic_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +57,12 @@ impl switch_orchestrator_off for super::RemoteReducers {
     fn switch_orchestrator_off_then(
         &self,
         epic_id: i64,
-        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(SwitchOrchestratorOffArgs { epic_id, host }, callback)
+            .invoke_reducer_with_callback(SwitchOrchestratorOffArgs { epic_id }, callback)
     }
 }

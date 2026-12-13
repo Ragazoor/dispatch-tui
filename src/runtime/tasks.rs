@@ -274,18 +274,13 @@ impl TuiRuntime {
         if fields.status_write != crate::tui::commands::StatusWrite::Neither {
             p = p.sub_status(fields.sub_status);
         }
-        // worktree, host and window: an absent value on the board's copy is
+        // worktree and window: an absent value on the board's copy is
         // "do not touch" unless the caller said it releases them. A stale copy
         // that lacks a worktree must not clear the store's, which also ends the
         // task's agent (tasks.allium: ABoardWriteLeavesThePointersAlone).
         match (fields.worktree, fields.release_worktree) {
             (Some(w), false) => p = p.worktree(FieldUpdate::Set(w)),
             (_, true) => p = p.worktree(FieldUpdate::Clear),
-            (None, false) => {}
-        }
-        match (fields.host, fields.release_worktree) {
-            (Some(h), false) => p = p.host(FieldUpdate::Set(h)),
-            (_, true) => p = p.host(FieldUpdate::Clear),
             (None, false) => {}
         }
         match (fields.tmux_window, fields.release_tmux_window) {
@@ -1250,13 +1245,9 @@ impl TuiRuntime {
         app.update(Message::RepoPathsUpdated(paths));
     }
 
-    /// Clear a task's `worktree`, `tmux_window` and `host` columns: the DB
+    /// Clear a task's `worktree` and `tmux_window` columns: the DB
     /// half of `CleanupFollowUp::ClearPointerAndRedispatch`, i.e. the write a teardown
-    /// earns by *succeeding*, applied from `handle_cleanup_succeeded`.
-    ///
-    /// `host` clears in the same patch as `worktree`: core/Task's
-    /// `HostTracksWorktree` invariant (docs/specs/core.allium) pairs the two
-    /// fields, and this is the write that forgets the worktree — see
+    /// earns by *succeeding*, applied from `handle_cleanup_succeeded`; see
     /// `RetryFresh` in docs/specs/dispatch.allium, which reaches this path
     /// only on its worktree-released arm.
     pub(super) async fn clear_worktree_pointer(&self, id: TaskId) {
@@ -1265,8 +1256,7 @@ impl TuiRuntime {
             .update_task(
                 crate::service::UpdateTaskParams::for_task(id)
                     .worktree(FieldUpdate::Clear)
-                    .tmux_window(crate::service::TmuxWindowUpdate::Clear)
-                    .host(FieldUpdate::Clear),
+                    .tmux_window(crate::service::TmuxWindowUpdate::Clear),
                 &models::ChangeActor::Operator,
             )
             .await

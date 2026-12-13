@@ -87,7 +87,6 @@ async fn dispatched_task_in(caller: &MemoryReducerCaller, row: bindings::Task) -
                 sub_status: Some("active".into()),
                 worktree: Some(format!("/repo/.worktrees/{}-t", task.0)),
                 tmux_window: Some(format!("task-{}", task.0)),
-                host: Some(HOST.into()),
                 ..blank_task_patch()
             },
             "operator".to_string(),
@@ -100,26 +99,15 @@ async fn dispatched_task_in(caller: &MemoryReducerCaller, row: bindings::Task) -
 }
 
 async fn wrap_up(caller: &MemoryReducerCaller, task: TaskId, action: &str) -> ReducerOutcome {
-    caller
-        .request_wrap_up(task, HOST.into(), action.into())
-        .await
-        .unwrap()
+    caller.request_wrap_up(task, action.into()).await.unwrap()
 }
 
 /// A done wrap_up row for `task`: its id is the exit token.
 async fn token_for(caller: &MemoryReducerCaller, task: TaskId, action: &str) -> SessionRequestId {
     let id = applied_id(wrap_up(caller, task, action).await);
     if action == "rebase" {
-        assert!(caller
-            .claim_session_request(id, HOST.into())
-            .await
-            .unwrap()
-            .won());
-        assert!(caller
-            .report_session_request_done(id, HOST.into())
-            .await
-            .unwrap()
-            .won());
+        assert!(caller.claim_session_request(id).await.unwrap().won());
+        assert!(caller.report_session_request_done(id).await.unwrap().won());
     }
     id
 }
@@ -163,7 +151,7 @@ async fn a_rebase_wrap_up_writes_a_requested_row_and_leaves_the_task_alone() {
     assert_eq!(row.task_id, task);
     assert_eq!(row.kind, SessionRequestKind::WrapUp);
     assert_eq!(row.action, WrapUpMode::Rebase);
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "");
     assert_eq!(row.requested_by, ME, "stamped from the call, D11");
     assert_eq!(row.state, SessionRequestState::Requested);
     assert!(row.is_open());
@@ -241,18 +229,12 @@ async fn a_refused_wrap_up_request_writes_nothing() {
         "the refusal names the way out: {why}"
     );
 
-    // An action nobody knows, and no host at all.
+    // An action nobody knows, and a task that does not exist.
     let task = dispatched_task(&caller).await;
     refusal(wrap_up(&caller, task, "squash").await);
     refusal(
         caller
-            .request_wrap_up(task, String::new(), "rebase".into())
-            .await
-            .unwrap(),
-    );
-    refusal(
-        caller
-            .request_wrap_up(TaskId(9999), HOST.into(), "rebase".into())
+            .request_wrap_up(TaskId(9999), "rebase".into())
             .await
             .unwrap(),
     );
@@ -272,12 +254,9 @@ async fn a_second_wrap_up_while_one_is_open_is_refused() {
     assert!(why.contains("open session request"), "{why}");
     assert_eq!(rows.session_requests().len(), 1);
 
+    caller.claim_session_request(first).await.unwrap();
     caller
-        .claim_session_request(first, HOST.into())
-        .await
-        .unwrap();
-    caller
-        .report_session_request_failed(first, HOST.into(), "boom".into(), false)
+        .report_session_request_failed(first, "boom".into(), false)
         .await
         .unwrap();
     applied_id(wrap_up(&caller, task, "rebase").await);
@@ -292,25 +271,17 @@ async fn claim_session_request_happens_once_whichever_host_claims() {
     let task = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
 
-    assert!(caller
-        .claim_session_request(id, OTHER_HOST.into())
-        .await
-        .unwrap()
-        .won());
+    assert!(caller.claim_session_request(id).await.unwrap().won());
     let row = rows.session_request(id).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Running);
     assert!(row.claimed_at.is_some());
 
     assert!(
-        !caller
-            .claim_session_request(id, HOST.into())
-            .await
-            .unwrap()
-            .won(),
+        !caller.claim_session_request(id).await.unwrap().won(),
         "a redelivered row is claimed exactly once"
     );
     assert!(!caller
-        .claim_session_request(SessionRequestId(9999), HOST.into())
+        .claim_session_request(SessionRequestId(9999))
         .await
         .unwrap()
         .won());
@@ -341,7 +312,7 @@ async fn the_claim_clears_a_conflict_sub_status() {
         "the request alone leaves the flag"
     );
 
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
+    caller.claim_session_request(id).await.unwrap();
 
     assert_eq!(
         rows.task(task).unwrap().sub_status,
@@ -357,7 +328,7 @@ async fn a_claim_at_or_past_the_deadline_is_refused() {
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
 
     clock.advance(chrono::Duration::seconds(120));
-    let late = caller.claim_session_request(id, HOST.into()).await.unwrap();
+    let late = caller.claim_session_request(id).await.unwrap();
 
     assert!(refusal(late).contains("deadline"));
     assert_eq!(
@@ -375,18 +346,11 @@ async fn a_done_report_finishes_the_row() {
     let task = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
 
-    let unclaimed = caller
-        .report_session_request_done(id, HOST.into())
-        .await
-        .unwrap();
+    let unclaimed = caller.report_session_request_done(id).await.unwrap();
     assert!(!unclaimed.won(), "a requested row has not been claimed yet");
 
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
-    assert!(caller
-        .report_session_request_done(id, OTHER_HOST.into())
-        .await
-        .unwrap()
-        .won());
+    caller.claim_session_request(id).await.unwrap();
+    assert!(caller.report_session_request_done(id).await.unwrap().won());
 
     let row = rows.session_request(id).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Done);
@@ -401,13 +365,10 @@ async fn a_done_report_past_the_deadline_is_refused() {
     let (caller, rows, clock) = caller_with_clock();
     let task = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
+    caller.claim_session_request(id).await.unwrap();
 
     clock.advance(chrono::Duration::seconds(120));
-    let late = caller
-        .report_session_request_done(id, HOST.into())
-        .await
-        .unwrap();
+    let late = caller.report_session_request_done(id).await.unwrap();
 
     assert!(refusal(late).contains("deadline"));
     assert_eq!(
@@ -424,33 +385,24 @@ async fn a_repeated_done_report_is_accepted_and_changes_nothing() {
     let (caller, rows, clock) = caller_with_clock();
     let task = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
-    caller
-        .report_session_request_done(id, HOST.into())
-        .await
-        .unwrap();
+    caller.claim_session_request(id).await.unwrap();
+    caller.report_session_request_done(id).await.unwrap();
     let row = rows.session_request(id).unwrap().unwrap();
 
     clock.advance(chrono::Duration::seconds(600));
-    let again = caller
-        .report_session_request_done(id, HOST.into())
-        .await
-        .unwrap();
+    let again = caller.report_session_request_done(id).await.unwrap();
     assert!(again.won(), "{again:?}");
     assert_eq!(rows.session_request(id).unwrap().unwrap(), row);
 
     let other = dispatched_task(&caller).await;
     let failed = applied_id(wrap_up(&caller, other, "rebase").await);
+    caller.claim_session_request(failed).await.unwrap();
     caller
-        .claim_session_request(failed, HOST.into())
-        .await
-        .unwrap();
-    caller
-        .report_session_request_failed(failed, HOST.into(), "x".into(), false)
+        .report_session_request_failed(failed, "x".into(), false)
         .await
         .unwrap();
     assert!(!caller
-        .report_session_request_done(failed, HOST.into())
+        .report_session_request_done(failed)
         .await
         .unwrap()
         .won());
@@ -465,10 +417,10 @@ async fn a_failure_report_records_the_reason_and_leaves_the_task() {
     let task = dispatched_task(&caller).await;
     let before = rows.task(task).unwrap();
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
+    caller.claim_session_request(id).await.unwrap();
 
     assert!(caller
-        .report_session_request_failed(id, HOST.into(), "deadline passed".into(), false)
+        .report_session_request_failed(id, "deadline passed".into(), false)
         .await
         .unwrap()
         .won());
@@ -487,10 +439,10 @@ async fn a_conflict_report_sets_the_conflict_sub_status() {
     let (caller, rows) = caller();
     let task = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
+    caller.claim_session_request(id).await.unwrap();
 
     assert!(caller
-        .report_session_request_failed(id, HOST.into(), "Rebase conflict on b in a.rs".into(), true)
+        .report_session_request_failed(id, "Rebase conflict on b in a.rs".into(), true)
         .await
         .unwrap()
         .won());
@@ -500,7 +452,7 @@ async fn a_conflict_report_sets_the_conflict_sub_status() {
     // A task that moved on meanwhile is left alone.
     let moved = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, moved, "rebase").await);
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
+    caller.claim_session_request(id).await.unwrap();
     caller
         .patch_task(
             moved,
@@ -514,7 +466,7 @@ async fn a_conflict_report_sets_the_conflict_sub_status() {
         .await
         .unwrap();
     caller
-        .report_session_request_failed(id, HOST.into(), "conflict".into(), true)
+        .report_session_request_failed(id, "conflict".into(), true)
         .await
         .unwrap();
     assert_eq!(rows.task(moved).unwrap().sub_status, SubStatus::None);
@@ -525,12 +477,7 @@ async fn a_conflict_report_sets_the_conflict_sub_status() {
 async fn a_wrap_up_asked_as_another_host_is_written() {
     let (caller, rows) = caller();
     let task = dispatched_task(&caller).await;
-    applied_id(
-        caller
-            .request_wrap_up(task, OTHER_HOST.into(), "rebase".into())
-            .await
-            .unwrap(),
-    );
+    applied_id(caller.request_wrap_up(task, "rebase".into()).await.unwrap());
     assert_eq!(rows.session_requests().len(), 1);
 }
 
@@ -541,13 +488,10 @@ async fn a_conflict_cannot_be_reported_on_an_exit_session() {
     let task = dispatched_task(&caller).await;
     let token = token_for(&caller, task, "done").await;
     let close = applied_id(exit(&caller, task, token, "done", "").await);
-    caller
-        .claim_session_request(close, HOST.into())
-        .await
-        .unwrap();
+    caller.claim_session_request(close).await.unwrap();
 
     assert!(!caller
-        .report_session_request_failed(close, OTHER_HOST.into(), "x".into(), true)
+        .report_session_request_failed(close, "x".into(), true)
         .await
         .unwrap()
         .won());
@@ -579,7 +523,7 @@ async fn an_exit_session_applies_the_close_and_writes_the_teardown_row() {
     let row = rows.session_request(close).unwrap().unwrap();
     assert_eq!(row.kind, SessionRequestKind::ExitSession);
     assert_eq!(row.action, WrapUpMode::Rebase);
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "");
     assert_eq!(row.state, SessionRequestState::Requested);
     assert_eq!(
         row.tmux_window.as_ref().map(|w| w.as_str()),
@@ -733,7 +677,6 @@ async fn a_later_dispatch_voids_the_exit_token() {
     let dispatch = match caller
         .request_dispatch(
             task,
-            HOST.into(),
             "user".into(),
             "dispatch".into(),
             "operator".to_string(),
@@ -744,13 +687,10 @@ async fn a_later_dispatch_voids_the_exit_token() {
         ReducerOutcome::Applied(ids) => crate::models::DispatchRequestId(ids[0]),
         other => panic!("{other:?}"),
     };
-    caller
-        .claim_dispatch_request(dispatch, HOST.into())
-        .await
-        .unwrap();
+    caller.claim_dispatch_request(dispatch).await.unwrap();
     clock.advance(chrono::Duration::seconds(5));
     assert!(caller
-        .report_dispatch_provisioned(dispatch, HOST.into(), "/w".into(), "task-9".into(), true)
+        .report_dispatch_provisioned(dispatch, "/w".into(), "task-9".into(), true)
         .await
         .unwrap()
         .won());
@@ -864,7 +804,7 @@ async fn the_backstop_fails_an_open_row_and_leaves_the_task() {
     let task = dispatched_task(&caller).await;
     let before = rows.task(task).unwrap();
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
-    caller.claim_session_request(id, HOST.into()).await.unwrap();
+    caller.claim_session_request(id).await.unwrap();
 
     assert!(caller.expire_session_request(id).won());
 
@@ -872,11 +812,7 @@ async fn the_backstop_fails_an_open_row_and_leaves_the_task() {
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("timed out"));
     assert_eq!(rows.task(task).unwrap(), before);
-    assert!(!caller
-        .report_session_request_done(id, HOST.into())
-        .await
-        .unwrap()
-        .won());
+    assert!(!caller.report_session_request_done(id).await.unwrap().won());
     let finished = rows.session_request(id).unwrap().unwrap();
     assert!(
         caller.expire_session_request(id).won(),
@@ -898,15 +834,12 @@ async fn a_restart_fails_every_running_row() {
     let (caller, rows) = caller();
     let running_task = dispatched_task(&caller).await;
     let running = applied_id(wrap_up(&caller, running_task, "rebase").await);
-    caller
-        .claim_session_request(running, HOST.into())
-        .await
-        .unwrap();
+    caller.claim_session_request(running).await.unwrap();
     let waiting_task = dispatched_task(&caller).await;
     let waiting = applied_id(wrap_up(&caller, waiting_task, "rebase").await);
 
     assert!(caller
-        .fail_interrupted_session_requests(OTHER_HOST.into())
+        .fail_interrupted_session_requests()
         .await
         .unwrap()
         .won());
@@ -995,21 +928,14 @@ async fn a_teammate_may_act_for_my_hosts_session_requests() {
     let (caller, rows) = caller();
     let running_task = dispatched_task(&caller).await;
     let running = applied_id(wrap_up(&caller, running_task, "rebase").await);
-    caller
-        .claim_session_request(running, HOST.into())
-        .await
-        .unwrap();
+    caller.claim_session_request(running).await.unwrap();
     let waiting_task = dispatched_task(&caller).await;
     let waiting = applied_id(wrap_up(&caller, waiting_task, "rebase").await);
     let caller = caller.with_registered_host(HOST, "beef");
 
+    assert!(caller.claim_session_request(waiting).await.unwrap().won());
     assert!(caller
-        .claim_session_request(waiting, HOST.into())
-        .await
-        .unwrap()
-        .won());
-    assert!(caller
-        .report_session_request_failed(running, HOST.into(), "x".into(), false)
+        .report_session_request_failed(running, "x".into(), false)
         .await
         .unwrap()
         .won());
@@ -1048,14 +974,14 @@ async fn an_injected_fault_on_a_session_reducer_is_honoured() {
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
 
     caller.fail_next("claim_session_request", InjectedFault::Unsent);
-    assert!(caller.claim_session_request(id, HOST.into()).await.is_err());
+    assert!(caller.claim_session_request(id).await.is_err());
     assert_eq!(
         rows.session_request(id).unwrap().unwrap().state,
         SessionRequestState::Requested
     );
 
     caller.fail_next("claim_session_request", InjectedFault::ReplyLost);
-    assert!(caller.claim_session_request(id, HOST.into()).await.is_err());
+    assert!(caller.claim_session_request(id).await.is_err());
     assert_eq!(
         rows.session_request(id).unwrap().unwrap().state,
         SessionRequestState::Running,
@@ -1067,7 +993,7 @@ async fn an_injected_fault_on_a_session_reducer_is_honoured() {
 
 async fn close(caller: &MemoryReducerCaller, task: TaskId) -> ReducerOutcome {
     caller
-        .close_task(task, HOST.into(), "operator".to_string())
+        .close_task(task, "operator".to_string())
         .await
         .unwrap()
 }
@@ -1109,7 +1035,7 @@ async fn close_task_applies_the_done_close_and_writes_a_close_row() {
 
     let [row] = close_rows(&rows, task).try_into().expect("one close row");
     assert_eq!(row.action, WrapUpMode::Done);
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "");
     assert_eq!(row.requested_by, ME);
     assert_eq!(row.state, SessionRequestState::Requested);
     assert_eq!(
@@ -1147,7 +1073,7 @@ async fn a_hand_move_to_backlog_releases_a_window_the_patch_did_not_name() {
     assert!(rows.task(task).unwrap().tmux_window.is_none());
     let [row] = close_rows(&rows, task).try_into().expect("one close row");
     assert_eq!(row.action, WrapUpMode::Done);
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "");
     assert_eq!(
         row.tmux_window.as_ref().map(|w| w.as_str()),
         Some(format!("task-{}", task.0).as_str())
@@ -1165,7 +1091,6 @@ async fn update_status(caller: &MemoryReducerCaller, task: TaskId, status: &str)
             task,
             None,
             String::new(),
-            HOST.into(),
             patch,
             String::new(),
             None,
@@ -1181,7 +1106,7 @@ async fn update_status(caller: &MemoryReducerCaller, task: TaskId, status: &str)
 fn assert_released_window_row(rows: &SharedRows, task: TaskId) -> crate::models::SessionRequest {
     assert!(rows.task(task).unwrap().tmux_window.is_none());
     let [row] = close_rows(rows, task).try_into().expect("one close row");
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "");
     assert_eq!(
         row.tmux_window.as_ref().map(|w| w.as_str()),
         Some(format!("task-{}", task.0).as_str())
@@ -1272,7 +1197,7 @@ async fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host(
     assert!(close(&caller, task).await.won());
 
     let [row] = close_rows(&rows, task).try_into().expect("one close row");
-    assert_eq!(row.host, HOST);
+    assert_eq!(row.host, "");
     assert!(row.tmux_window.is_none());
 }
 

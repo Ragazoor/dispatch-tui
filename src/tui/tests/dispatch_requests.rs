@@ -69,7 +69,6 @@ fn refreshed(rows: Vec<DispatchRequest>) -> Message {
 /// the baseline delivered: no rows yet.
 fn app() -> App {
     let mut app = make_app();
-    app.set_local_host_id(HOST.to_string());
     app.update(refreshed(vec![]));
     app
 }
@@ -238,7 +237,6 @@ fn a_failure_is_reported_once() {
 #[test]
 fn rows_already_failed_in_the_first_delivery_are_history() {
     let mut app = make_app();
-    app.set_local_host_id(HOST.to_string());
 
     app.update(refreshed(vec![failed(1, 1, "timed out")]));
 
@@ -314,7 +312,6 @@ fn an_open_request_row_counts_as_in_flight() {
     let now = chrono::Utc::now();
     let task = unprovisioned(10, None);
     let mut app = App::new(vec![task.clone()]);
-    app.set_local_host_id(HOST.to_string());
     app.update(refreshed(vec![]));
     assert!(
         !app.dispatch_may_be_in_flight(&task, now),
@@ -369,7 +366,6 @@ fn a_failed_old_epic_chain_row_raises_only_the_popup() {
     subtask.tmux_window = None;
     subtask.epic_id = Some(EpicId(7));
     let mut app = App::new(vec![subtask]);
-    app.set_local_host_id(HOST.to_string());
     app.update(refreshed(vec![old_chain_row(row(
         1,
         5,

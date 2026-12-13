@@ -337,7 +337,6 @@ pub struct TaskPatch {
     pub last_peer_message_sent_at: Patch<String>,
     pub last_peer_message_received_at: Patch<String>,
     pub phoenix: Patch<bool>,
-    pub host: Patch<String>,
     pub owner: Patch<String>,
     pub completed_at: Patch<String>,
     /// A cron string sets the schedule, `""` clears it
@@ -450,7 +449,6 @@ fn apply_task_patch_fields(row: &mut Task, patch: TaskPatch) {
         last_peer_message_sent_at,
         last_peer_message_received_at,
         phoenix,
-        host,
         owner,
         completed_at,
         model,
@@ -565,7 +563,7 @@ pub fn patch_task(
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
-    patch_task_row(ctx, id, patch, false, None, &actor)
+    patch_task_row(ctx, id, patch, false, false, &actor)
 }
 
 /// [`patch_task`]'s body, shared with [`update_task`] so the two cannot drift.
@@ -580,7 +578,7 @@ pub(crate) fn patch_task_row(
     id: i64,
     patch: TaskPatch,
     store_owns_completion: bool,
-    close_host: Option<&str>,
+    writes_close_row: bool,
     actor: &str,
 ) -> Result<(), String> {
     let Some(mut row) = ctx.db.tasks().id().find(id) else {
@@ -648,16 +646,15 @@ pub(crate) fn patch_task_row(
     // pr-typed url writes a windowless close row, so the host that serves it
     // runs `gh pr close` and nothing else.
     let closed_task =
-        (close_host.is_some() && finished && close_has_host_work(&row, "")).then(|| row.clone());
+        (writes_close_row && finished && close_has_host_work(&row, "")).then(|| row.clone());
     let given_up = launch_given_up_by(&prior_status, &row.status);
     write_task(ctx, row, actor)?;
     // `HandMoveReleasesAWindowTheBoardDidNotSee`: a window still held after the
     // patch is one the board's copy lacked, so it sent no kill. Its close row
     // also runs `ClosePrOnDone`, so it stands in for the windowless one below.
-    let released_window =
-        given_up.is_some() && release_unseen_window(ctx, id, close_host)?;
-    if let (Some(task), Some(host), false) = (closed_task, close_host, released_window) {
-        request_close_teardown(ctx, &task, "", host, &now(ctx))?;
+    let released_window = given_up.is_some() && release_unseen_window(ctx, id)?;
+    if let (Some(task), false) = (closed_task, released_window) {
+        request_close_teardown(ctx, &task, "", &now(ctx))?;
     }
     // `GivingUpTheLaunchCancelsTheDispatch`, after the status write.
     if let Some(reason) = given_up {
@@ -825,9 +822,8 @@ fn move_task_row(
 /// re-routes inside the subtree the relink named and the task ends where
 /// routing by the NEW repo puts it; otherwise the patch goes first.
 ///
-/// `host` is the caller's own host: a move into Done that leaves a pr-typed
-/// url writes a close row for it (`UpdateTaskDoneWritesACloseRow`), when the
-/// task's host, else this one, is the caller's.
+/// A move into Done that leaves a pr-typed url writes a close row
+/// (`UpdateTaskDoneWritesACloseRow`).
 ///
 /// `bookmarked` is `subscriber`'s own bookmark on the task, written last in the
 /// same transaction (`mcp-task-tools.allium: UpdateTaskViaMcp`): a refusal of
@@ -840,7 +836,6 @@ pub fn update_task(
     id: i64,
     epic_id: Option<i64>,
     owner: String,
-    host: String,
     patch: TaskPatch,
     subscriber: String,
     bookmarked: Option<bool>,
@@ -861,13 +856,13 @@ pub fn update_task(
     match epic_id {
         Some(epic_id) if relink_first => {
             move_task_row(ctx, id, epic_id, owner, &actor)?;
-            patch_task_row(ctx, id, patch, true, Some(&host), &actor)?;
+            patch_task_row(ctx, id, patch, true, true, &actor)?;
         }
         Some(epic_id) => {
-            patch_task_row(ctx, id, patch, true, Some(&host), &actor)?;
+            patch_task_row(ctx, id, patch, true, true, &actor)?;
             move_task_row(ctx, id, epic_id, owner, &actor)?;
         }
-        None => patch_task_row(ctx, id, patch, true, Some(&host), &actor)?,
+        None => patch_task_row(ctx, id, patch, true, true, &actor)?,
     }
     match bookmarked {
         Some(bookmarked) => write_bookmark(ctx, subscriber, id, bookmarked),
@@ -1442,14 +1437,9 @@ pub(crate) fn is_bare_claim(task: &Task) -> bool {
 }
 
 /// `HandMoveReleasesAWindowTheBoardDidNotSee`: clear the current agent's
-/// window and write a `close` row naming it, so the host kills it. Nothing
-/// when the agent holds none, or when no host is known (the window then stays
-/// on the task, with its own machine).
-fn release_unseen_window(
-    ctx: &ReducerContext,
-    id: i64,
-    call_host: Option<&str>,
-) -> Result<bool, String> {
+/// window and write a `close` row naming it, so the board kills it. Nothing
+/// when the agent holds none.
+fn release_unseen_window(ctx: &ReducerContext, id: i64) -> Result<bool, String> {
     let window = session_window(&AgentTables(ctx), id);
     if window.is_empty() {
         return Ok(false);
@@ -1457,10 +1447,7 @@ fn release_unseen_window(
     let Some(task) = ctx.db.tasks().id().find(id) else {
         return Ok(false);
     };
-    let Some(host) = window_release_host(&task.host, call_host) else {
-        return Ok(false);
-    };
     close_agent_session(&mut AgentTables(ctx), id);
-    request_close_teardown(ctx, &task, &window, host, &now(ctx))?;
+    request_close_teardown(ctx, &task, &window, &now(ctx))?;
     Ok(true)
 }
