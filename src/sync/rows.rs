@@ -1925,8 +1925,7 @@ impl SharedRows {
     }
 
     /// The owner of the host `host_id`, or `None` when the host is unknown or
-    /// has no owner. `core.allium: Host.owner`. No board code reads it; the
-    /// registration tests do.
+    /// has no owner. `core.allium: Host.owner`.
     #[cfg(test)]
     pub fn host_owner(&self, host_id: &str) -> Option<String> {
         self.read(|rows| rows.hosts.get(host_id).and_then(|h| h.owner.clone()))

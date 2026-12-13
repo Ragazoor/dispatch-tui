@@ -31,10 +31,9 @@
 -- board's view. Keyed by the person, the same person's two machines would
 -- share those values and overwrite each other's. Keyed by host id, no two
 -- machines share a row, since no two hosts share an id (core.allium:
--- Host.id). Writing still needs the person: the store accepts a setting only
--- from the host's owner (store-split.allium: SaveSettingForHost), so an
--- install that has never connected has no stored settings and runs on the
--- defaults.
+-- Host.id). Writing still needs a connection (store-split.allium:
+-- SaveSettingForHost), so an install that has never connected has no stored
+-- settings and runs on the defaults.
 
 use "./core.allium" as core
 

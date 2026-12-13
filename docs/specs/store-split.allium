@@ -1862,8 +1862,7 @@ rule StaleDeleteRequestsTeardownOnTheHoldingHost {
         -- removed task that qualifies, in the SAME transaction as the delete
         -- and written AFTER DeletingATaskDeletesItsRequestRows has removed
         -- the task's own request rows, so the new row is not swept with them.
-        -- ingest_host is ingest_feed's host argument, which the caller must
-        -- act for.
+        -- ingest_host is ingest_feed's host argument.
         --
         -- WHO GETS A ROW. A task whose host is the ingesting host gets none:
         -- that board tears it down in the cycle, before notifying
