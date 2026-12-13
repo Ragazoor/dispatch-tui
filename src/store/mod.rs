@@ -801,8 +801,8 @@ pub struct OrchestratorTickInputs {
 }
 
 /// An orchestrated epic's orchestrator on each machine (`core.allium:
-/// Orchestrator`). Its rows touch no task or epic, so, like
-/// [`PollOwnershipStore`], the reads and the writes sit together on the
+/// Orchestrator`). Its rows touch no task or epic, so the reads and the
+/// writes sit together on the
 /// handle the board's orchestrator runner, the hook endpoint and the MCP name
 /// resolver already hold. Every rule is the store's (`orchestrator.rs` in the
 /// module); a refusal comes back as an error.
@@ -1408,7 +1408,6 @@ pub trait UsageStore: Send + Sync {
 /// | `hosts` | [`HostStore`] |
 /// | `subscriptions` | [`SubscriptionStore`] |
 /// | `settings` | [`SettingsStore`] |
-/// | `poll_owners` | [`PollOwnershipStore`] |
 /// | `learnings` | [`LearningStore`] |
 /// | `learning_retrievals` | [`LearningRetrievalStore`] |
 /// | `usage_events` | [`UsageStore`] |
