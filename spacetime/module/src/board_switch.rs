@@ -217,7 +217,7 @@ pub fn check_board_restart_orchestrator(
     r: &impl StoreReads,
     id: i64,
 ) -> Result<(Orchestrator, BoardLogEntry), String> {
-    let row = own_orchestrator(r, id)?;
+    let row = existing_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
         return Err(format!(
             "the orchestrator of epic {} is running",

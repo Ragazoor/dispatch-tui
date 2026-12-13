@@ -55,7 +55,7 @@ fn item(id: i64, epic: i64) -> WaitingItem {
     }
 }
 
-fn running_here(id: i64, epic: i64) -> Task {
+fn running_task(id: i64, epic: i64) -> Task {
     let mut t = epic_task(id, epic, TaskStatus::Running);
     t.host = Some(HERE.to_string());
     t.tmux_window = Some(crate::models::test_tmux_window(&format!("task-{id}")));
@@ -315,7 +315,7 @@ fn an_open_item_puts_the_card_in_review_even_with_a_task_running_here() {
         open_items: vec![item(1, 10)],
         ..on_ten()
     };
-    let app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], board);
+    let app = orchestrator_app(vec![running_task(1, 10)], vec![make_epic(10)], board);
     assert_eq!(cards(&app), vec![vec![], vec![], vec![10], vec![]]);
 }
 
@@ -335,19 +335,19 @@ fn an_answered_item_does_not_put_the_card_in_review() {
         open_items: vec![answered],
         ..on_ten()
     };
-    let app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], board);
+    let app = orchestrator_app(vec![running_task(1, 10)], vec![make_epic(10)], board);
     assert_eq!(cards(&app), vec![vec![], vec![10], vec![], vec![]]);
 }
 
 #[test]
 fn a_task_running_here_puts_the_card_in_running() {
-    let app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], on_ten());
+    let app = orchestrator_app(vec![running_task(1, 10)], vec![make_epic(10)], on_ten());
     assert_eq!(cards(&app), vec![vec![], vec![10], vec![], vec![]]);
 }
 
 #[test]
 fn a_task_running_on_any_host_does_too() {
-    let mut elsewhere = running_here(1, 10);
+    let mut elsewhere = running_task(1, 10);
     elsewhere.host = Some("other".to_string());
     let app = orchestrator_app(vec![elsewhere], vec![make_epic(10)], on_ten());
     assert_eq!(cards(&app), vec![vec![], vec![10], vec![], vec![]]);
@@ -371,7 +371,7 @@ fn an_epic_with_no_tasks_is_in_backlog() {
 
 #[test]
 fn the_card_follows_a_refresh_to_its_new_column() {
-    let mut app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], on_ten());
+    let mut app = orchestrator_app(vec![running_task(1, 10)], vec![make_epic(10)], on_ten());
     on_first_card(&mut app);
     assert_eq!(app.selected_column_status(), Some(TaskStatus::Running));
     refresh(
@@ -396,7 +396,7 @@ fn the_cursor_keys_move_between_orchestrator_cards() {
         ..OrchestrationBoard::default()
     };
     let mut app = orchestrator_app(
-        vec![running_here(1, 30)],
+        vec![running_task(1, 30)],
         vec![make_epic(10), make_epic(20), make_epic(30)],
         board,
     );
@@ -441,7 +441,7 @@ fn the_card_shows_state_waiting_count_limit_and_newest_log_line() {
         ..on_ten()
     };
     let mut app = orchestrator_app(
-        vec![running_here(1, 10), epic_task(2, 10, TaskStatus::Backlog)],
+        vec![running_task(1, 10), epic_task(2, 10, TaskStatus::Backlog)],
         vec![make_epic_with_title(10, "Payments")],
         board,
     );
@@ -521,7 +521,7 @@ fn a_down_orchestrator_reads_down_and_no_waiting_count_at_zero() {
 #[test]
 fn enter_opens_the_epic_view_flat_and_q_comes_back_to_the_orchestrator_view() {
     let mut app = orchestrator_app(
-        vec![epic_task(1, 10, TaskStatus::Backlog), running_here(2, 10)],
+        vec![epic_task(1, 10, TaskStatus::Backlog), running_task(2, 10)],
         vec![make_epic(10)],
         on_ten(),
     );
@@ -547,7 +547,7 @@ fn enter_opens_the_epic_view_flat_and_q_comes_back_to_the_orchestrator_view() {
 
 #[test]
 fn space_opens_the_orchestrators_window_and_stays_on_the_board() {
-    let mut app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], on_ten());
+    let mut app = orchestrator_app(vec![running_task(1, 10)], vec![make_epic(10)], on_ten());
     on_first_card(&mut app);
     let cmds = key(&mut app, KeyCode::Char(' '));
     assert!(
@@ -560,7 +560,7 @@ fn space_opens_the_orchestrators_window_and_stays_on_the_board() {
 
 #[test]
 fn the_orchestrator_key_opens_its_window() {
-    let mut app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], on_ten());
+    let mut app = orchestrator_app(vec![running_task(1, 10)], vec![make_epic(10)], on_ten());
     on_first_card(&mut app);
     let cmds = key(&mut app, KeyCode::Char('O'));
     assert!(

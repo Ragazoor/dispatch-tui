@@ -462,7 +462,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
 }
 
 /// `store-split.allium: RequestDispatch`'s limit in an orchestrated epic
-/// (`orchestrators.allium: running_here`), and its one-winner claim. Both
+/// (`orchestrators.allium: running_tasks`), and its one-winner claim. Both
 /// sides stop a burst at the limit with the same words, give the slot back
 /// when a request fails, and let only one of two machines start one task.
 #[test]

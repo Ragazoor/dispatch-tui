@@ -356,8 +356,7 @@ contract BoardPaneView {
         -- the repo filter alone narrows the lists, and the answer sets
         -- hide_list_unreadable. The pane then draws its muted last line even
         -- with nothing hidden, led by "board hide-list unreadable: no epic
-        -- hidden" (board-layout.allium: "Hiding stops the hidden work on this
-        -- machine").
+        -- hidden" (board-layout.allium: "Hiding stops the hidden work").
 
     @invariant DetachedIsTheBoardsOwnDefinition
         -- detached_agents holds exactly the tasks core/Task.is_detached holds

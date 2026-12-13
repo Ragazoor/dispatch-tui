@@ -1,6 +1,6 @@
 //! The one limit on starts in an orchestrated epic (`store-split.allium:
 //! RequestDispatch`, its limit requires; `orchestrators.allium:
-//! running_here`), run against the in-memory store.
+//! running_tasks`), run against the in-memory store.
 
 use crate::common::*;
 use dispatch_spacetime_module::*;

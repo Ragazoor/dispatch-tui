@@ -168,7 +168,7 @@
 --     and a finished epic. An item the board orchestrator answers notifies
 --     no one.
 --   - B18, the limit counts the epic orchestrators that are live or wanted, a switched-on epic whose session is still to start
---     included, as orch's running_here counts a start still being
+--     included, as orch's running_tasks counts a start still being
 --     provisioned. A burst of switch-ons stops at the limit. The operator's
 --     own switch-ons count toward it but are never refused by it; while the
 --     operator has gone over, the board orchestrator switches nothing more
@@ -263,8 +263,7 @@ config {
 -- Derived facts
 ------------------------------------------------------------
 
--- No fact here compares a host. A name ending in _here keeps its name: here
--- is the board, not a machine.
+-- No fact here compares a host.
 -- board_of(): the one core/BoardOrchestrator, the one with the lowest id if
 -- the store holds more than one, or null before its first tick
 -- (core/ExactlyOneBoardOrchestrator).
@@ -278,20 +277,19 @@ config {
 -- The status bar's N waiting and the inbox's count read it.
 -- answered_by_board(): the items of inbox() with answered_by =
 -- board_orchestrator: open, so not yet resolved by their epic orchestrator.
--- live_here(): the core/Orchestrators that are live.
+-- live_orchestrators(): the core/Orchestrators that are live.
 -- slots_taken() (B18): every switch (core/EpicOrchestration) whose
 -- orchestrator is live or orch/wanted, with a switch that has no
 -- orchestrator row yet counted while its epic needs a session
--- (orch/needs_session) and is not hidden_epic_here. The limit counts these,
+-- (orch/needs_session) and is not epic_hidden. The limit counts these,
 -- so a switch-on takes its slot at once.
--- down_here(): the core/Orchestrators whose orch/orchestrator_state is down.
--- hidden_epic_here(epic): epic or an ancestor is on the board's saved epic
--- hide-list (board-layout.allium: "Hiding stops the hidden work on this
--- machine"). The setting itself is unchanged.
--- covered_here(epic): a core/EpicOrchestration is on epic or on an ancestor
+-- down_orchestrators(): the core/Orchestrators whose orch/orchestrator_state is down.
+-- epic_hidden(epic): epic or an ancestor is on the board's saved epic
+-- hide-list (board-layout.allium: "Hiding stops the hidden work"). The setting itself is unchanged.
+-- orchestration_covers(epic): a core/EpicOrchestration is on epic or on an ancestor
 -- of it.
--- is_candidate(epic) (B8, B19): not covered_here(epic), not
--- hidden_epic_here(epic), and a task whose own
+-- is_candidate(epic) (B8, B19): not orchestration_covers(epic), not
+-- epic_hidden(epic), and a task whose own
 -- epic is epic has a core/ReadyMark: a ready task in a sub-epic makes the
 -- sub-epic the candidate, not an epic above it. An epic the operator named in words, or an approved rule
 -- covers, is the board orchestrator's judgement, not the store's.
@@ -703,7 +701,7 @@ rule TriageWaitRunsOut {
 rule BoardOrchestratorSwitchesOn {
     when: BoardOrchestratorSwitchOn(board, epic, reason)
 
-    requires: not hidden_epic_here(epic)
+    requires: not epic_hidden(epic)
     requires: reason != ""
 
     ensures:
@@ -757,7 +755,7 @@ rule BoardOrchestratorSwitchesOff {
     requires: epic.status = done or restructure = true
     -- For a finished epic: the summary is recorded, or none can come, as no
     -- session of the epic's orchestrator is live to record it.
-    requires: epic.status != done or summary_recorded(epic) or not orchestrator_live_here(epic)
+    requires: epic.status != done or summary_recorded(epic) or not orchestrator_live(epic)
     requires: reason != ""
 
     ensures:
@@ -791,7 +789,7 @@ rule BoardOrchestratorSwitchesOff {
         -- parent, or the sub-epics, on the same path (BoardOrchestratorSwitchesOn),
         -- which O4 refuses while this switch is on. The reason names the
         -- move. B20: without a summary it never switches off on its
-        -- own; the operator decides. orchestrator_live_here(epic): the
+        -- own; the operator decides. orchestrator_live(epic): the
         -- core/Orchestrator of epic is live, so its summary may
         -- still come (orchestrators.allium: BoardWaitsForTheSummary); a
         -- switch-off then is refused, "epic <id>'s orchestrator still runs:
@@ -972,7 +970,7 @@ surface BoardOrchestratorPrompt {
     exposes:
         board.name
         inbox()
-        live_here()
+        live_orchestrators()
         slots_taken()
         config.board_max_orchestrators
 
@@ -1019,7 +1017,7 @@ surface BoardOrchestratorStatusSegment {
         board.name when board != null
         board_state(board)
         waits_on_operator().count
-        down_here().count
+        down_orchestrators().count
         slots_taken().count
         config.board_max_orchestrators
 

@@ -239,9 +239,9 @@ pub async fn handle_board_pane_view(
         open_items,
         ..Default::default()
     };
-    let hidden_here = |epic| hide_list.epic_is_hidden(epic);
+    let task_hidden = |epic| hide_list.epic_is_hidden(epic);
     let waiting = crate::models::waits_on_operator(&board.open_items);
-    let rows = crate::models::board_pane_rows(&board, &epics, &tasks, &hidden_here, &waiting)
+    let rows = crate::models::board_pane_rows(&board, &epics, &tasks, &task_hidden, &waiting)
         .into_iter()
         .map(|row| BoardPaneOrchestrator {
             name: row.orchestrator.name.clone(),
@@ -271,7 +271,7 @@ pub async fn handle_board_pane_view(
         .unzip();
     Json(BoardPaneView {
         rows,
-        slots_taken: crate::models::slots_taken(&board, &epics, &tasks, &hidden_here),
+        slots_taken: crate::models::slots_taken(&board, &epics, &tasks, &task_hidden),
         limit: crate::models::BOARD_MAX_ORCHESTRATORS,
         items,
         groups,

@@ -1,5 +1,5 @@
-//! Hiding an epic stops its work on this machine (`board-layout.allium`,
-//! "Hiding stops the hidden work on this machine"; AskToDetachNewlyHiddenAgents,
+//! Hiding an epic stops its work (`board-layout.allium`,
+//! "Hiding stops the hidden work"; AskToDetachNewlyHiddenAgents,
 //! DetachNewlyHiddenAgents).
 
 use super::*;
@@ -314,7 +314,7 @@ fn unreadable_app() -> App {
     app
 }
 
-/// board-layout.allium: "Hiding stops the hidden work on this machine". A
+/// board-layout.allium: "Hiding stops the hidden work". A
 /// saved hide-list the board cannot read starts it with no epic hidden, says
 /// so on the board and in the overlay, until a close after a hide saves a new
 /// list (SaveBoardFilterOnClose).

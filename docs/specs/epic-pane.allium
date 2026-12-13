@@ -889,7 +889,7 @@ contract BoardBoardPaneView {
     @invariant BoardPaneAskingChangesNothing
         -- As BoardEpicPaneView's AskingChangesNothing.
 
-    @invariant RowsAreThisMachinesSlotHolders
+    @invariant RowsAreTheSlotHolders
         -- rows holds exactly the core/Orchestrators whose
         -- orch/orchestrator_state, read with the board's hide-list, is
         -- working, idle or down; an orchestrator of an epic the board does
@@ -1146,8 +1146,8 @@ surface BoardPaneSurface {
         -- orchestrator and "✗" in the error colour for a down one; its name;
         -- its state; "N waiting" in the warning colour when N > 0; and its
         -- epic's title, cut to the pane's width. Before the first successful
-        -- read it says it is waiting for the board; with no row it says no
-        -- epic orchestrator runs on this machine.
+        -- read it says it is waiting for the board; with no row it says
+        -- "No epic orchestrator runs."
 
     @guarantee BoardAgentsViewKeys
         -- The cursor motions of the Epic view (j/k, Up/Down, gg, G, Ctrl-D,

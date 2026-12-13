@@ -35,7 +35,7 @@ pub(super) fn orchestrator_summary(app: &App, epic: EpicId) -> OrchestratorSumma
     });
     let running = subtree
         .iter()
-        .filter(|t| crate::models::runs_here(t))
+        .filter(|t| crate::models::holds_slot(t))
         .count();
     OrchestratorSummary {
         orchestrator,

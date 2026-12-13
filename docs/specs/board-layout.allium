@@ -1044,7 +1044,7 @@ given {
 -- status bar in every view and every input mode, so what waits for the
 -- operator is never more than a glance away: "N waiting · M down ·
 -- running/limit". N waiting is waits_on_operator, in yellow bold; M down is
--- down_here, in red bold; running/limit is slots_taken over
+-- down_orchestrators, in red bold; running/limit is slots_taken over
 -- config.board_max_orchestrators, muted. A part at zero is left out, except
 -- running/limit, which always shows. The hints, badges, prompt or status
 -- message take the rest of the line, to the left of it. When the line is too
@@ -1126,20 +1126,19 @@ given {
 --     not read as missing work. Nothing hidden, no badge.
 --
 -- No MCP tool sets the hide-lists: they are the operator's view of their own
--- board. The saved settings are per-host rows like the repo filter's, not
--- shared data about the work. This machine's MCP reads do show them, as a
--- mark on the work they hide (mcp-task-tools.allium: "Hidden work is marked"),
--- so an agent on this machine can find hidden work and judge for itself that
--- it should leave it alone.
+-- board. The saved settings are settings like the repo filter's, not data
+-- about the work. The MCP reads do show them, as a mark on the work they
+-- hide (mcp-task-tools.allium: "Hidden work is marked"), so an agent can find
+-- hidden work and judge for itself that it should leave it alone.
 --
--- == Hiding stops the hidden work on this machine ==
+-- == Hiding stops the hidden work ==
 --
 -- Hiding an epic says the operator wants that work out of the way, not only
--- out of sight. So a hide also stops the work on this machine:
+-- out of sight. So a hide also stops the work:
 --   - Its orchestrator pauses. While the epic, or an ancestor, is on the
 --     saved hide-list, this board runs no session for it and closes the one
 --     it ran (orchestrators.allium: wanted). The switch stays on, with its
---     start rule and limit, and other machines are untouched. Showing the
+--     start rule and limit. Showing the
 --     epic again makes the session wanted again, so the next tick starts it.
 --     The pause follows the saved list, so it needs no prompt and no answer:
 --     an epic moved or created under a hidden epic pauses its orchestrator
@@ -1148,7 +1147,7 @@ given {
 --   - Its agents are detached, once, when the hide is made. Closing the
 --     overlay with epics hidden that were not hidden when it opened asks
 --     first (AskToDetachNewlyHiddenAgents), and a yes detaches every agent
---     window this machine holds under them (DetachNewlyHiddenAgents), in
+--     window the board holds under them (DetachNewlyHiddenAgents), in
 --     every status. A no keeps the hide and leaves the agents running.
 --     Agents that start later under a hidden epic keep running: the board
 --     does not keep closing windows someone opened on purpose. Showing the
@@ -1159,7 +1158,7 @@ given {
 -- error naming the list, and a line in the [f] overlay ("Saved hide-list
 -- was unreadable; it starts empty.") until a close saves a new list.
 -- Meanwhile its orchestrator tick holds (orchestrators.allium:
--- BoardRunsItsOrchestrators), this machine's MCP starts and resumes are
+-- BoardRunsItsOrchestrators), the MCP starts and resumes are
 -- refused, and its reads say the hidden marks are unknown
 -- (mcp-task-tools.allium: "Hidden work is marked"). Only a close after a
 -- Space on an epic row saves the board's list over the bad one
@@ -1841,8 +1840,7 @@ entity BoardHides {
     -- whether or not the list ends up different.
     epic_hides_toggled: Boolean
     -- The saved epic hide-list could not be read when the board started, so
-    -- hidden_epics started empty ("Hiding stops the hidden work on this
-    -- machine"). Stays set until a close saves a list over it.
+    -- hidden_epics started empty ("Hiding stops the hidden work"). Stays set until a close saves a list over it.
     hide_list_unreadable: Boolean
 
     -- An epic is hidden when it or any ancestor is on the list.

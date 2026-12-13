@@ -98,13 +98,13 @@ pub(super) async fn epic_memory_lines(
                 .is_some_and(|e| e == epic.id || subtree.contains(&e))
         })
         .collect();
-    let hidden_here = hidden.epic_is_hidden(epic.id);
+    let task_hidden = hidden.epic_is_hidden(epic.id);
     let mut out = String::new();
     for o in orchestrators.iter().filter(|o| o.epic_id == epic.id) {
         out.push_str(&format!(
             "\nOrchestrator {}: {}",
             o.name,
-            orchestrator_state(o, &subtree_tasks, &items, hidden_here)
+            orchestrator_state(o, &subtree_tasks, &items, task_hidden)
         ));
     }
     let open = open_items(&items, epic.id);
@@ -834,12 +834,12 @@ mod tests {
     /// orchestrators.allium: orchestrator_state.
     #[test]
     fn the_state_follows_the_session_and_the_work() {
-        let running_here = task(TaskStatus::Running, Some("host-a"));
+        let running = task(TaskStatus::Running, Some("host-a"));
         let running_there = task(TaskStatus::Running, Some("host-b"));
         let done = task(TaskStatus::Done, None);
 
         assert_eq!(
-            orchestrator_state(&row(true), &[&running_here], &[], false),
+            orchestrator_state(&row(true), &[&running], &[], false),
             "working"
         );
         assert_eq!(

@@ -1262,7 +1262,7 @@ mod tests {
         assert!(actions.is_empty(), "{actions:?}");
     }
 
-    /// board-layout.allium: "Hiding stops the hidden work on this machine".
+    /// board-layout.allium: "Hiding stops the hidden work".
     #[test]
     fn a_hidden_epics_live_session_is_ended() {
         let epics = [EpicBuilder::new(1).build()];
@@ -1974,7 +1974,7 @@ mod tests {
         );
     }
 
-    /// board-layout.allium: "Hiding stops the hidden work on this machine". A
+    /// board-layout.allium: "Hiding stops the hidden work". A
     /// hide on this machine's saved filter ends the live session as a pause:
     /// no death, no finished notice. Showing the epic again starts it.
     #[tokio::test]

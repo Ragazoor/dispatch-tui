@@ -30,11 +30,11 @@ fn switch_state(
     board: &OrchestrationBoard,
     epic: EpicId,
     subtree: &[&Task],
-    hidden_here: bool,
+    task_hidden: bool,
 ) -> Option<&'static str> {
     board
         .orchestrator_of(epic)
-        .map(|o| orchestrator_state(o, subtree, &board.open_items, hidden_here))
+        .map(|o| orchestrator_state(o, subtree, &board.open_items, task_hidden))
 }
 
 /// `board-orchestrator.allium: slots_taken`: the switches whose
@@ -44,14 +44,14 @@ pub fn slots_taken(
     board: &OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    hidden_here: &dyn Fn(EpicId) -> bool,
+    task_hidden: &dyn Fn(EpicId) -> bool,
 ) -> usize {
     board
         .orchestrations
         .iter()
         .filter(|s| {
             let subtree = subtree_tasks(s.epic_id, epics, tasks);
-            let hidden = hidden_here(s.epic_id);
+            let hidden = task_hidden(s.epic_id);
             match switch_state(board, s.epic_id, &subtree, hidden) {
                 Some(state) => matches!(state, "working" | "idle" | "down"),
                 None => {
@@ -63,20 +63,20 @@ pub fn slots_taken(
         .count()
 }
 
-/// `board-orchestrator.allium: down_here`: the orchestrators whose state is
+/// `board-orchestrator.allium: down_orchestrators`: the orchestrators whose state is
 /// down.
-pub fn down_here(
+pub fn down_orchestrators(
     board: &OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    hidden_here: &dyn Fn(EpicId) -> bool,
+    task_hidden: &dyn Fn(EpicId) -> bool,
 ) -> usize {
     board
         .orchestrators
         .iter()
         .filter(|o| {
             let subtree = subtree_tasks(o.epic_id, epics, tasks);
-            orchestrator_state(o, &subtree, &board.open_items, hidden_here(o.epic_id)) == "down"
+            orchestrator_state(o, &subtree, &board.open_items, task_hidden(o.epic_id)) == "down"
         })
         .count()
 }
@@ -91,7 +91,7 @@ pub struct BoardPaneRow<'a> {
     pub waiting: usize,
 }
 
-/// `epic-pane.allium: RowsAreThisMachinesSlotHolders`: the orchestrators
+/// `epic-pane.allium: RowsAreTheSlotHolders`: the orchestrators
 /// that hold a slot (working, idle or down), by their epic's
 /// title, then its id, each with the items of its epic that wait on the
 /// operator (E12).
@@ -99,7 +99,7 @@ pub fn board_pane_rows<'a>(
     board: &'a OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    hidden_here: &dyn Fn(EpicId) -> bool,
+    task_hidden: &dyn Fn(EpicId) -> bool,
     waiting: &[&WaitingItem],
 ) -> Vec<BoardPaneRow<'a>> {
     let mut rows: Vec<BoardPaneRow<'a>> = board
@@ -108,7 +108,7 @@ pub fn board_pane_rows<'a>(
         .filter_map(|o| {
             let epic = epics.iter().find(|e| e.id == o.epic_id)?;
             let subtree = subtree_tasks(o.epic_id, epics, tasks);
-            let state = orchestrator_state(o, &subtree, &board.open_items, hidden_here(o.epic_id));
+            let state = orchestrator_state(o, &subtree, &board.open_items, task_hidden(o.epic_id));
             matches!(state, "working" | "idle" | "down").then(|| BoardPaneRow {
                 orchestrator: o,
                 epic_title: epic.title.clone(),
@@ -546,6 +546,6 @@ mod tests {
         };
         let hidden = |e: EpicId| e == EpicId(5);
         assert_eq!(slots_taken(&board, &epics, &tasks, &hidden), 4);
-        assert_eq!(down_here(&board, &epics, &tasks, &hidden), 1);
+        assert_eq!(down_orchestrators(&board, &epics, &tasks, &hidden), 1);
     }
 }

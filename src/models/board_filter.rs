@@ -105,7 +105,7 @@ pub fn task_hidden_by_epics(hidden: &HashSet<EpicId>, task: &Task) -> bool {
 }
 
 /// This machine's saved epic hide-list, present but not readable
-/// (board-layout.allium: "Hiding stops the hidden work on this machine").
+/// (board-layout.allium: "Hiding stops the hidden work").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnreadableHideList(pub String);
 

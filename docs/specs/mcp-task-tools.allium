@@ -1616,7 +1616,7 @@ rule ListTasksViaMcp {
         -- A task with a core/ReadyMark carries " ready" after its title (after
         -- " bookmarked" when both apply). There is no ready filter.
         -- == Hidden work is marked ==
-        -- A task under an epic this machine's board hides (orch/hidden_here:
+        -- A task under an epic this machine's board hides (orch/task_hidden:
         -- the epic or an ancestor is on the saved epic hide-list) carries
         -- " hidden" after its title, after " ready" when both apply. The mark
         -- is this machine's: the hide-list is a per-host setting, read from
@@ -1781,7 +1781,7 @@ rule DispatchTaskViaMcp {
         -- machine: this machine's saved epic hide-list cannot be read (<why>);
         -- hide again in [f] on the board and close it to save a new list".
         -- Without the list nobody can tell hidden work from the rest
-        -- (board-layout.allium: "Hiding stops the hidden work on this machine").
+        -- (board-layout.allium: "Hiding stops the hidden work").
         --
         -- reason is the orchestrator's one line on why this task, now. From an
         -- orchestrator caller it is required, and the store writes it as the

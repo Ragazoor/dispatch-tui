@@ -72,9 +72,9 @@ pub mod orchestration;
 pub use orchestration::*;
 pub mod board_orchestrator;
 pub use board_orchestrator::{
-    board_pane_rows, down_here, inbox_group_header, inbox_groups, inbox_items, pass_on_reasons,
-    slots_taken, waits_on_operator, BoardPaneRow, InboxGroup, InboxGroupKind, InboxGroupLabel,
-    BOARD_MAX_ORCHESTRATORS,
+    board_pane_rows, down_orchestrators, inbox_group_header, inbox_groups, inbox_items,
+    pass_on_reasons, slots_taken, waits_on_operator, BoardPaneRow, InboxGroup, InboxGroupKind,
+    InboxGroupLabel, BOARD_MAX_ORCHESTRATORS,
 };
 
 mod board_agent;

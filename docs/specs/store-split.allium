@@ -752,7 +752,7 @@ rule RequestDispatch {
     -- included. A task no orchestrator covers has none. The switch and its
     -- limit are the epic's (O3).
     requires: orchestrators/covering(task) = null
-        or orchestrators/running_here(orchestrators/covering(task).epic).count
+        or orchestrators/running_tasks(orchestrators/covering(task).epic).count
            < orchestrators/covering(task).limit
 
     -- D3: the caller's mode when it names one, else the derivation.

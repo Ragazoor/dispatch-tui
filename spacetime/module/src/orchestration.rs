@@ -79,10 +79,10 @@ pub fn orchestration_limit(o: &HostOrchestration) -> i64 {
     }
 }
 
-/// `orchestrators.allium`'s `running_here(epic)`, counted: the running
+/// `orchestrators.allium`'s `running_tasks(epic)`, counted: the running
 /// tasks of `epic_id`'s subtree whose current agent has a window or is
 /// still being started.
-pub fn running_here_count(r: &impl StoreReads, epic_id: i64) -> i64 {
+pub fn running_count(r: &impl StoreReads, epic_id: i64) -> i64 {
     let subtree: std::collections::BTreeSet<i64> = std::iter::once(epic_id)
         .chain(descendant_epic_ids(r, epic_id))
         .collect();
@@ -103,7 +103,7 @@ pub fn check_start_limit(r: &impl StoreReads, task: &Task) -> Result<(), String>
         return Ok(());
     };
     let limit = orchestration_limit(&orchestration);
-    let running = running_here_count(r, orchestration.epic_id);
+    let running = running_count(r, orchestration.epic_id);
     if running >= limit {
         return Err(format!(
             "epic {} already runs {running} of {limit} tasks",

@@ -180,9 +180,7 @@ pub fn render_board(
     }
     let mut lines = vec![muted(section.slots_line())];
     if section.rows.is_empty() {
-        lines.push(muted(
-            "No epic orchestrator runs on this machine.".to_string(),
-        ));
+        lines.push(muted("No epic orchestrator runs.".to_string()));
         frame.render_widget(Paragraph::new(lines).block(block), area);
         return;
     }
@@ -283,10 +281,7 @@ mod tests {
         section.adopt(&view(vec![], 0));
         let screen = draw(&mut section, 48, 5);
         assert!(screen.contains("4 of 4 slots free"), "{screen}");
-        assert!(
-            screen.contains("No epic orchestrator runs on this machine."),
-            "{screen}"
-        );
+        assert!(screen.contains("No epic orchestrator runs."), "{screen}");
     }
 
     /// JumpFromBoardPane: a live row jumps, a down row does nothing.

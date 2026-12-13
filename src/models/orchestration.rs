@@ -326,9 +326,9 @@ impl OrchestrationBoard {
 }
 
 /// Whether `task` holds one of its epic's slots: running with an agent
-/// that is not detached (`orchestrators.allium: running_here`, as far as
+/// that is not detached (`orchestrators.allium: running_tasks`, as far as
 /// the board's rows show it).
-pub fn runs_here(task: &super::Task) -> bool {
+pub fn holds_slot(task: &super::Task) -> bool {
     task.status == super::TaskStatus::Running && !task.is_detached()
 }
 
@@ -341,7 +341,7 @@ pub fn orchestrator_column(
     use super::TaskStatus;
     if has_open_item {
         TaskStatus::Review
-    } else if subtree_tasks.iter().any(|t| runs_here(t)) {
+    } else if subtree_tasks.iter().any(|t| holds_slot(t)) {
         TaskStatus::Running
     } else if !subtree_tasks.is_empty()
         && subtree_tasks.iter().all(|t| t.status == TaskStatus::Done)
@@ -358,24 +358,24 @@ pub fn needs_session(has_open_work: bool, items: &[WaitingItem], epic: EpicId) -
     has_open_work || items.iter().any(|i| i.epic_id == Some(epic) && i.is_open())
 }
 
-/// `orchestrators.allium: orchestrator_state`. `hidden_here`: the orchestrator's
+/// `orchestrators.allium: orchestrator_state`. `task_hidden`: the orchestrator's
 /// own machine hides its epic (`wanted`), so a missing session is a pause.
 pub fn orchestrator_state(
     o: &Orchestrator,
     subtree_tasks: &[&super::Task],
     items: &[WaitingItem],
-    hidden_here: bool,
+    task_hidden: bool,
 ) -> &'static str {
     let open_work = subtree_tasks
         .iter()
         .any(|t| t.status != super::TaskStatus::Done);
     let open = needs_session(open_work, items, o.epic_id);
-    let running_here = subtree_tasks.iter().any(|t| runs_here(t));
-    match (o.is_live(), open, running_here) {
+    let running_tasks = subtree_tasks.iter().any(|t| holds_slot(t));
+    match (o.is_live(), open, running_tasks) {
         (true, _, true) => "working",
         (true, _, false) => "idle",
         (false, false, _) => "resting",
-        (false, true, _) if hidden_here => "hidden",
+        (false, true, _) if task_hidden => "hidden",
         (false, true, _) => "down",
     }
 }

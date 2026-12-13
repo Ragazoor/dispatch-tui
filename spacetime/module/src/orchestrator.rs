@@ -51,7 +51,7 @@ pub fn check_ensure_orchestrator(
     }))
 }
 
-pub(crate) fn own_orchestrator(r: &impl StoreReads, id: i64) -> Result<Orchestrator, String> {
+pub(crate) fn existing_orchestrator(r: &impl StoreReads, id: i64) -> Result<Orchestrator, String> {
     r.orchestrator(id)
         .ok_or_else(|| format!("orchestrator {id} does not exist"))
 }
@@ -62,7 +62,7 @@ pub fn check_start_orchestrator_session(
     r: &impl StoreReads,
     id: i64,
 ) -> Result<Orchestrator, String> {
-    let row = own_orchestrator(r, id)?;
+    let row = existing_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
         return Err(format!("the orchestrator of epic {} is already running", row.epic_id));
     }
@@ -105,7 +105,7 @@ pub fn check_end_orchestrator_session(
     id: i64,
     died: bool,
 ) -> Result<Orchestrator, String> {
-    let row = own_orchestrator(r, id)?;
+    let row = existing_orchestrator(r, id)?;
     if row.tmux_window.is_empty() {
         return Err(format!("the orchestrator of epic {} is not running", row.epic_id));
     }
@@ -141,7 +141,7 @@ pub fn check_restart_orchestrator(
     r: &impl StoreReads,
     id: i64,
 ) -> Result<Orchestrator, String> {
-    let row = own_orchestrator(r, id)?;
+    let row = existing_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
         return Err(format!("the orchestrator of epic {} is already running", row.epic_id));
     }

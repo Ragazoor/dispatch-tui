@@ -49,7 +49,7 @@
 -- OrchestratorNameResolvesToItsEpic), its prompt in dispatch-prompt.allium
 -- (OrchestratorSessionPrompt). Built (step 4): the limit. It is a
 -- requires of store-split.allium's RequestDispatch, which every start in an
--- orchestrated epic passes through, and running_here below is what it
+-- orchestrated epic passes through, and running_tasks below is what it
 -- counts. OrchestratorStartsATask is built: the orchestrator starts a task
 -- with task_dispatch (mcp-task-tools.allium: DispatchTaskViaMcp), one of the
 -- dispatch tools its prompt names. Built (step 5): the orchestrator's memory.
@@ -289,7 +289,7 @@ config {
 -- operator can answer it in the orchestrator's window. An ongoing epic whose
 -- tasks ran out keeps it through the next-step item the store raises
 -- (OngoingEpicAsksForTheNextStep).
--- running_here(epic): the tasks in the epic's subtree with status = running
+-- running_tasks(epic): the tasks in the epic's subtree with status = running
 -- whose current agent, whatever host it names, either is live (has a
 -- window) or is still being started (the task holds an open
 -- split/DispatchRequest: requested or provisioning). A task in review, a
@@ -302,9 +302,8 @@ config {
 -- has start_rule = everything.
 -- wanted(orchestrator): needs_session(orchestrator.epic), and the board
 -- does not hide it: neither the epic nor an ancestor is on the board's saved
--- epic hide-list (board-layout.allium: "Hiding stops the hidden work on this
--- machine"). A hide pauses the orchestrator.
--- hidden_here(task): the task's epic, or an ancestor, is on the board's
+-- epic hide-list (board-layout.allium: "Hiding stops the hidden work"). A hide pauses the orchestrator.
+-- task_hidden(task): the task's epic, or an ancestor, is on the board's
 -- saved epic hide-list (board-layout.allium: BoardHides.task_is_hidden).
 -- already_retried(task, trouble): the epic's log holds an acted_on_trouble
 -- entry for this task and this trouble that is newer than every resolved
@@ -331,7 +330,7 @@ config {
 -- changes requested by me, approved by me).
 -- orchestrator_state(orchestrator), what the operator sees of it:
 --   working: its session is live and a task of the epic runs, as
---            running_here counts it: a detached agent does not count.
+--            running_tasks counts it: a detached agent does not count.
 --   idle:    its session is live and none does.
 --   resting: the epic has no open work and no open item, so no session is
 --            wanted.
@@ -562,7 +561,7 @@ rule BoardRunsItsOrchestrators {
     -- not "the row is gone"; the tick plans nothing until they are complete.
     requires: board_rows_complete()
 
-    -- board-layout.allium: "Hiding stops the hidden work on this machine".
+    -- board-layout.allium: "Hiding stops the hidden work".
     -- hide_list_readable() is a black box: the board's saved epic
     -- hide-list is absent or parses. Without it no orchestrator can be
     -- judged wanted, so the tick plans nothing.
@@ -1147,7 +1146,7 @@ rule OrchestratorStartsATask {
         -- free. A task that is not ready is never started; the orchestrator
         -- may tell the operator that one looks unblocked.
         --
-        -- A start of hidden work (hidden_here(task)) is taken
+        -- A start of hidden work (task_hidden(task)) is taken
         -- like any other, and its answer carries a warning line saying the
         -- task sits in an epic the operator hid on this board
         -- (mcp-task-tools.allium: DispatchTaskViaMcp). The orchestrator can
@@ -1160,7 +1159,7 @@ rule OrchestratorStartsATask {
 }
 
 -- The limit (O7) is store-split.allium's: a requires of RequestDispatch,
--- with running_here above as what it counts.
+-- with running_tasks above as what it counts.
 
 -- == Closing a task that is no longer wanted ==
 
@@ -2067,7 +2066,7 @@ surface OrchestratorView {
         state
         column
         open_items.count
-        running_here(epic).count
+        running_tasks(epic).count
         orchestration.limit
 
     @guarantee LensOrder
