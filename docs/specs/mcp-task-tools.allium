@@ -32,6 +32,7 @@ use "./store-split.allium" as split
 use "./tasks.allium" as tasks
 use "./people.allium" as people
 use "./orchestrators.allium" as orch
+use "./board-orchestrator.allium" as bo
 
 ------------------------------------------------------------
 -- Contracts
@@ -968,8 +969,10 @@ rule CreateTaskViaMcp {
     -- BoardOrchestratorToolsOnly (board-orchestrator.allium:
     -- BoardOrchestratorIdentity, OwnWritesAreItsOwn). A board orchestrator
     -- caller reaches a tool that only reads, and the writes named in
-    -- board_orchestrator_writes: board-orchestrator_open; the answer,
-    -- the pass-on, its own item, the switch and the restart join as their
+    -- board_orchestrator_writes: board-orchestrator_open,
+    -- waiting-item_answer, waiting-item_pass, board-orchestrator-item_create,
+    -- waiting-item_resolve, orchestrator-rule_propose and
+    -- orchestrator-rule_write; the switch and the restart join as their
     -- build steps land. Any other tool refuses it before it runs: "the
     -- board orchestrator does not call <tool>: it edits no task, epic or
     -- file". A caller whose name is not this machine's board orchestrator's
@@ -991,6 +994,20 @@ rule CreateTaskViaMcp {
     -- the session starts at the board's next check; it switches no window,
     -- since the caller need not be the operator. All three name this
     -- machine's unreadable board orchestrator rows as every read does.
+
+    -- BoardOrchestratorItemWritesViaMcp (board-orchestrator.allium:
+    -- BoardOrchestratorMcpTools, OwnWritesAreItsOwn). Two writes take this
+    -- machine's board orchestrator only; any other caller is refused, "only
+    -- the board orchestrator calls <tool>". waiting-item_pass(waiting_item_id,
+    -- reason) is its pass-on (BoardOrchestratorPassesOn): the reply says the
+    -- item now waits for the operator, and whether it notified now or had
+    -- notified already. board-orchestrator-item_create(about, tried, options)
+    -- raises its own item (BoardOrchestratorRaisesItsOwnItem), options as
+    -- waiting-item_create takes them (2 to core/config.waiting_item_max_options,
+    -- exactly one recommended); the reply names the item and says the
+    -- operator answers it on the board, and that it resolves it with
+    -- waiting-item_resolve once it has acted on the answer. Refusals are the
+    -- store's and change nothing.
 
     -- A Task-kind caller must reference an existing task.
     requires:
@@ -1895,19 +1912,26 @@ rule OrchestratorMemoryViaMcp {
 }
 
 rule AnswerWaitingItemViaMcp {
-    when: McpWaitingItemAnswer(item, option?, text?)
+    when: McpWaitingItemAnswer(caller, item, option?, text?, rule_cited?, in_dialog?)
 
-    ensures: WaitingItemAnswered(item, option, text, operator, null, this_board, null)
+    ensures: bo/McpWaitingItemAnswerBy(caller, board_of_caller(caller), item, option, text, rule_cited, in_dialog)
 
     @guidance
-        -- waiting-item_answer(waiting_item_id, option?, text?), from the
-        -- operator's own session: the agent twin of the Decisions view
-        -- (epic-pane.allium: SendAnswer), and stored as the operator's
-        -- answer (answered_by = operator). The store also takes an answer
-        -- by the board orchestrator (orchestrators.allium:
-        -- OperatorAnswersAWaitingItem); this tool does not offer it until
-        -- the board orchestrator has a caller identity of its own
-        -- (board-orchestrator.allium: BoardOrchestratorAnswersViaMcp). An
+        -- waiting-item_answer(waiting_item_id, option?, text?, rule_cited?,
+        -- in_dialog?) takes two callers (board-orchestrator.allium, B4).
+        -- From the operator's own session it is the agent twin of the
+        -- Decisions view (epic-pane.allium: SendAnswer), stored as the
+        -- operator's answer (answered_by = operator, OperatorAnswersViaMcp);
+        -- rule_cited and in_dialog are refused from it: "rule_cited and
+        -- in_dialog are the board orchestrator's". From this machine's board
+        -- orchestrator (BoardOrchestratorAnswersViaMcp) it is its answer by
+        -- the rule it cites (answered_by = board_orchestrator), or, with
+        -- in_dialog true, the operator's answer given in its AskUserQuestion
+        -- dialog (answered_by = operator_in_board_chat), which cites no
+        -- rule: exactly one of rule_cited and in_dialog true is required,
+        -- "the board orchestrator answers by a rule (rule_cited) or records
+        -- the operator's dialog answer (in_dialog true)". The reply says who
+        -- the answer is stored as. An
         -- epic orchestrator or a task agent is refused: an item waits for the operator, and its answer is what
         -- lets a rule change be written (orchestrator-rules.allium:
         -- WriteNeedsTheOperatorsAnswer). option is the option's number, from 1.
@@ -1918,14 +1942,22 @@ rule AnswerWaitingItemViaMcp {
 }
 
 rule ResolveWaitingItemViaMcp {
-    when: McpWaitingItemResolve(item)
+    when: McpWaitingItemResolve(caller, item)
 
-    ensures: WaitingItemResolved(item)
+    ensures:
+        if caller = board_orchestrator_session:
+            bo/BoardOrchestratorResolved(board_of_caller(caller), item)
+        else:
+            WaitingItemResolved(item)
 
     @guidance
-        -- waiting-item_resolve(waiting_item_id), from any caller, answered
-        -- or not: the orchestrator resolves an item once the operator has
-        -- answered it. Resolving an
+        -- waiting-item_resolve(waiting_item_id), from any caller but the
+        -- board orchestrator, answered or not: the orchestrator resolves an
+        -- item once the operator has answered it. From the board
+        -- orchestrator it resolves only its own item, once
+        -- answered (board-orchestrator.allium:
+        -- BoardOrchestratorResolvesItsOwnItem, B21), so it cannot end an
+        -- epic's item unanswered. Resolving an
         -- item that is already resolved is refused in the store's words,
         -- "waiting item <id> is already resolved" (orchestrators.allium:
         -- WaitingItemResolved), and changes nothing.
@@ -2960,8 +2992,8 @@ surface McpTaskTools {
         McpOrchestratorSummaryRecord(caller_identity, text)
         McpOrchestratorLogSearch(epic, task?, before?, limit?)
         McpWaitingItemCreate(caller_identity, task?, about, tried, options)
-        McpWaitingItemAnswer(item, option?, text?)
-        McpWaitingItemResolve(item)
+        McpWaitingItemAnswer(caller, item, option?, text?, rule_cited?, in_dialog?)
+        McpWaitingItemResolve(caller, item)
         McpOrchestratorRestart(epic)
         McpEpicNoteCreate(caller_identity, text)
         McpEpicNoteUpdate(caller_identity, note, text?, done?)

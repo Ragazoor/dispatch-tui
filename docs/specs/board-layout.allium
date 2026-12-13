@@ -983,8 +983,18 @@ given {
 --   - one group per epic that has an item, headed by the epic's title, the
 --     groups ordered by their oldest item (raised_at, then id);
 --   - inside each part, the items that wait for the operator first, then the
---     answered ones the epic orchestrator has not resolved yet, each by
---     raised_at, then id (as epic-pane.allium's Decisions view orders them).
+--     ones the operator answered that the epic orchestrator has not resolved
+--     yet, each by raised_at, then id (as epic-pane.allium's Decisions view
+--     orders them);
+--   - last, a group headed "Answered by <name>", <name> the board
+--     orchestrator's: the open items it answered by a rule
+--     (board-orchestrator.allium: answered_by_board), by raised_at, then id,
+--     each row with its rule citation after its about, so the operator can
+--     read and correct each answer until its epic orchestrator resolves it.
+--     An item recorded from its dialog (operator_in_board_chat) is the
+--     operator's answer and stays in its epic's group. Before the board
+--     orchestrator's row exists the header reads "Answered by the board
+--     orchestrator".
 -- The list's title counts the items that wait for the operator
 -- (board-orchestrator.allium: waits_on_operator).
 --
@@ -992,7 +1002,10 @@ given {
 -- item on the right: its question, why (tried), its options numbered with
 -- the recommended one marked ★, or its recommendation when it has none, and
 -- then "Your answer:" with the option picked and the typed text, or, once
--- answered, the answer and "waiting for the orchestrator". An item that
+-- answered, the answer, who gave it and its rule when it cites one, and
+-- "waiting for the orchestrator". An item the board orchestrator passed on
+-- shows "Passed on: <reason>" under its question, the reason of its newest
+-- passed_on log entry. An item that
 -- waits is marked ! in yellow bold, an answered one ✓ in green, as in the
 -- Decisions view. With no items the right side says "Nothing waits for you."
 --

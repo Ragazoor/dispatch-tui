@@ -56,12 +56,16 @@ use "./core.allium" as core
 ------------------------------------------------------------
 
 -- Which file of the folder a rule is in. board is reserved for the board
--- orchestrator; no epic orchestrator writes it.
+-- orchestrator; no epic orchestrator writes it. The board orchestrator
+-- proposes changes to general and board only (board-orchestrator.allium,
+-- B27).
 enum RulesFile { general | epic | board | repo }
 
--- A change to the rules an orchestrator proposed to the operator.
+-- A change to the rules an orchestrator proposed to the operator: an epic
+-- orchestrator, or this machine's board orchestrator.
 entity RuleProposal {
-    orchestrator: core/Orchestrator
+    orchestrator: core/Orchestrator?
+    board: core/BoardOrchestrator?
     -- What the operator said, in their words.
     correction: String
     file: RulesFile
@@ -120,6 +124,8 @@ rule ProposeRuleChange {
         stage: proposed
     )
 
+    requires: orchestrator != null
+
     @guidance
         -- A correction reaches the orchestrator as an answer's typed text or
         -- as a message in its session. It proposes the change at once:
@@ -146,6 +152,36 @@ rule ProposeRuleChange {
         -- as a heading), and "Do not". A typed answer, beside an option or
         -- alone, is read and may lead to a new proposal; it never lets a write
         -- through.
+}
+
+-- B27. The board orchestrator's proposals: general.md and board.md.
+rule BoardOrchestratorProposesRuleChange {
+    when: OperatorCorrectedBoardOrchestrator(board, correction, file, replaces?, lines)
+
+    requires: file = general or file = board
+    requires: lines != "" or replaces != null
+
+    ensures: RuleProposal.created(
+        orchestrator: null,
+        board: board,
+        correction: correction,
+        file: file,
+        github_path: null,
+        replaces: replaces,
+        lines: lines,
+        stage: proposed
+    )
+
+    @guidance
+        -- As ProposeRuleChange, through the same orchestrator-rule_propose,
+        -- with three differences. The file is general or board: epic and
+        -- repo are refused ("the board orchestrator proposes changes to
+        -- general.md and board.md only"). The proposal's waiting item is
+        -- its own item, with no epic (board-orchestrator.allium:
+        -- BoardOrchestratorRaisesItsOwnItem), so it notifies when raised and
+        -- heads the inbox. A pattern in the operator's answers is read from
+        -- the store's answered items, never from its session's memory
+        -- (board-orchestrator.allium, B7).
 }
 
 rule OperatorApprovesRule {
@@ -187,7 +223,19 @@ invariant RepoRulesNameTheirRepository {
 -- No epic orchestrator changes the board orchestrator's file.
 invariant BoardFileIsNotAnEpicOrchestratorsToChange {
     for proposal in RuleProposals:
-        proposal.file != board
+        proposal.file != board or proposal.board != null
+}
+
+-- A proposal is either an epic orchestrator's or a board orchestrator's.
+invariant AProposalHasOneProposer {
+    for proposal in RuleProposals:
+        (proposal.orchestrator = null) != (proposal.board = null)
+}
+
+-- The board orchestrator proposes to general.md and board.md only (B27).
+invariant TheBoardOrchestratorsFiles {
+    for proposal in RuleProposals:
+        proposal.board = null or proposal.file = general or proposal.file = board
 }
 
 ------------------------------------------------------------
@@ -293,6 +341,7 @@ surface RuleProposalApproval {
         OperatorApprovedRule(proposal) when proposal.stage = proposed
         OperatorDeclinedRule(proposal) when proposal.stage = proposed
         OperatorCorrectedOrchestrator(orchestrator, correction, file, github_path?, replaces?, lines)
+        OperatorCorrectedBoardOrchestrator(board, correction, file, replaces?, lines)
 
     @guarantee ProposalsShowPathAndLines
         -- Each proposal shows the file's absolute path, the text it
@@ -316,7 +365,10 @@ surface OrchestratorRulesMcp {
         -- orchestrator-rule_propose raised (waiting_item_id) and passes the
         -- same change. The write is refused, and nothing written, unless that
         -- item is of the caller's epic and the caller's machine
-        -- (orchestrators.allium, O20), still open, the operator picked its
+        -- (orchestrators.allium, O20), or, for the board orchestrator, its
+        -- own item (no epic), still open, answered by the
+        -- operator (answered_by = operator, never operator_in_board_chat),
+        -- the operator picked its
         -- "Write it" option and typed nothing, and that option's leads_to
         -- equals the change the board renders from the write's arguments. Any
         -- item of the epic with such an option passes: the check is that the
@@ -339,7 +391,8 @@ surface OrchestratorRulesMcp {
     @guarantee RuleWriteLandsInTheNamedFile
         -- orchestrator-rule_write(waiting_item_id, file, github_path?, lines,
         -- replaces?) writes into general.md, epic.md or the repo file of github_path.
-        -- file board is refused. github_path is required for repo and
+        -- file board is refused from an epic orchestrator; the board
+        -- orchestrator writes general.md and board.md only. github_path is required for repo and
         -- refused for the others; it must be the GitHub path of a
         -- repository a task of the caller's epic subtree uses. Without
         -- replaces the lines are appended as lines of their own, the folder

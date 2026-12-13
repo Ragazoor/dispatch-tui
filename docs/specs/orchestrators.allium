@@ -199,7 +199,11 @@
 --   - O15, one key in the epic view opens the orchestrator's window, or
 --     offers to start an orchestrator when the epic has none.
 --   - O16, notifications are for an item that waits for the operator and for
---     a finished epic, and nothing else.
+--     a finished epic, and nothing else. An item of an epic notifies at its
+--     raise only while this machine's board orchestrator is down; otherwise
+--     when the board orchestrator passes it on or its triage wait runs out
+--     (board-orchestrator.allium, B22, B28). An item the board orchestrator
+--     answers notifies no one.
 --   - O21, an orchestrator is another kind of agent, not a thing apart.
 --     What makes a task agent's window good to work with applies to its
 --     window too. Its window is named after the orchestrator, as a task
@@ -1151,7 +1155,8 @@ rule OrchestratorPassesOnToTheOperator {
         options: options, recommendation: recommendation,
         raised_at: now, answered_at: null, answer_option: null,
         answer_text: null, answered_by: null, answer_rule: null,
-        notified_at: now, resolved_at: null
+        notified_at: if board_is_down(host): now else: null,
+        resolved_at: null
     )
     ensures: core/OrchestratorLogEntry.created(
         epic: epic, host: host, at: now,
@@ -1159,15 +1164,22 @@ rule OrchestratorPassesOnToTheOperator {
         text: if recommendation != null: recommendation else: recommended_label(options)
     )
     ensures:
-        if notifications_enabled():
+        if board_is_down(host) and notifications_enabled():
             DesktopNotification(epic: epic, task: task, about: waits_for_operator)
 
     @guidance
-        -- One notification per item, when it is raised (O16); notified_at
-        -- records it, whether or not notifications are on, so the item
-        -- counts as waiting for the operator (board-orchestrator.allium,
-        -- B23). The board orchestrator's build moves this notification to
-        -- its pass-on while it runs (board-orchestrator.allium, B22).
+        -- One notification per item (O16). It comes at the raise only while
+        -- board_is_down(host) (board-orchestrator.allium, B22): no board
+        -- orchestrator of host, or one not live whose restart is spent.
+        -- Otherwise the board orchestrator triages the item first, and it
+        -- notifies at its pass-on (BoardOrchestratorPassesOn) or when
+        -- board_triage_wait runs out (TriageWaitRunsOut); an item it answers
+        -- notifies no one. notified_at records the notification whether or
+        -- not notifications are on, so the item counts as waiting for the
+        -- operator (board-orchestrator.allium, B23). The store decides
+        -- board_is_down in the raise's own write, from the board
+        -- orchestrator's row. The board's orchestrator-down item takes the
+        -- same rule.
         -- recommended_label(options) is the label of the option marked
         -- recommended. Every item the orchestrator raises carries options
         -- (core/WaitingItemOptionsAreAChoice): waiting-item_create refuses
@@ -2059,13 +2071,18 @@ surface OrchestratorNotifications {
         -- operator, naming the epic, the task and what it is about; and one
         -- when an orchestrated epic finishes. Both follow
         -- notifications_enabled. Nothing the orchestrator handles by itself
-        -- notifies.
+        -- notifies, and nothing the board orchestrator answers
+        -- (board-orchestrator.allium, B17).
 
     @guarantee EachOnItsOwnMachine
         -- An item notifies on the board of the item's host only, once per
-        -- item. The items already open when the board starts are its
-        -- baseline and do not notify. A finished epic notifies on the board
-        -- whose orchestrator ended on it (EndOrchestratorSession).
+        -- item, when its notified_at is first set: at the raise, the pass-on
+        -- or the triage wait (OrchestratorPassesOnToTheOperator,
+        -- board-orchestrator.allium: BoardOrchestratorPassesOn,
+        -- TriageWaitRunsOut, BoardOrchestratorRaisesItsOwnItem). The open
+        -- items already notified when the board starts are its baseline and
+        -- do not notify. A finished epic notifies on the board whose
+        -- orchestrator ended on it (EndOrchestratorSession).
 }
 
 ------------------------------------------------------------
