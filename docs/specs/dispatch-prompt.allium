@@ -1923,6 +1923,8 @@ surface OrchestratorSessionPrompt {
         orchestrator.orchestration.start_rule
         orchestrator.orchestration.limit
         orchestrator.epic.subtree_tasks
+        orchestrator.epic.ongoing
+        orchestrator.epic.subtree_epics
         core/EpicNotes where epic = orchestrator.epic
         core/WaitingItems where epic = orchestrator.epic and is_open
         core/OrchestratorLogEntries where epic = orchestrator.epic
@@ -2047,7 +2049,17 @@ surface OrchestratorSessionPrompt {
         --     summary names what it moved, filed, kept and deleted; it may
         --     delete knowledge-base entries, and no task or epic;
         --   the first-turn check (FirstTurnChecksTheBoard): look for what
-        --     happened while no session ran before anything else.
+        --     happened while no session ran before anything else;
+        --   only when its epic or an epic below it is ongoing
+        --     (orchestrators.allium, O22), the ongoing part: which epics are
+        --     ongoing, by id and title; that an ongoing epic does not finish
+        --     when its tasks run out, so it neither curates nor records a
+        --     summary then; that the store then raises an item asking the
+        --     operator for the next step, which it asks as any open item;
+        --     that it creates the tasks the operator's answer names, in that
+        --     epic, marked ready only when the operator says so, and then
+        --     resolves the item; and that the epic ends when the operator
+        --     clears ongoing or moves it to done by hand.
         -- Under start rule everything, every other backlog task reads ready.
 
     @guarantee ItIsGivenOnEveryStart

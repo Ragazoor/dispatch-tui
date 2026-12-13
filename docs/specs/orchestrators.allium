@@ -207,6 +207,19 @@
 --     AgentWindowIsNamedAfterItsAgent), and it gets the side pane a task window has,
 --     with its epic's open work in place of the file tree
 --     (epic-pane.allium).
+--   - O22, an ongoing epic (core/Epic.ongoing), asked for on 2026-12-13
+--     after the Hexed epic finished with its first task and its
+--     orchestrator closed it. An ongoing epic does not go to done when its
+--     tasks run out (epics.allium: RecalculateEpicStatus). The store raises
+--     an item asking the operator for the next step instead
+--     (OngoingEpicAsksForTheNextStep), and the orchestrator neither curates
+--     nor records a summary then: the epic is not done. It creates the tasks
+--     the operator's answer names, marked ready only when the operator says
+--     so, and resolves the item; that relays the operator's decision and is
+--     not the split O1 rules out. The epic ends when the operator clears the
+--     flag or moves it to done by hand, and is then curated and summarised
+--     as any finished epic. An ongoing sub-epic keeps its parent from done,
+--     and a feed epic may be ongoing, with no special case for either.
 --   - O20, orchestration per machine, decided on 2026-12-11, was reversed on
 --     2026-12-13 (docs/adr/0007-one-database-one-user-one-machine.md).
 --     Dispatch assumes one database, one user and one machine, so an epic
@@ -272,7 +285,9 @@ config {
 -- the task is done, so once no work is open only epic-wide items (task null)
 -- can still be open, the orchestrator-down item among them.
 -- needs_session(epic): has_open_work(epic) or has_open_item(epic). The session stays for an open item so the
--- operator can answer it in the orchestrator's window.
+-- operator can answer it in the orchestrator's window. An ongoing epic whose
+-- tasks ran out keeps it through the next-step item the store raises
+-- (OngoingEpicAsksForTheNextStep).
 -- running_here(epic): the tasks in the epic's subtree with status = running
 -- whose current agent, whatever host it names, either is live (has a
 -- window) or is still being started (the task holds an open
@@ -820,6 +835,63 @@ rule NotifyEpicFinished {
         -- notifies again.
 }
 
+rule OngoingEpicAsksForTheNextStep {
+    when: OngoingEpicRanOutOfWork(epic)
+
+    -- The orchestration whose session reads the item: the epic's own switch,
+    -- or its nearest ancestor's. An ongoing epic no orchestrator covers
+    -- just stays open, with no item.
+    let orchestration = covering(epic)
+    requires: orchestration != null
+    -- One epic-wide item at a time, as for the keeps-dying item
+    -- (OrchestratorThatKeepsDyingWaitsForTheOperator).
+    requires: not exists core/WaitingItem{epic: orchestration.epic, task: null}
+        where is_open
+
+    ensures: core/WaitingItem.created(
+        epic: orchestration.epic, host: "", task: null,
+        about: "epic " + epic.id + " (" + epic.title + ") is ongoing and has no open task: what is the next step?",
+        tried: "its tasks are all done",
+        options: null,
+        recommendation: "name the next tasks, or clear ongoing to finish the epic",
+        raised_at: now, answered_at: null, answer_option: null,
+        answer_text: null, answered_by: null, answer_rule: null,
+        notified_at: if board_is_down(): now else: null,
+        resolved_at: null
+    )
+    ensures: core/OrchestratorLogEntry.created(
+        epic: orchestration.epic, host: "", at: now,
+        kind: passed_on, task: null,
+        question: "epic " + epic.id + " (" + epic.title + ") is ongoing and has no open task: what is the next step?",
+        trouble: null,
+        text: "name the next tasks, or clear ongoing to finish the epic"
+    )
+    ensures:
+        if board_is_down() and notifications_enabled():
+            DesktopNotification(epic: orchestration.epic, task: null, about: waits_for_operator)
+
+    @guidance
+        -- O22. The store raises it in the write that finds the ongoing epic's
+        -- children all done (epics.allium: RecalculateEpicStatus), so the
+        -- open item keeps the session wanted (needs_session) before any
+        -- board tick can see an epic with no open work and end it. It is
+        -- raised again only when a later write finds the children all done
+        -- again: a child changed, or the flag was set again. So an answer
+        -- of "nothing now" that resolves it is not followed by another ask
+        -- at once. The item carries a recommendation in place of options, as
+        -- the keeps-dying item does: the answer is the operator's own words.
+        -- It notifies, and goes to the board orchestrator first, on the
+        -- terms OrchestratorPassesOnToTheOperator gives every item (O16).
+        -- An epic-wide item already open (the keeps-dying item, or an
+        -- earlier ask) holds this one back.
+        --
+        -- The orchestrator acts on the answer: it creates the tasks the
+        -- operator names, in the ongoing epic, marked ready only when the
+        -- operator says so, and resolves the item
+        -- (dispatch-prompt.allium: OrchestratorSessionPrompt). With no
+        -- tasks named it only resolves the item, and the session rests.
+}
+
 rule OrchestratorTurnClearsTheRestartFlag {
     when: OrchestratorCompletedATurn(orchestrator)
 
@@ -968,6 +1040,10 @@ rule OrchestratorCuratesItsLearnings {
         --     at repo or user scope, never epic scope;
         --   - true only for this epic, stale or wrong: deleted with
         --     learning_delete. A note of that kind is simply not carried on.
+        --
+        -- An ongoing epic (O22) is not done while its tasks run out, so it
+        -- is not curated then; it is curated when the operator clears the
+        -- flag on it or moves it to done by hand.
         --
         -- An epic that finishes with no live session is not curated here;
         -- the gardener sorts its entries (learnings.allium: GardenerRun).

@@ -501,6 +501,10 @@ use "./work-packages.allium" as wp
 -- so the counts read as a small map of the columns, not as the card's own
 -- identity.
 --
+-- An ongoing epic (core/Epic.ongoing) ends its second line with "ongoing" in
+-- the muted text colour, after the counts and the substatus label or after
+-- "no subtasks". It is a label, not a state, so it takes no hue.
+--
 -- Everything else about an epic card is unchanged from a task card: the
 -- neutral card surface, the neutral resting frame, the lit frame, the
 -- one-cell inset and the four-cell horizontal chrome all apply

@@ -131,6 +131,17 @@ rule EditEpic {
     -- switches an orchestrator off (orchestrators.allium:
     -- SwitchingOffIsNotAKey).
     --
+    -- == Ongoing ==
+    -- ONGOING (on | off) opens with the epic's core/Epic.ongoing. It is the
+    -- board's control for the flag, which the creation form does not ask.
+    -- It is one of the fields above: sent with them in the one update, only
+    -- when it differs from the opened value, and refused with them. A
+    -- missing or empty section leaves the flag as it was, and an unparseable
+    -- value is a parse error, which refuses the save. A change has the
+    -- effect UpdateEpicViaMcp gives it: off on an epic whose children are
+    -- all done finishes the epic, and on reopens a done epic and asks the
+    -- operator for the next step when its children are all done.
+    --
     -- == The orchestrator's model ==
     -- ORCHESTRATOR_MODEL opens with the epic's orchestrator_model, empty
     -- when it is null, whether the switch is on or off. It takes a
@@ -208,6 +219,13 @@ rule EditEpic {
         let model = edited.orchestrator_model
         if accepted and model != opened.orchestrator_model:
             epic.orchestrator_model = model
+        -- ONGOING: edited.ongoing is the parsed value, and the opened value
+        -- when the section is missing or empty.
+        if accepted and edited.ongoing != opened.ongoing:
+            epic.ongoing = edited.ongoing
+            if edited.ongoing and epic.status = done:
+                epic.status = backlog
+            RecalculateEpicStatus(epic)
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
         -- flag is sent, in the same call as the fields above, and it applies
         -- only when the whole call is accepted.
@@ -339,6 +357,9 @@ rule MoveEpicForward {
         -- (board-layout.allium, "Done Column Ordering").
         -- A manual move into done with an unfinished child stays in done
         -- until a child changes; that change's recalculation regresses it.
+        -- This move is how the operator closes an ongoing epic by hand
+        -- (core/Epic.ongoing): it keeps the flag, and the epic is done as
+        -- any other, curated and summarised by its orchestrator.
 }
 
 rule MoveEpicBackward {
@@ -549,7 +570,7 @@ rule DeleteEpicRefused {
 
 rule CreateEpicViaMcp {
     when: McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
-                        orchestrator_model?)
+                        orchestrator_model?, ongoing?)
 
     -- parent_epic_id, when given, must refer to an existing epic.
     requires:
@@ -562,11 +583,15 @@ rule CreateEpicViaMcp {
         sort_order: sort_order,
         parent: if parent_epic_id = null: null else: core/Epic{id: parent_epic_id},
         orchestrator_model: orchestrator_model,
+        ongoing: ongoing ?? false,
         created_at: now,
         updated_at: now
     )
 
     @guidance
+        -- ongoing marks an epic for ongoing iteration (core/Epic.ongoing):
+        -- it does not go to done when its tasks run out
+        -- (RecalculateEpicStatus). Leaving it out makes an ordinary epic.
         -- orchestrator_model is one of the core/TaskModel aliases; any other
         -- value is invalid params (-32602) naming the valid ones. The store
         -- refuses one too, on every create and on a patch that changes it
@@ -624,7 +649,8 @@ rule GetEpicViaMcp {
     @guidance
         -- Returns the epic's core fields (title, description,
         -- status, plan_path, sort_order, parent_epic_id, feed_command,
-        -- feed_interval_secs, created_at, updated_at), plus a "Subtasks: D/T done" line where D counts subtasks with
+        -- feed_interval_secs, created_at, updated_at), an "Ongoing: yes" line
+        -- after the Status line when the epic is ongoing (none otherwise), plus a "Subtasks: D/T done" line where D counts subtasks with
         -- status = done and T is the total.
         -- The counts come from EpicService::get_epic_with_progress, which
         -- reuses the same rollup as list_epics_with_progress
@@ -807,7 +833,7 @@ rule UpdateEpicViaMcp {
     when: McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                         feed_command?, feed_interval_secs?, group_by_repo?,
                         feed_append_only?, parent_epic_id?, orchestrator_model?,
-                        orchestrator?, start_rule?, max_parallel?)
+                        ongoing?, orchestrator?, start_rule?, max_parallel?)
 
     requires: title != null or description != null or status != null
               or plan_path != null or sort_order != null
@@ -816,6 +842,7 @@ rule UpdateEpicViaMcp {
               or feed_append_only != null
               or parent_epic_id != omitted
               or orchestrator_model != omitted
+              or ongoing != null
               or orchestrator != null or start_rule != null
               or max_parallel != null
 
@@ -834,6 +861,7 @@ rule UpdateEpicViaMcp {
             and feed_command = omitted and feed_interval_secs = omitted
             and group_by_repo = null and feed_append_only = null
             and parent_epic_id = omitted and orchestrator_model = omitted
+            and ongoing = null
     -- Switching off takes no settings.
     requires:
         if orchestrator = false: start_rule = null and max_parallel = null
@@ -916,6 +944,22 @@ rule UpdateEpicViaMcp {
         if plan_path != null: epic.plan_path = plan_path
     ensures:
         if sort_order != null: epic.sort_order = sort_order
+    ensures:
+        -- ongoing is a plain boolean set (absent = no change). A change of it
+        -- is the one patch that recalculates the epic itself, not only its
+        -- parent chain, so the flag takes effect at once: cleared on an epic
+        -- whose children are all done, the epic finishes (and its
+        -- orchestrator curates and records its summary as for any finished
+        -- epic); set on such an epic, the operator is asked for the next step
+        -- (orch/OngoingEpicAsksForTheNextStep). Set on a done epic with no
+        -- status in the same call, the epic first goes back to backlog: an
+        -- epic marked ongoing is open. Setting the value it already has
+        -- changes nothing and recalculates nothing.
+        if ongoing != null and ongoing != epic.ongoing:
+            epic.ongoing = ongoing
+            if ongoing and prior_status = done and status = null:
+                epic.status = backlog
+            RecalculateEpicStatus(epic)
     ensures:
         -- Entering done via the status param stamps the completion time,
         -- matching MoveEpicForward. It does not compete with an explicit
@@ -1834,12 +1878,16 @@ rule RecalculateEpicStatus {
 
     -- All children done: the epic is done, stamped as a task's completion is
     -- (tasks.allium: ConfirmDone). No children is not all done, so a new epic
-    -- is never born done.
+    -- is never born done. An ongoing epic is never made done here: its tasks
+    -- running out asks the operator for the next step instead.
     ensures:
-        if readable and all_done and prior != done:
+        if readable and all_done and prior != done and not epic.ongoing:
             epic.status = done
             epic.completed_at = now
             epic.updated_at = now
+    ensures:
+        if readable and all_done and prior != done and epic.ongoing:
+            orch/OngoingEpicRanOutOfWork(epic)
     -- The regression: a done epic with an unfinished child goes back to
     -- backlog. completed_at keeps the last completion.
     ensures:
@@ -1853,8 +1901,11 @@ rule RecalculateEpicStatus {
 
     @guidance
         -- Otherwise nothing is written, not even updated_at: an epic with no
-        -- children, one already done with all children done, and one not done
-        -- with an unfinished child all keep their row as it is. running and
+        -- children, one already done with all children done, one not done
+        -- with an unfinished child, and an ongoing epic whose children are
+        -- all done all keep their row as it is. An ongoing epic the operator
+        -- moved to done by hand stays done while its children stay done, and
+        -- a new unfinished child regresses it as it regresses any done epic. running and
         -- review are never set here; only MoveEpicForward / MoveEpicBackward
         -- reach them, and a manual placement stands until a child changes
         -- and one of the two transitions above overrides it.
@@ -1972,7 +2023,7 @@ surface EpicMcpTools {
     provides:
         -- epic_create (CreateEpicViaMcp).
         McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
-                      orchestrator_model?)
+                      orchestrator_model?, ongoing?)
         -- epic_search: one epic with epic_id (GetEpicViaMcp), else a list
         -- (ListEpicsViaMcp).
         McpEpicSearch(epic_id?, parent_epic_id?, recursive?, query?, limit?,
@@ -1982,7 +2033,7 @@ surface EpicMcpTools {
         McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                       feed_command?, feed_interval_secs?, group_by_repo?,
                       feed_append_only?, parent_epic_id?, orchestrator_model?,
-                      orchestrator?, start_rule?, max_parallel?)
+                      ongoing?, orchestrator?, start_rule?, max_parallel?)
         -- feed-config_read (ReadFeedConfigViaMcp). Read-only.
         McpFeedConfigRead()
         -- feed-config_set (ManagedFeedConfigViaMcp). Idempotent.
