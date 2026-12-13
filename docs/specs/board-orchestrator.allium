@@ -1043,8 +1043,9 @@ surface InboxLens {
         -- recommended one marked ★, a typed answer of the operator's own,
         -- and the pass-on reason when it has one. The keys and the answer
         -- are the Decisions view's (epic-pane.allium: PickOption,
-        -- StartWritingAnAnswer, SendAnswer), and an answer here is the
-        -- operator's.
+        -- StartWritingAnAnswer, SendAnswer, AnswerTaken), and an answer here
+        -- is the operator's. A taken answer moves the cursor on to the next
+        -- item that waits.
 
     @guarantee WorksWithoutItsSession
         -- An answer is a store write, so the inbox works while the board

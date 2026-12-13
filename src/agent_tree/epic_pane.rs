@@ -660,6 +660,90 @@ mod tests {
         );
     }
 
+    /// Items 1 to n, each with two options; `answered` lists the answered ones.
+    fn pane_of(n: i64, answered: &[i64]) -> RenderState {
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+        adopt_epic_read(
+            &mut state,
+            Ok(view_with(
+                (1..=n)
+                    .map(|id| pane_item(id, 2, answered.contains(&id)))
+                    .collect(),
+            )),
+        );
+        state.focus = Focus::Decisions;
+        state
+    }
+
+    fn selected(state: &RenderState) -> Option<i64> {
+        state.decisions.selected().map(|i| i.id)
+    }
+
+    /// Moves the cursor `down` rows, answers the item there with option 1
+    /// and lets the board take it.
+    fn answer_taken_at(state: &mut RenderState, down: usize) {
+        for _ in 0..down {
+            press(state, "j");
+        }
+        let item = selected(state).expect("an item under the cursor");
+        press(state, "1");
+        assert_eq!(press(state, "Enter"), request(item, Some(1), None));
+        adopt_item_answer(state, item, Ok(PaneItemAnswer::Accepted));
+    }
+
+    /// AnswerTaken: the cursor moves on to the next item that waits.
+    #[test]
+    fn a_taken_answer_moves_the_cursor_to_the_next_waiting_item() {
+        let mut state = pane_of(3, &[]);
+        answer_taken_at(&mut state, 1);
+        assert_eq!(selected(&state), Some(3));
+
+        let mut state = pane_of(4, &[2, 3]);
+        answer_taken_at(&mut state, 0);
+        assert_eq!(selected(&state), Some(4), "answered items are stepped over");
+    }
+
+    /// AnswerTaken: with no waiting item below, the nearest waiting one
+    /// above; with none waiting, the row after, else the row before; a
+    /// lone item keeps the cursor.
+    #[test]
+    fn a_taken_answer_falls_back_upward_then_to_any_neighbour() {
+        let mut state = pane_of(4, &[3]);
+        answer_taken_at(&mut state, 3);
+        assert_eq!(selected(&state), Some(2));
+
+        let mut state = pane_of(3, &[1, 3]);
+        answer_taken_at(&mut state, 1);
+        assert_eq!(selected(&state), Some(3));
+
+        let mut state = pane_of(2, &[1]);
+        answer_taken_at(&mut state, 1);
+        assert_eq!(selected(&state), Some(1));
+
+        let mut state = pane_of(1, &[]);
+        answer_taken_at(&mut state, 0);
+        assert_eq!(selected(&state), Some(1));
+    }
+
+    /// AnswerRefusedIsVisible keeps the cursor; a cursor the operator moved
+    /// before the reply stays where they put it.
+    #[test]
+    fn a_refused_answer_or_a_moved_cursor_keeps_the_cursor() {
+        let mut state = pane_of(3, &[]);
+        press(&mut state, "1");
+        assert_eq!(press(&mut state, "Enter"), request(1, Some(1), None));
+        adopt_item_answer(&mut state, 1, Err("board gone".into()));
+        assert_eq!(selected(&state), Some(1));
+
+        let mut state = pane_of(3, &[]);
+        press(&mut state, "1");
+        assert_eq!(press(&mut state, "Enter"), request(1, Some(1), None));
+        press(&mut state, "j");
+        press(&mut state, "j");
+        adopt_item_answer(&mut state, 1, Ok(PaneItemAnswer::Accepted));
+        assert_eq!(selected(&state), Some(3));
+    }
+
     #[test]
     fn one_read_fills_both_views_and_no_agent_is_the_panes_own() {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));

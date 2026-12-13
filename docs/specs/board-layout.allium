@@ -1027,8 +1027,11 @@ given {
 -- The answer is the operator's (board-orchestrator.allium:
 -- OperatorAnswersInTheInbox): a store write, so it works while no board
 -- orchestrator runs. The item stays in the list, answered, until its epic
--- orchestrator resolves it. A refused write shows in the error popup and
--- keeps the answer, so it can be sent again.
+-- orchestrator resolves it. When the store takes the answer, the cursor
+-- moves on, as in the Decisions view (epic-pane.allium: AnswerTaken): to
+-- the next item that still waits, else the nearest waiting one above,
+-- else the row after, else the row before. A refused write shows in the
+-- error popup and keeps the answer and the cursor, so it can be sent again.
 --
 -- The list is a rendered answer like the columns: it follows the open items
 -- on every board reload, and the cursor follows its item, else keeps its

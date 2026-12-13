@@ -243,12 +243,15 @@ entity EpicPane {
     -- successful read. selected_item: the item under its cursor, null when
     -- the list is empty. picked_option: the option the operator picked for
     -- the selected item, counted from 1. draft: the answer the operator is
-    -- typing for it. writing: whether keys go into draft.
+    -- typing for it. writing: whether keys go into draft. after_answer:
+    -- where the cursor goes when the board takes the answer last sent
+    -- (SendAnswer, AnswerTaken).
     listed_items: [core/WaitingItem]
     selected_item: core/WaitingItem?
     picked_option: Integer?
     draft: String
     writing: Boolean
+    after_answer: core/WaitingItem?
 
     -- The Agents view's state, the same fields tree/AgentTreePane holds for
     -- its agents section, with the same meaning.
@@ -302,6 +305,7 @@ rule SplitEpicPaneOnOrchestratorLaunch {
         picked_option: null,
         draft: "",
         writing: false,
+        after_answer: null,
         listed_agents: [],
         listed_orchestrators: [],
         agent_filter: running,
@@ -623,6 +627,7 @@ rule SendAnswer {
     requires: pane.picked_option != null or trimmed(pane.draft) != ""
 
     ensures: pane.writing = false
+    ensures: pane.after_answer = next_after_answer(pane.listed_items, pane.selected_item)
     -- observable output; no rule listens: the pane sends it to the board
     -- through BoardEpicPaneView.answer_item
     ensures: ItemAnswerRequested(
@@ -637,6 +642,12 @@ rule SendAnswer {
         -- not yet replied to an answer sent for the item, Enter does nothing. The request runs
         -- beside the renderer, as the resume does, so a slow board never
         -- delays a key; its answer arrives as ItemAnswerAnswered.
+        -- next_after_answer(items, item) is the first item after item in
+        -- items that waits_for_operator; else the nearest one before it that
+        -- does; else the item right after it; else the one right before it;
+        -- else null. It is fixed at the send because a read that lands
+        -- before the reply can move the answered item (the inbox sorts
+        -- answered items last in their group).
 }
 
 rule AnswerTaken {
@@ -649,6 +660,11 @@ rule AnswerTaken {
         if pane.selected_item = item:
             pane.picked_option = null
             pane.draft = ""
+    -- The cursor moves on, so the operator answers one item after another.
+    -- A cursor moved off the item before the reply stays where it is.
+    ensures:
+        if pane.selected_item = item and pane.after_answer != null and pane.after_answer in pane.listed_items:
+            pane.selected_item = pane.after_answer
 
     @guidance
         -- The write is orchestrators.allium's WaitingItemAnswered, made by
@@ -919,6 +935,7 @@ entity BoardPane {
     picked_option: Integer?
     draft: String
     writing: Boolean
+    after_answer: core/WaitingItem?
     last_listed_at: Timestamp
     error_notice: String?
 
@@ -947,6 +964,7 @@ rule SplitBoardPaneOnLaunch {
         picked_option: null,
         draft: "",
         writing: false,
+        after_answer: null,
         last_listed_at: now - config.epic_pane_refresh_interval,
         error_notice: null
     )

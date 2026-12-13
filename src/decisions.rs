@@ -24,6 +24,8 @@ pub struct DecisionsSection {
     pub(crate) writing: bool,
     /// The item whose answer went to the board and has no reply yet.
     pub(crate) sending: Option<i64>,
+    /// `after_answer`: where the cursor goes when the board takes it.
+    pub(crate) after_answer: Option<i64>,
 }
 
 impl DecisionsSection {
@@ -144,6 +146,7 @@ impl DecisionsSection {
         };
         self.writing = false;
         self.sending = Some(item);
+        self.after_answer = self.next_after_answer();
         Ok(Some(request))
     }
 
@@ -156,7 +159,26 @@ impl DecisionsSection {
         }
         if taken && self.selected().is_some_and(|i| i.id == item) {
             self.forget_answer();
+            let target = self.after_answer.take();
+            if let Some(row) = target.and_then(|id| self.items.iter().position(|i| i.id == id)) {
+                self.cursor = row;
+            }
         }
+    }
+
+    /// `next_after_answer` of the selected item.
+    fn next_after_answer(&self) -> Option<i64> {
+        let at = self.cursor;
+        let waits = |i: &&EpicPaneItem| i.answer.is_none();
+        let after = self.items.get(at + 1..).unwrap_or_default();
+        let before = self.items.get(..at).unwrap_or_default();
+        after
+            .iter()
+            .find(waits)
+            .or_else(|| before.iter().rev().find(waits))
+            .or_else(|| after.first())
+            .or_else(|| before.last())
+            .map(|i| i.id)
     }
 }
 

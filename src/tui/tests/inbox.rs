@@ -272,6 +272,61 @@ fn a_refused_answer_is_kept_for_another_send() {
     assert_eq!(key(&mut app, KeyCode::Enter).len(), 1);
 }
 
+fn inbox_cursor(app: &App) -> Option<i64> {
+    app.inbox.section.selected().map(|i| i.id)
+}
+
+/// AnswerTaken in the inbox: the cursor moves on to the next waiting item,
+/// whether the read that sorts the answered item last in its group lands
+/// before the store's reply or after it.
+#[test]
+fn a_taken_answer_moves_the_inbox_cursor_to_the_next_waiting_item() {
+    for read_first in [true, false] {
+        let items = || {
+            vec![
+                item(1, Some(10), 0),
+                item(2, Some(10), 1),
+                item(3, Some(10), 2),
+            ]
+        };
+        let mut app = inbox_app(items());
+        assert_eq!(inbox_cursor(&app), Some(1));
+        key(&mut app, KeyCode::Char('1'));
+        assert_eq!(key(&mut app, KeyCode::Enter).len(), 1);
+        let mut read = items();
+        read[0] = answered(read[0].clone());
+        let read = OrchestrationBoard {
+            open_items: read,
+            ..OrchestrationBoard::default()
+        };
+        if read_first {
+            refresh(&mut app, read.clone());
+            assert_eq!(listed(&app), vec![2, 3, 1]);
+        }
+        app.update(Message::Epic(EpicMessage::InboxAnswered {
+            item: 1,
+            error: None,
+        }));
+        refresh(&mut app, read);
+        assert_eq!(inbox_cursor(&app), Some(2), "read first: {read_first}");
+    }
+}
+
+/// AnswerTaken in the inbox, on the last waiting item: the cursor goes to
+/// the nearest waiting item above it.
+#[test]
+fn the_last_answer_in_the_inbox_moves_the_cursor_up() {
+    let mut app = inbox_app(vec![item(1, Some(10), 0), item(2, Some(10), 1)]);
+    key(&mut app, KeyCode::Char('j'));
+    key(&mut app, KeyCode::Char('1'));
+    assert_eq!(key(&mut app, KeyCode::Enter).len(), 1);
+    app.update(Message::Epic(EpicMessage::InboxAnswered {
+        item: 2,
+        error: None,
+    }));
+    assert_eq!(inbox_cursor(&app), Some(1));
+}
+
 /// ListAndDetail: the list with its groups on the left, the selected item,
 /// its options and the answer row on the right; the segment and the badge
 /// in the status bar.
