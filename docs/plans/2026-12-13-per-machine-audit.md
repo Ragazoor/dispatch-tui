@@ -136,6 +136,7 @@ memberships, epic_orchestrations.
 ## Operator's answers
 
 - 2026-12-13 (item #189): task and epic fields stay overview, and learning retrievals stay shared. No task for either.
+- 2026-12-13 (item #188): tagging a row with its host and having the board hide other machines' rows is enough, as O20 does. No task for store-side filtering. Every per-machine move below follows that pattern.
 
 ## Candidates for a per-machine move
 
