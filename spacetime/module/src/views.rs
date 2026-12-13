@@ -12,10 +12,12 @@
 //!
 //! Every read is a point read on a btree index, but for the full reads
 //! (`EVERY_KEY`): `visible_learnings`, `visible_agents`, the three request
-//! views, and `own_tasks` through [`hosted_tasks_of`]. A view handle has no
-//! `.iter()`, and a range read counts as a full scan, so it re-runs the view on
-//! every write to that table
-//! (`docs/plans/2026-10-28-per-caller-views-spike.md`).
+//! views, the two board orchestrator views, and `own_tasks` through
+//! [`hosted_tasks_of`]. A view handle has no `.iter()`, and a range read counts
+//! as a full scan, so it re-runs the view on every write to that table
+//! (`docs/plans/2026-10-28-per-caller-views-spike.md`). A full read needs a
+//! non-unique string btree index: a unique column offers `find` only, and
+//! SpacetimeDB makes an explicit index on a unique column unique too.
 //!
 //! The operator (the publisher identity) is not served by views: it reads the
 //! tables directly.
