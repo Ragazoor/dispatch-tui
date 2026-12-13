@@ -45,7 +45,7 @@ impl StoreParts {
     /// A store over a fresh connection's rows, with this install's identity in
     /// `<data_dir>/host.json` (`host.allium: IdentityLivesInHostFile`).
     /// `host_id` is this install's own — known before any connection, because
-    /// it is minted locally on first run (`host.allium: MintHostIdentity`) —
+    /// it is minted locally on first run (`host.allium: CreateHostFile`) —
     /// and the claim needs it on every write.
     pub fn build(data_dir: &Path, host_id: &str) -> Self {
         let rows = Arc::new(crate::sync::SharedRows::new());

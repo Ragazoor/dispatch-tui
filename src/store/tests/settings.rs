@@ -251,8 +251,8 @@ async fn record_base_branch_inserts_new_row() {
 }
 
 // -- host identity (task #4812 distributed-dispatch foundations) ------------
-// See docs/specs/host.allium: MintHostIdentity, RenameHost. Iteration 2:
-// MintHostIdentity mints the id only now — the label starts null and is set
+// See docs/specs/host.allium: CreateHostFile, RenameHost. Iteration 2:
+// CreateHostFile mints the id only now — the label starts null and is set
 // only by RenameHost, first from the startup gate
 // (startup.allium: PromptForHostLabelWhenUnnamed / NameHostFromStartupPrompt)
 // and later by an operator-initiated rename.
@@ -268,7 +268,7 @@ async fn ensure_host_identity_mints_a_non_empty_id_and_no_label() {
         label, None,
         "the label must NOT be seeded from the hostname at mint — a seeded \
          label would make the startup prompt unable to fire (host.allium: \
-         MintHostIdentity's 'THE LABEL IS NOT MINTED AT ALL' guidance)"
+         CreateHostFile's 'THE LABEL IS NOT MINTED AT ALL' guidance)"
     );
 }
 
@@ -353,7 +353,7 @@ async fn rename_host_stores_the_trimmed_label() {
 
 #[tokio::test]
 async fn rename_host_before_any_mint_still_mints_a_stable_id() {
-    // RenameHost never runs before MintHostIdentity in the real system (see
+    // RenameHost never runs before CreateHostFile in the real system (see
     // host.allium's `FirstRun` ordering), but `rename_host` itself only ever
     // touches the label column, so calling it first must not corrupt a
     // subsequent mint.

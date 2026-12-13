@@ -174,8 +174,8 @@
 --     database, one user and one machine (docs/adr/0007), so no reducer
 --     compares the caller with a host's owner, and a board serves every
 --     row. No request, claim or report names a host. The module still records the caller on a row as
---     requested_by, a stamp nothing compares. The host registry's own write
---     still keeps core.allium's LocalHostOwnerIsWrittenOnce.
+--     requested_by, a stamp nothing compares. No reducer writes the host
+--     registry (core.allium: Host).
 --   - D12, failures while no board ran. A request whose backstop fired while
 --     its host's board was closed is already failed in the starting board's
 --     baseline, and the starting board does NOT raise it:

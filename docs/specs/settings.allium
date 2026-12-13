@@ -12,17 +12,16 @@
 --           SettingsAreStoredByKey).
 -- Excludes: the store's judgement and write of the row (store-split.allium:
 --           SaveSettingByKey, ClearSettingByKey,
---           SetManagedFeedSettingsByKey). host_id, host_label, the stored
---           UserIdentity and its credential (see host.allium): none of these
---           is a Setting. host_id and host_label are fields of core/Host
---           itself, and naming either in a Setting row would be a second
---           place to keep the same fact in step. The stored UserIdentity is
---           core/Host.owner for the same reason. Its credential is narrower
---           still: it is what PROVES that identity and never appears in a
---           shared table at all. All four live in the host file (host.allium:
---           IdentityLivesInHostFile), and the store refuses a setting write
---           that names one (store-split.allium: SaveSettingByKey), whoever
---           sends it. Also excluded: which rows a board is sent and how they
+--           SetManagedFeedSettingsByKey). The stored UserIdentity and its
+--           credential (see host.allium) are not Settings: the identity is
+--           core/Install.owner, and naming it in a Setting row would be a
+--           second place to keep the same fact in step. Its credential is
+--           narrower still: it is what PROVES that identity and never appears
+--           in a shared table at all. Both live in the host file (host.allium:
+--           IdentityLivesInHostFile). The store refuses a setting write that
+--           names either, or host_id or host_label, the keys older installs
+--           kept their machine's id and name under (store-split.allium:
+--           SaveSettingByKey), whoever sends it. Also excluded: which rows a board is sent and how they
 --           get there (see sync.allium: SubscribeToSettings) — this
 --           file says what a setting is, not how that fact is transported.
 --

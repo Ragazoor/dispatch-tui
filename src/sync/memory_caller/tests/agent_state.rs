@@ -1,7 +1,7 @@
 use super::*;
 
 /// The fixture, with calls sent as "alice", so she may register her own hosts
-/// (`core.allium: LocalHostOwnerIsWrittenOnce`, enforced by `register_host`).
+/// (`core.allium: LocalOwnerIsWrittenOnce`, enforced by `register_host`).
 fn alices_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = caller();
     (caller.with_sender("alice"), rows)
@@ -448,7 +448,7 @@ async fn register_host_upserts_by_id() {
     assert!(second.won());
 }
 
-/// `core.allium: LocalHostOwnerIsWrittenOnce`, enforced: nobody names
+/// `core.allium: LocalOwnerIsWrittenOnce`, enforced: nobody names
 /// another identity as owner, and an owned host's owner never changes.
 #[tokio::test]
 async fn register_host_keeps_an_owner_written_once() {

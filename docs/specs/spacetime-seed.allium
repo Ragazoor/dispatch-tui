@@ -890,7 +890,7 @@ rule RefuseImplausibleCeiling {
 -- == Importing the old store ==
 
 -- Why this is not a restore. With the managed local store
--- (startup.allium: BringUpTheManagedStoreOnceTheHostIsNamed) a bare
+-- (startup.allium: BringUpTheManagedStoreOnceTheHostFileIsRead) a bare
 -- `dispatch tui` runs over its own data directory, and an operator whose board
 -- lived in a store they started by hand finds an empty board. Their rows are
 -- still in the OLD store, which is a perfectly good source and a perfectly
@@ -1189,7 +1189,7 @@ invariant OneSequencePerTable {
 -- Seed-specific, so declared here rather than in core.allium: only the seed
 -- and snapshot commands face it (spacetime-snapshot.allium imports it).
 actor StorePublisher {
-    identified_by: core/Host where id != "" and owner = store_publisher()
+    identified_by: core/Install where owner = store_publisher()
 }
 
 ------------------------------------------------------------

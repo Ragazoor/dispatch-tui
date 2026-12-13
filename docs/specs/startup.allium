@@ -7,11 +7,9 @@
 --           one for itself; what becomes of a board already running in that
 --           session; the configuration drift check that runs once the
 --           board's session exists; and the three outcomes of that check
---           (silent, prompted, reported); and the host-label gate that runs
---           after it — whether this machine has been named, the prompt that
---           asks when it has not, the abort when nobody can be asked, and the
---           abort when the host file that identity lives in (host.allium:
---           HostFile) cannot be read, minted into, or written back to; and
+--           (silent, prompted, reported); the host-file read that runs after
+--           it, and the abort when the host file this install's identity
+--           lives in (host.allium: HostFile) cannot be read or created; and
 --           the shared store the board is
 --           mandatory on — the managed local store the board brings up, adopts
 --           and stops for itself when no store is named, the embedded module it
@@ -28,11 +26,6 @@
 --           because a value that varies makes the drift check disagree with
 --           itself. That is this spec's own ConfigDriftEngine contract talking,
 --           so it is stated there — see TheHelperIsTheBareCommandName.
---           The same line is drawn for the host label: what a label may be,
---           that it is refused when empty after trimming, and the single rule
---           that writes it are host.allium's (RenameHost) — this spec governs
---           only when the operator is asked for one and what happens when they
---           cannot be.
 --           Also excluded: provisioning the managed feed epics (see
 --           feeds.allium), which adds epic rows to dispatch's own shared
 --           store — not a file in the operator's configuration — and so is not
@@ -835,8 +828,7 @@ enum ModulePublishOutcome {
 
 -- Every condition that stops the board before it draws. The two session
 -- failures above are carried through unchanged; the rest are the ways a
--- launch can find the substrate it needs already taken, unusable, or — in the
--- host's case — unnamed with nobody there to name it, or not readable at all.
+-- launch can find the substrate it needs already taken or unusable.
 enum StartupAbortReason {
     tmux_unavailable              -- no tmux on PATH
     | launch_rejected             -- tmux was reached and refused
@@ -845,8 +837,7 @@ enum StartupAbortReason {
     | board_window_not_owned      -- a window carries the board's name without the board's mark (RetiringClosesOnlyAMarkedWindow)
     | session_unidentified        -- tmux would not say which session this is, or this process has no $TMUX_PANE to ask about
     | agent_port_unavailable      -- another process holds the agent port
-    | host_unnamed                -- this machine has no label and nobody could be asked for one
-    | host_identity_unavailable   -- the host file this machine's Host row lives in is unusable: the file exists and could not be read, the row could not be minted into a new one, or an unnamed machine's label could not be written back
+    | host_identity_unavailable   -- the host file this install's identity lives in is unusable: the file exists and could not be read, or a new one could not be created
     | spacetime_cli_missing       -- no store is named, so the board would run its own, and the `spacetime` CLI is not on PATH
     | managed_store_port_taken    -- no store is named, and the managed store's address is held by something that is not a store
     | managed_store_did_not_start -- no store is named, nothing answered on the managed address, and the store started there exited, did not serve HTTP within config.managed_store_start_timeout, or answered from a listener the board could not place
@@ -871,7 +862,7 @@ enum BoardExitCause {
 -- Why a launch that names no store is not a failure. Its remedy would be a
 -- flag or an environment variable, plus two `spacetime` commands run by hand
 -- — a precondition the board can satisfy for itself. A launch that names no
--- store gets the managed one (BringUpTheManagedStoreOnceTheHostIsNamed); the
+-- store gets the managed one (BringUpTheManagedStoreOnceTheHostFileIsRead); the
 -- reasons that stand in its place are the ways the managed store itself can
 -- fail to come up.
 --
@@ -901,32 +892,11 @@ enum BoardExitCause {
 -- a line to the enum without adding a distinction the operator does not
 -- already read in the reason.
 
--- Why host_identity_unavailable is its own value rather than a second way to
--- reach host_unnamed. The two are one question apart — "which machine is this?"
--- — but they are answered at different depths and repaired by different people.
--- host_unnamed means the identity was read successfully and this machine has no
--- label; the remedy is a human typing one, and the message says so ("run
--- `dispatch tui` interactively once to name it"). It does NOT guarantee the
--- store would go on to accept that label — nothing on the non-interactive path
--- ever attempts the write, so a store that would in fact refuse it is
--- indistinguishable from one that would not until an operator actually answers
--- (AbortWhenTheHostIsUnnamedAndNoOneCanAnswer's guidance names this gap
--- explicitly). host_identity_unavailable means the store itself is unusable —
--- the read or the mint failed outright, or an unnamed machine's label was
--- handed over and would not persist — so no answer a human could type would
--- help; the remedy is whatever is wrong with the host file the identity lives
--- in, or its data directory.
---
--- There is deliberately ONE value for both of the store's failure directions
--- rather than a second alongside it (a host_label_not_persisted, say). The two
--- reach the board by different routes — one at the gate
--- (AbortWhenTheHostIdentityStoreIsUnusable), one when the operator's answer is
--- handed to host.allium's RenameHost (startup.allium: NameHostFromStartupPrompt)
--- — but they are the same broken substrate and they are repaired by the same
--- act, so a second value would carry word-for-word the remedy this one already
--- carries. This enum is read as a list of distinct things to go and fix; a
--- value that adds a route rather than a remedy makes the list longer without
--- making it more useful.
+-- Why host_identity_unavailable aborts rather than degrades. The host file
+-- holds the identity and the credential the store knows this install by. A
+-- file that exists and cannot be read may still hold them, so the launch
+-- neither replaces it nor carries on without it: the remedy is repairing the
+-- file or its data directory, and the message names the file.
 
 ------------------------------------------------------------
 -- Config
@@ -1003,7 +973,7 @@ config {
 -- Rules
 ------------------------------------------------------------
 
--- SessionAttached, ConfigUpdatePrompted, HostLabelPrompted, BoardWarned,
+-- SessionAttached, ConfigUpdatePrompted, BoardWarned,
 -- StartupAbortReported, StoreAddressRecorded, StoreAddressForgotten,
 -- StoreIdentityPinned and BoardStorePublished are observable output; no rule
 -- listens.
@@ -1387,265 +1357,65 @@ rule ReportStaleConfigWhenNoOneCanAnswer {
         -- it.
 }
 
-rule CheckHostLabelAfterStartupConfigResolves {
+rule ReadTheHostFileAfterStartupConfigResolves {
     when: StartupConfigResolved(operator, outcome)
     requires: agent_port_available
 
     ensures:
         FirstRun()
-        CheckHostLabel(operator)
+        CheckHostFile(operator)
 
     @guidance
         -- Every configuration outcome reaches here. The configuration check is
         -- a convenience placed in front of the board, never a gate in front of
-        -- it; what follows it IS a gate, and the two are deliberately adjacent
-        -- so the difference is read in one place.
+        -- it; the host-file read that follows it can stop the launch.
         --
-        -- THE IDENTITY IS RESOLVED FIRST. FirstRun() is offered on every
-        -- launch and is a no-op on all but the first: with a host file present
-        -- host.allium's MintHostIdentity does not apply. On the first launch —
-        -- no host file — it mints an identity and writes the host file before
-        -- the gate reads core/local_host(). Only the board launch offers it —
-        -- a one-shot CLI command never mints (cli.allium:
-        -- CliCommandsNeedAHostFile).
+        -- FirstRun() is offered on every launch and is a no-op on all but the
+        -- first: with a host file present host.allium's CreateHostFile does not
+        -- apply. Only the board launch offers it — a one-shot CLI command never
+        -- creates the file (cli.allium: CliCommandsNeedAHostFile).
         --
-        -- It runs after the port claim rather than before it. A launch that is
-        -- going to abort on a port somebody else holds must not first ask the
-        -- operator to name their machine: the answer would be taken and then
-        -- thrown away with the launch, and the next launch would ask again.
+        -- It runs after the port claim, so a launch that is going to abort on a
+        -- port somebody else holds creates no host file.
         --
-        -- It runs after the configuration prompt rather than before it for the
-        -- same reason in reverse: both questions are answered on the ordinary
-        -- terminal before the board takes the screen, and asking the rarest one
-        -- last means the machine is named once, on the launch that mints it,
-        -- rather than in front of a drift report the operator is still reading.
+        -- NOTHING HERE ASKS THE OPERATOR ANYTHING. The install has no machine
+        -- name to ask for (ADR 0007); the identity it keeps comes from the
+        -- store on the first connection (host.allium: AdoptUserIdentity).
 }
 
-rule ContinueWhenTheHostIsAlreadyNamed {
-    when: CheckHostLabel(operator)
-    requires: core/local_host() != null and core/local_host().label != null
+rule ContinueWhenTheHostFileIsRead {
+    when: CheckHostFile(operator)
+    requires: host_file_readable()
 
-    ensures: HostLabelResolved(operator)
+    ensures: HostFileRead(operator)
 
     @guidance
-        -- The steady state, and like the clean drift report it says nothing at
-        -- all. A machine is named once; every launch after that passes straight
-        -- through.
+        -- The steady state, and it says nothing at all. A host file that holds
+        -- no identity yet is read fine: the first connection fills it.
 }
 
-rule PromptForHostLabelWhenUnnamed {
-    when: CheckHostLabel(operator)
-    requires: core/local_host() != null
-              and core/local_host().label = null
-              and operator_can_answer
-
-    ensures: HostLabelPrompted(operator, suggested: machine_hostname())
-
-    @guidance
-        -- The first launch after minting, and normally the only one that ever
-        -- asks. The machine's hostname is offered pre-filled, so the operator's
-        -- cheapest answer is the sensible default rather than an empty field:
-        -- the hostname keeps the job it had when minting seeded the label
-        -- silently (host.allium: MintHostIdentity), and loses only the silence.
-        --
-        -- THIS PROMPT CANNOT BE DECLINED, and that is the one place it departs
-        -- from the configuration prompt it otherwise mirrors.
-        -- ContinueAfterDeclinedConfigUpdate exists because a stale plugin tree
-        -- costs the operator nothing the board needs; there is no counterpart
-        -- here, and adding one would be adding a way to reach a drawn board
-        -- with an unnamed machine.
-        --
-        -- Why that matters now rather than in the abstract: Task.host is about
-        -- to become a value other people read (see the ownership model in
-        -- docs/superpowers/specs/2026-09-13-distributed-dispatch-design.md).
-        -- "Some unnamed machine holds this worktree" is not something a
-        -- teammate can act on, and the moment to fix it is before the first
-        -- task is stamped with this host — not after a shared board has already
-        -- shown the gap to somebody else.
-        --
-        -- This rule does not know in advance whether the store will accept the
-        -- answer it is about to collect — that is only discoverable by
-        -- attempting the write, and nothing here attempts one. A store that
-        -- will in fact refuse the label is still prompted; the failure surfaces
-        -- one step later, when NameHostFromStartupPrompt hands the answer to
-        -- host.allium's RenameHost and the write does not take — aborting with
-        -- the same `host_identity_unavailable` reason
-        -- AbortWhenTheHostIdentityStoreIsUnusable uses for the read/mint
-        -- failure, ensured by NameHostFromStartupPrompt itself rather than by
-        -- that rule's own guard (see its guidance). Gating the prompt itself
-        -- on writability would need a probe nobody has built and a signal
-        -- (`core/Host` carries no "last write failed" field) that has nowhere
-        -- to live.
-}
-
-rule NameHostFromStartupPrompt {
-    when: HostLabelSubmitted(operator, label)
-
-    ensures:
-        RenameHost(label: label)
-        if core/local_host().label != null:
-            HostLabelResolved(operator)
-        else:
-            StartupAborted(reason: host_identity_unavailable)
-
-    @guidance
-        -- This rule does not write the label. It hands the operator's answer to
-        -- host.allium's RenameHost, which is the single rule that writes it, and
-        -- then lets the launch continue. Assigning the label here instead would
-        -- put the trim and the empty-label refusal in two files that can
-        -- disagree, and the disagreement would be silent in the direction that
-        -- matters: a startup path accepting what a later rename refuses.
-        --
-        -- A blank answer never reaches this rule: HostLabelPrompt provides
-        -- HostLabelSubmitted only when trim(label) != "", the same predicate
-        -- RenameHost applies, so the prompt stays up rather than resolving
-        -- the gate against a write that did not happen.
-        --
-        -- IT RESOLVES THE GATE ONLY IF THE LABEL IS ACTUALLY THERE AFTERWARDS.
-        -- The branch reads the state RenameHost leaves behind, so the two
-        -- outcomes of handing the answer over are told apart without this rule
-        -- taking over the write: a label that persisted resolves the gate, and
-        -- a persist that did not take aborts instead of reporting success —
-        -- with the same `host_identity_unavailable` reason
-        -- AbortWhenTheHostIdentityStoreIsUnusable uses for a read/mint that
-        -- failed outright, rather than as an unclassified error propagated out
-        -- of the launch.
-        --
-        -- THIS RULE, NOT A WIDENED CheckHostLabel GUARD, IS WHERE THE PERSIST
-        -- FAILURE IS CAUGHT. The two failures are the same broken host
-        -- file and share one `StartupAbortReason`
-        -- (AbortWhenTheHostIdentityStoreIsUnusable's guidance records why one
-        -- reason, not two) — but they are ensured by two different rules
-        -- rather than one rule whose guard covers both. A single
-        -- `CheckHostLabel(operator)`-triggered rule cannot tell "this is the
-        -- first time the machine has been asked" apart from "this is a
-        -- retry after RenameHost's write just failed": both look identical —
-        -- `core/local_host().label = null` — and `core/Host` carries no field
-        -- recording that a write was attempted and failed. Manufacturing one
-        -- (an ambient "is the store writable" predicate, tried and reverted)
-        -- read as though something in the system could know in advance
-        -- whether a write will succeed, which nothing does — the only way to
-        -- find out is to attempt it, which is exactly what this rule's `when`
-        -- already does. Catching the failure where the write is attempted
-        -- needs no such predicate and asserts nothing unverifiable.
-}
-
-rule AbortWhenTheHostIsUnnamedAndNoOneCanAnswer {
-    when: CheckHostLabel(operator)
-    requires: core/local_host() != null
-              and core/local_host().label = null
-              and not operator_can_answer
-
-    ensures: StartupAborted(reason: host_unnamed)
-
-    @guidance
-        -- The non-interactive first launch: a script, a CI job, stdin redirected
-        -- from nowhere. It aborts, and this is the one place where this spec's
-        -- usual answer — report it and step over it, as
-        -- ReportStaleConfigWhenNoOneCanAnswer does — is the wrong one.
-        --
-        -- The two questions differ in what silence costs. A stale artefact that
-        -- goes unwritten leaves the operator exactly as they were, and the next
-        -- interactive launch asks again. An unnamed host that goes unasked does
-        -- not stay still: the board draws, tasks are dispatched, and every one
-        -- of them is stamped with a host nobody can name. Stepping over the
-        -- question would produce precisely the state the gate exists to
-        -- prevent, and produce it durably.
-        --
-        -- So it fails where the operator can read it, exactly like a missing
-        -- tmux: this is a substrate the board needs and cannot obtain for
-        -- itself. Hostname-as-silent-default is the tempting alternative and is
-        -- rejected — it is the behaviour decision 1 removed, and reinstating it
-        -- on the one path where nobody is watching is where it would do the
-        -- most damage.
-        --
-        -- The remedy is one interactive `dispatch tui`, which asks once and
-        -- unblocks every scripted launch afterwards.
-        --
-        -- This rule speaks only for a host that was read. The guard says so
-        -- explicitly, because "no label" and "no answer about the label at
-        -- all" would otherwise arrive here together and be reported with a
-        -- remedy that only fits the first
-        -- (AbortWhenTheHostIdentityStoreIsUnusable).
-        --
-        -- IT DOES NOT DISTINGUISH A STORE THAT WOULD REFUSE THE LABEL ANYWAY.
-        -- A non-interactive launch against a machine whose host file
-        -- cannot actually accept a write still reports `host_unnamed`, with a
-        -- remedy ("run interactively") that will not fix the underlying store
-        -- problem — it will only get the operator as far as answering the
-        -- prompt, at which point NameHostFromStartupPrompt's own attempt to
-        -- persist the answer is what actually discovers the store is broken,
-        -- and reports `host_identity_unavailable` on that later launch. This
-        -- is accepted rather than pre-empted: nothing on the non-interactive
-        -- path ever attempts a write, so nothing here could know the store
-        -- would have refused one, and no field on `core/Host` records that
-        -- fact for this rule to read instead.
-}
-
-rule AbortWhenTheHostIdentityStoreIsUnusable {
-    when: CheckHostLabel(operator)
-    requires: core/local_host() = null
+rule AbortWhenTheHostFileIsUnusable {
+    when: CheckHostFile(operator)
+    requires: not host_file_readable()
 
     ensures: StartupAborted(reason: host_identity_unavailable)
 
     @guidance
-        -- The gate's fourth arm: this install could not read its Host row
-        -- from the host file and could not mint one (host.allium:
-        -- MintHostIdentity). That covers a host file that exists but cannot
-        -- be read or will not parse — which deliberately mints nothing,
-        -- rather than overwrite the identity it may hold — and a first run
-        -- whose new host file cannot be written. There is no id and no
-        -- label, so the board cannot say which machine it is by any route at
-        -- all — the first of two faces of one broken identity substrate, and
-        -- the one this rule's own guard covers.
+        -- A host file that exists but cannot be read or will not parse, or a
+        -- first run whose new host file cannot be written. The file is never
+        -- replaced (host.allium: CreateHostFile): it may hold the identity and
+        -- its credential.
         --
-        -- THE SECOND FACE — the identity read fine, the machine is unnamed, and
-        -- the label the operator just supplied could not be written back — is
-        -- covered by the SAME `host_identity_unavailable` reason but is NOT a
-        -- second arm of this rule's guard. It is ensured directly by
-        -- startup.allium's NameHostFromStartupPrompt, when host.allium's
-        -- RenameHost fails; see that rule's guidance for why the split is a
-        -- rule per trigger rather than one rule with a widened guard. Both
-        -- faces are the same substrate refusing to do its job in one direction
-        -- or the other, which is why the rule is named for the STORE rather
-        -- than for an identity that "cannot be determined": on the second face
-        -- the identity WAS determined, and the thing that failed is the same
-        -- substrate as the first face's outright read/mint failure.
-        --
-        -- A store that cannot be written but can be read, on a machine that
-        -- was already named, needs no write at all — it passes through
-        -- ContinueWhenTheHostIsAlreadyNamed untouched by either face. Only an
-        -- unnamed machine ever reaches a write attempt, so only an unnamed
-        -- machine's launch can hit the second face.
-        --
-        -- IT ABORTS RATHER THAN DEGRADING, because there is nothing worth
-        -- saving by carrying on. A board that cannot say which machine it is
-        -- cannot scope its settings or register its host, and is not about
-        -- to become useful a frame later. Failing here, on the operator's
-        -- terminal, with the read error attached, costs a launch that was
-        -- going to fail anyway.
-        --
-        -- The remedy is not the one host_unnamed offers. Running interactively
-        -- and typing a name changes nothing — on the first face nothing is
-        -- asking for a name, and on the second the name would be asked for and
-        -- then dropped. Either way the operator has to repair whatever is wrong
-        -- with the host file or the data directory. That difference is why this is
-        -- its own abort reason (see the note under StartupAbortReason), and the
-        -- identical remedy across both faces is why it is ONE reason rather
-        -- than two: a second value would carry the same sentence, and a reason
-        -- that cannot say anything the first does not has not earned a place in
-        -- an enum the operator reads as a list of distinct things to go and fix.
-        -- The message's core clause — that this machine's identity file could
-        -- not be read or written, naming the file — names the remedy for both
-        -- faces, even though its framing
-        -- leans toward the first ("identity could not be read or created");
-        -- that lean is accepted rather than reworded, since the remedy is what
-        -- the operator acts on and it is identical either way.
-        --
-        -- It does not matter whether anybody can answer. Unlike the rule
-        -- above, this one has no operator_can_answer arm: an interactive
-        -- launch and a scripted one are equally stuck, and there is no
+        -- IT ABORTS RATHER THAN DEGRADING. A board that cannot read its host
+        -- file cannot prove who it is to the store, and is not about to become
+        -- useful a frame later. Failing here, on the operator's terminal, with
+        -- the read error attached, costs a launch that was going to fail
+        -- anyway. It does not matter whether anybody can answer: there is no
         -- question worth putting to the human who is there.
+        --
+        -- == Black boxes ==
+        -- host_file_readable() holds when the host file in the data directory
+        -- exists and parses after FirstRun().
 }
 
 rule AbortWhenTheManagedStoreHasNoCli {
@@ -1657,7 +1427,7 @@ rule AbortWhenTheManagedStoreHasNoCli {
     @guidance
         -- THE SHARED STORE IS MANDATORY, and a launch that names none gets
         -- the managed one
-        -- (BringUpTheManagedStoreOnceTheHostIsNamed). Running it needs the
+        -- (BringUpTheManagedStoreOnceTheHostFileIsRead). Running it needs the
         -- `spacetime` CLI — to start the store and publish to it —
         -- so a launch without one cannot succeed, and says so with an install
         -- hint rather than failing later with a subprocess error.
@@ -1673,8 +1443,8 @@ rule AbortWhenTheManagedStoreHasNoCli {
         -- for it (ANamedStoreIsNeverManaged).
 }
 
-rule ConnectToTheNamedStoreOnceTheHostIsNamed {
-    when: HostLabelResolved(operator)
+rule ConnectToTheNamedStoreOnceTheHostFileIsRead {
+    when: HostFileRead(operator)
     requires: explicit_store_server() != null
 
     ensures: StoreChosenAtStartup(operator)
@@ -1701,8 +1471,8 @@ rule ConnectToTheNamedStoreOnceTheHostIsNamed {
         -- RetryAfterBackoff govern it and nothing here does.
 }
 
-rule BringUpTheManagedStoreOnceTheHostIsNamed {
-    when: HostLabelResolved(operator)
+rule BringUpTheManagedStoreOnceTheHostFileIsRead {
+    when: HostFileRead(operator)
     requires: explicit_store_server() = null
 
     ensures: ManagedStoreRequested(operator)
@@ -1722,7 +1492,7 @@ rule BringUpTheManagedStoreOnceTheHostIsNamed {
         -- is the one that brings the store up, because it is the one whose exit
         -- stops it (StopTheManagedStoreWhenTheBoardExits); a launch outside
         -- tmux hands off to that process and is gone. And every gate before
-        -- this one — the port claim, the configuration prompt, the host label
+        -- this one — the port claim, the configuration prompt, the host file
         -- — can abort or wait on a human, so a store started earlier would be
         -- started for launches that then go nowhere. Only the CLI check runs
         -- earlier (AbortWhenTheManagedStoreHasNoCli), because it costs nothing.
@@ -1869,7 +1639,7 @@ rule RestartTheManagedStoreWhenItStopsSaving {
 
     let restart_failure = restart_managed_store()
 
-    ensures: BoardWarned(core/local_host(), restart_failure: restart_failure)
+    ensures: BoardWarned(core/local_install(), restart_failure: restart_failure)
 
     @guidance
         -- WHY A RUNNING CHECK. A disk that fills for a moment can leave the
@@ -2110,9 +1880,8 @@ rule ConnectWhenTheStoreIsTheOneThisInstallUses {
 
     @guidance
         -- THE CHECK COMES BEFORE THE FIRST CONNECTION, because the first
-        -- connection already writes: it registers this host in the store
-        -- (sync.allium: RegisterHostOnConnect), and every change the board
-        -- makes after it lands there too. A board that connected first and
+        -- connection already writes: settling the identity writes the user
+        -- profile, and every change the board makes after it lands there too. A board that connected first and
         -- compared afterwards would already have put rows into the wrong
         -- database.
         --
@@ -2417,8 +2186,8 @@ rule ForgetAStaleStoreRecordOnAManagedLaunch {
         -- runs on the managed one. The managed launch clears it as soon as
         -- the process that draws the board has chosen the managed store —
         -- once AbortWhenTheManagedStoreHasNoCli has let it through, and
-        -- before the host label is checked or the store brought up
-        -- (BringUpTheManagedStoreOnceTheHostIsNamed) — so from then on a
+        -- before the host file is read or the store brought up
+        -- (BringUpTheManagedStoreOnceTheHostFileIsRead) — so from then on a
         -- command with nothing named reaches the managed address. A managed
         -- launch that later aborts has still cleared it; that costs nothing,
         -- since no named board on this data directory is running once this launch
@@ -2506,7 +2275,7 @@ rule ForgetTheStoreRecordWhenTheBoardExits {
     when: BoardExited(cause)
     requires: explicit_store_server() != null
 
-    ensures: StoreAddressForgotten(core/local_host(), done: forget_store_server())
+    ensures: StoreAddressForgotten(core/local_install(), done: forget_store_server())
 
     @guidance
         -- The record says "a board on this data directory is using this store", so
@@ -2545,23 +2314,19 @@ rule AbortWhenTheStoreCannotBeReached {
         -- served by an answer now than by a spinner.
 }
 
-rule DrawBoardAfterTheHostIsNamed {
+rule DrawBoardOnceTheStoreIsReached {
     when: sync/StoreReachedAtStartup(operator)
-    requires: core/local_host().label != null
 
     ensures: BoardDrawn()
 
     @guidance
         -- The last step before the screen is taken, reached only through a
         -- first connection that succeeded (sync.allium: OpenBoardConnection) —
-        -- which is itself reached only once the host is named, whether it goes
-        -- straight to a named store (ConnectToTheNamedStoreOnceTheHostIsNamed)
-        -- or by way of the managed one (BringUpTheManagedStoreOnceTheHostIsNamed
-        -- and the module check after it). Both ways of naming it — a machine already
-        -- named, and one named a moment ago at the prompt — agree on the only
-        -- thing the label gate needs: core/local_host().label is not null. There is no third way in, which is what makes
-        -- TheBoardNeverDrawsForAnUnnamedHost a property of the pipeline rather
-        -- than a check inside the renderer.
+        -- which is itself reached only once the host file is read, whether it
+        -- goes straight to a named store
+        -- (ConnectToTheNamedStoreOnceTheHostFileIsRead) or by way of the
+        -- managed one (BringUpTheManagedStoreOnceTheHostFileIsRead and the
+        -- module check after it).
 }
 
 rule AbortWhenTheAgentPortIsTaken {
@@ -2668,8 +2433,8 @@ rule AbortWhenTheAgentPortIsTaken {
 -- the distinction DistinguishesAbsentFromBroken exists for.
 -- session_unidentified is the session it cannot name; board_already_in_this_window
 -- previous_board_not_retired and board_window_not_owned are the board window; agent_port_unavailable
--- is the port; host_identity_unavailable and host_unnamed are the identity and
--- its name. Every other value is the store: store_unavailable is the store —
+-- is the port; host_identity_unavailable is the host file the identity lives
+-- in. Every other value is the store: store_unavailable is the store —
 -- named or managed — refusing the first connection; store_switched is a store
 -- holding a different database from the one this install last used;
 -- store_pin_unreadable is the record of that database not readable; and the
@@ -2682,30 +2447,12 @@ rule AbortWhenTheAgentPortIsTaken {
 -- mandatory, a board that could not reach it would draw no rows and refuse
 -- every change, which is not a degraded board but an empty one.
 --
--- The two host conditions are the least obviously a substrate, so they are
--- argued rather than asserted. `host_unnamed` fires only when this machine has
--- never been named AND nobody is there to name it (see
--- AbortWhenTheHostIsUnnamedAndNoOneCanAnswer). It is not "a configuration
--- artefact is stale", which degrades; it is "the board cannot say which machine
--- it is", and every setting this board saves is scoped by that answer.
--- Unlike the others it is fixable without touching the environment — one
--- interactive launch resolves it permanently — which is why it can be the only
--- abort reason that asks a human for something rather than reporting an
--- obstacle.
---
--- `host_identity_unavailable` is the stronger form of the same condition and
--- the clearer substrate of the two: the host file the identity lives in is
--- unusable, either because the identity could not be read or minted at all
--- (AbortWhenTheHostIdentityStoreIsUnusable) — so there is not even an unnamed
--- machine to speak of — or because an unnamed machine's label was handed over
--- and could not be written back (startup.allium: NameHostFromStartupPrompt),
--- which leaves the launch exactly as unable to name the machine as the first
--- does. Two rules ensure the one reason, one per trigger that can discover the
--- store is broken, rather than one rule with a guard spanning both — see
--- NameHostFromStartupPrompt's guidance for why. A launch that carried on
--- could not scope its settings or register its host. It
--- does not ask whether anybody can answer, because no answer exists: the
--- remedy is repairing the store, not naming the machine.
+-- The host file is the least obviously a substrate, so it is argued rather
+-- than asserted. `host_identity_unavailable` fires when the host file
+-- exists and cannot be read, or cannot be created on a first run
+-- (AbortWhenTheHostFileIsUnusable). The file holds the credential the store
+-- knows this install by, so a launch that carried on could not prove who it
+-- is. The remedy is repairing the file, not answering a question.
 --
 -- Two conditions outside the rules above still abort, and neither weakens the
 -- above: an unavailable home directory, which
@@ -2714,33 +2461,6 @@ rule AbortWhenTheAgentPortIsTaken {
 -- the board's own substrate rather than a step on the way to it. Both precede
 -- any question this spec answers. No launch opens a local database
 -- (storage.allium: NoSqlite).
-
--- TheBoardNeverDrawsForAnUnnamedHost: BoardDrawn() is reachable only through
--- HostLabelResolved, and both rules that emit it hold core/local_host().label
--- != null — one because it found a label, the other because it has just had one
--- written. There is no path on which the board draws for a machine nobody has
--- named, and no non-interactive escape hatch: the launch that cannot ask aborts
--- (AbortWhenTheHostIsUnnamedAndNoOneCanAnswer) rather than proceeding with a
--- placeholder. Nor is there an escape hatch below the label: a launch whose
--- host file is unusable aborts too
--- (AbortWhenTheHostIdentityStoreIsUnusable), so "the board never draws without
--- knowing which machine it is" holds at both depths rather than only where a
--- label was missing. That covers the label the operator has just typed as well
--- as the one that was never there: NameHostFromStartupPrompt's own `if` is
--- exhaustive over the state RenameHost leaves behind — a label that persisted
--- emits HostLabelResolved, and a persist that did not take emits
--- StartupAborted directly, in the same rule, rather than falling through to a
--- HostLabelResolved neither branch produced. There is no path on which
--- HostLabelResolved is emitted for a label the store did not keep.
--- CheckHostLabel's own arms are exhaustive and disjoint on the identity itself
--- — no identity at all, or an identity whose label is then examined — so there
--- is no third reading of the gate in which it falls through silently. This is
--- deliberately stronger than
--- ConfigurationDriftNeverBlocksTheBoard, which is the opposite property for the
--- check immediately before it: configuration is a convenience the board can do
--- without, a host label is not. Not expressible as a state assertion — it
--- constrains which transitions may reach a drawn board, not what any single
--- state looks like.
 
 -- ANamedStoreIsNeverManaged: when the launch names a store
 -- (explicit_store_server() != null), no rule starts, publishes to, records a
@@ -2814,7 +2534,7 @@ surface BoardLaunchCommand {
     -- the one command that starts dispatch. The store may instead be named by
     -- DISPATCH_SPACETIME_SERVER. Naming one is optional: without either, the
     -- board runs its own managed store on config.managed_store_address
-    -- (BringUpTheManagedStoreOnceTheHostIsNamed), which needs the `spacetime`
+    -- (BringUpTheManagedStoreOnceTheHostFileIsRead), which needs the `spacetime`
     -- CLI on PATH (AbortWhenTheManagedStoreHasNoCli). With either, that store
     -- is used as it is (ANamedStoreIsNeverManaged).
     --
@@ -2934,50 +2654,6 @@ surface StartupConfigReport {
 
     @guarantee SilentWhenClean
         -- Nothing is printed when nothing is stale, interactive or not.
-}
-
-surface HostLabelPrompt {
-    facing operator: core/Operator
-
-    -- Shown in the terminal before the board takes the screen, on the one
-    -- launch where this machine has no name yet. The only surface in the system
-    -- that sets a host label (host.allium declares none — see the note in its
-    -- Surfaces section).
-
-    exposes:
-        -- The machine's hostname, pre-filled as the answer, so accepting the
-        -- sensible default is one keypress.
-        machine_hostname()
-
-    provides:
-        HostLabelSubmitted(operator, label)
-            when trim(label) != ""
-
-    @guarantee ThereIsNoWayPast
-        -- The prompt offers no decline, no skip and no empty answer. Unlike
-        -- ConfigUpdatePrompt, which has a second action for saying no, this
-        -- surface provides exactly one — because the board does not draw until
-        -- it is answered, and an action that cannot lead anywhere would be an
-        -- offer to hang the launch. A read of the answer that fails (end of
-        -- input, a terminal error) is nobody answering: the launch stops with
-        -- host_unnamed, as when nobody could be asked.
-
-    @guarantee AppearsOnceEver
-        -- A named machine never sees it again. It is the first launch's prompt,
-        -- not a recurring one, and nothing re-opens it: changing the name later
-        -- needs a rename surface, which does not exist yet (host.allium:
-        -- RenameHost is the rule waiting for one).
-
-    @guarantee AppearsBeforeTheBoardTakesTheScreen
-        -- Answered on an ordinary terminal, after the configuration prompt and
-        -- before the first frame, so the operator is never typing a machine name
-        -- over a drawn board.
-
-    @guarantee SaysWhyItIsAsking
-        -- The prompt states what the name is for — this machine is about to own
-        -- worktrees that other people's boards will attribute to it — rather
-        -- than presenting an unexplained text field on the one launch the
-        -- operator has least context for.
 }
 
 -- Where the operator's Claude Code configuration lives, as startup is handed
@@ -3100,7 +2776,7 @@ surface OperatorConfigurationLocations {
 }
 
 -- The board's life, as one start and one exit. The start is BoardDrawn,
--- emitted by DrawBoardAfterTheHostIsNamed. The exit is BoardExited, one event
+-- emitted by DrawBoardOnceTheStoreIsReached. The exit is BoardExited, one event
 -- for every cause: a confirmed quit (split-pane.allium emits it once a quit's
 -- pane restores have settled), a signal, and a startup abort
 -- (AStartupAbortIsAnExit). Other specs listen qualified: startup/BoardDrawn(),

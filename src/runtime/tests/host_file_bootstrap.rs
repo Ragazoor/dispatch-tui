@@ -1,10 +1,10 @@
 //! Task #16755: the board launch reads its identity from the host file and
 //! never opens the legacy `tasks.db` beside it.
 //!
-//! Spec: `host.allium` (`MintHostIdentity`, `IdentityLivesInHostFile`,
+//! Spec: `host.allium` (`CreateHostFile`, `IdentityLivesInHostFile`,
 //! `AdoptUserIdentity`), `startup.allium`
-//! (`CheckHostLabelAfterStartupConfigResolves`,
-//! `AbortWhenTheHostIdentityStoreIsUnusable`), `storage.allium`
+//! (`ReadTheHostFileAfterStartupConfigResolves`,
+//! `AbortWhenTheHostFileIsUnusable`), `storage.allium`
 //! (`NoSqlite`, `CodeNeverTouchesLegacyDatabase`).
 
 use std::path::{Path, PathBuf};

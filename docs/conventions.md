@@ -220,12 +220,11 @@ on `ReducerCaller` for a write. `every_store_mutation_reaches_the_transport`
 (`src/store/tests/over_sync/writes.rs`) calls every write once and fails when one sends
 nothing.
 
-**Never shared:** the Host row (`HostStore`) and the user identity's
-credential (`IdentityCredentialStore`). They are this install's own and stay
-on this machine (`host.allium`), in `host.json` in the data directory
+**Never shared:** the user identity (`HostStore`) and its credential
+(`IdentityCredentialStore`). They are this install's own and stay on this
+machine (`host.allium`), in `host.json` in the data directory
 (`src/host_file/mod.rs`; task #16755). `Store::open_in_memory()` gets a
-temporary data directory holding a host file. The shared Host registry gets a
-mirror via `sync.allium: RegisterHostOnConnect`.
+temporary data directory holding a host file.
 
 **Some reads are done in Rust because a subscription cannot express them.**
 `usage_read` (task #4915) groups and counts rows, which no subscription's

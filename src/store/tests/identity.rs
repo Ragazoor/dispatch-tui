@@ -48,7 +48,7 @@ async fn a_user_identity_survives_a_restart() {
     );
 }
 
-/// `core.allium: LocalHostOwnerIsWrittenOnce`, at the level below the one that
+/// `core.allium: LocalOwnerIsWrittenOnce`, at the level below the one that
 /// refuses a conflict.
 ///
 /// The store layer must not quietly do what `settle_identity` refuses. If it

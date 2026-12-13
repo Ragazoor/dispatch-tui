@@ -39,7 +39,7 @@ pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: i64) {
 /// for when it fires and why re-sending an unchanged row on every reconnect
 /// is correct rather than wasteful.
 ///
-/// Upsert-by-id, with `core.allium: LocalHostOwnerIsWrittenOnce` ENFORCED
+/// Upsert-by-id, with `core.allium: LocalOwnerIsWrittenOnce` ENFORCED
 /// rather than trusted ([`validate_host_registration`]): a caller may only
 /// name ITSELF as owner, and an owned host's owner never changes. The owner's
 /// own re-register (a rename, a reconnect) is unaffected.

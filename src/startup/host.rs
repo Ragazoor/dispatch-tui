@@ -7,7 +7,7 @@ use crate::setup::{Confirmer, StdinConfirmer};
 /// label-side rules (`ContinueWhenTheHostIsAlreadyNamed`,
 /// `PromptForHostLabelWhenUnnamed`, `NameHostFromStartupPrompt`,
 /// `AbortWhenTheHostIsUnnamedAndNoOneCanAnswer`). `CheckHostLabel`'s fourth
-/// arm (`AbortWhenTheHostIdentityStoreIsUnusable`) fires earlier — in
+/// arm (`AbortWhenTheHostFileIsUnusable`) fires earlier — in
 /// `TuiRuntime::bootstrap`, before this function is ever reached — so it has
 /// no counterpart here. The broken-settings-store condition that rule names
 /// has a second face (a persist that does not take), but that face is not
@@ -26,7 +26,7 @@ use crate::setup::{Confirmer, StdinConfirmer};
 /// - `Ok(Some(label))` — the operator answered the prompt; the caller must
 ///   persist `label` via `RenameHost` before drawing
 ///   (`PromptForHostLabelWhenUnnamed` / `NameHostFromStartupPrompt`), and
-///   abort through `AbortWhenTheHostIdentityStoreIsUnusable`'s reason if that
+///   abort through `AbortWhenTheHostFileIsUnusable`'s reason if that
 ///   write fails rather than treat `Ok` as "resolved".
 /// - `Err(StartupAbort::HostUnnamed)` — nobody could be asked, or the one
 ///   asked could not answer (`AbortWhenTheHostIsUnnamedAndNoOneCanAnswer`).
@@ -96,7 +96,7 @@ pub fn resolve_host_label_interactively(
 
 /// Best-effort machine hostname, used only as the host-label prompt's
 /// pre-filled default (never the Host's id — see host.allium:
-/// MintHostIdentity's guidance on why the id is generated, not derived).
+/// CreateHostFile's guidance on why the id is generated, not derived).
 /// Reads `/proc/sys/kernel/hostname` directly rather than shelling out to
 /// `hostname(1)`: cheaper, and every target this binary ships for is Linux
 /// (see CLAUDE.md: "POSIX-only"). Falls back to the `HOSTNAME` environment

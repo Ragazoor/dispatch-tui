@@ -1613,7 +1613,7 @@ pub struct Store {
     ///
     /// Unlike the user identity this is known before any connection — it is
     /// minted locally on first run and immutable afterwards
-    /// (`host.allium: MintHostIdentity`) — so it is a value rather than a cell.
+    /// (`host.allium: CreateHostFile`) — so it is a value rather than a cell.
     /// Requests and dispatches name it, and settings are scoped by it
     /// (`settings.allium`).
     host: String,
@@ -1652,7 +1652,7 @@ impl Store {
     ///
     /// `host` is this install's own `Host` id — known before any connection,
     /// because it is minted locally on first run (`host.allium:
-    /// MintHostIdentity`).
+    /// CreateHostFile`).
     pub fn new(
         rows: Arc<crate::sync::SharedRows>,
         caller: Arc<dyn crate::sync::ReducerCaller>,

@@ -1406,7 +1406,7 @@ enum Holder {
     Import,
 }
 
-/// The orchestrator: `BringUpTheManagedStoreOnceTheHostIsNamed` through
+/// The orchestrator: `BringUpTheManagedStoreOnceTheHostFileIsRead` through
 /// `StopTheManagedStoreWhenStartupAborts`.
 pub struct ManagedStore {
     ports: Arc<dyn ManagedStorePorts>,

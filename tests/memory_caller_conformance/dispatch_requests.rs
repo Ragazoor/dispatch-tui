@@ -139,7 +139,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         // host-a is this connection's own; their-host never got a row, because
         // a NEW host may not be registered ownerless. A request may still name
         // it. (Naming another identity as owner is refused:
-        // `core.allium: LocalHostOwnerIsWrittenOnce`, checked below.)
+        // `core.allium: LocalOwnerIsWrittenOnce`, checked below.)
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
                 .register_host("host-a".into(), String::new(), identity.clone())
@@ -156,7 +156,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
                 .await
                 .unwrap(),
         );
-        // LocalHostOwnerIsWrittenOnce: neither side lets a caller name another
+        // LocalOwnerIsWrittenOnce: neither side lets a caller name another
         // identity as owner, nor disown its own host.
         both_refuse(
             real.register_host("gift".into(), String::new(), "beef".into())

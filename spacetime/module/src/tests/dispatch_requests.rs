@@ -514,7 +514,7 @@ fn host(owner: &str) -> Host {
     }
 }
 
-// -- LocalHostOwnerIsWrittenOnce, enforced by register_host -------------
+// -- LocalOwnerIsWrittenOnce, enforced by register_host -------------
 
 /// A caller may register a host as its own, and re-register it (a label
 /// change) as often as it likes.

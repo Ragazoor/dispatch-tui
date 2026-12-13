@@ -613,7 +613,7 @@ impl MemoryReducerCaller {
         }
         let mut tables = self.lock();
         // Mirrors the module's `register_host` guard
-        // (`core.allium: LocalHostOwnerIsWrittenOnce`, enforced).
+        // (`core.allium: LocalOwnerIsWrittenOnce`, enforced).
         if let Err(why) =
             module::validate_host_registration(tables.hosts.get(&id), &owner, &self.sender)
         {

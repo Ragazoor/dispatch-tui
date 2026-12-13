@@ -314,8 +314,8 @@ rule BoardTargetsTheNamedStoreOrBringsUpTheManagedOne {
             selection.target = managed_store
 
     @guidance
-        -- startup.allium: BringUpTheManagedStoreOnceTheHostIsNamed and
-        -- ConnectToTheNamedStoreOnceTheHostIsNamed. Repeated only for the
+        -- startup.allium: BringUpTheManagedStoreOnceTheHostFileIsRead and
+        -- ConnectToTheNamedStoreOnceTheHostFileIsRead. Repeated only for the
         -- comparison above.
 }
 
@@ -452,8 +452,8 @@ invariant SortOrderHasNoSentinel {
 -- epics.feed_interval_secs (whose minimum is well above zero), the empty
 -- string for everything else. The one exception is tasks.live_shells, a dead
 -- count whose zero is a real value; nothing writes it, so the
--- overlap is harmless (host labels lean on host.allium: RenameHost
--- refusing an empty label). Changing a column's type later is not
+-- overlap is harmless (no host label is written any more, and the ones
+-- older boards wrote were never empty). Changing a column's type later is not
 -- automigratable, which is why the list covers more columns than are filtered
 -- on today. sort_order is deliberately excluded: zero is a real sort order and
 -- absence means "fall back to the id", so a sentinel would reorder cards.

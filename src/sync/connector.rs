@@ -86,7 +86,7 @@ impl std::error::Error for ConnectError {}
 /// refuses; that invariant is about never asking for a COLLEAGUE's user board
 /// or a stranger's epic, and `host` cannot express either — it is this
 /// install's own id, minted offline and never somebody else's
-/// (`host.allium: MintHostIdentity`). A colleague's user board is not absent
+/// (`host.allium: CreateHostFile`). A colleague's user board is not absent
 /// from this struct because it is refused somewhere; it is absent because
 /// there is nowhere to put it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,7 +97,7 @@ pub struct SubscriptionRequest {
     pub owner_board: String,
     /// This host's own id, scoping the settings query
     /// (`docs/specs/settings.allium`). Unlike `owner_board`, known before any
-    /// identity settles — see `host.allium: MintHostIdentity` — so it never
+    /// identity settles — see `host.allium: CreateHostFile` — so it never
     /// waits on the same thing `owner_board` does.
     pub host: String,
 }

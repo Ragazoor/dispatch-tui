@@ -149,7 +149,7 @@ fn one_shot_commands_without_a_host_file_fail_and_create_nothing() {
         );
         assert!(
             !dir.path().join("host.json").exists(),
-            "{args:?} must never mint an identity (host.allium: MintHostIdentity is the board's)"
+            "{args:?} must never mint an identity (host.allium: CreateHostFile is the board's)"
         );
         assert!(
             !dir.path().join("tasks.db").exists(),

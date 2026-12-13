@@ -14,11 +14,9 @@
 --               from core.allium.
 --
 -- Decisions:
---   P1. One person uses the store, possibly from several machines (hosts).
---       A profile names an identity.
---       ADR 0007 (docs/adr/0007-one-database-one-user-one-machine.md)
---       narrows this to one person on one machine; epic 69750 removes the
---       several-machine model step by step, and this text holds until then.
+--   P1. One person uses the store, from one machine (ADR 0007,
+--       docs/adr/0007-one-database-one-user-one-machine.md). A profile
+--       names an identity.
 --   P2. The directory of identities and display names is readable by every
 --       connected client. It carries nothing private.
 --   P3. An agent acts under its host board's identity: its MCP calls reach

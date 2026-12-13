@@ -40,7 +40,7 @@ pub enum StartupAbort {
     /// directory), which is why one reason covers both rather than a second
     /// value alongside `HostUnnamed` (which means the identity read fine,
     /// the store would accept a label, and there simply isn't one yet).
-    /// `startup.allium`'s `AbortWhenTheHostIdentityStoreIsUnusable`.
+    /// `startup.allium`'s `AbortWhenTheHostFileIsUnusable`.
     HostIdentityUnavailable,
     /// No store is named and the `spacetime` CLI is not on `PATH`.
     /// `startup.allium`'s `AbortWhenTheManagedStoreHasNoCli`.

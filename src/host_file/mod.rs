@@ -1,7 +1,7 @@
 //! This install's identity file: `host.json` in the data directory.
 //!
 //! See `docs/specs/host.allium`: `HostFile`, `IdentityLivesInHostFile`,
-//! `HostFileIsWrittenWhole`, `MintHostIdentity`, `RenameHost`,
+//! `HostFileIsWrittenWhole`, `CreateHostFile`, `RenameHost`,
 //! `AdoptUserIdentity`; and `docs/specs/cli.allium`:
 //! `CliCommandsNeedAHostFile`.
 //!
@@ -182,10 +182,10 @@ fn checked_identity(identity: &str) -> anyhow::Result<&str> {
 }
 
 /// The board launch's identity step (`startup.allium`:
-/// `CheckHostLabelAfterStartupConfigResolves` offering `FirstRun`).
+/// `ReadTheHostFileAfterStartupConfigResolves` offering `FirstRun`).
 ///
 /// No host file: mint a fresh id with a null label and write it
-/// (`MintHostIdentity`). A host file that exists but cannot be read or parsed:
+/// (`CreateHostFile`). A host file that exists but cannot be read or parsed:
 /// mint nothing, overwrite nothing, and abort with
 /// `StartupAbort::HostIdentityUnavailable`. A first-run file that cannot be
 /// written aborts the same way.
@@ -211,7 +211,7 @@ pub fn resolve_for_launch(data_dir: &Path) -> Result<HostIdentity, StartupAbort>
 /// identity the file holds afterwards. A launch that loses a first-run race
 /// to another one reads back the winner's identity instead of replacing it,
 /// so every process on the data directory ends up with the same host id
-/// (`host.allium: MintHostIdentity`).
+/// (`host.allium: CreateHostFile`).
 fn mint_if_absent(data_dir: &Path, minted: &HostIdentity) -> anyhow::Result<HostIdentity> {
     let (path, bytes) = prepare_write(data_dir, minted)?;
     // Private from creation (`HostFileIsPrivate`), like every other write.
@@ -251,7 +251,7 @@ pub fn rename_host(data_dir: &Path, label: &str) -> anyhow::Result<HostIdentity>
 
 /// `host.allium: AdoptUserIdentity` — the owner and its credential, written
 /// together in one whole-file replacement. The owner is written once
-/// (`core.allium: LocalHostOwnerIsWrittenOnce`): re-adopting the stored owner
+/// (`core.allium: LocalOwnerIsWrittenOnce`): re-adopting the stored owner
 /// refreshes only its credential, and a different identity is refused with
 /// nothing written (`RefuseAChangedUserIdentity`), so the file never pairs one
 /// owner with another's credential. Nothing is written when the file already

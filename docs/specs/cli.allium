@@ -300,9 +300,7 @@ rule CliCommandsReachTheStoreWithoutManagingIt {
         --
         -- WHAT IT DOES NOT DO. A short-lived command is not a board: it does
         -- not start, adopt or stop the managed store (only `dispatch tui` and
-        -- `store import` manage one), and it does not register this host in
-        -- the shared host registry — the board already does that on every
-        -- connect (sync.allium: RegisterHostOnConnect). So with no board
+        -- `store import` manage one). So with no board
         -- running and no store named, these commands fail rather than bring
         -- a store up.
         --
@@ -384,14 +382,12 @@ rule CliCommandsNeedAHostFile {
         -- identity yet, or that its identity has no user identity yet (the
         -- host file exists, but no board has connected with it), naming the
         -- file, and that one interactive `dispatch tui` completes it. It
-        -- does NOT mint an identity: minting is the board launch's
-        -- (host.allium: MintHostIdentity), which is also where the host
-        -- label is asked for, so the only writer of a new identity is the
-        -- launch that names the machine.
+        -- does NOT create the host file: that is the board launch's
+        -- (host.allium: CreateHostFile).
         --
         -- A one-shot command never writes the host file at all, on this path
-        -- or any other: renaming the host, adopting an identity and storing
-        -- its credential are the board's.
+        -- or any other: adopting an identity and storing its credential are
+        -- the board's.
         --
         -- == Black boxes ==
         -- no_host_identity_message() is the line described above;

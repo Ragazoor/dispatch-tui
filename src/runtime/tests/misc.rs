@@ -1148,7 +1148,7 @@ mod bootstrap {
 
     /// docs/specs/startup.allium: `NameHostFromStartupPrompt`'s failure
     /// branch — the second face of the broken-settings-store condition
-    /// `AbortWhenTheHostIdentityStoreIsUnusable` names for its own (read/mint)
+    /// `AbortWhenTheHostFileIsUnusable` names for its own (read/mint)
     /// face. Here the identity read fine, the machine is unnamed, and the
     /// label `host.allium: RenameHost` was just handed could not be
     /// persisted. Before this change `bootstrap` let that write's error

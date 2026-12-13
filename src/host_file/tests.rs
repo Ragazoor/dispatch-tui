@@ -1,7 +1,7 @@
 //! Task #16755: the host file. Spec: `docs/specs/host.allium` (`HostFile`,
 //! `HostFileIsPrivate`, `IdentityLivesInHostFile`, `HostFileIsWrittenWhole`,
-//! `MintHostIdentity`, `RenameHost`, `AdoptUserIdentity`), `startup.allium`
-//! (`AbortWhenTheHostIdentityStoreIsUnusable`) and `cli.allium`
+//! `CreateHostFile`, `RenameHost`, `AdoptUserIdentity`), `startup.allium`
+//! (`AbortWhenTheHostFileIsUnusable`) and `cli.allium`
 //! (`CliCommandsNeedAHostFile`).
 
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -68,7 +68,7 @@ fn deny_or_skip(
     Some(guard)
 }
 
-// -- MintHostIdentity -------------------------------------------------------
+// -- CreateHostFile -------------------------------------------------------
 
 /// A board launch with no host file is a first run: a fresh id, a null label,
 /// and host.json written with the private mode.
@@ -95,7 +95,7 @@ fn a_first_run_mints_a_host_file_with_a_null_label() {
     );
 }
 
-/// MintHostIdentity's `requires: not host_file_present()`: an install whose
+/// CreateHostFile's `requires: not host_file_present()`: an install whose
 /// host file exists keeps the id it has.
 #[test]
 fn a_later_launch_reads_back_the_identity_it_minted() {
@@ -110,7 +110,7 @@ fn a_later_launch_reads_back_the_identity_it_minted() {
     );
 }
 
-/// MintHostIdentity's guard is the file: a launch that finds no host file and
+/// CreateHostFile's guard is the file: a launch that finds no host file and
 /// mints, but loses the race to another launch that wrote one in between,
 /// keeps the winner's identity rather than replacing it.
 #[test]
@@ -277,7 +277,7 @@ fn adopting_a_user_identity_writes_it_and_its_credential_together() {
     assert_eq!(stored(dir.path()), expected);
 }
 
-/// `core.allium: LocalHostOwnerIsWrittenOnce`: a second adoption with a
+/// `core.allium: LocalOwnerIsWrittenOnce`: a second adoption with a
 /// different owner is refused and changes nothing.
 #[test]
 fn adopting_a_different_identity_is_refused_and_writes_nothing() {

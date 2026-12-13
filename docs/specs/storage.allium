@@ -70,8 +70,8 @@ entity DataDirectory {
 -- companions: not a board launch, not a subcommand, not `uninstall
 -- --purge`. Its rows are a stale copy of what the store holds, and
 -- nothing is migrated out of it — a launch with no host file is a
--- first run and mints a fresh identity (host.allium:
--- MintHostIdentity). Deleting the files is the
+-- first run and creates a new one (host.allium:
+-- CreateHostFile). Deleting the files is the
 -- operator's, by hand.
 
 -- NoSqlite:

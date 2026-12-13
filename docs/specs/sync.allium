@@ -53,7 +53,7 @@
 --
 -- EVERY BOARD HAS A STORE. A launch that names none runs dispatch's own
 -- managed store on loopback, starting it and publishing its module first where
--- needed (startup.allium: BringUpTheManagedStoreOnceTheHostIsNamed). By the
+-- needed (startup.allium: BringUpTheManagedStoreOnceTheHostFileIsRead). By the
 -- time OpenBoardConnection fires, configured_store_server() therefore always
 -- names a store: the one the operator gave, or the managed one. Everything
 -- below holds for every board.
@@ -140,7 +140,7 @@ entity BoardConnection {
     -- the shared rows rather than held here, so that subscribing on the
     -- desktop is already true on the laptop — the subscription belongs to the
     -- PERSON, and the connection is a machine's.
-    subscribed_epics: followed_epics_of(core/local_host().owner)
+    subscribed_epics: followed_epics_of(core/local_install().owner)
 
     -- The epics whose rows this board asks for: every followed epic and every
     -- sub-epic beneath one, AT ANY DEPTH. Following an epic is following its
@@ -153,7 +153,7 @@ entity BoardConnection {
     -- rows say what the person chose, and the tree says what that choice
     -- reaches. Nobody follows a sub-epic by hand to see it. The store
     -- derives it (the covered_epics view), so it follows a follow live.
-    covered_epics: covered_epics_of(core/local_host().owner)
+    covered_epics: covered_epics_of(core/local_install().owner)
 
     -- WHAT THIS MEANS FOR THE FEED RUNNER. It picks the
     -- feed epics it polls from the epics this board holds: covered_epics
@@ -241,7 +241,7 @@ entity BoardConnection {
     -- A connection of this run has settled the identity and applied its
     -- initial subscription, so a write may stamp that identity.
     --
-    -- THIS RUN'S HANDSHAKE, NOT THE STORED OWNER. core/Host.owner can predate
+    -- THIS RUN'S HANDSHAKE, NOT THE STORED OWNER. core/Install.owner can predate
     -- this run, and a board must not stamp a name it has not proved on this
     -- run's connection. Set once the first connection's initial subscription
     -- is applied and never cleared for the rest of the run: a dropped
@@ -399,9 +399,9 @@ rule OpenBoardConnection {
 rule FirstConnectionLetsTheBoardDraw {
     when: InitialSubscriptionApplied(connection)
 
-    -- The operator is identified by this machine's host (core.allium:
+    -- The operator is identified by this install (core.allium:
     -- Operator); the startup events below carry it on to startup.allium.
-    let operator = core/local_host()
+    let operator = core/local_install()
 
     requires: not connection.board_drawn
 
@@ -422,7 +422,7 @@ rule FirstConnectionFailureAbortsStartup {
     when: ConnectionAttemptFailed(connection, reason)
         or InitialSubscriptionRefused(connection, reason)
 
-    let operator = core/local_host()
+    let operator = core/local_install()
 
     requires: not connection.board_drawn
 
@@ -446,7 +446,7 @@ rule IdentityConflictAtStartupAbortsIt {
     when: host/UserIdentityConflict(stored, offered)
 
     let connection = the_board_connection()
-    let operator = core/local_host()
+    let operator = core/local_install()
 
     requires: not connection.board_drawn
 
@@ -499,8 +499,8 @@ rule ConnectionAccepted {
         -- socket is how a retry loop ends up with an opinion about who you are.
         --
         -- `attempts` is NOT reset here. An accepted connection is not yet a
-        -- working one: the stored identity may fail to adopt, this host's id
-        -- may fail to read, and the store may refuse the initial subscription.
+        -- working one: the stored identity may fail to adopt, and the
+        -- store may refuse the initial subscription.
         -- Each of those drops the connection again, and a counter reset on
         -- acceptance would retry that cycle every config.reconnect_backoff_base
         -- for as long as it lasts — the hot loop the backoff exists to prevent.
@@ -560,8 +560,9 @@ rule SubscribeOnceIdentityIsSettled {
         --     caller. The store's visible_poll_owners view still exists, but
         --     no board subscribes to it (core.allium: PollOwner).
         -- Usage is not a view: the board asks the store on demand
-        -- (own_usage_summary). Public tables (hosts, user_profiles, repo
-        -- lists) are asked for directly. This person's own follows come
+        -- (own_usage_summary). Public tables (user_profiles, repo
+        -- lists) are asked for directly. The hosts table is not asked for:
+        -- nothing on the board reads it (core.allium: Host). This person's own follows come
         -- through the own_subscriptions view. The subscriptions table is
         -- private only as schema left from the multi-user store; the view
         -- narrows what a board receives, not who may read it.
@@ -795,124 +796,6 @@ rule AViewUpdateNeverErasesTheRow {
         -- `board_views`), on top of the equality check above.
 }
 
-rule RegisterHostOnConnect {
-    when: InitialSubscriptionApplied(connection)
-
-    requires: connection.status = connected
-
-    ensures:
-        -- observable output; no rule listens
-        HostRegistrationSentToStore(connection, core/local_host())
-
-    @guidance
-        -- THIS MACHINE'S ROW ALREADY EXISTS. host.allium: MintHostIdentity
-        -- creates it, offline, before any connection is attempted. What does
-        -- not yet exist, the first time this rule fires, is the STORE's copy
-        -- of it — core/Hosts is a registry the moment a second machine shares
-        -- a store, and a row that only ever reached this machine's own disk is
-        -- not one a colleague's board can look up. This rule is what makes
-        -- that copy exist; it is not what makes the row exist. Contrast
-        -- BoardWritesThroughTheStore, which sends a row whose creation and
-        -- transmission are the same act — this is the one row in the system
-        -- whose local write happens before any connection does, so sending it
-        -- is a catch-up rather than a forwarding.
-        --
-        -- FIRES ON EVERY CONNECTION THAT COMES UP, RECONNECTS INCLUDED: the
-        -- first through src/runtime/store_target.rs::connect_to_store, every
-        -- reconnect through src/runtime/tasks.rs::step_shared_store, both
-        -- calling src/store_connection/mod.rs::on_store_connected. It is the
-        -- board's: a one-shot CLI command connects without registering the
-        -- host. It re-sends on every connection for the same reason
-        -- SubscribeOnceIdentityIsSettled re-asserts subscriptions
-        -- unconditionally: a dropped connection does not tell this rule
-        -- whether the store's copy of this row is still current — a rename
-        -- while disconnected is exactly that case — and the cheap answer is
-        -- to re-send it rather than track staleness.
-        --
-        -- BEST-EFFORT, LIKE EVERY WRITE MutationSentToStore ALREADY COVERS.
-        -- A failed or delayed send here does not block the connection and
-        -- does not block the board drawing; it is shown and retried (below). The worst outcome is a stale or
-        -- absent registry row on a machine that is, itself, working fine —
-        -- the same bargain BoardWritesThroughTheStore already makes for
-        -- every shared write, not a weaker one carved out for this rule.
-        --
-        -- WHAT THIS DOES NOT DO: make the label live-synced. A colleague's
-        -- board redrawing when this row changes is an ordinary consequence of
-        -- SubscribedRowsArriveUnasked, once this rule has sent a row for it to
-        -- arrive from — this rule's job stops at getting the write to the
-        -- store the first time.
-        --
-        -- ALWAYS AS THE SETTLED IDENTITY, NEVER OWNERLESS. The row is sent
-        -- with the identity host/UserIdentitySettled settled as its owner;
-        -- an initial subscription is asked for only after that settle
-        -- (SubscribeOnceIdentityIsSettled), so a connection with no settled
-        -- identity never reaches this rule and never registers the host
-        -- without an owner. The store refuses a NEW ownerless host anyway
-        -- (core/Host's
-        -- LocalHostOwnerIsWrittenOnce): an ownerless
-        -- row would be open to whoever registered its public id first.
-        --
-        -- SENT ONCE THE CONNECTION IS ALL THE WAY UP, not at the instant the
-        -- identity settles. A connection whose initial subscription is refused
-        -- (ASubscriptionTheStoreRefusesIsAnOutage) sends no registration; the
-        -- next connection that does come up sends it.
-        --
-        -- A ROW THIS HOST CANNOT READ IS NEITHER GUESSED NOR DROPPED IN
-        -- SILENCE. Building the row reads this host's own identity: its id
-        -- and label, and the settled UserIdentity. When one of those reads
-        -- fails, or the label is missing, nothing is sent. The board shows
-        -- the error once and asks again while the connection stays up, and
-        -- says so when the row has been sent. The first connection is no
-        -- exception: the failure does not stop the board starting, and the
-        -- same retry runs from its first tick. A send the store refuses, or
-        -- that fails on the way, is treated the same way: shown once, asked
-        -- again while connected, and reported when it lands, since until then
-        -- the store refuses this host's hook writes.
-        --
-        -- THE RETRY BACKS OFF ON THE RECONNECT SCHEDULE: the n-th failure in a
-        -- row waits as long as the n-th failed connection attempt would
-        -- (config.reconnect_backoff_base, doubling, capped at
-        -- config.reconnect_backoff_max). A refusal that never clears, a store
-        -- that does not accept this host's owner say, is asked again about
-        -- once a minute rather than once a tick. A new connection starts the
-        -- count over, since it sends the row anyway
-        -- (src/runtime/tasks.rs::RegistrationRetry). Neither blocks the connection or the board drawing, so the
-        -- send stays best-effort in that sense. A one-shot CLI command whose
-        -- user identity cannot be read stops with that error instead.
-}
-
-rule RegisterHostOnRename {
-    when: host/HostRenamed()
-
-    let connection = the_board_connection()
-
-    requires: connection.status = connected
-
-    ensures:
-        -- observable output; no rule listens
-        HostRegistrationSentToStore(connection, core/local_host())
-
-    @guidance
-        -- THE SAME SEND AS RegisterHostOnConnect, fired by a rename instead of
-        -- a connection settling, so a relabel while already connected does not
-        -- wait for a reconnect that may never come. Reads
-        -- `core/local_host()` AFTER host.allium: RenameHost's own write, since
-        -- ensures-block reads see the resulting state — see that rule for the
-        -- write this mirrors.
-        --
-        -- REQUIRES A CONNECTION AND DOES NOTHING WITHOUT ONE. A rename while
-        -- disconnected is fully applied locally by host.allium: RenameHost
-        -- regardless — that rule does not consult this one — and the stale
-        -- registry copy is caught up by RegisterHostOnConnect on whatever
-        -- connection comes next. There is no queued retry here: a mirror this
-        -- best-effort does not need a second mechanism for the case its first
-        -- one already covers.
-        --
-        -- The startup prompt names the host before the first connection, so
-        -- that rename always takes this second path: the guard fails and
-        -- RegisterHostOnConnect sends the row.
-}
-
 -- == What the board draws ==
 
 rule SubscribedRowsArriveUnasked {
@@ -1054,9 +937,8 @@ rule BoardWritesThroughTheStore {
         -- NOT EVERY MUTATION IN THE SYSTEM — every mutation of a SHARED row,
         -- which includes the settings, the knowledge base with its embeddings
         -- and retrievals, and usage telemetry. What stays local is this
-        -- install's own identity: its Host row (id and label, mirrored to the
-        -- shared registry by RegisterHostOnConnect) and the stored user
-        -- identity with the credential that proves it, all in the host file
+        -- install's own identity: the stored user identity with the
+        -- credential that proves it, in the host file
         -- (host.allium: IdentityLivesInHostFile). The line is core.allium's,
         -- not this file's.
         --
@@ -1416,8 +1298,8 @@ rule ASubscriptionTheStoreRefusesIsAnOutage {
         -- it back.
         --
         -- THE STEPS BEFORE THE ASK COUNT TOO. Adopting the offered identity
-        -- (host.allium: AdoptUserIdentity) and reading this host's own id both
-        -- run between acceptance and the ask. A failure at either leaves a
+        -- (host.allium: AdoptUserIdentity) runs between acceptance and the
+        -- ask. A failure there leaves a
         -- connection that is `connected` with nothing asked for, so it is this
         -- same outage, with that step's error as last_error
         -- (src/sync/session.rs::SyncSession::attempt). A failed adopt stores
@@ -1541,10 +1423,10 @@ rule StopOnAUserIdentityConflict {
 rule SubscribeToEpic {
     when: SubscribeToEpic(operator, epic)
 
-    requires: core/local_host().owner != null
+    requires: core/local_install().owner != null
 
     ensures: core/Subscription.created(
-        subscriber: core/local_host().owner,
+        subscriber: core/local_install().owner,
         epic: epic
     )
 
@@ -1558,11 +1440,11 @@ rule SubscribeToEpic {
         -- THE SUBSCRIBER IS THE CALLER. The store refuses a subscriber that is
         -- not the identity making the call, so a board cannot make someone
         -- else follow an epic (store-split.allium: IdentitiesAreTheCallers);
-        -- the rule above already names the local host's owner.
+        -- the rule above already names the install's owner.
         --
         -- REQUIRES AN IDENTITY, because a subscription is one person's standing
         -- interest and an install that has never connected does not know whose.
-        -- This is the one place the null owner from core/Host bites, and it
+        -- This is the one place the null owner from core/Install bites, and it
         -- bites correctly: there is nothing to subscribe to a store this board
         -- has never reached.
         --
@@ -1580,7 +1462,7 @@ rule UnsubscribeFromEpic {
     when: UnsubscribeFromEpic(operator, followed)
 
     -- The person unfollowing: this install's identity, never an argument.
-    let person = core/local_host().owner
+    let person = core/local_install().owner
     let subscription = core/Subscription{subscriber: person, epic: followed}
 
     requires: subscription != null
@@ -1770,8 +1652,7 @@ surface StoreBoundary {
         InitialSubscriptionRefused(connection, reason)
             when connection.status = connected
         -- The store applied that ask: its rows have arrived. For
-        -- FirstConnectionLetsTheBoardDraw, AnAppliedSubscriptionEndsTheOutage
-        -- and RegisterHostOnConnect.
+        -- FirstConnectionLetsTheBoardDraw and AnAppliedSubscriptionEndsTheOutage.
         InitialSubscriptionApplied(connection)
             when connection.status = connected
         -- An update of a row served through a per-caller view, which reaches

@@ -435,9 +435,9 @@ struct Bootstrap {
 /// identity must not draw.
 ///
 /// Mint (or read back) this install's Host identity — see
-/// host.allium: MintHostIdentity. A failure here is NOT best-effort:
+/// host.allium: CreateHostFile. A failure here is NOT best-effort:
 /// it aborts the launch (startup.allium:
-/// AbortWhenTheHostIdentityStoreIsUnusable) rather than drawing without
+/// AbortWhenTheHostFileIsUnusable) rather than drawing without
 /// it: settings, repo paths and poll claims are keyed by it. A board that
 /// cannot read its own host file at startup is not going to stay useful either way, so this
 /// fails loudly here instead.
@@ -615,7 +615,7 @@ pub async fn run_tui(
     // operator's own terminal before the tmux handoff; it is repeated here
     // because this process is the one that owns a managed store -- the
     // re-exec'd board, the only process that draws and so the only one whose
-    // exit can stop it (`BringUpTheManagedStoreOnceTheHostIsNamed`). The
+    // exit can stop it (`BringUpTheManagedStoreOnceTheHostFileIsRead`). The
     // process that hands off to tmux never gets this far, so exactly one
     // process starts a store.
     let target = select_store_target(
@@ -1145,7 +1145,7 @@ impl TuiRuntime {
     /// as a sequence of named steps rather than an inline setup blob.
     ///
     /// A managed store is brought up between the host being named and the
-    /// first connection (`BringUpTheManagedStoreOnceTheHostIsNamed`).
+    /// first connection (`BringUpTheManagedStoreOnceTheHostFileIsRead`).
     async fn bootstrap(inputs: BootstrapInputs<'_>) -> Result<Bootstrap> {
         let mcp_listener = claim_agent_port(inputs.port).await?;
         let data_dir = inputs.data_dir.to_path_buf();
@@ -1184,8 +1184,8 @@ impl TuiRuntime {
         name_the_host(host_label, &database).await?;
 
         // THE FIRST CONNECTION, before anything reads a shared row and before
-        // the board draws. startup.allium: ConnectToTheNamedStoreOnceTheHostIsNamed,
-        // BringUpTheManagedStoreOnceTheHostIsNamed
+        // the board draws. startup.allium: ConnectToTheNamedStoreOnceTheHostFileIsRead,
+        // BringUpTheManagedStoreOnceTheHostFileIsRead
         // and AbortWhenTheStoreCannotBeReached; sync.allium:
         // OpenBoardConnection. Everything below — the tasks the board opens
         // with, the example feed epic, the managed feeds, the repo paths and
@@ -1438,7 +1438,7 @@ impl Drop for TuiRuntime {
 /// `host_identity_unavailable` `StartupAbortReason` instead of letting it
 /// propagate as a raw, unclassified error. This is the mapping
 /// `NameHostFromStartupPrompt`'s own `ensures` describes (its `else` arm);
-/// `AbortWhenTheHostIdentityStoreIsUnusable` is the sibling rule that raises
+/// `AbortWhenTheHostFileIsUnusable` is the sibling rule that raises
 /// the same reason for a failed read/mint instead.
 ///
 /// Factored out of `bootstrap` so this mapping is exercisable directly
@@ -1453,8 +1453,8 @@ impl Drop for TuiRuntime {
 /// `HostIdentityUnavailable` already carries.
 ///
 /// No registry push here: the startup prompt runs before the first
-/// connection (`startup.allium: ConnectToTheNamedStoreOnceTheHostIsNamed`,
-/// `BringUpTheManagedStoreOnceTheHostIsNamed`), and
+/// connection (`startup.allium: ConnectToTheNamedStoreOnceTheHostFileIsRead`,
+/// `BringUpTheManagedStoreOnceTheHostFileIsRead`), and
 /// `sync.allium: RegisterHostOnConnect` pushes the new label as that
 /// connection settles. A rename surface reachable while connected would push
 /// itself, via [`crate::sync::push_host_registration`]
@@ -1474,7 +1474,7 @@ async fn persist_host_label(
 ///
 /// The agent port is claimed first, so a launch that is going to abort
 /// on a port somebody else holds mints no host file
-/// (`CheckHostLabelAfterStartupConfigResolves`: `requires:
+/// (`ReadTheHostFileAfterStartupConfigResolves`: `requires:
 /// agent_port_available`, then `FirstRun`). Claimed here, before the
 /// board takes the screen, so a port another
 /// process still holds aborts the launch where the operator can read it
@@ -1526,7 +1526,7 @@ async fn name_the_host(label: Option<String>, database: &store::Store) -> Result
         // error rather than mapped through `StartupAbort` — resolved by
         // startup.allium's `NameHostFromStartupPrompt`, which aborts with
         // the same `host_identity_unavailable` reason a failed read/mint
-        // gets (`AbortWhenTheHostIdentityStoreIsUnusable`) rather than a
+        // gets (`AbortWhenTheHostFileIsUnusable`) rather than a
         // second `StartupAbortReason`: both failures are the same broken
         // settings store and share the same remedy, ensured by two
         // separate rules rather than one rule with a widened guard — see

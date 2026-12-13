@@ -1,66 +1,34 @@
 -- allium: 3
 -- host.allium
 --
--- Scope: WHO THIS INSTALL IS — both answers. The machine's own identity: how
---        it comes into existence, what it is allowed to be derived from, and
---        how its display name is changed. And the person's: how an install
---        learns which human it belongs to, and what it does when that answer
---        changes underneath it.
--- Includes: WHERE this install keeps who it is — the host file in the data
---           directory (HostFile, IdentityLivesInHostFile); minting the single
---           local Host row on first run (a board launch with no host
---           file); the one rule that
---           changes the machine's label, and the validation it applies;
+-- Scope: WHO THIS INSTALL IS: how an install learns which person it runs as,
+--        what it does when that answer changes underneath it, and where it
+--        keeps the answer.
+-- Includes: the host file in the data directory (HostFile,
+--           IdentityLivesInHostFile); creating it on a board's first launch;
 --           adopting a UserIdentity offered by a shared store, confirming an
 --           unchanged one, and refusing a changed one.
--- Excludes: the Host entity's own shape (see core.allium); Task.host
---           (also core.allium); the worktree-release clears (see
---           tasks.allium: DeleteTask). Also
---           excluded: the connection that offers a UserIdentity in the first
---           place, what subscribing means, and what the board does while the
---           store is unreachable — all of that is sync.allium, which supplies
---           the UserIdentityOffered trigger the rules here answer and consumes
+-- Excludes: the Install entity's own shape (see core.allium). Also excluded:
+--           the connection that offers a UserIdentity in the first place,
+--           what subscribing means, and what the board does while the store
+--           is unreachable — all of that is sync.allium, which supplies the
+--           UserIdentityOffered trigger the rules here answer and consumes
 --           the UserIdentitySettled and UserIdentityConflict triggers they
---           emit. Also excluded on the same grounds: getting this machine's
---           OWN Host row TO the shared registry once one exists — RenameHost
---           below emits HostRenamed() and MintHostIdentity's row is read by
---           sync.allium on every connection, but which of those reach a store
---           and when is a connection question, so the sending is
---           sync.allium's (RegisterHostOnConnect, RegisterHostOnRename). Also
---           excluded: WHEN the operator is asked to name this machine and what
---           happens if nobody can answer — that is the startup gate
---           (startup.allium: PromptForHostLabelWhenUnnamed and the rules around
---           it), which asks the question and then hands the answer to
---           RenameHost below. This spec owns what a label may be and what
---           writing one does; startup.allium owns who is asked and when.
+--           emit.
 --
 -- Why this exists as its own file: core.allium's scope excludes rules, and
 -- dispatch.allium's covers dispatching an agent, so neither is the right home
--- for a rule that fires once at installation and never again. Host is shared
--- domain model and stays in core.allium; the rules that create it and change
--- it live here, in the spec that owns that behaviour.
+-- for rules about who the install is.
 --
--- ADR 0007 (docs/adr/0007-one-database-one-user-one-machine.md) decides that
--- dispatch assumes one machine. Epic 69750 removes the machine identity and
--- the label (its step 10) and keeps the user identity; until then this file
--- describes the code as it is.
---
--- NO RULE HERE READS OR WRITES ANOTHER MACHINE'S ROW, and that is the line to
--- keep. Hosts is a registry — a shared store puts your colleague's laptop
--- and your own desktop in it — but every rule below resolves the LOCAL row and
--- acts on that. What this file guarantees is that this machine has a stable
--- name for itself, and knows whose it is, before anything is built that needs
--- to compare two.
---
--- THE TWO IDENTITIES ARE NOT ONE, AND THEIR LIFETIMES ARE THE PROOF. The host
--- id is minted offline, on first run, by this install alone, and is never
--- shown to anybody. The user identity is minted by the shared store, on first
--- connection, and is the same value on every machine that person uses. An
--- install can have the first and not the second — permanently, if it never
--- reaches a store — and that is a supported way to run dispatch rather than a
--- half-configured one. Collapsing them would mean either a machine id that
--- changes when somebody buys a laptop, or a person id that cannot exist
--- offline.
+-- ONE MACHINE. ADR 0007 (docs/adr/0007-one-database-one-user-one-machine.md)
+-- decides that dispatch assumes one database, one user and one machine. The
+-- install has no machine id and no machine name, and registers nothing in the
+-- store's host table (core.allium: Host), which stays only for old rows.
+-- What is left is the person: the store mints the user identity on the first
+-- connection, and the install keeps it, with the credential that proves it,
+-- in the host file. An install that never reaches a store never learns it,
+-- and that is a supported way to run dispatch rather than a half-configured
+-- one.
 
 use "./core.allium" as core
 use "./startup.allium" as startup
@@ -74,9 +42,8 @@ use "./sync.allium" as sync
 -- The file this install keeps who it is in: `host.json` in the data
 -- directory (storage.allium: DataDirectory), the one --data-dir names.
 --
--- It holds the LOCAL Host row's three fields — core/Host's id, label and
--- owner — and the credential that proves that owner to the store. Nothing
--- else: every setting lives in the store (settings.allium:
+-- It holds core/Install's owner and the credential that proves that owner
+-- to the store. Nothing else: every setting lives in the store (settings.allium:
 -- SettingsAreStoredByKey), and a key the file does not know is not a
 -- setting it should start holding.
 entity HostFile {
@@ -113,16 +80,12 @@ config {
 
 -- == Installation ==
 
-rule MintHostIdentity {
+rule CreateHostFile {
     when: startup/FirstRun()
 
     requires: not host_file_present()
 
     ensures:
-        core/Host.created(
-            id: generated_opaque_id(),
-            label: null
-        )
         HostFile.created(
             directory: data_directory(),
             path: host_file_path(),
@@ -131,75 +94,33 @@ rule MintHostIdentity {
         )
 
     @guidance
-        -- A BOARD LAUNCH WITH NO HOST FILE IS A FIRST RUN. A fresh id is
-        -- minted, the label is left null, and host.json is written (with the
-        -- private mode, as a whole-file replacement) before anything reads
-        -- the host. A leftover legacy database changes nothing: nothing reads
-        -- it (storage.allium: CodeNeverTouchesLegacyDatabase), so the launch
-        -- is a first run like any other.
+        -- A BOARD LAUNCH WITH NO HOST FILE IS A FIRST RUN. The file is written
+        -- empty (with the private mode) before anything reads the identity;
+        -- core/local_install().owner stays null until the first connection
+        -- (AdoptUserIdentity). A leftover legacy database changes nothing:
+        -- nothing reads it (storage.allium: CodeNeverTouchesLegacyDatabase).
         --
-        -- A HOST FILE THAT EXISTS BUT CANNOT BE READ MINTS NOTHING. The
-        -- `not host_file_present()` guard is what keeps a damaged or
-        -- unreadable host.json from being overwritten with a new identity:
-        -- no local Host row results, and the startup gate aborts with
-        -- host_identity_unavailable (startup.allium:
-        -- AbortWhenTheHostIdentityStoreIsUnusable). So does a host file that
-        -- cannot be written here.
+        -- A HOST FILE THAT EXISTS BUT CANNOT BE READ IS NOT REPLACED. The
+        -- `not host_file_present()` guard keeps a damaged or unreadable
+        -- host.json, which may hold the identity and its credential, from
+        -- being overwritten: the launch aborts with host_identity_unavailable
+        -- instead (startup.allium: AbortWhenTheHostFileIsUnusable). So does a
+        -- host file that cannot be written here.
         --
-        -- WHO FIRES FirstRun. The board launch, as its identity step: after
-        -- the configuration check and before the host-label gate reads
-        -- core/local_host() (startup.allium: CheckHostLabel). A one-shot CLI
-        -- command never fires it — with no host file it fails instead
-        -- (cli.allium: CliCommandsNeedAHostFile).
+        -- WHO FIRES FirstRun. The board launch, after the configuration check
+        -- (startup.allium: ReadTheHostFileAfterStartupConfigResolves). A
+        -- one-shot CLI command never fires it — with no host file it fails
+        -- instead (cli.allium: CliCommandsNeedAHostFile).
         --
-        -- Fires once, at installation, before any rule can read a Host, so
-        -- no reader of core/local_host() needs an "or zero" arm.
+        -- The file is created only if it is still absent: two launches racing
+        -- on one data directory leave one file, and the launch that finds a
+        -- file already there reads it instead.
         --
-        -- THE ID IS GENERATED, NOT DERIVED. Nothing about the machine feeds
-        -- it: not the hostname, not a MAC address, not a disk serial, not a
-        -- hash of any of them. Three reasons, and each one alone is
-        -- sufficient:
-        --
-        --   Uniqueness. Two machines can share a hostname -- two laptops
-        --   imaged from the same template routinely do -- and a derived id
-        --   would collide exactly where a shared board most needs them
-        --   separated.
-        --
-        --   Stability. A hostname changes when someone renames their laptop.
-        --   A derived id would change with it, and every task that machine
-        --   owns would instantly look like it belonged to a machine that no
-        --   longer exists. The id must outlive renames, reinstalls of the
-        --   surrounding system, and the label below.
-        --
-        --   Disclosure. An id is the one field a shared board would compare
-        --   mechanically, so it is the field most likely to end up somewhere
-        --   it can be read. A hostname often carries a person's name, a team,
-        --   or an asset tag. An opaque id carries nothing.
-        --
-        -- THE LABEL IS NOT MINTED AT ALL. This rule sets id and leaves label
-        -- null, and that is deliberate rather than an omission: a label seeded
-        -- here would mean the label is never unset, and a machine nobody has
-        -- named would be indistinguishable from one somebody named after its
-        -- hostname on purpose. The startup gate
-        -- (startup.allium: PromptForHostLabelWhenUnnamed) needs exactly that
-        -- distinction to know whether to ask.
-        --
-        -- The hostname is the value the startup prompt arrives pre-filled with, so accepting it is
-        -- one keypress, and it reaches the label through RenameHost below like
-        -- any other answer. It is a suggestion, not an identity — the id is
-        -- untouched by whatever is chosen, and no rule ever compares labels.
-        --
-        -- Mint is not re-run. The `not host_file_present()` guard makes this
-        -- explicit rather than relying on FirstRun firing once: an install
-        -- whose host file exists keeps the id it holds, because task rows
-        -- already name it. A second mint would orphan every one of them.
-        -- The guard is the file, not a count of core/Hosts: the store's host
-        -- registry may hold other rows, so no count says whether this one
-        -- has an id.
-        -- The mint creates the file only if it is still absent: two launches
-        -- racing on one data directory end with one id, and the launch whose
-        -- mint finds a file already there reads that identity back instead
-        -- of its own.
+        -- A FILE AN OLDER INSTALL WROTE may still hold its machine's
+        -- host_id and label. They are read as unknown fields and dropped
+        -- when the board launch next reads the file: it rewrites the file
+        -- without them, keeping the identity and the credential as they were
+        -- (HostFileIsWrittenWhole).
         --
         -- == Black boxes ==
         -- data_directory() is this install's storage/DataDirectory;
@@ -208,88 +129,15 @@ rule MintHostIdentity {
         -- config.host_file_name.
 }
 
--- == Naming ==
-
-rule RenameHost {
-    when: startup/RenameHost(label)
-
-    requires: trim(label) != ""
-
-    ensures:
-        core/local_host().label = trim(label)
-        HostRenamed()
-
-    @guidance
-        -- The label is written to the host file (IdentityLivesInHostFile),
-        -- as a whole-file replacement (HostFileIsWrittenWhole).
-        --
-        -- Renaming changes what a human sees and nothing else. The id is
-        -- deliberately absent from the ensures: it is what Task.host refers
-        -- to, so changing it would orphan every task this machine owns. The
-        -- two fields exist separately precisely so this operation is safe.
-        --
-        -- The empty string -- and whitespace-only text, which trim(label)
-        -- treats the same way -- is refused because a label's whole job is
-        -- to be recognisable, and a blank-looking one is worse than the
-        -- hostname the prompt offered, or than the name it would replace. The
-        -- stored label is the TRIMMED text, not the raw input, so
-        -- leading/trailing whitespace from a pasted or padded value never
-        -- becomes part of what other rules compare or display. No other
-        -- validation: beyond trimming, a label is free text shown to the
-        -- person who typed it.
-        --
-        -- THIS IS THE ONLY RULE THAT WRITES THE LABEL, and it covers both
-        -- writes that exist: the first one, where the label is null and the
-        -- startup gate supplies the operator's answer (startup.allium:
-        -- NameHostFromStartupPrompt), and every later one. The name says
-        -- "rename" and the first write is really a naming; that is accepted in
-        -- exchange for having one writer rather than two, because two would be
-        -- two places for the empty-label refusal and the trim to disagree.
-        -- The requires clause is what makes null unreachable once set: no
-        -- accepted input trims to empty, so the field goes null -> named and
-        -- never back.
-        --
-        -- WHAT HAPPENS WHEN THE WRITE ITSELF DOES NOT TAKE is not this rule's
-        -- to say; the caller says it. On the first write the caller is
-        -- startup.allium's NameHostFromStartupPrompt, and a host file that cannot
-        -- be written leaves the machine exactly as unnamed as it was:
-        -- that caller treats the failure as its own substrate failing and
-        -- stops the launch with the same named reason a failed identity
-        -- read/mint gets (startup.allium: AbortWhenTheHostIdentityStoreIsUnusable
-        -- names the reason; NameHostFromStartupPrompt is what actually raises
-        -- it for a write, since it is the one place that attempts one), rather
-        -- than drawing a board for a name nothing kept. This rule keeps
-        -- describing the write it performs; it does not grow an arm for the
-        -- host file refusing it.
-        --
-        -- WHAT A RENAME MEANS BEYOND THIS INSTALL. The label is a SHARED
-        -- DISPLAY VALUE, not a local preference, and this rule takes effect
-        -- LOCALLY and IMMEDIATELY regardless: `core/local_host().label` is
-        -- correct on this machine the instant the write commits, whether or
-        -- not anyone else ever learns it. The emitted `HostRenamed()` is what
-        -- gives a colleague's board a chance to learn it too — see
-        -- sync.allium: RegisterHostOnRename, which mirrors the resulting row
-        -- to the shared registry when a connection exists, and does nothing
-        -- when one does not (the label is still correct locally; the mirror
-        -- catches up on the next connection instead, via
-        -- RegisterHostOnConnect). This rule stays ignorant of connections
-        -- either way — see this file's Excludes for why that split holds —
-        -- and nothing in it should be written as though the label were
-        -- private: in particular, no rule may start branching on a label,
-        -- because a value other installs can change is not one to make
-        -- decisions from. Two consequences of the label being shared are
-        -- open (see Open Questions).
-}
-
 -- == The person ==
 
 rule AdoptUserIdentity {
     when: sync/UserIdentityOffered(identity)
 
-    requires: core/local_host().owner = null
+    requires: core/local_install().owner = null
 
     ensures:
-        core/local_host().owner = identity
+        core/local_install().owner = identity
         UserIdentitySettled(identity: identity)
 
     @guidance
@@ -299,9 +147,8 @@ rule AdoptUserIdentity {
         -- on every later connection, which is the whole point: a person who
         -- got a new identity every morning would own nothing.
         --
-        -- NOTHING HERE MINTS ANYTHING. Contrast MintHostIdentity above, which
-        -- generates an id locally and owes nobody an explanation. The user
-        -- identity is generated by the store, arrives through the trigger, and
+        -- NOTHING HERE MINTS ANYTHING. The user identity is generated by the
+        -- store, arrives through the trigger, and
         -- is opaque to every rule in this system — which is exactly why
         -- core/UserIdentity is an external entity. An install that invented one
         -- would be inventing a person, and the store would not recognise them.
@@ -315,30 +162,23 @@ rule AdoptUserIdentity {
         -- this rule's guard cannot pair one person with another's credential
         -- (RefuseAChangedUserIdentity).
         --
-        -- THE STORED ANSWER IS core/local_host().owner, AND THERE IS NO OTHER.
+        -- THE STORED ANSWER IS core/local_install().owner, AND THERE IS NO OTHER.
         -- "Persists across restarts" is not a separate obligation this rule
         -- discharges; it is what writing a domain field means. Had the identity
-        -- been kept somewhere beside the host row, the two could disagree, and
-        -- the disagreement would be invisible: a machine owned by a person the
-        -- install no longer believes it is. See core/Host's
-        -- LocalHostOwnerIsWrittenOnce.
+        -- been kept in a second place, the two could disagree, and the
+        -- disagreement would be invisible. See core.allium's
+        -- LocalOwnerIsWrittenOnce.
         --
         -- The guard is the field being NULL, not a "first connection" flag.
         -- There is no such flag and there must not be one — a connection count
         -- and an owner field would be two records of the same fact, and the
         -- honest question is only ever "do we already know who we are?".
-        --
-        -- WHAT THIS DOES NOT TOUCH. Not the host id: a person acquiring a name
-        -- does not change which disk holds a worktree.
-        -- Not the label: that is the machine's display name and is answered by
-        -- a human, not by a store. Not any other Host row: a colleague's
-        -- machine is owned by a colleague, and this rule cannot reach it.
 }
 
 rule ConfirmUnchangedUserIdentity {
     when: sync/UserIdentityOffered(identity)
 
-    requires: core/local_host().owner = identity
+    requires: core/local_install().owner = identity
 
     ensures: UserIdentitySettled(identity: identity)
 
@@ -366,10 +206,10 @@ rule RefuseAChangedUserIdentity {
     when: sync/UserIdentityOffered(identity)
 
     requires:
-        core/local_host().owner != null
-        and core/local_host().owner != identity
+        core/local_install().owner != null
+        and core/local_install().owner != identity
 
-    ensures: UserIdentityConflict(stored: core/local_host().owner, offered: identity)
+    ensures: UserIdentityConflict(stored: core/local_install().owner, offered: identity)
 
     @guidance
         -- The store says this install is somebody else. It is rare, it is
@@ -409,21 +249,17 @@ rule RefuseAChangedUserIdentity {
 ------------------------------------------------------------
 
 -- IdentityLivesInHostFile:
--- This install's identity — host id, host label, user identity and its
--- credential — is read from and written to the host file and nowhere
--- else. Not the store: the store holds a MIRROR of the host row
--- (sync.allium: RegisterHostOnConnect) and never the credential, which
--- is what the install presents to the store and so cannot live in it.
--- Not a local database: dispatch has none, and a leftover one is
--- never read (storage.allium: CodeNeverTouchesLegacyDatabase). An
--- install with no host file mints a fresh identity on its first
--- launch (MintHostIdentity).
+-- This install's identity — the user identity and its credential — is
+-- read from and written to the host file and nowhere else. Not the
+-- store: the credential is what the install presents to the store and
+-- so cannot live in it. Not a local database: dispatch has none, and a
+-- leftover one is never read (storage.allium:
+-- CodeNeverTouchesLegacyDatabase). An install with no host file
+-- creates an empty one on its first launch (CreateHostFile).
 --
--- The host file is what core/local_host() resolves. Every reader and
--- every writer of the local Host row in this file — MintHostIdentity,
--- RenameHost, AdoptUserIdentity — is a read or write of it; a one-shot
--- CLI command reads it and never writes it (cli.allium:
--- CliCommandsNeedAHostFile).
+-- The host file is what core/local_install() resolves. Every rule in
+-- this file reads or writes it; a one-shot CLI command reads it and
+-- never writes it (cli.allium: CliCommandsNeedAHostFile).
 
 -- HostFileIsWrittenWhole:
 -- Every write replaces the whole file atomically: the new content is
@@ -437,19 +273,20 @@ rule RefuseAChangedUserIdentity {
 --
 -- A field the file holds that this binary does not know is kept
 -- through every rewrite, so an older binary never drops what a newer
--- one added.
+-- one added. Two names are the exception: host_id and label, which
+-- older installs wrote for their machine, are dropped (CreateHostFile).
 
 -- HostFileWritersAreSerialised:
 -- Whole-file replacement protects readers, not writers: two processes
 -- that each read, change and write back can lose one change. The board
 -- and a one-shot CLI command are two such processes. So every
--- read-modify-write of the file (RenameHost, AdoptUserIdentity) holds
--- an exclusive advisory lock, on a separate lock file beside the host
--- file, from before the read until after the replacement. A writer
--- that finds the lock held waits for it. Therefore a rename racing an
--- adoption keeps both the new label and the adopted owner with its
--- credential. The first-run mint needs no lock: it creates the file
--- only if absent (MintHostIdentity), so two racing mints leave one id.
+-- read-modify-write of the file (AdoptUserIdentity, and the launch's
+-- dropping of the old machine fields) holds an exclusive advisory
+-- lock, on a separate lock file beside the host file, from before the
+-- read until after the replacement. A writer that finds the lock held
+-- waits for it. The first-run create needs no lock: it creates the
+-- file only if absent (CreateHostFile), so two racing launches leave
+-- one file.
 --
 -- A plain read takes no lock: it sees the old file or the new one
 -- (HostFileIsWrittenWhole). The lock file holds no data and is never
@@ -460,23 +297,5 @@ rule RefuseAChangedUserIdentity {
 -- Surfaces
 ------------------------------------------------------------
 
--- This spec declares no surface of its own, and that is a decision rather than
--- a gap: no key, command or MCP tool renames this machine after its first
--- launch, and a specified surface nobody can open describes something that
--- does not exist.
---
--- The only surface that sets a label is the mandatory startup prompt, and
--- it lives in startup.allium (HostLabelPrompt) because what it really governs
--- is whether the board may draw. RenameHost above stays: it is the write, it is
--- reachable from that prompt, and it is ready for a genuine "rename later"
--- surface. Adding one is future work, and it belongs here — in this file,
--- beside the rule it drives — the moment something in the TUI or CLI can
--- actually open it.
-
-------------------------------------------------------------
--- Open Questions
-------------------------------------------------------------
-
-open question "Whether two hosts may hold the same label. It is unconstrained: nothing compares labels, and a uniqueness rule over a registry of a handful of rows has barely been tested against the case it exists for. Should the registry refuse a label another host already holds?"
-
-open question "What a stale label should look like to a reader. RenameHost and its mirror (sync.allium: RegisterHostOnRename) send the row but record no time, so a colleague's board cannot tell how old its copy of this machine's label is. Does a reader need a staleness clock, and where would it live?"
+-- This spec declares no surface of its own: nothing the operator opens reads
+-- or changes the install's identity.

@@ -908,7 +908,7 @@ fn host_unnamed_is_worded_distinctly_and_names_the_remedy() {
     }
 }
 
-/// startup.allium: `AbortWhenTheHostIdentityStoreIsUnusable`. This is a
+/// startup.allium: `AbortWhenTheHostFileIsUnusable`. This is a
 /// different failure from `HostUnnamed` — either the identity could not
 /// be read or minted at all, or an unnamed machine's label could not be
 /// written back, so there is no label question worth asking and "run

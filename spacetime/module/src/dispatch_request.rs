@@ -263,7 +263,7 @@ pub fn apply_dispatch_claim(task: Task, now: &str) -> Task {
     claimed_task(task, now)
 }
 
-/// `core.allium: LocalHostOwnerIsWrittenOnce`, as `register_host` enforces
+/// `core.allium: LocalOwnerIsWrittenOnce`, as `register_host` enforces
 /// it: `owner` may name only the caller itself, and an owned host's owner is
 /// never rewritten — not to another identity, not to empty. A re-register
 /// with the same owner (a rename) passes.

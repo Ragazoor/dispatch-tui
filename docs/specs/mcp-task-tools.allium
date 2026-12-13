@@ -453,7 +453,7 @@ rule UpdateTaskViaMcp {
         -- fields unwritten, and the call answers with the refusal and notifies
         -- no one. A call that sets only `bookmarked` is SetBookmark itself.
         if bookmarked != null:
-            BookmarkSet(subscriber: core/local_host().owner, task: task, bookmarked: bookmarked)
+            BookmarkSet(subscriber: core/local_install().owner, task: task, bookmarked: bookmarked)
     -- ready is the task's ready mark (core/ReadyMark, orchestrators.allium
     -- O5): true marks the task ready, false clears the mark, omitted leaves
     -- it. Only a backlog task can be ready, so ready = true is refused before

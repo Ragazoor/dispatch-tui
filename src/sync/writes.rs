@@ -846,7 +846,7 @@ pub async fn push_host_registration(
 ) -> Result<()> {
     // `sync.allium: RegisterHostOnConnect` fires on a settled identity and
     // registers as it, never ownerless: the store refuses a NEW ownerless host
-    // (`core.allium: LocalHostOwnerIsWrittenOnce`), and waiting for the next settle keeps the
+    // (`core.allium: LocalOwnerIsWrittenOnce`), and waiting for the next settle keeps the
     // id free for its owner rather than open to whoever registers it first.
     if owner.is_empty() {
         anyhow::bail!("this host is not registered before its user identity has settled");
