@@ -540,8 +540,6 @@ impl TuiRuntime {
             params.orchestrator_model = Some(applied.orchestrator_model);
             edit.orchestrator_model = Some(applied.orchestrator_model);
         }
-        // A change TO a non-empty command, for the take-over below.
-        let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
         let fields_sent = !params.updated_field_names().is_empty();
         if !fields_sent && grouping.is_none() && orchestration.is_none() {
             self.drop_kept(&kind);
@@ -577,20 +575,6 @@ impl TuiRuntime {
         };
         if orchestration.is_some() {
             drop(self.spawn_refresh_from_db());
-        }
-
-        // epics.allium: EditEpic, feeds.allium: OverrideFeedOwner. Only an
-        // edit that changes feed_command to a non-empty value, on an epic
-        // whose claim another host holds. A brand-new feed epic has no claim
-        // yet; the next FeedTick claims it.
-        if feed_command_changed {
-            let owner = self
-                .board_reads
-                .poll_owner(crate::models::PollScopeId::Epic(epic_id))
-                .await;
-            if owner.is_some_and(|owner| owner != self.host_id) {
-                self.exec_override_feed_owner(app, epic_id).await;
-            }
         }
         cmds
     }

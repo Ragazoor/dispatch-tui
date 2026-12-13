@@ -1260,13 +1260,8 @@ pub(super) async fn make_runtime(
     let store: Arc<dyn store::TaskStore> = db.clone();
     let board_reads: Arc<dyn crate::store::BoardReads> = db.clone();
     let feed_board_reads = board_reads.clone();
-    let feed_runner = crate::feed::FeedRunner::new(
-        store.clone(),
-        feed_tx,
-        runner.clone(),
-        feed_board_reads,
-        "test-host".into(),
-    );
+    let feed_runner =
+        crate::feed::FeedRunner::new(store.clone(), feed_tx, runner.clone(), feed_board_reads);
     let feed_invalidate_tx = Some(feed_runner.epic_invalidate_tx());
     // Taken from THIS runner, so a runtime built here serialises against its
     // own feed poller exactly as production does. A fresh FeedSyncGuard would
@@ -1289,7 +1284,6 @@ pub(super) async fn make_runtime(
         learning_svc: Arc::new(crate::service::MockLearningService),
         feed_db: store.clone(),
         board_reads,
-        host_id: "test-host".into(),
         database: store,
         msg_tx: tx,
         runner,

@@ -212,7 +212,7 @@ impl FeedCycle {
     ) -> anyhow::Result<(crate::store::FeedIngestOutcome, Option<String>)> {
         let known_paths = match &self.known_paths {
             Some(paths) => Arc::clone(paths),
-            None => Arc::new(self.db.list_repo_paths_saved_by_this_host().await),
+            None => Arc::new(self.db.list_repo_paths().await),
         };
         // `git` calls, each bounded at 10 s: keep them off the async workers.
         let runner = Arc::clone(&self.runner);

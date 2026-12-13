@@ -1,7 +1,7 @@
 //! Feed requests (`store-split.allium: FeedRequest`), run against the in-memory
-//! store: the refresh a board asks for, and the old teardown rows a board still
-//! serves. A stale delete writes no teardown row: the ingesting board tears
-//! every removed task down itself.
+//! store: a row an older module left is still claimed and reported. A stale
+//! delete writes no teardown row: the ingesting board tears every removed task
+//! down itself.
 
 use crate::common::*;
 use dispatch_spacetime_module::*;
@@ -51,10 +51,10 @@ fn item(external_id: &str) -> FeedIngestItem {
     }
 }
 
-fn ingest(store: &Store, epic: i64, items: Vec<FeedIngestItem>, host: &str) {
+fn ingest(store: &Store, epic: i64, items: Vec<FeedIngestItem>) {
     store
         .call("alice", |ctx| {
-            ingest_feed(ctx, epic, items, false, "creator".into(), host.into())
+            ingest_feed(ctx, epic, items, false, "creator".into())
         })
         .expect("ingest_feed");
 }
@@ -94,18 +94,6 @@ fn feed_rows(store: &Store) -> Vec<FeedRequest> {
     store.db().feed_requests().iter().collect()
 }
 
-fn claim_owner(store: &Store, epic: i64, host: &str) {
-    store
-        .call("alice", |ctx| {
-            claim_poll_owner(ctx, "epic".into(), epic, host.into())
-        })
-        .expect("claim_poll_owner");
-}
-
-fn refresh(store: &Store, who: &str, epic: i64) -> Result<(), String> {
-    store.call(who, |ctx| request_feed_refresh(ctx, epic))
-}
-
 // -- Teardown rows ------------------------------------------------------------
 
 /// One machine: a stale delete of a task another host holds writes no
@@ -113,12 +101,12 @@ fn refresh(store: &Store, who: &str, epic: i64) -> Result<(), String> {
 #[test]
 fn a_stale_delete_writes_no_row_for_a_task_another_host_holds() {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a"), item("b"), item("c")], HOST_A);
+    ingest(&store, epic, vec![item("a"), item("b"), item("c")]);
     let a = hold(&store, "a", HOST_B, "/wt/a", "win-a");
     let b = hold(&store, "b", HOST_B, "", "win-b");
     let c = hold(&store, "c", "host-bob", "/wt/c", "win-c");
 
-    ingest(&store, epic, vec![], HOST_A);
+    ingest(&store, epic, vec![]);
 
     for task in [a, b, c] {
         assert!(store.db().tasks().id().find(task).is_none(), "{task}");
@@ -129,10 +117,10 @@ fn a_stale_delete_writes_no_row_for_a_task_another_host_holds() {
 #[test]
 fn a_stale_delete_writes_no_row_for_the_ingesting_hosts_own_task() {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
+    ingest(&store, epic, vec![item("a")]);
     hold(&store, "a", HOST_A, "/wt/a", "win-a");
 
-    ingest(&store, epic, vec![], HOST_A);
+    ingest(&store, epic, vec![]);
 
     assert!(feed_rows(&store).is_empty());
 }
@@ -140,70 +128,30 @@ fn a_stale_delete_writes_no_row_for_the_ingesting_hosts_own_task() {
 #[test]
 fn a_stale_delete_writes_no_row_for_a_task_holding_nothing_or_held_by_no_host() {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a"), item("b")], HOST_A);
+    ingest(&store, epic, vec![item("a"), item("b")]);
     hold(&store, "a", HOST_B, "", "");
     hold(&store, "b", "", "/wt/b", "win-b");
 
-    ingest(&store, epic, vec![], HOST_A);
+    ingest(&store, epic, vec![]);
 
     assert!(feed_rows(&store).is_empty());
 }
 
-// -- Refresh rows -------------------------------------------------------------
-
-#[test]
-fn a_non_owner_host_asks_the_poll_owner_to_refresh() {
-    let (store, epic) = world();
-    claim_owner(&store, epic, HOST_A);
-
-    refresh(&store, "alice", epic).expect("request");
-
-    let rows = feed_rows(&store);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].kind, FEED_REQUEST_REFRESH);
-    assert_eq!(rows[0].host, "");
-    assert_eq!(rows[0].epic_id, epic);
-    assert_eq!(rows[0].state, FEED_REQUESTED);
-}
-
-#[test]
-fn a_second_refresh_request_is_coalesced_into_the_open_one() {
-    let (store, epic) = world();
-    claim_owner(&store, epic, HOST_A);
-
-    refresh(&store, "alice", epic).expect("first");
-    refresh(&store, "alice", epic).expect("second");
-
-    assert_eq!(feed_rows(&store).len(), 1);
-}
-
-#[test]
-fn the_poll_owner_may_ask_itself() {
-    let (store, epic) = world();
-    claim_owner(&store, epic, HOST_A);
-    refresh(&store, "alice", epic).expect("request");
-    let rows = feed_rows(&store);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].host, "");
-}
-
-/// With no poll owner the row is for the asking host, which serves it.
-#[test]
-fn a_refresh_with_no_poll_owner_is_for_the_asking_host() {
-    let (store, epic) = world();
-    refresh(&store, "alice", epic).expect("request");
-    let rows = feed_rows(&store);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].host, "");
-    assert_eq!(rows[0].kind, FEED_REQUEST_REFRESH);
-}
-
 // -- Claim and report ---------------------------------------------------------
 
+/// A requested refresh row as an older module left it: no reducer writes one.
 fn requested_refresh(store: &Store, epic: i64) -> i64 {
-    claim_owner(store, epic, HOST_A);
-    refresh(store, "alice", epic).expect("request");
-    feed_rows(store)[0].id
+    store
+        .db()
+        .feed_requests()
+        .insert(FeedRequest {
+            kind: FEED_REQUEST_REFRESH.into(),
+            epic_id: epic,
+            state: FEED_REQUESTED.into(),
+            requested_at: "2026-01-01 00:00:00.000".into(),
+            ..blank_feed_request()
+        })
+        .id
 }
 
 #[test]
@@ -216,9 +164,7 @@ fn any_host_claims_and_reports_a_row() {
         .expect("claim");
     assert_eq!(feed_rows(&store)[0].state, FEED_RUNNING);
     store
-        .call("alice", |ctx| {
-            report_feed_request_done(ctx, id)
-        })
+        .call("alice", |ctx| report_feed_request_done(ctx, id))
         .expect("done");
     assert_eq!(feed_rows(&store)[0].state, FEED_DONE);
     assert!(!feed_rows(&store)[0].finished_at.is_empty());
@@ -229,9 +175,7 @@ fn a_report_needs_a_running_row_and_a_failure_keeps_its_reason() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
     assert!(store
-        .call("alice", |ctx| report_feed_request_done(
-            ctx,
-            id))
+        .call("alice", |ctx| report_feed_request_done(ctx, id))
         .is_err());
     store
         .call("alice", |ctx| claim_feed_request(ctx, id))
@@ -250,8 +194,7 @@ fn a_report_needs_a_running_row_and_a_failure_keeps_its_reason() {
 fn a_running_row_is_claimed_again_only_after_the_grace_period() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
-    let claim =
-        |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id));
+    let claim = |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id));
     claim(&store).expect("first claim");
 
     // A second board on the same host id, a moment later, is refused: the first
@@ -269,149 +212,12 @@ fn a_running_row_is_claimed_again_only_after_the_grace_period() {
 fn a_reclaim_restarts_the_grace_period() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
-    let claim =
-        |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id));
+    let claim = |store: &Store| store.call("alice", |ctx| claim_feed_request(ctx, id));
     claim(&store).expect("first claim");
     store.advance_secs(RECLAIM_RUNNING_FEED_REQUEST_SECS + 1);
     claim(&store).expect("reclaim");
     store.advance_secs(RECLAIM_RUNNING_FEED_REQUEST_SECS - 1);
     assert!(claim(&store).is_err(), "claimed_at moved with the reclaim");
-}
-
-// -- Q8: a refresh asked after the owner started is not swallowed ---------------
-
-#[test]
-fn a_refresh_asked_while_the_owner_runs_the_first_is_written_as_a_new_row() {
-    let (store, epic) = world();
-    let id = requested_refresh(&store, epic);
-    store
-        .call("alice", |ctx| claim_feed_request(ctx, id))
-        .expect("claim");
-
-    // The owner has already read the feed for the first request, so this one
-    // needs a cycle of its own.
-    refresh(&store, "alice", epic).expect("second");
-
-    let rows = feed_rows(&store);
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows.iter().filter(|r| r.state == FEED_REQUESTED).count(), 1);
-}
-
-#[test]
-fn a_refresh_asked_after_the_first_finished_is_written_as_a_new_row() {
-    let (store, epic) = world();
-    let id = requested_refresh(&store, epic);
-    store
-        .call("alice", |ctx| claim_feed_request(ctx, id))
-        .expect("claim");
-    store
-        .call("alice", |ctx| {
-            report_feed_request_done(ctx, id)
-        })
-        .expect("done");
-
-    refresh(&store, "alice", epic).expect("second");
-
-    assert_eq!(feed_rows(&store).len(), 2);
-}
-
-// -- Q9: an ingest from a host that lost the claim ------------------------------
-
-#[test]
-fn an_ingest_from_a_host_that_does_not_hold_the_epics_claim_is_refused() {
-    let (store, epic) = world();
-    claim_owner(&store, epic, HOST_B);
-    let refused = store.call("alice", |ctx| {
-        ingest_feed(
-            ctx,
-            epic,
-            vec![item("a")],
-            false,
-            "creator".into(),
-            HOST_A.into(),
-        )
-    });
-    assert!(refused.is_err(), "HOST_A's claim was overridden by HOST_B");
-    assert!(store.db().tasks().iter().all(|t| t.external_id != "a"));
-}
-
-#[test]
-fn an_ingest_from_the_claim_holder_or_before_any_claim_is_accepted() {
-    let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
-    claim_owner(&store, epic, HOST_B);
-    ingest(&store, epic, vec![item("b")], HOST_B);
-}
-
-// -- Retention (pure) ---------------------------------------------------------
-
-fn row(id: i64, kind: &str, state: &str, requested_at: &str, finished_at: &str) -> FeedRequest {
-    FeedRequest {
-        id,
-        kind: kind.into(),
-        state: state.into(),
-        requested_at: requested_at.into(),
-        finished_at: finished_at.into(),
-        ..blank_feed_request()
-    }
-}
-
-#[test]
-fn retention_keeps_open_teardowns_and_prunes_old_terminal_and_stale_refresh_rows() {
-    let cutoff = "2026-01-10 00:00:00.000";
-    let stale = "2026-01-20 00:00:00.000";
-    let rows = vec![
-        row(
-            1,
-            FEED_REQUEST_TEARDOWN,
-            FEED_REQUESTED,
-            "2026-01-01 00:00:00.000",
-            "",
-        ),
-        row(
-            2,
-            FEED_REQUEST_TEARDOWN,
-            FEED_RUNNING,
-            "2026-01-01 00:00:00.000",
-            "",
-        ),
-        row(
-            3,
-            FEED_REQUEST_TEARDOWN,
-            FEED_DONE,
-            "2026-01-01 00:00:00.000",
-            "2026-01-02 00:00:00.000",
-        ),
-        row(
-            4,
-            FEED_REQUEST_REFRESH,
-            FEED_FAILED,
-            "2026-01-12 00:00:00.000",
-            "2026-01-12 00:00:01.000",
-        ),
-        row(
-            5,
-            FEED_REQUEST_REFRESH,
-            FEED_REQUESTED,
-            "2026-01-19 00:00:00.000",
-            "",
-        ),
-        row(
-            6,
-            FEED_REQUEST_REFRESH,
-            FEED_REQUESTED,
-            "2026-01-21 00:00:00.000",
-            "",
-        ),
-        row(
-            7,
-            FEED_REQUEST_REFRESH,
-            FEED_RUNNING,
-            "2026-01-19 00:00:00.000",
-            "",
-        ),
-    ];
-    assert_eq!(prunable_feed_requests(cutoff, stale, &rows), vec![3, 5]);
 }
 
 // -- Q2: nobody aims another host's teardown with a task patch ------------------
@@ -424,7 +230,7 @@ fn patch_as(store: &Store, who: &str, task: i64, patch: TaskPatch) -> Result<(),
 
 fn a_feed_task_held_by(host: &str) -> (Store, i64) {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
+    ingest(&store, epic, vec![item("a")]);
     let task = hold(&store, "a", host, "/wt/a", "");
     (store, task)
 }
@@ -460,7 +266,7 @@ fn the_owner_of_the_holding_host_may_clear_the_worktree_and_a_repeated_value_is_
 #[test]
 fn the_repo_of_a_task_no_host_holds_stays_editable() {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
+    ingest(&store, epic, vec![item("a")]);
     let task = hold(&store, "a", "", "", "");
 
     patch_as(
@@ -481,7 +287,7 @@ fn the_repo_of_a_task_no_host_holds_stays_editable() {
 #[test]
 fn a_stale_delete_archives_nothing_and_detaches_learnings() {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
+    ingest(&store, epic, vec![item("a")]);
     let task = store
         .db()
         .tasks()
@@ -516,9 +322,12 @@ fn a_stale_delete_archives_nothing_and_detaches_learnings() {
         })
         .expect("seed_learnings");
 
-    ingest(&store, epic, vec![], HOST_A);
+    ingest(&store, epic, vec![]);
 
-    assert!(store.db().tasks().id().find(task).is_none(), "stale-deleted");
+    assert!(
+        store.db().tasks().id().find(task).is_none(),
+        "stale-deleted"
+    );
     assert!(store.db().archived_tasks().id().find(task).is_none());
     let learning = store.db().learnings().id().find(1).expect("survives");
     assert_eq!(learning.source_task_id, None);

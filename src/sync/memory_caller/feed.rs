@@ -330,19 +330,9 @@ impl MemoryReducerCaller {
         items: Vec<bindings::FeedIngestItem>,
         additive: bool,
         created_by: String,
-        host: String,
     ) -> Result<ReducerOutcome> {
         let items: Vec<module::FeedIngestItem> = items.into_iter().map(Mirror::mirror).collect();
         let mut tables = self.lock();
-        // Mirrors the module's `check_ingest_claim` call in `ingest_feed`.
-        let claim = tables
-            .poll_owners
-            .values()
-            .find(|p| p.scope == "epic" && p.scope_id == epic_id.0)
-            .map(|p| p.host.clone());
-        if let Err(why) = module::check_ingest_claim(claim.as_deref(), &host, epic_id.0) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let created_by = self.scope().stamp(created_by);
         let dry_run = self.dry_run();
         let mut copy = tables.clone();

@@ -25,7 +25,6 @@ mod orchestrator_sessions;
 mod orchestrator_trouble;
 mod orchestrators;
 mod one_orchestration_per_epic;
-mod poll_owner;
 mod repo_group_origin;
 mod schedules;
 mod second_machine_leftovers;

@@ -602,8 +602,20 @@ use super::*;
 /// (`core.allium: RuleProposalsAreAnsweredOnTheBoard`). A board on the old
 /// rules refuses a dialog answer on every own item.
 ///
+/// Bumped: settings, repo paths and poll claims name no host
+/// (`settings.allium: SettingsAreStoredByKey`, `core.allium: SavedRepoPath`,
+/// `feeds.allium`). `save_setting`, `clear_setting` and
+/// `set_managed_feed_settings` find a setting by key whatever its id, and a
+/// save keeps the key's lowest-id row and deletes its others. The repo-path
+/// reducers act through the path's lowest-id row, `delete_repo_path` removes
+/// every row of the path, and `adopt_repo_path` is gone. `claim_poll_owner`,
+/// `override_poll_owner` and `request_feed_refresh` are gone, and
+/// `ingest_feed` checks no claim. `own_settings` serves every setting. A
+/// board on the old rules calls these reducers with a host they no longer
+/// take, and reads only its own host's settings.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 106;
+pub const RULES_VERSION: i64 = 107;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

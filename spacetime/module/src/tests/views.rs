@@ -163,8 +163,8 @@ impl StoreReads for Store {
     fn hosts_owned_by(&self, owner: &str) -> Vec<Host> {
         keep(&self.hosts, |h| h.owner == owner)
     }
-    fn settings_of(&self, host: &str) -> Vec<Setting> {
-        keep(&self.settings, |s| s.host == host)
+    fn all_settings(&self) -> Vec<Setting> {
+        self.settings.clone()
     }
     fn usage_events_recorded_by(&self, who: &str) -> Vec<UsageEvent> {
         keep(&self.usage_events, |e| e.recorded_by == who)
@@ -494,43 +494,22 @@ fn every_learning_is_served_to_everyone() {
 }
 
 #[test]
-fn settings_are_served_to_the_owner_of_their_host_only() {
+fn every_setting_is_served_whatever_host_it_names() {
     let mut store = tree();
-    store.hosts = vec![
-        Host {
-            id: "h1".into(),
-            label: String::new(),
-            owner: "ann".into(),
-        },
-        Host {
-            id: "h2".into(),
-            label: String::new(),
-            owner: "bob".into(),
-        },
-    ];
-    store.settings = vec![
-        Setting {
-            id: "h1/k".into(),
-            host: "h1".into(),
-            key: "k".into(),
-            value: "v".into(),
-        },
-        Setting {
-            id: "h2/k".into(),
-            host: "h2".into(),
-            key: "k".into(),
-            value: "v".into(),
-        },
-    ];
-    let seen = |who| {
-        settings_visible_to(&store, who)
-            .into_iter()
-            .map(|s| s.id)
-            .collect::<Vec<_>>()
+    store.hosts = vec![Host {
+        id: "h1".into(),
+        label: String::new(),
+        owner: "ann".into(),
+    }];
+    let setting = |id: &str, host: &str| Setting {
+        id: id.into(),
+        host: host.into(),
+        key: "k".into(),
+        value: "v".into(),
     };
-    assert_eq!(seen("ann"), ["h1/k"]);
-    assert_eq!(seen("bob"), ["h2/k"]);
-    assert!(seen("carol").is_empty());
+    store.settings = vec![setting("h1/k", "h1"), setting("h2/j", "h2"), setting("/m", "")];
+    let seen: Vec<String> = settings_visible_to(&store).into_iter().map(|s| s.id).collect();
+    assert_eq!(seen, ["h1/k", "h2/j", "/m"]);
 }
 
 #[test]

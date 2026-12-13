@@ -77,7 +77,7 @@ use "./sync.allium" as sync
 -- It holds the LOCAL Host row's three fields — core/Host's id, label and
 -- owner — and the credential that proves that owner to the store. Nothing
 -- else: every setting lives in the store (settings.allium:
--- SettingsAreStoredPerHost), and a key the file does not know is not a
+-- SettingsAreStoredByKey), and a key the file does not know is not a
 -- setting it should start holding.
 entity HostFile {
     directory: storage/DataDirectory  -- the data directory the file sits in

@@ -3,7 +3,7 @@
 
 use async_trait::async_trait;
 
-use crate::models::{PollScopeId, TaskId};
+use crate::models::TaskId;
 
 use super::super::Store;
 
@@ -21,10 +21,6 @@ impl crate::store::RowsComplete for Store {
 /// again per read would put the same outage on screen eight times.
 #[async_trait]
 impl crate::store::BoardReads for Store {
-    async fn poll_owner(&self, target: PollScopeId) -> Option<String> {
-        self.rows.poll_owner(target).map(|row| row.host)
-    }
-
     async fn unseen_task_ids(&self) -> Vec<TaskId> {
         self.rows.unseen_task_ids()
     }

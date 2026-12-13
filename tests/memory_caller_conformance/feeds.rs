@@ -145,17 +145,11 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
             let identity = identity.clone();
             async move {
                 let r = real
-                    .ingest_feed(
-                        EpicId(root),
-                        items.clone(),
-                        additive,
-                        identity.clone(),
-                        "host-a".into(),
-                    )
+                    .ingest_feed(EpicId(root), items.clone(), additive, identity.clone())
                     .await
                     .unwrap();
                 let m = mem
-                    .ingest_feed(EpicId(root), items, additive, identity, "host-a".into())
+                    .ingest_feed(EpicId(root), items, additive, identity)
                     .await
                     .unwrap();
                 (r, m)
@@ -253,11 +247,11 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
             .expect("the Bots sub-epic exists")
             .id;
         let on_role = real
-            .ingest_feed(role, vec![], false, identity.clone(), "host-a".into())
+            .ingest_feed(role, vec![], false, identity.clone())
             .await
             .unwrap();
         let on_role_mem = mem
-            .ingest_feed(role, vec![], false, identity.clone(), "host-a".into())
+            .ingest_feed(role, vec![], false, identity.clone())
             .await
             .unwrap();
         match (on_role, on_role_mem) {
@@ -271,23 +265,11 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
             other => panic!("both sides must refuse a role sub-epic, got {other:?}"),
         }
         let missing = real
-            .ingest_feed(
-                EpicId(9999),
-                vec![],
-                false,
-                identity.clone(),
-                "host-a".into(),
-            )
+            .ingest_feed(EpicId(9999), vec![], false, identity.clone())
             .await
             .unwrap();
         let missing_mem = mem
-            .ingest_feed(
-                EpicId(9999),
-                vec![],
-                false,
-                identity.clone(),
-                "host-a".into(),
-            )
+            .ingest_feed(EpicId(9999), vec![], false, identity.clone())
             .await
             .unwrap();
         assert!(matches!(missing, ReducerOutcome::Refused(_)), "{missing:?}");
@@ -297,100 +279,24 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         );
 
         // -- feed requests (`store-split.allium: FeedRequest`) -----------------------
-        // Both sides must answer every step alike. host-a is this board's host
-        // (its rows arrive on the subscription); host-b is a second host of the
-        // same person that asks host-a, the poll owner, to refresh.
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .register_host("host-b".into(), String::new(), identity.clone())
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
-        let root_id = EpicId(root);
-        macro_rules! both {
-            ($call:ident($($arg:expr),*)) => {{
-                let r = real.$call($($arg.clone()),*).await.unwrap();
-                let m = mem.$call($($arg.clone()),*).await.unwrap();
-                assert_eq!(r.won(), m.won(), "{}: real {r:?} vs memory {m:?}", stringify!($call));
-                r.won()
-            }};
-        }
-        // A call naming a feed request: each side gets its own generated id.
-        macro_rules! both_req {
-            ($call:ident($rid:expr, $mid:expr $(, $arg:expr)*)) => {{
-                let r = real.$call($rid, $($arg.clone()),*).await.unwrap();
-                let m = mem.$call($mid, $($arg.clone()),*).await.unwrap();
-                assert_eq!(r.won(), m.won(), "{}: real {r:?} vs memory {m:?}", stringify!($call));
-                r.won()
-            }};
-        }
-        let host_a = "host-a".to_string();
-        let host_b = "host-b".to_string();
-        let a = PollScopeId::Epic(root_id);
-        assert!(both!(claim_poll_owner(a, host_a)));
-        // The owner may ask itself, and a second ask coalesces into the open
-        // request.
-        assert!(both!(request_feed_refresh(root_id)));
-        assert!(both!(request_feed_refresh(root_id)));
-        wait_for!(rows_real.feed_requests().len() == 1);
-        assert_eq!(rows_mem.feed_requests().len(), 1);
-        assert_eq!(rows_mem.feed_requests()[0].host, "");
-        let real_id = rows_real.feed_requests()[0].id;
-        let mem_id = rows_mem.feed_requests()[0].id;
-        // A report needs a running row; any host claims.
-        assert!(!both_req!(report_feed_request_done(real_id, mem_id)));
-        assert!(both_req!(claim_feed_request(real_id, mem_id)));
-        assert!(both_req!(report_feed_request_done(real_id, mem_id)));
-        assert!(!both_req!(report_feed_request_done(real_id, mem_id)));
-        wait_for!(
-            rows_real.feed_requests()[0].state == dispatch_tui::models::FeedRequestState::Done
-        );
-        assert_eq!(
-            rows_mem.feed_requests()[0].state,
-            dispatch_tui::models::FeedRequestState::Done
-        );
-
-        // -- review Q8: an ask after the first finished is a new row -------------------
-        assert!(both!(request_feed_refresh(root_id)));
-        wait_for!(rows_real.feed_requests().len() == 2);
-        assert_eq!(rows_mem.feed_requests().len(), 2);
-        let second = rows_real
-            .feed_requests()
-            .into_iter()
-            .map(|r| r.id)
-            .max()
-            .unwrap();
-        let second_mem = rows_mem
-            .feed_requests()
-            .into_iter()
-            .map(|r| r.id)
-            .max()
-            .unwrap();
-        // -- review Q4: a running row is not claimed again inside the grace ------------
-        assert!(both_req!(claim_feed_request(second, second_mem)));
-        assert!(!both_req!(claim_feed_request(second, second_mem)));
-        // -- review Q8: an ask while the owner runs the second is a third row ----------
-        assert!(both!(request_feed_refresh(root_id)));
-        wait_for!(rows_real.feed_requests().len() == 3);
-        assert_eq!(rows_mem.feed_requests().len(), 3);
-
-        // -- review Q9: an ingest from a host that does not hold the claim -------------
-        let refused_real = real
-            .ingest_feed(root_id, vec![], false, identity.clone(), host_b.clone())
-            .await
-            .unwrap();
-        let refused_mem = mem
-            .ingest_feed(root_id, vec![], false, identity.clone(), host_b.clone())
-            .await
-            .unwrap();
-        match (refused_real, refused_mem) {
-            (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
-                assert_eq!(r, m);
-                assert!(m.contains("claimed by host-a"), "{m}");
-            }
-            other => panic!("both sides must refuse a host without the claim, got {other:?}"),
+        // No reducer writes a row any more, so only a missing one is compared.
+        let missing_request = dispatch_tui::models::FeedRequestId(999_999);
+        for (real_out, mem_out) in [
+            (
+                real.claim_feed_request(missing_request).await.unwrap(),
+                mem.claim_feed_request(missing_request).await.unwrap(),
+            ),
+            (
+                real.report_feed_request_done(missing_request)
+                    .await
+                    .unwrap(),
+                mem.report_feed_request_done(missing_request).await.unwrap(),
+            ),
+        ] {
+            assert!(
+                !real_out.won() && !mem_out.won(),
+                "both sides refuse a missing feed request: {real_out:?} / {mem_out:?}"
+            );
         }
 
         // -- a stale delete writes no teardown row, whoever holds the task ---------
@@ -406,7 +312,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         wait_for!(task_of(&rows_real).is_some());
         let id9_real = task_of(&rows_real).unwrap();
         let id9_mem = task_of(&rows_mem).unwrap();
-        // Hand the task to host-b (the caller's own), still in backlog: only
+        // Give the task a worktree, still in backlog: only
         // an untouched task is deleted when its item leaves; a worked-on one
         // is kept in done (`KeepWorkedOnFeedTask`). The window is the
         // current agent's, so back-fill the agent, then give it the window.
@@ -452,15 +358,14 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         let (r, m) = ingest(vec![], false).await;
         r.applied().unwrap();
         m.applied().unwrap();
-        // The real side is read with SQL: a row for host-b would not reach
-        // host-a's subscription.
+        // The real side is read with SQL: the views serve no teardown row.
         assert!(!rows_mem
             .feed_requests()
             .into_iter()
             .any(|r| r.kind == dispatch_tui::models::FeedRequestKind::Teardown));
         let t_real = instance
             .sql("SELECT host, worktree, tmux_window FROM feed_requests WHERE kind = 'teardown'");
-        for absent in ["host-b", "/repo/.worktrees/9-pr", "task-9"] {
+        for absent in ["/repo/.worktrees/9-pr", "task-9"] {
             assert!(
                 !t_real.contains(absent),
                 "the real module wrote a teardown row: {t_real}"
@@ -549,17 +454,11 @@ fn grouped_ingest_moves_a_task_between_present_sub_epics() {
             let identity = identity.clone();
             async move {
                 let r = real
-                    .ingest_feed(
-                        EpicId(root),
-                        items.clone(),
-                        false,
-                        identity.clone(),
-                        "host-a".into(),
-                    )
+                    .ingest_feed(EpicId(root), items.clone(), false, identity.clone())
                     .await
                     .unwrap();
                 let m = mem
-                    .ingest_feed(EpicId(root), items, false, identity, "host-a".into())
+                    .ingest_feed(EpicId(root), items, false, identity)
                     .await
                     .unwrap();
                 (r, m)
@@ -707,18 +606,12 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
             let mem = &mem;
             let identity = identity.clone();
             async move {
-                real.ingest_feed(
-                    EpicId(root),
-                    items.clone(),
-                    false,
-                    identity.clone(),
-                    "host-a".into(),
-                )
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-                mem.ingest_feed(EpicId(root), items, false, identity, "host-a".into())
+                real.ingest_feed(EpicId(root), items.clone(), false, identity.clone())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+                mem.ingest_feed(EpicId(root), items, false, identity)
                     .await
                     .unwrap()
                     .applied()
@@ -917,17 +810,11 @@ fn memory_caller_keeps_a_kept_card_moved_to_backlog_and_refuses_a_bad_item() {
             let identity = identity.clone();
             async move {
                 let r = real
-                    .ingest_feed(
-                        EpicId(root),
-                        items.clone(),
-                        false,
-                        identity.clone(),
-                        "host-a".into(),
-                    )
+                    .ingest_feed(EpicId(root), items.clone(), false, identity.clone())
                     .await
                     .unwrap();
                 let m = mem
-                    .ingest_feed(EpicId(root), items, false, identity, "host-a".into())
+                    .ingest_feed(EpicId(root), items, false, identity)
                     .await
                     .unwrap();
                 (r, m)
@@ -1107,18 +994,12 @@ fn an_approved_review_in_progress_is_held_like_the_real_module() {
                 } else {
                     vec![ingest_item("pr-1", pr, signals)]
                 };
-                real.ingest_feed(
-                    EpicId(root),
-                    items.clone(),
-                    false,
-                    identity.clone(),
-                    "host-a".into(),
-                )
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-                mem.ingest_feed(EpicId(root), items, false, identity, "host-a".into())
+                real.ingest_feed(EpicId(root), items.clone(), false, identity.clone())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+                mem.ingest_feed(EpicId(root), items, false, identity)
                     .await
                     .unwrap()
                     .applied()

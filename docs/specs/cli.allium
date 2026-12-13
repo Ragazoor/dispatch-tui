@@ -156,8 +156,8 @@ config {
 ------------------------------------------------------------
 
 -- CliPrinted, CliReported, CliConnectedTo, CliReadsThroughTheBoard,
--- VerifyCommandStored, LearningReflectionStored, SavedRepoPathAdopted and
--- SavedRepoPathForgotten are observable output; no rule listens.
+-- VerifyCommandStored, LearningReflectionStored and SavedRepoPathForgotten
+-- are observable output; no rule listens.
 
 rule CliInvocationStarts {
     when: CliStarted(subcommand)
@@ -414,14 +414,12 @@ rule SetVerifyCommandViaCli {
     ensures: CliPrinted(line: "verify_command set for " + expand_tilde(path))
 
     @guidance
-        -- `dispatch repo set-verify <path> <command>`. Rows are one per
-        -- (path, host), and the store sets a command through the caller's own
-        -- row of the path. So when THIS host has no row of it, the command
-        -- saves one first: it adopts a row of the path no host owns, or else
-        -- adds one beside any row another host saved. A row this host already
-        -- has is not re-saved. The command belongs to the repository, not
-        -- the row, so it lands on every row of the repository, other hosts'
-        -- included (core.allium: VerifyCommandIsPerRepository).
+        -- `dispatch repo set-verify <path> <command>`. The store sets a
+        -- command through the lowest-id row of the path, so when the path has
+        -- no row the command saves one first. A path already saved is not
+        -- re-saved. The command belongs to the repository, not the row, so it
+        -- lands on every row of the repository (core.allium:
+        -- VerifyCommandIsPerRepository).
         --
         -- A command containing a newline or carriage return
         -- (core/SavedRepoPath's VerifyCommandSingleLine), or an empty or
@@ -432,7 +430,7 @@ rule SetVerifyCommandViaCli {
 
 rule ClearVerifyCommandViaCli {
     when: CliClearVerify(path)
-    requires: saved_on_this_host(expand_tilde(path))
+    requires: is_saved(expand_tilde(path))
 
     ensures: VerifyCommandStored(path: expand_tilde(path), command: null)
     ensures: CliPrinted(line: "verify_command cleared for " + expand_tilde(path))
@@ -443,22 +441,19 @@ rule ClearVerifyCommandViaCli {
         -- repository (core.allium: VerifyCommandIsPerRepository).
         --
         -- == Black boxes ==
-        -- saved_on_this_host(path) is whether this host has a row of the
-        -- path: its own, or one no host owns.
+        -- is_saved(path) is whether the path has a row, whatever host the
+        -- row names.
 }
 
-rule ClearVerifyRefusesAPathThisHostNeverSaved {
+rule ClearVerifyRefusesAnUnsavedPath {
     when: CliClearVerify(path)
-    requires: not saved_on_this_host(expand_tilde(path))
+    requires: not is_saved(expand_tilde(path))
 
-    ensures: CliFailed(invocation: current_invocation(), reason: "this machine has not saved " + expand_tilde(path))
+    ensures: CliFailed(invocation: current_invocation(), reason: "no repo path " + expand_tilde(path))
 
     @guidance
-        -- A path this machine never saved — unknown everywhere, or saved
-        -- only by another host — is refused with failure and nothing is
-        -- written: this host has no row to act through, and the repository's
-        -- command is not this host's to clear from a folder it does not use.
-        -- No row is created.
+        -- A path with no row at all is refused with failure and nothing is
+        -- written: there is no row to act through. No row is created.
 }
 
 rule SetWrapUpDefaultViaCli {
@@ -469,8 +464,8 @@ rule SetWrapUpDefaultViaCli {
 
     @guidance
         -- `dispatch repo set-wrap-up <path> <rebase|pr|done>`. Like
-        -- `repo set-verify`, it saves this host's row of the path first when
-        -- it has none, and the mode lands on every row of the repository
+        -- `repo set-verify`, it saves the path first when it has no row, and
+        -- the mode lands on every row of the repository
         -- (core.allium: SavedRepoPath.default_wrap_up_mode). Clap refuses a
         -- mode outside core/WrapUpMode before anything is written. New tasks
         -- only (tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault).
@@ -478,25 +473,25 @@ rule SetWrapUpDefaultViaCli {
 
 rule ClearWrapUpDefaultViaCli {
     when: CliClearWrapUpDefault(path)
-    requires: saved_on_this_host(expand_tilde(path))
+    requires: is_saved(expand_tilde(path))
 
     ensures: DefaultWrapUpModeStored(path: expand_tilde(path), mode: null)
     ensures: CliPrinted(line: "default wrap-up mode cleared for " + expand_tilde(path))
 
     @guidance
-        -- `dispatch repo clear-wrap-up <path>`. A path this machine never
-        -- saved is refused as ClearVerifyRefusesAPathThisHostNeverSaved
-        -- refuses it, with the same message, and nothing is written.
+        -- `dispatch repo clear-wrap-up <path>`. A path with no row
+        -- is refused as ClearVerifyRefusesAnUnsavedPath refuses it, with the
+        -- same message, and nothing is written.
 }
 
 rule SetLearningReflectionViaCli {
     when: CliSetLearningReflection(enabled)
 
-    ensures: LearningReflectionStored(host: core/local_host(), enabled: enabled)
+    ensures: LearningReflectionStored(enabled: enabled)
     ensures: CliPrinted(line: if enabled: "learning reflection on" else: "learning reflection off")
 
     @guidance
-        -- `dispatch learning-reflection <on|off>`: this host's
+        -- `dispatch learning-reflection <on|off>`: the
         -- core/config.learning_reflection_enabled, the flag
         -- mcp-task-tools.allium: PrFinalisationReflectionNudge reads. It writes
         -- the yes/no value the settings store reads back (settings.allium), so
@@ -520,58 +515,39 @@ rule ListReposViaCli {
         -- `dispatch repo list`. One line per saved path, most recently used
         -- first: the path, then a tab and `verify: <command>` when it has
         -- one, then a tab and `wrap-up: <mode>` when its repository has a
-        -- default wrap-up mode. A path several hosts saved is one line, not one
-        -- per row. An empty list is not an error — the command still
+        -- default wrap-up mode. A path with several rows (a store from
+        -- before) is one line, not one per row. An empty list is not an error — the command still
         -- succeeds.
         --
         -- == Black boxes ==
         -- saved_paths() is the distinct paths of core.allium's
         -- SavedRepoPaths. repo_list_row(path) is the line described above;
-        -- its verify command is the one this host reads for the path.
+        -- its verify command is the one read from the lowest-id row of the path.
 }
 
 rule PruneRepoPathsViaCli {
     when: CliPruneRepoPaths(operator)
 
-    let mine = core/SavedRepoPaths where host = core/local_host()
-    let missing = mine where not path_exists_on_disk(path)
-    let unowned = core/SavedRepoPaths where host = null
-    let unowned_here = unowned where path_exists_on_disk(path)
-    let left = core/SavedRepoPaths where not (host = core/local_host() and not path_exists_on_disk(path))
+    let missing = core/SavedRepoPaths where not path_exists_on_disk(path)
+    let left = core/SavedRepoPaths where path_exists_on_disk(path)
 
     ensures:
-        for repo in missing:
-            SavedRepoPathForgotten(repo: repo, host: core/local_host())
-            CliPrinted(line: "removed: " + repo.path)
-        for repo in unowned_here:
-            SavedRepoPathAdopted(repo: repo, host: core/local_host())
-            CliPrinted(line: "adopted: " + repo.path)
-    ensures: CliPrinted(line: prune_summary(missing.count, distinct_path_count(left)))
+        for path in distinct_paths(missing):
+            SavedRepoPathForgotten(path: path)
+            CliPrinted(line: "removed: " + path)
+    ensures: CliPrinted(line: prune_summary(distinct_path_count(missing), distinct_path_count(left)))
 
     @guidance
-        -- `dispatch prune-repo-paths`. Existence is judged on THIS machine's
-        -- filesystem, after tilde expansion. A row another host saved is
-        -- never judged and never removed: its path says nothing about this
-        -- disk. Rows are one per (path, host), so a path both hosts have is
-        -- two rows and this host's prune touches only its own; the verify
-        -- command is the repository's and survives on the other rows. A row
-        -- with no host (host = null) belongs to no one, so every
-        -- host's prune may adopt it: where the path exists on this disk the
-        -- host adopts it (stamps itself, keeping the verify command). Where
-        -- it is missing here the row is left alone, never removed: a path
-        -- missing on this disk says nothing about the host that saved it, and
-        -- removing it would take that host's verify command with it. The
-        -- adoption stamps only a row that is still unowned (the module's
-        -- adopt_repo_path), and the removal names the host it expects to
-        -- own the row (the module's delete_repo_path), so a prune working
-        -- from a stale view cannot touch a row another host has since
-        -- adopted. The summary line reads `<removed> path(s)
-        -- removed, <kept> kept.`; kept counts the paths still saved once the
-        -- prune is done, each once however many hosts saved it — the lines
-        -- `repo list` would then print — adopted ones included, not only this
-        -- host's. A path this host removed still counts as kept while another
-        -- host's row of it remains. A row this host removes takes its verify
-        -- command with it.
+        -- `dispatch prune-repo-paths`. Existence is judged on this machine's
+        -- filesystem, after tilde expansion. Dispatch has one machine
+        -- (ADR 0007), so every saved path is on this disk: every saved path
+        -- missing here is removed, whatever host its row names, and each
+        -- removed path is printed once. A removal names only the path and
+        -- removes every row of it, taking the verify command those rows held
+        -- with it. The summary line reads `<removed> path(s) removed, <kept>
+        -- kept.`; kept counts the paths still saved once the prune is done,
+        -- each once however many rows hold it — the lines `repo list` would
+        -- then print.
         -- A path is judged missing only when the filesystem says it is not
         -- there (NotFound): a permission error or a detached disk leaves the
         -- row alone.
@@ -579,7 +555,8 @@ rule PruneRepoPathsViaCli {
         -- == Black boxes ==
         -- path_exists_on_disk(path) asks the local filesystem;
         -- prune_summary(removed, kept) is the summary line above;
-        -- distinct_path_count(rows) is how many distinct paths the rows hold.
+        -- distinct_paths(rows) is the distinct paths the rows hold, and
+        -- distinct_path_count(rows) how many there are.
 }
 
 rule PlanFileIsCheckedBeforeTheStore {

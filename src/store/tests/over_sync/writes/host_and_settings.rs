@@ -79,13 +79,7 @@ async fn a_confirmed_removal_is_reported_but_a_raced_survivor_is_not() {
     );
     assert_eq!(
         sent.sent(),
-        vec![Sent::IngestFeed(
-            1,
-            1,
-            false,
-            "user-me".to_string(),
-            "host-me".to_string()
-        )],
+        vec![Sent::IngestFeed(1, 1, false, "user-me".to_string())],
         "the wire item count is what was sent, not the candidate count"
     );
 }
@@ -129,13 +123,7 @@ async fn ingest_feed_is_one_call_and_reports_only_confirmed_removals() {
     assert_eq!(outcome.affected_epics, vec![EpicId(1)]);
     assert_eq!(
         sent.sent(),
-        vec![Sent::IngestFeed(
-            1,
-            0,
-            false,
-            "user-me".to_string(),
-            "host-me".to_string()
-        )]
+        vec![Sent::IngestFeed(1, 0, false, "user-me".to_string())]
     );
 }
 
@@ -161,13 +149,7 @@ async fn feed_upsert_with_no_settled_identity_still_applies_sending_an_empty_cre
 
     assert_eq!(
         sent.sent(),
-        vec![Sent::IngestFeed(
-            1,
-            1,
-            false,
-            String::new(),
-            "host-me".to_string()
-        )],
+        vec![Sent::IngestFeed(1, 1, false, String::new())],
         "no settled identity stamps an empty created_by, not a refusal"
     );
 }
@@ -297,31 +279,22 @@ async fn push_host_registration_never_sends_an_ownerless_row() {
 }
 
 // -- Settings (Phase 9) -------------------------------------------------------
-//
-// `host` is never a caller-supplied argument on `SettingsStore` — see
-// `Store.host`'s doc comment — so the load-bearing assertion here is not "the call
-// reaches the store" (every other routed method already proves that shape);
-// it is that the host id the store SEES is this writer's own, with no way for
-// a caller to name a different one.
 
+/// `settings.allium: SettingsAreStoredByKey`: a save names only its key.
 #[tokio::test]
-async fn save_setting_is_scoped_to_this_writers_own_host() {
+async fn save_setting_sends_only_its_key_and_value() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
     writer.set_setting_string("theme", "dark").await.unwrap();
 
     assert_eq!(
         caller.sent(),
-        vec![Sent::SaveSetting(
-            "host-me".to_string(),
-            "theme".to_string(),
-            "dark".to_string()
-        )]
+        vec![Sent::SaveSetting("theme".to_string(), "dark".to_string())]
     );
 }
 
 #[tokio::test]
-async fn managed_feed_settings_are_scoped_to_this_writers_own_host() {
+async fn managed_feed_settings_send_only_their_writes() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
     writer
@@ -334,16 +307,15 @@ async fn managed_feed_settings_are_scoped_to_this_writers_own_host() {
 
     assert_eq!(
         caller.sent(),
-        vec![Sent::SetManagedFeedSettings(
-            "host-me".to_string(),
-            vec![("reviews_feed_command".to_string(), None)]
-        )]
+        vec![Sent::SetManagedFeedSettings(vec![(
+            "reviews_feed_command".to_string(),
+            None
+        )])]
     );
 }
 
-/// Neither of these requires a settled identity — unlike `create_task`/
-/// `create_epic`, host is known before any connection settles
-/// one (`host.allium: MintHostIdentity`).
+/// A setting write needs no settled identity, unlike `create_task`/
+/// `create_epic`.
 #[tokio::test]
 async fn settings_route_with_no_identity_settled() {
     let (writer, caller) = writer_with_no_identity(RecordingCaller::default());
@@ -352,11 +324,7 @@ async fn settings_route_with_no_identity_settled() {
 
     assert_eq!(
         caller.sent(),
-        vec![Sent::SaveSetting(
-            "host-me".to_string(),
-            "theme".to_string(),
-            "dark".to_string()
-        )]
+        vec![Sent::SaveSetting("theme".to_string(), "dark".to_string())]
     );
 }
 
@@ -493,7 +461,6 @@ async fn every_store_mutation_reaches_the_transport() {
         .await
         .unwrap();
     db.record_base_branch("/repo", "main").await.unwrap();
-    db.adopt_repo_path("/repo").await.unwrap();
     db.delete_repo_path("/repo").await.unwrap();
 
     db.subscribe_to_epic("user-me", EpicId(1)).await.unwrap();
@@ -545,13 +512,6 @@ async fn every_store_mutation_reaches_the_transport() {
     )
     .await
     .unwrap();
-
-    db.claim_poll_owner(crate::models::PollScopeId::Epic(EpicId(1)))
-        .await
-        .unwrap();
-    db.override_poll_owner(crate::models::PollScopeId::Epic(EpicId(1)))
-        .await
-        .unwrap();
 
     db.create_learning(crate::models::CreateLearningRow {
         kind: crate::models::LearningKind::Landscape,
@@ -657,7 +617,6 @@ async fn every_store_mutation_reaches_the_transport() {
             "SetVerifyCommand",
             "SetDefaultWrapUpMode",
             "RecordBaseBranch",
-            "AdoptRepoPath",
             "DeleteRepoPath",
             "Subscribe",
             "Unsubscribe",
@@ -676,8 +635,6 @@ async fn every_store_mutation_reaches_the_transport() {
             "IngestFeed",
             "EnsureManagedEpics",
             "BatchPatchSubStatus",
-            "ClaimPollOwner",
-            "OverridePollOwner",
             "CreateLearning",
             "PatchLearning",
             "DeleteLearning",

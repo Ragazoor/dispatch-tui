@@ -155,7 +155,7 @@ entity BoardConnection {
     -- derives it (the covered_epics view), so it follows a follow live.
     covered_epics: covered_epics_of(core/local_host().owner)
 
-    -- WHAT THIS MEANS FOR A FEED'S POLL OWNER. The feed runner picks the
+    -- WHAT THIS MEANS FOR THE FEED RUNNER. It picks the
     -- feed epics it polls from the epics this board holds: covered_epics
     -- together with the own_epics view (an epic this identity created is held
     -- whether or not anyone follows it). A feed epic this host neither follows
@@ -163,14 +163,9 @@ entity BoardConnection {
     -- the module's ingest_feed, over every row the store holds rather than
     -- over this connection's rows: the retired-item check
     -- (spacetime/module/src/feed_ingest.rs::retired_without_task), the
-    -- routing into sub-epics and the stale-subtree delete. So a poll owner
-    -- that holds only part of a feed epic's subtree never reads a survivor
-    -- as absent.
-    --
-    -- A CLAIM DOES NOT OUTLIVE THE FOLLOW. UnsubscribeFromEpic releases the
-    -- poll claims of this person's hosts on every feed epic the unfollow
-    -- stops covering, so the feed pauses until another host that holds the
-    -- epic claims it; it never silently stops for every board.
+    -- routing into sub-epics and the stale-subtree delete. So a board that
+    -- holds only part of a feed epic's subtree never reads a survivor as
+    -- absent.
 
     -- WHAT A CONNECTION OWNS BESIDES ITS STATUS: the rows its subscriptions
     -- have delivered.
@@ -561,8 +556,9 @@ rule SubscribeOnceIdentityIsSettled {
         --     so a request outlives the follow that delivered its task:
         --     unfollowing the epic of a task one dispatched must not lose
         --     the wrap-up row or its serving;
-        --     and the links, poll claims, learnings and settings the views
-        --     serve the caller.
+        --     and the links, learnings and settings the views serve the
+        --     caller. The store's visible_poll_owners view still exists, but
+        --     no board subscribes to it (core.allium: PollOwner).
         -- Usage is not a view: the board asks the store on demand
         -- (own_usage_summary). Public tables (hosts, user_profiles, repo
         -- lists) are asked for directly. This person's own follows come
@@ -575,10 +571,10 @@ rule SubscribeOnceIdentityIsSettled {
         -- follow, an unfollow, a new sub-epic and a reparent change what the
         -- board receives live, with no widening and no reassert.
         --
-        -- One ask stays narrowed by host, because a setting is still one
-        -- machine's: own_settings carries WHERE host = this host
-        -- (SubscribeToThisHostsSettings). The request asks carry no WHERE
-        -- at all, so a row never leaves a filtered query as a delete.
+        -- No ask is narrowed by host: the settings ask takes every row of
+        -- the own_settings view (SubscribeToSettings). The request
+        -- asks carry no WHERE at all, so a row never leaves a filtered query
+        -- as a delete.
         --
         -- WHY own_creations EXISTS, AND WHY IT IS UNCONDITIONAL. A reducer
         -- cannot return a value (see EveryMutationIsAtomicAndAnswered's
@@ -601,7 +597,7 @@ rule SubscribeOnceIdentityIsSettled {
         -- survived is a board that silently stops updating.
 }
 
-rule SubscribeToThisHostsSettings {
+rule SubscribeToSettings {
     when: host/UserIdentitySettled(identity)
 
     let connection = the_board_connection()
@@ -610,26 +606,17 @@ rule SubscribeToThisHostsSettings {
 
     ensures:
         -- observable output; no rule listens
-        SettingsSubscriptionAsserted(
-            connection: connection,
-            host: core/local_host()
-        )
+        SettingsSubscriptionAsserted(connection: connection)
 
     @guidance
-        -- THE SETTINGS ASK, SCOPED BY MACHINE. Beside the asks
-        -- SubscribeOnceIdentityIsSettled makes by person, the board asks for
-        -- this host's own core/Setting rows and no other host's
-        -- (settings.allium: SettingsAreStoredPerHost). The host id is known
-        -- before any identity settles — it comes from the host file — but the
-        -- ask is asserted with the others so that one initial subscription,
-        -- applied once, delivers everything the board reads at startup
-        -- (FirstConnectionLetsTheBoardDraw), settings included.
-        --
-        -- It does not weaken SubscriptionsCoverOnlyTheOwnBoardAndItsEpics'
-        -- containment claim: what it names is this machine's own rows, so a
-        -- colleague's settings — their filters, their feed scripts' paths —
-        -- are never on this machine. Re-asserted on every connection, like
-        -- the rest.
+        -- THE SETTINGS ASK. Beside the asks SubscribeOnceIdentityIsSettled
+        -- makes, the board asks for every row of the own_settings view, with
+        -- no host filter; the view serves every settings row
+        -- (settings.allium: SettingsAreStoredByKey). The ask is asserted with
+        -- the others so that one initial subscription, applied once, delivers
+        -- everything the board reads at startup
+        -- (FirstConnectionLetsTheBoardDraw), settings included. Re-asserted
+        -- on every connection, like the rest.
         --
         -- The settings are read from these rows and from nowhere else; there
         -- is no local copy to fall back to while the store is down, and a
@@ -712,7 +699,8 @@ rule SubscribeToFeedRequests {
         -- visible_feed_requests view. It delivers the work this board must
         -- do (feeds.allium: FeedTick picks the open rows up, including those
         -- a starting board receives in its initial rows, and
-        -- ServeFeedRefreshRequest and ServeFeedTeardownRequest serve them).
+        -- ServeFeedTeardownRequest serves an open teardown row; an old
+        -- refresh row is left alone).
         -- Finished rows are included for the same reason as the
         -- dispatch-request ask: a row leaving a state-filtered query would
         -- arrive as a delete. Re-asserted on every connection, like the
@@ -1064,7 +1052,7 @@ rule BoardWritesThroughTheStore {
         -- shared write may ever be left on a path that skips the store.
         --
         -- NOT EVERY MUTATION IN THE SYSTEM — every mutation of a SHARED row,
-        -- which includes this host's settings, the knowledge base with its embeddings
+        -- which includes the settings, the knowledge base with its embeddings
         -- and retrievals, and usage telemetry. What stays local is this
         -- install's own identity: its Host row (id and label, mirrored to the
         -- shared registry by RegisterHostOnConnect) and the stored user
@@ -1142,7 +1130,7 @@ rule CreatesRequireASettledIdentity {
         -- could get wrong, and it does not supply a person.
         --
         -- NOR DO WRITES THE STORE STAMPS ITSELF. A learning, a
-        -- usage event and the request rows (dispatch, wrap-up, feed refresh)
+        -- usage event and the request rows (dispatch, wrap-up)
         -- carry no person the board chose; whatever names their author the
         -- store takes from the caller it sees. None of them waits.
         --
@@ -1598,43 +1586,13 @@ rule UnsubscribeFromEpic {
     requires: subscription != null
 
     ensures: not exists subscription
-    -- A poll claim must not outlive the coverage that made it workable. Every
-    -- feed epic in the unfollowed epic's subtree (itself included) that this
-    -- person no longer covers once the follow is gone loses any
-    -- `core/PollOwner` row held by a host this person owns. Atomic with the
-    -- delete above, in the same store write.
-    ensures:
-        for e in followed.subtree_epics:
-            if e.is_feed and not (e in covered_epics_of(person)):
-                for claim in core/PollOwners where
-                        claim.scope = epic and claim.scope_id = e.id
-                            and claim.host.owner = person:
-                    not exists claim
 
     @guidance
         -- THE SUBSCRIBER IS THE CALLER. As for
         -- SubscribeToEpic, the store refuses a subscriber that is not the
-        -- identity making the call, so a board cannot unfollow someone else
-        -- (releasing their hosts' poll claims). The refusal is the same for a
-        -- row that exists and one that does not.
-        --
-        -- RELEASING THE CLAIM. A feed epic this person no longer
-        -- follows is invisible to their boards (`epic_search` answers from
-        -- `covered_epics` UNION the `own_epics`/`own_tasks` views), so a claim they hold on it
-        -- would stop the feed for EVERY board with no error: the owner never
-        -- polls it and no other host may. Releasing the row lets the next host
-        -- that covers the epic claim it on its next FeedTick (feeds.allium:
-        -- FeedTick). If nobody else follows it the feed simply pauses, which
-        -- is accepted: no board is asking for its tasks. It resumes when
-        -- anyone follows again.
-        --
-        -- The release is by OWNER, not by this machine: the Subscription is the
-        -- person's, so a claim held by their desktop loses coverage exactly as
-        -- the laptop's does. A claim held by another person's host is never
-        -- touched. An epic that is still covered (a followed ancestor, or a
-        -- second followed route) keeps its claim. An epic this identity
-        -- created stays visible through the `own_epics` view, so its next tick
-        -- re-claims it and its feed does not stop.
+        -- identity making the call, so a board cannot unfollow someone else.
+        -- The refusal is the same for a row that exists and one that does not.
+        -- No poll claim is released: none is held (core.allium: PollOwner).
         --
         -- The epic's tasks stop reaching this board. Reversible at any time by
         -- subscribing again, and carrying nothing with it: a subscription is an
@@ -1902,7 +1860,7 @@ surface StoreBoundary {
         -- `covered_epics` (the followed ones and their sub-epic trees),
         -- anything the connected identity created or owns (own_creations),
         -- and the other rows the per-caller views serve that identity
-        -- (SubscribeOnceIdentityIsSettled: learnings, links, poll claims,
+        -- (SubscribeOnceIdentityIsSettled: learnings, links,
         -- settings, bookmarks), plus the public tables it asks
         -- for directly. Usage is never sent unasked: the board asks for it on
         -- demand.

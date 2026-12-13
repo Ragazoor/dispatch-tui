@@ -38,7 +38,6 @@ impl MemoryReducerCaller {
         &self,
         path: String,
         last_used: DateTime<Utc>,
-        host: String,
         github_path: String,
     ) -> Result<ReducerOutcome> {
         let last_used = encode::stamp(last_used);
@@ -48,12 +47,7 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         // The module's single read of the table.
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
-        let own = all
-            .iter()
-            .find(|r| r.path == path && r.host == host)
-            .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-            .cloned();
-        let row = match own {
+        let row = match module::row_of_path(&all, &path).cloned() {
             Some(row) => {
                 let github_path = if github_path.is_empty() {
                     row.github_path.clone()
@@ -65,7 +59,6 @@ impl MemoryReducerCaller {
                     module::resaved_verify_command(&row, &github_path, &repository);
                 module::RepoPath {
                     last_used,
-                    host,
                     github_path,
                     verify_command,
                     ..row
@@ -78,7 +71,7 @@ impl MemoryReducerCaller {
                     path,
                     last_used,
                     verify_command,
-                    host,
+                    host: String::new(),
                     github_path,
                     default_wrap_up_mode: String::new(),
                 }
@@ -98,63 +91,15 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_adopt_repo_path(
-        &self,
-        path: String,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        if host.is_empty() {
-            return Ok(ReducerOutcome::Refused("host is empty".into()));
-        }
+    pub(super) fn apply_delete_repo_path(&self, path: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        let owns = tables
-            .repo_paths
-            .values()
-            .any(|r| r.path == path && r.host == host);
-        let existing = tables
-            .repo_paths
-            .values()
-            .find(|r| r.path == path && r.host.is_empty())
-            .cloned();
-        if let Some(row) = existing {
-            if owns {
-                if tables.repo_paths.remove(&row.id).is_some() {
-                    self.rows.remove_repo_path(row.id);
-                }
-            } else {
-                self.write_repo_path(&mut tables, module::RepoPath { host, ..row });
-            }
-        }
-        Ok(ReducerOutcome::Applied(vec![]))
-    }
-
-    pub(super) fn apply_delete_repo_path(
-        &self,
-        path: String,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        let mut tables = self.lock();
-        let rows: Vec<module::RepoPath> = tables
+        let ids: Vec<i64> = tables
             .repo_paths
             .values()
             .filter(|r| r.path == path)
-            .cloned()
-            .collect();
-        let mine: Vec<i64> = rows
-            .iter()
-            .filter(|r| r.host == host || r.host.is_empty())
             .map(|r| r.id)
             .collect();
-        if mine.is_empty() {
-            return Ok(match rows.first() {
-                Some(other) => ReducerOutcome::Refused(format!(
-                    "repo path {path} is owned by host {}",
-                    other.host
-                )),
-                None => ReducerOutcome::Applied(vec![]),
-            });
-        }
-        for id in mine {
+        for id in ids {
             if tables.repo_paths.remove(&id).is_some() {
                 self.rows.remove_repo_path(id);
             }
@@ -165,7 +110,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_set_verify_command(
         &self,
         path: String,
-        host: String,
         command: String,
     ) -> Result<ReducerOutcome> {
         if command.contains('\n') || command.contains('\r') {
@@ -175,7 +119,7 @@ impl MemoryReducerCaller {
         }
         let mut tables = self.lock();
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
-        let repository = match module::repository_acted_through(&all, &path, &host) {
+        let repository = match module::repository_acted_through(&all, &path) {
             Ok(rows) => rows,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -195,7 +139,6 @@ impl MemoryReducerCaller {
     pub(super) fn apply_set_default_wrap_up_mode(
         &self,
         path: String,
-        host: String,
         mode: String,
     ) -> Result<ReducerOutcome> {
         if let Err(why) = module::validate_default_wrap_up_mode(&mode) {
@@ -203,7 +146,7 @@ impl MemoryReducerCaller {
         }
         let mut tables = self.lock();
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
-        let repository = match module::repository_acted_through(&all, &path, &host) {
+        let repository = match module::repository_acted_through(&all, &path) {
             Ok(rows) => rows,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -314,45 +257,44 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    /// Mirrors the module's `save_setting`: refuses an empty host, otherwise
-    /// upserts on the derived `(host, key)` id.
-    pub(super) fn apply_save_setting(
-        &self,
-        host: String,
-        key: String,
-        value: String,
-    ) -> Result<ReducerOutcome> {
-        if host.trim().is_empty() {
-            return Ok(ReducerOutcome::Refused(
-                "a host id must not be empty".into(),
-            ));
+    /// Writes what the module's `setting_save` decides: the key's lowest-id
+    /// row, or a new one, and deletes the key's other rows.
+    fn write_setting(&self, tables: &mut Tables, key: String, value: String) {
+        let (row, stale) = module::setting_save(tables.settings.values(), key, value);
+        for id in stale {
+            if tables.settings.remove(&id).is_some() {
+                self.rows.remove_setting(id);
+            }
         }
+        tables.settings.insert(row.id.clone(), row.clone());
+        self.rows.upsert_setting(&row.mirror());
+    }
+
+    fn delete_setting(&self, tables: &mut Tables, key: &str) {
+        for id in module::setting_ids_of(tables.settings.values(), key) {
+            if tables.settings.remove(&id).is_some() {
+                self.rows.remove_setting(id);
+            }
+        }
+    }
+
+    /// Mirrors the module's `save_setting`.
+    pub(super) fn apply_save_setting(&self, key: String, value: String) -> Result<ReducerOutcome> {
         if module::IDENTITY_SETTING_KEYS.contains(&key.as_str()) {
             return Ok(ReducerOutcome::Refused(format!(
                 "{key:?} is a host identity/credential key, not a generic setting"
             )));
         }
         let mut tables = self.lock();
-        let id = module::host_scoped_id(&host, &key);
-        let row = module::Setting {
-            id: id.clone(),
-            host,
-            key,
-            value,
-        };
-        tables.settings.insert(id, row.clone());
-        self.rows.upsert_setting(&row.mirror());
+        self.write_setting(&mut tables, key, value);
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
     /// Mirrors the module's `clear_setting`: deleting an absent key is a no-op,
     /// not a refusal (`docs/specs/settings.allium`'s `ClearSetting`).
-    pub(super) fn apply_clear_setting(&self, host: String, key: String) -> Result<ReducerOutcome> {
+    pub(super) fn apply_clear_setting(&self, key: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        let id = module::host_scoped_id(&host, &key);
-        if tables.settings.remove(&id).is_some() {
-            self.rows.remove_setting(id);
-        }
+        self.delete_setting(&mut tables, &key);
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -360,14 +302,8 @@ impl MemoryReducerCaller {
     /// first, then applies them all.
     pub(super) fn apply_set_managed_feed_settings(
         &self,
-        host: String,
         writes: Vec<bindings::SettingWrite>,
     ) -> Result<ReducerOutcome> {
-        if host.trim().is_empty() {
-            return Ok(ReducerOutcome::Refused(
-                "a host id must not be empty".into(),
-            ));
-        }
         let mut tables = self.lock();
         let writes: Vec<module::SettingWrite> = writes
             .into_iter()
@@ -380,23 +316,9 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         for write in writes {
-            let id = module::host_scoped_id(&host, &write.key);
             match write.value {
-                Some(value) => {
-                    let row = module::Setting {
-                        id: id.clone(),
-                        host: host.clone(),
-                        key: write.key,
-                        value,
-                    };
-                    tables.settings.insert(id, row.clone());
-                    self.rows.upsert_setting(&row.mirror());
-                }
-                None => {
-                    if tables.settings.remove(&id).is_some() {
-                        self.rows.remove_setting(id);
-                    }
-                }
+                Some(value) => self.write_setting(&mut tables, write.key, value),
+                None => self.delete_setting(&mut tables, &write.key),
             }
         }
         Ok(ReducerOutcome::Applied(vec![]))

@@ -52,7 +52,7 @@ async fn feed_sync_creates_then_updates_tasks_via_external_id() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let proc_runner: Arc<dyn ProcessRunner> = Arc::new(AlwaysFailRunner);
     let board_reads: Arc<dyn dispatch_tui::store::BoardReads> = db.clone();
-    let mut runner = FeedRunner::new(db.clone(), tx, proc_runner, board_reads, "test-host".into());
+    let mut runner = FeedRunner::new(db.clone(), tx, proc_runner, board_reads);
 
     runner.tick().await;
     wait_for_refresh(&mut rx).await;
@@ -81,13 +81,7 @@ async fn feed_sync_creates_then_updates_tasks_via_external_id() {
     let (tx2, mut rx2) = mpsc::unbounded_channel();
     let proc_runner2: Arc<dyn ProcessRunner> = Arc::new(AlwaysFailRunner);
     let board_reads2: Arc<dyn dispatch_tui::store::BoardReads> = db.clone();
-    let mut runner2 = FeedRunner::new(
-        db.clone(),
-        tx2,
-        proc_runner2,
-        board_reads2,
-        "test-host".into(),
-    );
+    let mut runner2 = FeedRunner::new(db.clone(), tx2, proc_runner2, board_reads2);
     runner2.tick().await;
     wait_for_refresh(&mut rx2).await;
 

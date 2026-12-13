@@ -1,4 +1,4 @@
-//! Per-host settings (`docs/specs/settings.allium`), run against the
+//! Settings found by key (`docs/specs/settings.allium`), run against the
 //! in-memory store. Twins of `tests/spacetime_module/settings.rs`.
 
 use crate::common::*;
@@ -13,64 +13,87 @@ fn two_hosts() -> Store {
     store
 }
 
-fn save(store: &Store, host: &str, key: &str, value: &str) {
+fn save(store: &Store, key: &str, value: &str) {
     store
-        .call("alice", |ctx| {
-            save_setting(ctx, host.into(), key.into(), value.into())
-        })
+        .call("alice", |ctx| save_setting(ctx, key.into(), value.into()))
         .expect("save_setting");
 }
 
-fn value_of(store: &Store, id: &str) -> Option<String> {
+fn clear(store: &Store, key: &str) {
     store
-        .db()
-        .settings()
-        .id()
-        .find(id.to_string())
-        .map(|s| s.value)
-}
-
-/// `save_setting` upserts by `(host, key)`, the same shape `register_host`
-/// upserts by id.
-#[test]
-fn save_setting_upserts_by_host_and_key() {
-    let store = two_hosts();
-    save(&store, HOST_A, "theme", "dark");
-    save(&store, HOST_A, "theme", "light");
-
-    assert_eq!(store.db().settings().iter().count(), 1);
-    assert_eq!(value_of(&store, "host-a/theme").as_deref(), Some("light"));
-}
-
-/// A setting written by one host does not affect, and is not returned as,
-/// another host's row.
-#[test]
-fn a_setting_written_by_one_host_is_a_separate_row_from_anothers() {
-    let store = two_hosts();
-    save(&store, HOST_A, "theme", "dark");
-    save(&store, HOST_B, "theme", "light");
-
-    assert_eq!(store.db().settings().iter().count(), 2);
-    assert_eq!(
-        value_of(&store, "host-a/theme").as_deref(),
-        Some("dark"),
-        "host-a's own write must be unaffected by host-b's"
-    );
-    assert_eq!(value_of(&store, "host-b/theme").as_deref(), Some("light"));
-}
-
-#[test]
-fn clear_setting_removes_the_row() {
-    let store = two_hosts();
-    save(&store, HOST_A, "theme", "dark");
-
-    store
-        .call("alice", |ctx| {
-            clear_setting(ctx, HOST_A.into(), "theme".into())
-        })
+        .call("alice", |ctx| clear_setting(ctx, key.into()))
         .expect("clear_setting");
+}
 
-    assert_eq!(value_of(&store, "host-a/theme"), None);
+fn rows_of(store: &Store, key: &str) -> Vec<Setting> {
+    let mut rows: Vec<Setting> = store.db().settings().iter().filter(|s| s.key == key).collect();
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    rows
+}
+
+/// A row saved before rules version 107, with its host in the id.
+fn old_row(store: &Store, host: &str, key: &str, value: &str) {
+    store.db().settings().insert(Setting {
+        id: format!("{host}/{key}"),
+        host: host.into(),
+        key: key.into(),
+        value: value.into(),
+    });
+}
+
+/// `settings.allium: SettingsAreStoredByKey`: a new key gets id `"/{key}"`
+/// and host `""`, and a second save replaces its value.
+#[test]
+fn a_new_setting_is_one_row_keyed_by_its_key_alone() {
+    let store = two_hosts();
+    save(&store, "theme", "dark");
+    save(&store, "theme", "light");
+
+    let rows = rows_of(&store, "theme");
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].id.as_str(), rows[0].host.as_str()), ("/theme", ""));
+    assert_eq!(rows[0].value, "light");
+}
+
+/// A save finds a row saved under a host id, and keeps its id and host.
+#[test]
+fn a_save_updates_the_row_of_its_key_whatever_its_id() {
+    let store = two_hosts();
+    old_row(&store, HOST_A, "theme", "dark");
+    save(&store, "theme", "light");
+
+    let rows = rows_of(&store, "theme");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, format!("{HOST_A}/theme"));
+    assert_eq!(rows[0].host, HOST_A);
+    assert_eq!(rows[0].value, "light");
+}
+
+/// `core.allium: SettingIsUniquePerKey`: two rows of one key (an old dump)
+/// collapse into the lowest-id one on the next save.
+#[test]
+fn a_save_keeps_the_lowest_id_row_of_its_key_and_deletes_the_others() {
+    let store = two_hosts();
+    old_row(&store, HOST_A, "theme", "dark");
+    old_row(&store, HOST_B, "theme", "dim");
+    save(&store, "theme", "light");
+
+    let rows = rows_of(&store, "theme");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, format!("{HOST_A}/theme"));
+    assert_eq!(rows[0].value, "light");
+}
+
+#[test]
+fn a_clear_removes_every_row_of_its_key() {
+    let store = two_hosts();
+    old_row(&store, HOST_A, "theme", "dark");
+    old_row(&store, HOST_B, "theme", "dim");
+    save(&store, "other", "kept");
+    clear(&store, "theme");
+
+    assert!(rows_of(&store, "theme").is_empty());
+    assert_eq!(rows_of(&store, "other").len(), 1);
 }
 
 /// Clearing a key that was never set is a no-op, not a refusal
@@ -78,11 +101,36 @@ fn clear_setting_removes_the_row() {
 #[test]
 fn clearing_an_unset_setting_is_a_no_op() {
     let store = two_hosts();
+    clear(&store, "never-set");
+}
+
+#[test]
+fn the_managed_feed_writes_find_their_keys_whatever_their_ids() {
+    let store = two_hosts();
+    old_row(&store, HOST_A, "reviews_feed_command", "old");
+    old_row(&store, HOST_A, "cve_feed_command", "cve");
+    let write = |key: &str, value: Option<&str>| SettingWrite {
+        key: key.into(),
+        value: value.map(Into::into),
+    };
     store
         .call("alice", |ctx| {
-            clear_setting(ctx, HOST_A.into(), "never-set".into())
+            set_managed_feed_settings(
+                ctx,
+                vec![
+                    write("reviews_feed_command", Some("new")),
+                    write("reviews_feed_interval_secs", Some("60")),
+                    write("cve_feed_command", None),
+                ],
+            )
         })
-        .expect("clearing an unset key must succeed");
+        .expect("set_managed_feed_settings");
+
+    let reviews = rows_of(&store, "reviews_feed_command");
+    assert_eq!(reviews.len(), 1);
+    assert_eq!((reviews[0].id.clone(), reviews[0].value.clone()), (format!("{HOST_A}/reviews_feed_command"), "new".into()));
+    assert_eq!(rows_of(&store, "reviews_feed_interval_secs")[0].id, "/reviews_feed_interval_secs");
+    assert!(rows_of(&store, "cve_feed_command").is_empty());
 }
 
 /// dispatch.allium: RecordBaseBranch, BranchHistoryCapped — `record_base_branch`

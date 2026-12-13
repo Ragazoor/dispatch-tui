@@ -31,27 +31,23 @@ fn find_feed(tables: &Tables, id: i64) -> Result<module::FeedRequest, String> {
 }
 
 impl MemoryReducerCaller {
-    /// Stamp `host` on every feed request row of `epic`, as an old row
-    /// holds: a fixture's way to give the store a row that names a host, which
-    /// no reducer writes now.
+    /// Put an open feed request row of `kind` for `epic` in the store, as an
+    /// older module left one: a fixture's way to give the store a row no
+    /// reducer writes now. Returns its id.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn stamp_feed_request_host(&self, epic: EpicId, host: &str) {
+    pub fn seed_feed_request(&self, epic: EpicId, kind: &str, worktree: &str) -> FeedRequestId {
         let mut tables = self.lock();
-        let rows: Vec<_> = tables
-            .feed_requests
-            .values()
-            .filter(|r| r.epic_id == epic.0)
-            .cloned()
-            .collect();
-        for row in rows {
-            self.write_feed_request(
-                &mut tables,
-                module::FeedRequest {
-                    host: host.to_string(),
-                    ..row
-                },
-            );
-        }
+        let row = module::FeedRequest {
+            kind: kind.to_string(),
+            epic_id: epic.0,
+            repo_path: "/repo".into(),
+            worktree: worktree.to_string(),
+            requested_by: self.sender.clone(),
+            state: module::FEED_REQUESTED.into(),
+            requested_at: self.now(),
+            ..module::blank_feed_request()
+        };
+        FeedRequestId(self.write_feed_request(&mut tables, row))
     }
 
     fn write_feed_request(&self, tables: &mut Tables, mut row: module::FeedRequest) -> i64 {
@@ -60,40 +56,6 @@ impl MemoryReducerCaller {
         tables.feed_requests.insert(id, row.clone());
         self.rows.upsert_feed_request(&row.mirror());
         id
-    }
-
-    /// Mirrors the module's `prune_feed_requests` (`FeedRequestRowsArePruned`).
-    fn prune_feed_requests(&self, tables: &mut Tables) {
-        let micros = self.clock.now().timestamp_micros();
-        let rows: Vec<module::FeedRequest> = tables.feed_requests.values().cloned().collect();
-        for id in module::prunable_feed_requests(
-            &module::request_retention_cutoff(micros),
-            &module::stale_refresh_cutoff(micros),
-            &rows,
-        ) {
-            tables.feed_requests.remove(&id);
-            self.rows.remove_feed_request(id);
-        }
-    }
-
-    pub(super) fn apply_request_feed_refresh(&self, epic: EpicId) -> Result<ReducerOutcome> {
-        outcome(self.request_feed_refresh_body(epic.0))
-    }
-
-    fn request_feed_refresh_body(&self, epic_id: i64) -> Result<(), String> {
-        let mut tables = self.lock();
-        let epic = tables.epics.get(&epic_id).cloned();
-        let requested_for_epic = tables
-            .feed_requests
-            .values()
-            .any(|r| module::is_requested_refresh_of(r, epic_id));
-        let decision = module::decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
-        if decision == module::RefreshDecision::Write {
-            self.prune_feed_requests(&mut tables);
-            let row = module::new_refresh_request(epic_id, &self.sender, &self.now());
-            self.write_feed_request(&mut tables, row);
-        }
-        Ok(())
     }
 
     pub(super) fn apply_claim_feed_request(&self, id: FeedRequestId) -> Result<ReducerOutcome> {

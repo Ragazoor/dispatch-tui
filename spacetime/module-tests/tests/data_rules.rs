@@ -121,7 +121,18 @@ fn repo_rows(store: &Store, path: &str) -> Vec<(String, String, String)> {
     rows
 }
 
-/// A store with two hosts, both Alice's: repo-path writes name a host.
+fn repo_ids(store: &Store, path: &str) -> Vec<i64> {
+    let mut ids: Vec<i64> = store
+        .db()
+        .repo_paths()
+        .iter()
+        .filter(|r| r.path == path)
+        .map(|r| r.id)
+        .collect();
+    ids.sort();
+    ids
+}
+
 fn repo_store() -> Store {
     let store = Store::new();
     // The first connection stamps the current rules version (and runs every
@@ -132,13 +143,11 @@ fn repo_store() -> Store {
             Ok(())
         })
         .expect("first connect");
-    store.register_host_for("host-a", "alice");
-    store.register_host_for("host-b", "alice");
     store
 }
 
-/// A row as an older board left it (no host, or a host that is not ours to
-/// act for), which no reducer can create now.
+/// A row as an older module left it, naming a host, or a second row of one
+/// path from a restored dump: no reducer writes either now.
 fn seed(store: &Store, path: &str, host: &str, github: &str) {
     store
         .call("alice", |ctx| {
@@ -156,94 +165,120 @@ fn seed(store: &Store, path: &str, host: &str, github: &str) {
         .expect("seed");
 }
 
-fn save(store: &Store, path: &str, host: &str, github: &str) {
+fn save(store: &Store, path: &str, github: &str) {
     store
         .call("alice", |ctx| {
-            save_repo_path(ctx, path.into(), "t".into(), host.into(), github.into())
+            save_repo_path(ctx, path.into(), "t".into(), github.into())
         })
         .expect("save");
 }
 
-/// `core.allium: SavedRepoPath` — a path is one row per (path, host): a second
-/// host saving the same path gets its own row and the first keeps its own.
-#[test]
-fn two_hosts_saving_one_path_each_own_a_row() {
-    let store = repo_store();
-    save(&store, "/repo", "host-a", "org/api");
-    save(&store, "/repo", "host-b", "org/api");
-    let hosts: Vec<String> = repo_rows(&store, "/repo")
-        .into_iter()
-        .map(|r| r.0)
-        .collect();
-    assert_eq!(hosts, vec!["host-a", "host-b"]);
+fn set_verify(store: &Store, path: &str, command: &str) -> Result<(), String> {
+    store.call("alice", |ctx| {
+        set_verify_command(ctx, path.into(), command.into())
+    })
 }
 
-/// Saving again touches the host's own row; it does not add a second one.
+fn delete(store: &Store, path: &str) -> Result<(), String> {
+    store.call("alice", |ctx| delete_repo_path(ctx, path.into()))
+}
+
+/// `core.allium: SavedRepoPath` — a new path is one row, naming no host.
 #[test]
-fn saving_twice_from_one_host_keeps_one_row() {
+fn a_new_path_is_saved_with_no_host() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "org/api");
-    save(&store, "/repo", "host-a", "org/api");
+    save(&store, "/repo", "org/api");
+    assert_eq!(
+        repo_rows(&store, "/repo"),
+        vec![(String::new(), "org/api".into(), String::new())]
+    );
+}
+
+#[test]
+fn saving_twice_keeps_one_row() {
+    let store = repo_store();
+    save(&store, "/repo", "org/api");
+    save(&store, "/repo", "org/api");
     assert_eq!(repo_rows(&store, "/repo").len(), 1);
 }
 
-/// A save by a host adopts a row no one owns instead of adding a second one.
 #[test]
-fn saving_a_path_adopts_a_row_that_has_no_host() {
+fn saving_a_path_whose_row_names_another_host_updates_that_row() {
     let store = repo_store();
-    seed(&store, "/repo", "", "");
-    save(&store, "/repo", "host-b", "org/api");
+    seed(&store, "/repo", "host-b", "");
+    let before = repo_ids(&store, "/repo");
+    save(&store, "/repo", "org/api");
+    assert_eq!(repo_ids(&store, "/repo"), before);
     assert_eq!(
         repo_rows(&store, "/repo"),
         vec![("host-b".into(), "org/api".into(), String::new())]
     );
 }
 
+#[test]
+fn saving_a_path_with_two_rows_updates_the_lowest_id_row() {
+    let store = repo_store();
+    seed(&store, "/repo", "host-a", "");
+    seed(&store, "/repo", "host-b", "");
+    save(&store, "/repo", "org/api");
+    assert_eq!(
+        repo_rows(&store, "/repo"),
+        vec![
+            ("host-a".into(), "org/api".into(), String::new()),
+            ("host-b".into(), String::new(), String::new()),
+        ]
+    );
+}
+
 /// `core.allium: SavedRepoPath.github_path` — the verify command belongs to the
-/// repository: setting it through one host's path reaches every row that
-/// shares the GitHub path, even at a different local path.
+/// repository: setting it through one path reaches every row that shares the
+/// GitHub path, even at a different local path.
 #[test]
 fn the_verify_command_is_shared_across_rows_with_one_github_path() {
     let store = repo_store();
-    save(&store, "/home/a/api", "host-a", "org/api");
-    save(&store, "/home/b/code/api", "host-b", "org/api");
-    save(&store, "/home/a/other", "host-a", "org/other");
-    store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/home/a/api".into(), "host-a".into(), "make ci".into())
-        })
-        .expect("set");
+    save(&store, "/home/a/api", "org/api");
+    save(&store, "/home/b/code/api", "org/api");
+    save(&store, "/home/a/other", "org/other");
+    set_verify(&store, "/home/a/api", "make ci").expect("set");
     assert_eq!(repo_rows(&store, "/home/b/code/api")[0].2, "make ci");
     assert_eq!(repo_rows(&store, "/home/a/other")[0].2, "");
 }
 
-/// A host that saves the repo later starts with the command already set.
 #[test]
 fn a_new_row_starts_with_its_repositorys_verify_command() {
     let store = repo_store();
-    save(&store, "/home/a/api", "host-a", "org/api");
-    store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/home/a/api".into(), "host-a".into(), "make ci".into())
-        })
-        .expect("set");
-    save(&store, "/home/b/api", "host-b", "org/api");
+    save(&store, "/home/a/api", "org/api");
+    set_verify(&store, "/home/a/api", "make ci").expect("set");
+    save(&store, "/home/b/api", "org/api");
     assert_eq!(repo_rows(&store, "/home/b/api")[0].2, "make ci");
 }
 
+#[test]
+fn a_verify_command_is_set_through_a_row_that_names_another_host() {
+    let store = repo_store();
+    seed(&store, "/code/x", "host-b", "org/api");
+    seed(&store, "/code/y", "host-c", "org/api");
+    set_verify(&store, "/code/x", "make ci").expect("set");
+    assert_eq!(repo_rows(&store, "/code/x")[0].2, "make ci");
+    assert_eq!(repo_rows(&store, "/code/y")[0].2, "make ci");
+}
+
+#[test]
+fn a_verify_command_for_an_unsaved_path_is_refused() {
+    let store = repo_store();
+    let err = set_verify(&store, "/nope", "x").expect_err("no row of /nope");
+    assert!(err.contains("no repo path /nope"), "{err}");
+    assert!(repo_rows(&store, "/nope").is_empty());
+}
+
 /// `core.allium: SavedRepoPath.github_path` — without a GitHub path a row is
-/// its own repository: another host's row of the same path may hold another
-/// repository, so a command set through one does not reach the other.
+/// its own repository, even beside another row of the same path.
 #[test]
 fn a_row_without_a_github_path_is_its_own_repository() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    save(&store, "/repo", "host-b", "");
-    store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/repo".into(), "host-a".into(), "make".into())
-        })
-        .expect("set");
+    seed(&store, "/repo", "host-a", "");
+    seed(&store, "/repo", "host-b", "");
+    set_verify(&store, "/repo", "make").expect("set");
     assert_eq!(
         repo_rows(&store, "/repo"),
         vec![
@@ -258,136 +293,46 @@ fn a_row_without_a_github_path_is_its_own_repository() {
 #[test]
 fn a_row_without_a_github_path_does_not_join_a_repository_at_its_path() {
     let store = repo_store();
-    save(&store, "/repo", "host-b", "org/b");
-    save(&store, "/elsewhere", "host-b", "org/b");
-    store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/repo".into(), "host-b".into(), "make b".into())
-        })
-        .expect("set b");
-    save(&store, "/repo", "host-a", "");
-    assert_eq!(repo_rows(&store, "/repo")[0].2, "", "a new row takes nothing");
-    store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/repo".into(), "host-a".into(), "make a".into())
-        })
-        .expect("set a");
-    assert_eq!(repo_rows(&store, "/repo")[1].2, "make b");
+    seed(&store, "/repo", "host-a", "");
+    seed(&store, "/repo", "host-b", "org/b");
+    save(&store, "/elsewhere", "org/b");
+    set_verify(&store, "/repo", "make a").expect("set a");
+    set_verify(&store, "/elsewhere", "make b").expect("set b");
+    assert_eq!(
+        repo_rows(&store, "/repo"),
+        vec![
+            ("host-a".into(), String::new(), "make a".into()),
+            ("host-b".into(), "org/b".into(), "make b".into()),
+        ]
+    );
     assert_eq!(repo_rows(&store, "/elsewhere")[0].2, "make b");
 }
 
-/// `cli.allium: PruneRepoPathsViaCli` — adoption stamps only an unowned row.
 #[test]
-fn adopting_a_path_stamps_only_an_unowned_row() {
+fn deleting_a_path_removes_every_row_of_it() {
     let store = repo_store();
-    seed(&store, "/legacy", "", "");
-    save(&store, "/owned", "host-a", "");
-    for p in ["/legacy", "/owned", "/missing"] {
-        store
-            .call("alice", |ctx| {
-                adopt_repo_path(ctx, p.into(), "host-b".into())
-            })
-            .expect("adopt never fails");
-    }
-    assert_eq!(repo_rows(&store, "/legacy")[0].0, "host-b");
-    assert_eq!(repo_rows(&store, "/owned")[0].0, "host-a");
-    assert!(repo_rows(&store, "/missing").is_empty());
-}
-
-/// A delete removes the caller's row or an unowned one, and refuses a path only
-/// another host has, naming that host.
-#[test]
-fn deleting_a_path_removes_own_or_unowned_rows_and_refuses_other_hosts() {
-    let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    seed(&store, "/legacy", "", "");
-
-    let err = store
-        .call("alice", |ctx| {
-            delete_repo_path(ctx, "/repo".into(), "host-b".into())
-        })
-        .expect_err("another host's row is refused");
-    assert!(err.to_string().contains("host-a"), "{err}");
-    assert_eq!(repo_rows(&store, "/repo").len(), 1);
-
-    store
-        .call("alice", |ctx| {
-            delete_repo_path(ctx, "/legacy".into(), "host-b".into())
-        })
-        .expect("an unowned row may be removed");
-    assert!(repo_rows(&store, "/legacy").is_empty());
-
-    store
-        .call("alice", |ctx| {
-            delete_repo_path(ctx, "/repo".into(), "host-a".into())
-        })
-        .expect("owner delete");
+    seed(&store, "/repo", "host-a", "org/api");
+    seed(&store, "/repo", "host-b", "org/api");
+    save(&store, "/other", "org/api");
+    set_verify(&store, "/other", "make ci").expect("set");
+    delete(&store, "/repo").expect("delete");
     assert!(repo_rows(&store, "/repo").is_empty());
-}
-
-/// Deleting one host's row leaves the other host's row of the same path.
-#[test]
-fn deleting_a_path_leaves_another_hosts_row_of_it() {
-    let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    save(&store, "/repo", "host-b", "");
-    store
-        .call("alice", |ctx| {
-            delete_repo_path(ctx, "/repo".into(), "host-a".into())
-        })
-        .expect("delete");
-    assert_eq!(repo_rows(&store, "/repo")[0].0, "host-b");
-}
-
-/// A path nobody has saved is not an error (a stale view, as before).
-#[test]
-fn deleting_an_unknown_path_is_ok() {
-    let store = repo_store();
-    store
-        .call("alice", |ctx| {
-            delete_repo_path(ctx, "/nope".into(), "host-a".into())
-        })
-        .expect("nothing to delete");
-}
-
-/// A7 — two machines hold different repositories at one path: a verify command
-/// is set through the calling host's own row, not the first row by path.
-#[test]
-fn a_verify_command_is_set_through_the_calling_hosts_row() {
-    let store = repo_store();
-    save(&store, "/code/x", "host-a", "org/one");
-    save(&store, "/code/x", "host-b", "org/two");
-    store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/code/x".into(), "host-b".into(), "make two".into())
-        })
-        .expect("set");
-    let rows = repo_rows(&store, "/code/x");
-    assert_eq!(rows[0], ("host-a".into(), "org/one".into(), String::new()));
     assert_eq!(
-        rows[1],
-        ("host-b".into(), "org/two".into(), "make two".into())
+        repo_rows(&store, "/other"),
+        vec![(String::new(), "org/api".into(), "make ci".into())]
     );
 }
 
-/// A host with no row of the path cannot set its command through another's.
+/// A path nobody has saved is not an error (a stale view).
 #[test]
-fn a_verify_command_is_refused_for_a_path_only_another_host_has() {
+fn deleting_an_unknown_path_is_ok() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    let err = store
-        .call("alice", |ctx| {
-            set_verify_command(ctx, "/repo".into(), "host-b".into(), "x".into())
-        })
-        .expect_err("host-b has no row of /repo");
-    assert!(err.contains("host-b"), "{err}");
-    assert_eq!(repo_rows(&store, "/repo")[0].2, "");
+    delete(&store, "/nope").expect("nothing to delete");
 }
 
-// -- R7: one verify command per repository, whoever owns each host ----------
+// -- R7: one verify command per repository, whoever saved each row ------------
 
-/// Alice owns `host-a`, Bob `host-b`.
-fn two_owners_store() -> Store {
+fn two_people_store() -> Store {
     let store = Store::bare();
     store
         .call("alice", |ctx| {
@@ -395,46 +340,44 @@ fn two_owners_store() -> Store {
             Ok(())
         })
         .expect("first connect");
-    store.register_host_for("host-a", "alice");
-    store.register_host_for("host-b", "bob");
     store
 }
 
-fn save_as(store: &Store, who: &str, path: &str, host: &str, github: &str) {
+fn save_as(store: &Store, who: &str, path: &str, github: &str) {
     store
         .call(who, |ctx| {
-            save_repo_path(ctx, path.into(), "t".into(), host.into(), github.into())
+            save_repo_path(ctx, path.into(), "t".into(), github.into())
         })
         .expect("save");
 }
 
-fn set_as(store: &Store, who: &str, path: &str, host: &str, command: &str) {
+fn set_as(store: &Store, who: &str, path: &str, command: &str) {
     store
         .call(who, |ctx| {
-            set_verify_command(ctx, path.into(), host.into(), command.into())
+            set_verify_command(ctx, path.into(), command.into())
         })
         .expect("set");
 }
 
-/// A set reaches every row of the repository, another owner's included.
+/// A set reaches every row of the repository, another person's included.
 #[test]
-fn a_verify_command_reaches_the_rows_of_another_hosts_owner() {
-    let store = two_owners_store();
-    save_as(&store, "alice", "/home/a/api", "host-a", "org/api");
-    save_as(&store, "bob", "/tmp/x", "host-b", "org/api");
-    set_as(&store, "bob", "/tmp/x", "host-b", "make ci");
+fn a_verify_command_reaches_the_rows_another_person_saved() {
+    let store = two_people_store();
+    save_as(&store, "alice", "/home/a/api", "org/api");
+    save_as(&store, "bob", "/tmp/x", "org/api");
+    set_as(&store, "bob", "/tmp/x", "make ci");
     assert_eq!(repo_rows(&store, "/home/a/api")[0].2, "make ci");
-    save_as(&store, "alice", "/home/a/api2", "host-a", "org/api");
+    save_as(&store, "alice", "/home/a/api2", "org/api");
     assert_eq!(repo_rows(&store, "/home/a/api2")[0].2, "make ci");
 }
 
-/// A save fills the empty rows of its repository whoever owns them.
+/// A set fills the empty rows of its repository whoever saved them.
 #[test]
-fn a_save_fills_an_empty_row_of_another_hosts_owner() {
-    let store = two_owners_store();
-    save_as(&store, "alice", "/home/a/api", "host-a", "org/api");
-    save_as(&store, "bob", "/tmp/x", "host-b", "org/api");
-    set_as(&store, "bob", "/tmp/x", "host-b", "bobs");
+fn a_set_fills_an_empty_row_another_person_saved() {
+    let store = two_people_store();
+    save_as(&store, "alice", "/home/a/api", "org/api");
+    save_as(&store, "bob", "/tmp/x", "org/api");
+    set_as(&store, "bob", "/tmp/x", "bobs");
     assert_eq!(repo_rows(&store, "/home/a/api")[0].2, "bobs");
 }
 
@@ -600,7 +543,9 @@ fn a_stored_base_branch_is_judged_only_when_a_write_changes_it() {
         ..TaskPatch::default()
     };
     store
-        .call("alice", |ctx| patch_task(ctx, 7, retitle, "operator".to_string()))
+        .call("alice", |ctx| {
+            patch_task(ctx, 7, retitle, "operator".to_string())
+        })
         .expect("an unchanged base branch is not judged");
     assert_eq!(store.task(7).title, "renamed");
 
@@ -609,9 +554,14 @@ fn a_stored_base_branch_is_judged_only_when_a_write_changes_it() {
         ..TaskPatch::default()
     };
     let why = store
-        .call("alice", |ctx| patch_task(ctx, 7, rebase, "operator".to_string()))
+        .call("alice", |ctx| {
+            patch_task(ctx, 7, rebase, "operator".to_string())
+        })
         .expect_err("a changed base branch is judged");
-    assert!(why.contains("base branch '-y' is not a valid branch name"), "{why}");
+    assert!(
+        why.contains("base branch '-y' is not a valid branch name"),
+        "{why}"
+    );
     assert_eq!(store.task(7).base_branch, "--octopus");
 }
 
@@ -699,26 +649,26 @@ fn repo_defaults(store: &Store, path: &str) -> Vec<String> {
     rows
 }
 
-fn set_default(store: &Store, path: &str, host: &str, mode: &str) -> Result<(), String> {
+fn set_default(store: &Store, path: &str, mode: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        set_default_wrap_up_mode(ctx, path.into(), host.into(), mode.into())
+        set_default_wrap_up_mode(ctx, path.into(), mode.into())
     })
 }
 
 /// `core.allium: SavedRepoPath.default_wrap_up_mode` belongs to the repository:
-/// a set through one host's row reaches every row with the same GitHub path,
+/// a set through one path reaches every row with the same GitHub path,
 /// and a clear clears them all.
 #[test]
 fn the_default_wrap_up_mode_is_shared_across_rows_with_one_github_path() {
     let store = repo_store();
-    save(&store, "/home/a/api", "host-a", "org/api");
-    save(&store, "/home/b/api", "host-b", "org/api");
-    save(&store, "/home/a/other", "host-a", "org/other");
-    set_default(&store, "/home/a/api", "host-a", "rebase").expect("set");
+    save(&store, "/home/a/api", "org/api");
+    save(&store, "/home/b/api", "org/api");
+    save(&store, "/home/a/other", "org/other");
+    set_default(&store, "/home/a/api", "rebase").expect("set");
     assert_eq!(repo_defaults(&store, "/home/b/api"), vec!["rebase"]);
     assert_eq!(repo_defaults(&store, "/home/a/other"), vec![""]);
 
-    set_default(&store, "/home/b/api", "host-b", "").expect("clear");
+    set_default(&store, "/home/b/api", "").expect("clear");
     assert_eq!(repo_defaults(&store, "/home/a/api"), vec![""]);
 }
 
@@ -726,36 +676,27 @@ fn the_default_wrap_up_mode_is_shared_across_rows_with_one_github_path() {
 #[test]
 fn a_default_wrap_up_mode_outside_the_enum_is_refused() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    let why = set_default(&store, "/repo", "host-a", "merge").expect_err("not a mode");
+    save(&store, "/repo", "");
+    let why = set_default(&store, "/repo", "merge").expect_err("not a mode");
     assert!(why.contains("merge"), "{why}");
     assert_eq!(repo_defaults(&store, "/repo"), vec![""]);
 }
 
-/// The same authority as a verify command: the caller must own the host, and a
-/// path only another host has is not reachable.
 #[test]
-fn a_default_wrap_up_mode_is_refused_for_a_path_only_another_host_has() {
+fn a_default_wrap_up_mode_for_an_unsaved_path_is_refused() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    let why = set_default(&store, "/repo", "host-b", "rebase").expect_err("no row of host-b");
-    assert!(why.contains("no repo path"), "{why}");
-    store.register_host_for("bobs", "bob");
-    let refused = store.call("alice", |ctx| {
-        set_default_wrap_up_mode(ctx, "/repo".into(), "bobs".into(), "rebase".into())
-    });
-    assert!(refused.is_err(), "alice may not act for bob's host");
+    let why = set_default(&store, "/repo", "rebase").expect_err("no row of /repo");
+    assert!(why.contains("no repo path /repo"), "{why}");
 }
 
 /// `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault` — a created task with
-/// no mode takes its repository's default, whichever host's row holds it; a
-/// named mode wins; another repository's task stays undecided.
+/// no mode takes its repository's default; a named mode wins; another repository's task stays undecided.
 #[test]
 fn a_new_task_without_a_mode_takes_its_repositorys_default() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "org/api");
-    save(&store, "/elsewhere", "host-a", "");
-    set_default(&store, "/repo", "host-a", "rebase").expect("set");
+    save(&store, "/repo", "org/api");
+    save(&store, "/elsewhere", "");
+    set_default(&store, "/repo", "rebase").expect("set");
 
     let plain = store.create("alice", user_task("plain", "alice"));
     assert_eq!(store.task(plain).wrap_up_mode, "rebase");
@@ -787,10 +728,10 @@ fn a_new_task_without_a_mode_takes_its_repositorys_default() {
 #[test]
 fn a_new_task_takes_the_default_through_a_sibling_row() {
     let store = repo_store();
-    save(&store, "/home/a/api", "host-a", "org/api");
-    set_default(&store, "/home/a/api", "host-a", "done").expect("set");
+    save(&store, "/home/a/api", "org/api");
+    set_default(&store, "/home/a/api", "done").expect("set");
     // Saved after the set, so its own row holds no default.
-    save(&store, "/home/b/api", "host-b", "org/api");
+    save(&store, "/home/b/api", "org/api");
     let id = store.create(
         "alice",
         Task {
@@ -806,9 +747,9 @@ fn a_new_task_takes_the_default_through_a_sibling_row() {
 #[test]
 fn setting_a_default_leaves_existing_tasks_alone() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
+    save(&store, "/repo", "");
     let before = store.create("alice", user_task("before", "alice"));
-    set_default(&store, "/repo", "host-a", "rebase").expect("set");
+    set_default(&store, "/repo", "rebase").expect("set");
     assert_eq!(store.task(before).wrap_up_mode, "");
 
     let after = store.create("alice", user_task("after", "alice"));
@@ -817,7 +758,9 @@ fn setting_a_default_leaves_existing_tasks_alone() {
         ..TaskPatch::default()
     };
     store
-        .call("alice", |ctx| patch_task(ctx, after, clear, "operator".into()))
+        .call("alice", |ctx| {
+            patch_task(ctx, after, clear, "operator".into())
+        })
         .expect("clear");
     assert_eq!(store.task(after).wrap_up_mode, "");
 }
@@ -827,7 +770,7 @@ fn setting_a_default_leaves_existing_tasks_alone() {
 #[test]
 fn a_phoenix_respawn_takes_its_repositorys_default() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
+    save(&store, "/repo", "");
     let id = store.create(
         "alice",
         Task {
@@ -835,7 +778,7 @@ fn a_phoenix_respawn_takes_its_repositorys_default() {
             ..user_task("recurring", "alice")
         },
     );
-    set_default(&store, "/repo", "host-a", "done").expect("set");
+    set_default(&store, "/repo", "done").expect("set");
     store
         .call("alice", |ctx| {
             patch_task(ctx, id, status_patch("done"), "operator".into())
@@ -856,8 +799,8 @@ fn a_phoenix_respawn_takes_its_repositorys_default() {
 #[test]
 fn a_review_tagged_task_takes_no_default() {
     let store = repo_store();
-    save(&store, "/repo", "host-a", "");
-    set_default(&store, "/repo", "host-a", "rebase").expect("set");
+    save(&store, "/repo", "");
+    set_default(&store, "/repo", "rebase").expect("set");
     for tag in ["pr-review", "dependabot", "release-please"] {
         let id = store.create(
             "alice",

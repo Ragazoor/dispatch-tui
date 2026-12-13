@@ -3,23 +3,6 @@
 
 use super::*;
 
-fn epic(command: &str) -> Epic {
-    Epic {
-        id: 3,
-        feed_command: command.into(),
-        ..blank_epic()
-    }
-}
-
-#[test]
-fn a_refresh_request_is_decided_in_the_order_a_caller_is_told() {
-    let e = epic("echo");
-    assert!(decide_feed_refresh(None, false).is_err());
-    assert!(decide_feed_refresh(Some(&epic("")), false).is_err());
-    assert_eq!(decide_feed_refresh(Some(&e), false), Ok(RefreshDecision::Write));
-    assert_eq!(decide_feed_refresh(Some(&e), true), Ok(RefreshDecision::Coalesced));
-}
-
 #[test]
 fn claim_and_report_rules() {
     let row = FeedRequest {
@@ -41,9 +24,3 @@ fn claim_and_report_rules() {
     assert!(validate_feed_request_claim(&done, cutoff).is_err());
 }
 
-#[test]
-fn an_ingest_is_refused_only_for_a_host_other_than_the_claim_holder() {
-    assert!(check_ingest_claim(None, "a", 3).is_ok());
-    assert!(check_ingest_claim(Some("a"), "a", 3).is_ok());
-    assert!(check_ingest_claim(Some("b"), "a", 3).is_err());
-}

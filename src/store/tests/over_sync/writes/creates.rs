@@ -171,8 +171,7 @@ async fn a_refusal_is_not_retried_inside_the_writer() {
 }
 
 /// A repo path is stamped by the board too, for the same reason a create is:
-/// `last_used` is when this person used it, and the path is stamped with this
-/// host (`core.allium: SavedRepoPath.host`).
+/// `last_used` is when this person used it.
 #[tokio::test]
 async fn a_repo_path_is_stamped_with_this_boards_clock() {
     let (writer, caller) = writer_with(RecordingCaller::default());
@@ -181,11 +180,7 @@ async fn a_repo_path_is_stamped_with_this_boards_clock() {
 
     assert_eq!(
         caller.sent(),
-        vec![Sent::SaveRepoPath(
-            "/repo".into(),
-            AT_STORED.into(),
-            "host-me".into()
-        )]
+        vec![Sent::SaveRepoPath("/repo".into(), AT_STORED.into())]
     );
 }
 
@@ -347,8 +342,7 @@ async fn leaving_an_epic_carries_the_owner_and_joining_one_does_not() {
 }
 
 /// Clearing a verify command sends the store's absent sentinel, not a command
-/// that happens to be empty. Both name this host, whose row the module acts
-/// through.
+/// that happens to be empty.
 #[tokio::test]
 async fn clearing_a_verify_command_sends_the_absent_sentinel() {
     let (writer, caller) = writer_with(RecordingCaller::default());
@@ -362,14 +356,14 @@ async fn clearing_a_verify_command_sends_the_absent_sentinel() {
     assert_eq!(
         caller.sent(),
         vec![
-            Sent::SetVerifyCommand("/repo".into(), "host-me".into(), String::new()),
-            Sent::SetVerifyCommand("/repo".into(), "host-me".into(), "cargo test".into()),
+            Sent::SetVerifyCommand("/repo".into(), String::new()),
+            Sent::SetVerifyCommand("/repo".into(), "cargo test".into()),
         ]
     );
 }
 
 /// A default wrap-up mode is sent as its literal, and a clear as the store's
-/// absent sentinel, naming this host.
+/// absent sentinel.
 #[tokio::test]
 async fn a_default_wrap_up_mode_sends_its_literal_and_a_clear_the_sentinel() {
     let (writer, caller) = writer_with(RecordingCaller::default());
@@ -386,8 +380,8 @@ async fn a_default_wrap_up_mode_sends_its_literal_and_a_clear_the_sentinel() {
     assert_eq!(
         caller.sent(),
         vec![
-            Sent::SetDefaultWrapUpMode("/repo".into(), "host-me".into(), "rebase".into()),
-            Sent::SetDefaultWrapUpMode("/repo".into(), "host-me".into(), String::new()),
+            Sent::SetDefaultWrapUpMode("/repo".into(), "rebase".into()),
+            Sent::SetDefaultWrapUpMode("/repo".into(), String::new()),
         ]
     );
 }

@@ -417,14 +417,6 @@ impl App {
 
     /// Poll PR status for review tasks with open PRs, throttled per task by
     /// `PR_POLL_INTERVAL`. Records the poll timestamp for each task queried.
-    ///
-    /// A HOST-LESS task (`task.host = None`: every task written since the
-    /// store stopped stamping a host, and feed-upserted ones) is routed
-    /// through `CheckStatusIfOwned` instead of
-    /// `CheckStatus`: this sync tick has no way to read `core/PollOwner`
-    /// (that lives behind the async subscription), so the claim-or-check
-    /// decision is deferred to the command's execution
-    /// (`TuiRuntime::exec_check_status_if_owned`).
     fn tick_pr_poll(&mut self) -> Vec<Command> {
         // Captured once rather than calling `Instant::now()` per task in the
         // filter below: every review task's deadline check in this tick can
@@ -432,7 +424,7 @@ impl App {
         // same tick is immaterial against a 30s-scale backoff — so one syscall
         // serves the whole tick instead of one per candidate task.
         let now = Instant::now();
-        let pr_tasks: Vec<(TaskId, String, bool)> = self
+        let pr_tasks: Vec<(TaskId, String)> = self
             .board
             .tasks
             .iter()
@@ -457,17 +449,16 @@ impl App {
                 t.url
                     .as_ref()
                     .filter(|u| u.url_type == crate::models::UrlType::Pr)
-                    .map(|u| (t.id, u.url.clone(), t.host.is_none()))
+                    .map(|u| (t.id, u.url.clone()))
             })
             .collect();
 
         let mut cmds = Vec::new();
-        for (id, url, host_less) in pr_tasks {
+        for (id, url) in pr_tasks {
             self.agents.last_pr_poll.insert(id, Instant::now());
-            cmds.push(Command::Pr(if host_less {
-                crate::tui::commands::PrCommand::CheckStatusIfOwned { id, url }
-            } else {
-                crate::tui::commands::PrCommand::CheckStatus { id, url }
+            cmds.push(Command::Pr(crate::tui::commands::PrCommand::CheckStatus {
+                id,
+                url,
             }));
         }
         cmds
@@ -908,13 +899,10 @@ mod tick_tests {
         );
     }
 
-    /// A host-less task (no worktree, e.g. a feed-upserted review task — see
-    /// `feeds.allium: UpsertFeedTasks`) is routed through the deferred-
-    /// ownership command, not the direct one: this sync tick cannot read
-    /// `core/PollOwner`, so it defers the claim-or-check decision to
-    /// `TuiRuntime::exec_check_status_if_owned`.
+    /// `pr-workflow.allium: PollPrStatus`: a host-less task is polled the
+    /// same way as any other; no claim decides it.
     #[test]
-    fn pr_poll_routes_a_host_less_task_through_the_ownership_check() {
+    fn pr_poll_queries_a_host_less_task_directly() {
         let mut app = make_app();
         let mut task = make_task(53, TaskStatus::Review);
         assert!(task.host.is_none(), "precondition: task starts host-less");
@@ -922,14 +910,14 @@ mod tick_tests {
         app.board.tasks.push(task);
 
         let cmds = app.tick_pr_poll();
-        assert_eq!(cmds.len(), 1);
         assert!(
             matches!(
-                cmds[0],
-                Command::Pr(crate::tui::commands::PrCommand::CheckStatusIfOwned { .. })
+                cmds.as_slice(),
+                [Command::Pr(
+                    crate::tui::commands::PrCommand::CheckStatus { .. }
+                )]
             ),
-            "a host-less task must defer to the ownership-checked command, got {:?}",
-            cmds[0]
+            "got {cmds:?}"
         );
     }
     #[test]

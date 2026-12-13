@@ -1,42 +1,10 @@
 use super::*;
 
-// -- Unfollow releases the unfollower's poll claims (task #8196) ----------
-
 /// The fixture, with calls sent as "alice", so she may register her own hosts
 /// (`core.allium: LocalHostOwnerIsWrittenOnce`, enforced by `register_host`).
 fn alices_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = caller();
     (caller.with_sender("alice"), rows)
-}
-
-/// A caller that owns `host-a` and `host-b`, so it may act for either (D11).
-fn owning_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
-    let (caller, rows) = caller();
-    let caller = caller
-        .with_sender("alice")
-        .with_registered_host("host-a", "alice")
-        .with_registered_host("host-b", "alice");
-    (caller, rows)
-}
-
-#[tokio::test]
-async fn poll_owner_writes_refuse_a_host_the_sender_does_not_own() {
-    let (caller, rows) = owning_caller();
-    let caller = caller
-        .with_registered_host("bobs", "bob")
-        .with_registered_host("unowned", "");
-    for host in ["bobs", "unowned", "nowhere"] {
-        let claim = caller
-            .claim_poll_owner(PollScopeId::Task(TaskId(1)), host.into())
-            .await
-            .unwrap();
-        let steal = caller
-            .override_poll_owner(PollScopeId::Task(TaskId(1)), host.into())
-            .await
-            .unwrap();
-        assert!(!claim.won() && !steal.won(), "{host} must be refused");
-    }
-    assert!(rows.poll_owner(PollScopeId::Task(TaskId(1))).is_none());
 }
 
 /// Move a task to running, as a dispatch claim would.
@@ -55,99 +23,6 @@ async fn run(caller: &MemoryReducerCaller, id: TaskId) {
         .unwrap()
         .applied()
         .unwrap();
-}
-
-async fn child_epic(caller: &MemoryReducerCaller, parent: EpicId) -> EpicId {
-    let mut child = blank_epic();
-    child.parent_epic_id = parent.0;
-    caller.create_epic(child).await.unwrap()
-}
-
-/// feeds.allium FeedCommandAuthority: an unfollow releases no claim.
-#[tokio::test]
-async fn unfollow_releases_no_claim_across_the_subtree() {
-    let (caller, rows) = alices_caller();
-    for host in ["laptop", "desktop"] {
-        caller
-            .register_host(host.into(), host.into(), "alice".into())
-            .await
-            .unwrap();
-    }
-    let root = caller.create_epic(blank_epic()).await.unwrap();
-    let sub = child_epic(&caller, root).await;
-    caller
-        .subscribe_to_epic("alice".into(), root)
-        .await
-        .unwrap();
-    caller
-        .claim_poll_owner(PollScopeId::Epic(root), "laptop".into())
-        .await
-        .unwrap();
-    caller
-        .claim_poll_owner(PollScopeId::Epic(sub), "desktop".into())
-        .await
-        .unwrap();
-    caller
-        .unsubscribe_from_epic("alice".into(), root)
-        .await
-        .unwrap();
-    assert!(rows.poll_owner(PollScopeId::Epic(root)).is_some());
-    assert!(rows.poll_owner(PollScopeId::Epic(sub)).is_some());
-}
-
-#[tokio::test]
-async fn unfollow_keeps_another_persons_claim() {
-    let (caller, rows) = caller();
-    // Bob's machine, registered by Bob, and the claim is Bob's own call.
-    let caller = caller
-        .with_sender("bob")
-        .with_registered_host("bobs", "bob");
-    let epic = caller.create_epic(blank_epic()).await.unwrap();
-    caller
-        .subscribe_to_epic("alice".into(), epic)
-        .await
-        .unwrap();
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "bobs".into())
-        .await
-        .unwrap();
-    caller
-        .unsubscribe_from_epic("alice".into(), epic)
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.poll_owner(PollScopeId::Epic(epic)).unwrap().host,
-        "bobs"
-    );
-}
-
-#[tokio::test]
-async fn unfollow_keeps_a_claim_on_an_epic_still_covered_by_another_follow() {
-    let (caller, rows) = alices_caller();
-    caller
-        .register_host("laptop".into(), "l".into(), "alice".into())
-        .await
-        .unwrap();
-    let root = caller.create_epic(blank_epic()).await.unwrap();
-    let sub = child_epic(&caller, root).await;
-    caller
-        .subscribe_to_epic("alice".into(), root)
-        .await
-        .unwrap();
-    caller.subscribe_to_epic("alice".into(), sub).await.unwrap();
-    caller
-        .claim_poll_owner(PollScopeId::Epic(sub), "laptop".into())
-        .await
-        .unwrap();
-    // Unfollowing the sub-epic leaves it covered through the followed root.
-    caller
-        .unsubscribe_from_epic("alice".into(), sub)
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.poll_owner(PollScopeId::Epic(sub)).unwrap().host,
-        "laptop"
-    );
 }
 
 // -- Agent session state: subagents ------------------------------------------
@@ -512,73 +387,6 @@ async fn mark_pr_learnings_gate_shown_refuses_a_repeat() {
         .await
         .unwrap();
     assert!(!second.won());
-}
-
-/// A bare task row, for a claim on a scope that must exist.
-fn task_row(id: i64) -> module::Task {
-    module::Task {
-        id,
-        ..module::blank_task()
-    }
-}
-
-#[tokio::test]
-async fn claim_and_override_poll_owner_refuse_a_scope_that_does_not_exist() {
-    let (caller, rows) = owning_caller();
-    for target in [PollScopeId::Task(TaskId(9)), PollScopeId::Epic(EpicId(9))] {
-        let claim = caller
-            .claim_poll_owner(target, "host-a".into())
-            .await
-            .unwrap();
-        let reassign = caller
-            .override_poll_owner(target, "host-a".into())
-            .await
-            .unwrap();
-        assert!(matches!(claim, ReducerOutcome::Refused(_)), "{claim:?}");
-        assert!(
-            matches!(reassign, ReducerOutcome::Refused(_)),
-            "{reassign:?}"
-        );
-        assert!(rows.poll_owner(target).is_none());
-    }
-}
-
-// -- Poll ownership -----------------------------------------------------------
-
-#[tokio::test]
-async fn claim_poll_owner_fills_an_absent_row_and_leaves_an_existing_one() {
-    let (caller, rows) = owning_caller();
-    caller.lock().tasks.insert(1, task_row(1));
-    caller
-        .claim_poll_owner(PollScopeId::Task(TaskId(1)), "host-a".into())
-        .await
-        .unwrap();
-    caller
-        .claim_poll_owner(PollScopeId::Task(TaskId(1)), "host-b".into())
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.poll_owner(PollScopeId::Task(TaskId(1))).unwrap().host,
-        "host-a"
-    );
-}
-
-#[tokio::test]
-async fn override_poll_owner_reassigns_an_existing_row() {
-    let (caller, rows) = owning_caller();
-    caller.lock().tasks.insert(1, task_row(1));
-    caller
-        .claim_poll_owner(PollScopeId::Task(TaskId(1)), "host-a".into())
-        .await
-        .unwrap();
-    caller
-        .override_poll_owner(PollScopeId::Task(TaskId(1)), "host-b".into())
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.poll_owner(PollScopeId::Task(TaskId(1))).unwrap().host,
-        "host-b"
-    );
 }
 
 // -- Stragglers ---------------------------------------------------------------

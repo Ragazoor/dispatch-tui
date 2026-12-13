@@ -15,32 +15,30 @@ use super::outcome::{
 use super::SpacetimeSdkConnector;
 use crate::models::{
     DispatchRequestId, EpicId, FeedRequestId, LearningId, LearningVerdict, NotificationWrite,
-    PollScopeId, RetrievalSource, SessionRequestId, SubStatus, TaskId, WorkPackageId,
-    WorkPackageItem,
+    RetrievalSource, SessionRequestId, SubStatus, TaskId, WorkPackageId, WorkPackageItem,
 };
 use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
-    adopt_repo_path as _, answer_waiting_item as _, apply_learning_verdicts as _,
-    archive_stale_learnings as _, batch_delete as _, batch_patch_sub_status as _,
-    board_orchestrator_resolve_item as _, board_orchestrator_turn_completed as _,
-    board_resolve_down_item as _, board_restart_orchestrator as _,
-    board_switch_orchestrator_off as _, board_switch_orchestrator_on as _, change_epic_note as _,
-    change_orchestrator_settings as _, check_deletable as _, claim_dispatch_request as _,
-    claim_feed_request as _, claim_poll_owner as _, claim_session_request as _,
-    clear_ready_mark as _, clear_setting as _, close_task as _, create_epic as _,
-    create_learning as _, create_task as _, create_task_signalled as _, create_work_package as _,
-    create_work_package_with_links as _, delete_epic as _, delete_learning as _,
-    delete_repo_path as _, delete_task as _, delete_work_package as _, edit_epic as _,
-    end_board_orchestrator_session as _, end_orchestrator_session as _,
+    answer_waiting_item as _, apply_learning_verdicts as _, archive_stale_learnings as _,
+    batch_delete as _, batch_patch_sub_status as _, board_orchestrator_resolve_item as _,
+    board_orchestrator_turn_completed as _, board_resolve_down_item as _,
+    board_restart_orchestrator as _, board_switch_orchestrator_off as _,
+    board_switch_orchestrator_on as _, change_epic_note as _, change_orchestrator_settings as _,
+    check_deletable as _, claim_dispatch_request as _, claim_feed_request as _,
+    claim_session_request as _, clear_ready_mark as _, clear_setting as _, close_task as _,
+    create_epic as _, create_learning as _, create_task as _, create_task_signalled as _,
+    create_work_package as _, create_work_package_with_links as _, delete_epic as _,
+    delete_learning as _, delete_repo_path as _, delete_task as _, delete_work_package as _,
+    edit_epic as _, end_board_orchestrator_session as _, end_orchestrator_session as _,
     ensure_board_orchestrator as _, ensure_managed_epics as _, ensure_orchestrator as _,
     expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
     link_work_package_item as _, list_archived_tasks as _, mark_agent_crashed as _,
     mark_learnings_sorted as _, mark_pr_learnings_gate_shown as _, mark_task_ready as _,
     mark_task_seen as _, open_board_orchestrator as _, orchestrator_close_task as _,
-    orchestrator_request_dispatch as _, orchestrator_turn_completed as _, override_poll_owner as _,
-    own_usage_summary as _, pass_on_waiting_item as _, patch_epic as _, patch_learning as _,
-    patch_task as _, patch_work_package as _, raise_board_orchestrator_down_item as _,
+    orchestrator_request_dispatch as _, orchestrator_turn_completed as _, own_usage_summary as _,
+    pass_on_waiting_item as _, patch_epic as _, patch_learning as _, patch_task as _,
+    patch_work_package as _, raise_board_orchestrator_down_item as _,
     raise_board_orchestrator_item as _, raise_orchestrator_down_item as _, raise_waiting_item as _,
     read_archived_task as _, record_base_branch as _, record_learning_retrieval as _,
     record_notification as _, record_orchestrator_answer as _, record_orchestrator_summary as _,
@@ -50,12 +48,11 @@ use crate::spacetime::bindings::{
     report_dispatch_provisioned as _, report_feed_request_done as _,
     report_feed_request_failed as _, report_pr_status as _, report_pr_unreadable as _,
     report_session_request_done as _, report_session_request_failed as _, request_dispatch as _,
-    request_exit_session as _, request_feed_refresh as _, request_wrap_up as _,
-    resolve_waiting_item as _, restart_orchestrator as _, save_repo_path as _, save_setting as _,
-    set_bookmark as _, set_default_wrap_up_mode as _, set_display_name as _,
-    set_epic_group_by_repo as _, set_managed_feed_settings as _, set_task_epic as _,
-    set_verify_command as _, start_board_orchestrator_session as _,
-    start_orchestrator_session as _, subagent_clear as _,
+    request_exit_session as _, request_wrap_up as _, resolve_waiting_item as _,
+    restart_orchestrator as _, save_repo_path as _, save_setting as _, set_bookmark as _,
+    set_default_wrap_up_mode as _, set_display_name as _, set_epic_group_by_repo as _,
+    set_managed_feed_settings as _, set_task_epic as _, set_verify_command as _,
+    start_board_orchestrator_session as _, start_orchestrator_session as _, subagent_clear as _,
     subagent_clear_and_void_pending_stop as _, subagent_start as _, subagent_stop as _,
     subscribe_to_epic as _, switch_orchestrator_off as _, switch_orchestrator_on as _,
     triage_wait_ran_out as _, try_record_stop as _, unlink_work_package_item as _,
@@ -857,55 +854,40 @@ impl ReducerCaller for SdkReducerCaller {
         &self,
         path: String,
         last_used: DateTime<Utc>,
-        host: String,
         github_path: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the repo path",
-            save_repo_path_then(path, encode::stamp(last_used), host, github_path)
+            save_repo_path_then(path, encode::stamp(last_used), github_path)
         )
     }
 
-    async fn adopt_repo_path(&self, path: String, host: String) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the repo path adoption",
-            adopt_repo_path_then(path, host)
-        )
-    }
-
-    async fn delete_repo_path(&self, path: String, host: String) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the repo path removal",
-            delete_repo_path_then(path, host)
-        )
+    async fn delete_repo_path(&self, path: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the repo path removal", delete_repo_path_then(path))
     }
 
     async fn set_verify_command(
         &self,
         path: String,
-        host: String,
         command: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the verify command",
-            set_verify_command_then(path, host, command)
+            set_verify_command_then(path, command)
         )
     }
 
     async fn set_default_wrap_up_mode(
         &self,
         path: String,
-        host: String,
         mode: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the default wrap-up mode",
-            set_default_wrap_up_mode_then(path, host, mode)
+            set_default_wrap_up_mode_then(path, mode)
         )
     }
 
@@ -946,28 +928,22 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn save_setting(
-        &self,
-        host: String,
-        key: String,
-        value: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the setting", save_setting_then(host, key, value))
+    async fn save_setting(&self, key: String, value: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the setting", save_setting_then(key, value))
     }
 
-    async fn clear_setting(&self, host: String, key: String) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the setting clear", clear_setting_then(host, key))
+    async fn clear_setting(&self, key: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the setting clear", clear_setting_then(key))
     }
 
     async fn set_managed_feed_settings(
         &self,
-        host: String,
         writes: Vec<bindings::SettingWrite>,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the managed-feed settings",
-            set_managed_feed_settings_then(host, writes)
+            set_managed_feed_settings_then(writes)
         )
     }
 
@@ -1397,20 +1373,11 @@ impl ReducerCaller for SdkReducerCaller {
         items: Vec<bindings::FeedIngestItem>,
         additive: bool,
         created_by: String,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the feed ingest",
-            ingest_feed_then(epic_id.0, items, additive, created_by, host)
-        )
-    }
-
-    async fn request_feed_refresh(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the feed refresh request",
-            request_feed_refresh_then(epic.0)
+            ingest_feed_then(epic_id.0, items, additive, created_by)
         )
     }
 
@@ -1553,32 +1520,6 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the work package unlink",
             unlink_work_package_item_then(id.0, item.kind().to_string(), item.raw_id())
-        )
-    }
-
-    async fn claim_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let (scope, scope_id) = target.wire();
-        answered_call!(
-            self,
-            "the poll claim",
-            claim_poll_owner_then(scope.to_string(), scope_id, host)
-        )
-    }
-
-    async fn override_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let (scope, scope_id) = target.wire();
-        answered_call!(
-            self,
-            "the poll override",
-            override_poll_owner_then(scope.to_string(), scope_id, host)
         )
     }
 

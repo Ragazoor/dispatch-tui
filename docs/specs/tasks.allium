@@ -294,7 +294,7 @@ rule NewTaskTakesItsRepositoryWrapUpDefault {
     @guidance
         -- repository_default_wrap_up_mode(path) is the
         -- core/SavedRepoPath.default_wrap_up_mode of the lowest-id row that
-        -- has one among the rows of the repository at path, any host's
+        -- has one among the rows of the repository at path
         -- (spacetime/module/src/config.rs::repository_default_wrap_up_mode).
         --
         -- NoAskValueBlocksTheDefault. A creator cannot ask for "decide at
@@ -1233,7 +1233,7 @@ rule ToggleSectionCollapse {
         -- for the other half, which reaches only the cards a column renders.
         --
         -- Persisted, so it survives a restart: every toggle saves the whole
-        -- folded set as this host's "collapsed_sections" setting, read back
+        -- folded set as the "collapsed_sections" setting, read back
         -- at startup. The epic folds, the repo filter and the hide-lists
         -- persist too (ToggleEpicFold; board-layout.allium:
         -- SaveBoardFilterOnClose); the flat view and the lens do not.
@@ -1307,7 +1307,7 @@ rule ToggleEpicFold {
         -- separate recorded sets, and neither rule consults the other.
         --
         -- Persisted, so it survives a restart: every toggle saves the whole
-        -- folded set as this host's "collapsed_epics" setting, as
+        -- folded set as the "collapsed_epics" setting, as
         -- ToggleSectionCollapse does for sections.
 }
 

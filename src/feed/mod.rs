@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 use crate::board_event::BoardEvent;
-use crate::models::{decide_poll_action, PollAction};
 use crate::models::{Epic, EpicId, MIN_FEED_INTERVAL_SECS};
 use crate::process::ProcessRunner;
 use crate::store::{RemovedFeedTask, TaskStore};
@@ -198,15 +197,8 @@ pub struct FeedRunner {
     /// the warning is logged once per value rather than every tick. Cleared for
     /// an epic once its interval is valid again.
     warned_below_floor: HashMap<EpicId, i64>,
-    /// Read seam for `core/PollOwner` — `FeedTick`'s host-scoping
-    /// (feeds.allium: FeedTick) needs to know who currently owns a given
-    /// epic's polling before spawning its cycle. Writes (claiming an
-    /// unowned epic) go through `db` instead, since `TaskStore` already
-    /// includes `PollOwnershipStore` and `FeedRunner` is a sanctioned
-    /// direct-mutation consumer.
+    /// The board's read seam: whether the epic list it read is complete.
     board_reads: Arc<dyn crate::store::BoardReads>,
-    /// This machine's own `Host.id`, compared against `core/PollOwner.host`.
-    host_id: String,
     /// Feed request rows this process has already handed out, so a row is
     /// served once however many ticks see it open.
     served_requests: requests::ServedRequests,
@@ -221,44 +213,12 @@ pub struct FeedRunner {
     spawned: Vec<tokio::task::JoinHandle<()>>,
 }
 
-/// Claim `epic_id`'s poll ownership for `host_id` and wait for the answer.
-/// True only when this host owns the epic afterwards: a failed claim, or a
-/// claim another host won first, stands this host down.
-pub(crate) async fn claim_epic_poll(
-    db: &dyn TaskStore,
-    board_reads: &dyn crate::store::BoardReads,
-    host_id: &str,
-    epic_id: EpicId,
-) -> bool {
-    let scope = crate::models::PollScopeId::Epic(epic_id);
-    if let Err(err) = db.claim_poll_owner(scope).await {
-        tracing::debug!(
-            epic_id = epic_id.0,
-            "FeedRunner: failed to claim poll ownership, standing down: {err:#}"
-        );
-        return false;
-    }
-    // Read back from the subscription. If the claim's row has not landed yet
-    // this reads `None` and stands down; the next tick sees the owner and
-    // runs, so the worst case is one tick late, never two hosts running.
-    let owner = board_reads.poll_owner(scope).await;
-    let won = owner.as_deref() == Some(host_id);
-    if !won {
-        tracing::debug!(
-            epic_id = epic_id.0,
-            "FeedRunner: another host claimed this epic first, standing down"
-        );
-    }
-    won
-}
-
 impl FeedRunner {
     pub fn new(
         db: Arc<dyn TaskStore>,
         notify: mpsc::UnboundedSender<BoardEvent>,
         runner: Arc<dyn ProcessRunner>,
         board_reads: Arc<dyn crate::store::BoardReads>,
-        host_id: String,
     ) -> Self {
         let (epic_changed_tx, epic_changed_rx) = tokio::sync::watch::channel(());
         Self {
@@ -272,7 +232,6 @@ impl FeedRunner {
             guard: Arc::new(FeedSyncGuard::default()),
             warned_below_floor: HashMap::new(),
             board_reads,
-            host_id,
             served_requests: requests::ServedRequests::default(),
             #[cfg(test)]
             spawned: Vec::new(),
@@ -352,8 +311,7 @@ impl FeedRunner {
 
     pub async fn tick(&mut self) {
         // Before the feed-command early return: a teardown row outlives the
-        // epic's feed command, and a refresh row asks for a cycle now,
-        // whatever the interval (store-split.allium: FeedRequest).
+        // epic's feed command (store-split.allium: FeedRequest).
         self.serve_feed_requests().await;
 
         let Some(epics) = self.list_epics_for_tick().await else {
@@ -361,7 +319,7 @@ impl FeedRunner {
         };
 
         // Fetch once per tick so N concurrent spawned tasks don't each hit the DB.
-        let known_paths = Arc::new(self.db.list_repo_paths_saved_by_this_host().await);
+        let known_paths = Arc::new(self.db.list_repo_paths().await);
 
         let now = Instant::now();
         for epic in epics {
@@ -380,36 +338,25 @@ impl FeedRunner {
                 continue;
             }
 
-            // Host scoping (feeds.allium: FeedTick, "Host scoping"): `Epic`
-            // carries no `host` field the way a dispatched `Task` does, so
-            // `core/PollOwner` is the only answer to "who runs this epic's
-            // feed?" — not a narrower case of it. `last_run` is bumped
-            // either way, matching this rule's existing "bumped even when
-            // the request is then dropped" behaviour for
-            // `SerialisedFeedCycle` contention: a non-owning host must not
-            // retry every tick just because it lost the ownership check.
             self.last_run.insert(epic.id, now);
-            let Some(claim_first) = self.this_host_polls(&epic).await else {
-                continue;
-            };
-
-            self.spawn_epic_cycle(epic.id, epic.title, Arc::clone(&known_paths), claim_first);
+            self.spawn_epic_cycle(epic.id, epic.title, Arc::clone(&known_paths));
         }
     }
 
-    /// Serve the open feed requests for this board: a refresh runs
-    /// one cycle for the epic, a teardown releases a removed task's worktree
-    /// and window. Rows are served once per process; a row left `running` by a
-    /// board that died is served again by the next one.
+    /// Serve the open teardown rows an older module left: each releases a
+    /// removed task's worktree and window. A refresh row is not served: no
+    /// poll owner is asked any more (`feeds.allium: ManualFeedTrigger`). Rows
+    /// are served once per process; a row left `running` by a board that died
+    /// is served again by the next one.
     async fn serve_feed_requests(&mut self) {
         let rows = self.db.feed_requests().await;
         if rows.iter().all(|r| !r.state.is_open()) {
             return;
         }
-        let work = requests::rows_to_serve(rows, &self.served_requests);
-        let (refreshes, teardowns): (Vec<_>, Vec<_>) = work
+        let teardowns: Vec<_> = requests::rows_to_serve(rows, &self.served_requests)
             .into_iter()
-            .partition(|r| r.kind == crate::models::FeedRequestKind::Refresh);
+            .filter(|r| r.kind == crate::models::FeedRequestKind::Teardown)
+            .collect();
         if !teardowns.is_empty() {
             let db = Arc::clone(&self.db);
             let runner = Arc::clone(&self.runner);
@@ -422,78 +369,6 @@ impl FeedRunner {
             #[cfg(test)]
             self.spawned.push(_handle);
         }
-        for row in refreshes {
-            self.spawn_refresh_request(row);
-        }
-    }
-
-    /// Serve one refresh row: claim it, re-check that no other host owns the
-    /// poll, run the one cycle through the shared guard and report.
-    /// A cycle already in flight satisfies the request (`Busy` is done).
-    fn spawn_refresh_request(&mut self, row: crate::models::FeedRequest) {
-        let Some(epic_id) = row.epic_id else {
-            return;
-        };
-        let db = Arc::clone(&self.db);
-        let runner = Arc::clone(&self.runner);
-        let guard = Arc::clone(&self.guard);
-        let board_reads = Arc::clone(&self.board_reads);
-        let host_id = self.host_id.clone();
-        let notify = self.notify.clone();
-        let served = self.served_requests.clone();
-        let _handle = tokio::task::spawn(async move {
-            if !requests::claim_granted(&served, row.id, db.claim_feed_request(row.id).await) {
-                return;
-            }
-            let epic = match board_reads.get_epic(epic_id).await {
-                Ok(Some(epic)) => epic,
-                read => {
-                    let reason = match read {
-                        Err(incomplete) => incomplete.to_string(),
-                        Ok(_) => EPIC_GONE.to_string(),
-                    };
-                    let reported = db.report_feed_request_failed(row.id, &reason).await;
-                    report_outcome(&served, row.id, reported);
-                    return;
-                }
-            };
-            // If another host took the poll after the request was written,
-            // this host stands down.
-            let owner = board_reads
-                .poll_owner(crate::models::PollScopeId::Epic(epic_id))
-                .await;
-            if owner.is_some_and(|owner| owner != host_id) {
-                let reported = db
-                    .report_feed_request_failed(row.id, "this host no longer owns the poll")
-                    .await;
-                report_outcome(&served, row.id, reported);
-                return;
-            }
-            let cycle = cycle::FeedCycle {
-                db: Arc::clone(&db),
-                runner,
-                guard,
-                epic_id,
-                epic_title: epic.title,
-                known_paths: None,
-                command_timeout: FEED_COMMAND_TIMEOUT,
-            };
-            let reported = match cycle.run().await {
-                FeedCycleOutcome::Synced { affected_epics, .. } => {
-                    for id in affected_epics {
-                        crate::notify::notify(&notify, BoardEvent::EpicChanged(id));
-                    }
-                    db.report_feed_request_done(row.id).await
-                }
-                FeedCycleOutcome::Busy => db.report_feed_request_done(row.id).await,
-                FeedCycleOutcome::Failed(reason) => {
-                    db.report_feed_request_failed(row.id, &reason).await
-                }
-            };
-            report_outcome(&served, row.id, reported);
-        });
-        #[cfg(test)]
-        self.spawned.push(_handle);
     }
 
     /// The epics to consider this tick, or `None` when there is nothing to poll
@@ -534,27 +409,6 @@ impl FeedRunner {
         Some(epics)
     }
 
-    /// Whether this host should run `epic`'s cycle this tick, per
-    /// `core/PollOwner`: `None` to skip, `Some(claim_first)` to run, where
-    /// `claim_first` says no host owns the epic yet, so the spawned job must
-    /// win the claim before it runs anything
-    /// (feeds.allium: `SerialisedFeedCycle`, scope across hosts).
-    async fn this_host_polls(&mut self, epic: &crate::models::Epic) -> Option<bool> {
-        let owner = self
-            .board_reads
-            .poll_owner(crate::models::PollScopeId::Epic(epic.id))
-            .await;
-        match decide_poll_action(owner.as_deref(), &self.host_id) {
-            PollAction::Skip => None,
-            // The claim is awaited by the spawned job, not here: `tick` must
-            // not block on a network round-trip for one epic while others
-            // wait their turn, but the cycle must not start until this host
-            // owns the epic, or two hosts could both run on a first claim.
-            PollAction::ClaimAndProceed => Some(true),
-            PollAction::Proceed => Some(false),
-        }
-    }
-
     /// Spawn one epic's feed cycle, so a slow feed command cannot stall the
     /// poll loop. The claim is taken INSIDE the cycle rather than here:
     /// `tick` must not block, so contention is resolved by whichever spawned
@@ -564,7 +418,6 @@ impl FeedRunner {
         epic_id: EpicId,
         epic_title: String,
         known_paths: Arc<Vec<String>>,
-        claim_first: bool,
     ) {
         let cycle = cycle::FeedCycle {
             db: self.db.clone(),
@@ -576,13 +429,8 @@ impl FeedRunner {
             command_timeout: FEED_COMMAND_TIMEOUT,
         };
         let notify = self.notify.clone();
-        let board_reads = Arc::clone(&self.board_reads);
-        let host_id = self.host_id.clone();
 
         let _handle = tokio::task::spawn(async move {
-            if claim_first && !claim_epic_poll(&*cycle.db, &*board_reads, &host_id, epic_id).await {
-                return;
-            }
             match cycle.run().await {
                 // The cycle has already torn down every removed task's
                 // worktree by the time it returns, so these notifications
@@ -601,20 +449,6 @@ impl FeedRunner {
         });
         #[cfg(test)]
         self.spawned.push(_handle);
-    }
-}
-
-/// Log a refresh report that never reached the store and hand the row back, so
-/// the next tick sees it again (a `running` row is claimable once the module's
-/// grace period has passed).
-fn report_outcome(
-    served: &requests::ServedRequests,
-    id: crate::models::FeedRequestId,
-    reported: anyhow::Result<bool>,
-) {
-    if let Err(err) = reported {
-        tracing::warn!(request = id.0, "feed refresh: report not sent: {err:#}");
-        served.forget(id);
     }
 }
 

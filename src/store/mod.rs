@@ -30,9 +30,9 @@ use std::sync::Arc;
 use crate::models::{
     Agent, ChangeActor, DispatchMode, DispatchOrigin, DispatchRequest, DispatchRequestId, Epic,
     EpicId, FeedItem, Learning, LearningId, LearningRetrieval, LearningVerdict, NotificationWrite,
-    PollScopeId, RetrievalSource, SessionRequest, SessionRequestId, StopOutcome, SubStatus,
-    SubagentDrain, Task, TaskId, TmuxWindow, UserPromptOutcome, WorkPackage, WorkPackageId,
-    WorkPackageItem, WorkPackageLink, WrapUpMode,
+    RetrievalSource, SessionRequest, SessionRequestId, StopOutcome, SubStatus, SubagentDrain, Task,
+    TaskId, TmuxWindow, UserPromptOutcome, WorkPackage, WorkPackageId, WorkPackageItem,
+    WorkPackageLink, WrapUpMode,
 };
 
 // ---------------------------------------------------------------------------
@@ -611,24 +611,12 @@ pub trait SessionRequestStore: SessionRequestRead {
     async fn fail_interrupted_session_requests(&self) -> Result<()>;
 }
 
-/// What [`FeedRequestStore::request_feed_refresh`] answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FeedRefreshAnswer {
-    /// A refresh request for the epic is open: one this call wrote, or one
-    /// already there.
-    Requested,
-    /// The module's reason, verbatim: the epic is gone or has no feed command.
-    Refused(String),
-}
-
 /// The feed request reducers (`store-split.allium: FeedRequest`). The reads
 /// are the rows this board's subscription holds, in every state.
 #[async_trait::async_trait]
 pub trait FeedRequestStore: Send + Sync {
     /// Every feed request row on this host, oldest first.
     async fn feed_requests(&self) -> Vec<crate::models::FeedRequest>;
-    /// `RequestFeedRefresh`: ask the epic's poll owner to run one cycle.
-    async fn request_feed_refresh(&self, epic: EpicId) -> Result<FeedRefreshAnswer>;
     /// `HostClaimsFeedRequest`. `false` is a refused claim.
     async fn claim_feed_request(&self, id: crate::models::FeedRequestId) -> Result<bool>;
     /// `HostReportsFeedRequestDone`. `false` is a refused report.
@@ -656,26 +644,6 @@ pub trait PrStatusStore: Send + Sync {
     ) -> Result<bool>;
     /// `ReportPrUnreadable`: the host gave up on the task's PR.
     async fn report_pr_unreadable(&self, task: TaskId, reason: &str) -> Result<bool>;
-}
-
-/// Poll ownership (Phase 7): `core.allium: PollOwner`.
-///
-/// **Deliberately not on [`TaskCrud`].** Claiming or reassigning a
-/// `PollOwner` row touches no `Task`/`Epic` row at all, so it does not belong
-/// behind the task/epic mutation seal — a PR-poll tick handler (not a
-/// sanctioned direct-mutation consumer; see the mutation-boundary section of
-/// `docs/conventions.md`) needs to reach it through the plain read-only
-/// `TaskReadStore` handle every general handler already holds, the same way
-/// [`HostStore`] and [`RepoConfigStore`] do for their own non-CRUD writes.
-#[async_trait::async_trait]
-pub trait PollOwnershipStore: Send + Sync {
-    /// Fill an absent claim. `claim_poll_owner` fills an absent row,
-    /// `override_poll_owner` unconditionally reassigns an existing one. One
-    /// method per operation rather than one per scope — `PollScopeId` already
-    /// carries the type-safe task/epic distinction, so a second split here
-    /// would only be the same fork twice.
-    async fn claim_poll_owner(&self, target: PollScopeId) -> Result<()>;
-    async fn override_poll_owner(&self, target: PollScopeId) -> Result<()>;
 }
 
 /// Whether `error` is a by-key miss on incomplete rows ([`RowsIncomplete`]).
@@ -1256,28 +1224,15 @@ pub struct ManagedFeedSettingsPatch {
 pub trait RepoConfigRead: Send + Sync {
     async fn list_repo_paths(&self) -> Vec<String>;
 
-    /// The paths THIS host saved, most recent first. What a command that
-    /// judges paths against this machine's disk may act on: a row another
-    /// host saved, or one saved before hosts were recorded, is not in it.
-    async fn list_repo_paths_saved_by_this_host(&self) -> Vec<String>;
-
-    /// The distinct paths with a row this host does not own (another host's,
-    /// or an unowned one): what stays saved when this host forgets its row.
-    async fn list_repo_paths_saved_by_other_hosts(&self) -> Vec<String>;
-
-    /// The paths saved before hosts were recorded, most recent first. No host
-    /// owns them, so any host's prune may adopt or remove one.
-    async fn list_unowned_repo_paths(&self) -> Vec<String>;
-
-    /// An error when this host's saved row of `path` cannot be decoded.
+    /// An error when the saved row of `path` cannot be decoded.
     async fn get_verify_command(&self, path: &str) -> Result<Option<String>>;
 
     /// The default wrap-up mode of the repository at each saved path that has
-    /// one, any host's row (`core.allium: SavedRepoPath.default_wrap_up_mode`).
+    /// one (`core.allium: SavedRepoPath.default_wrap_up_mode`).
     async fn list_repo_wrap_up_defaults(&self) -> std::collections::HashMap<String, WrapUpMode>;
 
-    /// The GitHub path (`owner/repo`) of each saved path that has one, any
-    /// host's row (`core.allium: SavedRepoPath.github_path`).
+    /// The GitHub path (`owner/repo`) of each saved path that has one
+    /// (`core.allium: SavedRepoPath.github_path`).
     async fn list_repo_github_paths(&self) -> std::collections::HashMap<String, String>;
 
     /// All `(repo_path, branch)` pairs across every repo, ordered by
@@ -1288,11 +1243,7 @@ pub trait RepoConfigRead: Send + Sync {
 #[async_trait::async_trait]
 pub trait RepoConfigStore: RepoConfigRead {
     async fn save_repo_path(&self, path: &str) -> Result<()>;
-    /// Stamp this host on `path`'s row if no host owns it yet. A row another
-    /// host owns, or no row, is left as it is.
-    async fn adopt_repo_path(&self, path: &str) -> Result<()>;
-    /// Remove `path`'s row if this host owns it. A row another host or no
-    /// host owns stays.
+    /// Remove every row of `path`.
     async fn delete_repo_path(&self, path: &str) -> Result<()>;
 
     /// Set the verify command for a saved repo path.
@@ -1305,9 +1256,8 @@ pub trait RepoConfigStore: RepoConfigRead {
     /// returns an error if it does.
     async fn set_verify_command(&self, path: &str, command: Option<&str>) -> Result<()>;
 
-    /// Set (`None` clears) the default wrap-up mode of `path`'s repository,
-    /// through this host's row of it. A path this host has no row of is
-    /// refused (`no repo path ...`).
+    /// Set (`None` clears) the default wrap-up mode of `path`'s repository.
+    /// A path with no row is refused (`no repo path ...`).
     async fn set_default_wrap_up_mode(&self, path: &str, mode: Option<WrapUpMode>) -> Result<()>;
 
     // -- Base branch history (task #3422) --
@@ -1592,7 +1542,6 @@ pub trait TaskReadStore:
     + HostStore
     + SettingsStore
     + IdentityCredentialStore
-    + PollOwnershipStore
     + LearningStore
     + LearningRetrievalStore
     + UsageStore
@@ -1612,7 +1561,6 @@ impl<
             + HostStore
             + SettingsStore
             + IdentityCredentialStore
-            + PollOwnershipStore
             + LearningStore
             + LearningRetrievalStore
             + UsageStore
@@ -2107,57 +2055,24 @@ impl Store {
             .seed_feed_setter(epic.0, setter);
     }
 
-    /// Make `host`, another host of this handle's owner, the poll owner of
-    /// `epic`, for a test about a refresh asked of another host. Only an
-    /// in-memory handle has one.
+    /// Put an open feed request row of `kind` for `epic` in the store, as an
+    /// older module left one (no reducer writes one now). Only an in-memory
+    /// handle has one.
     #[cfg(any(test, feature = "test-support"))]
     #[expect(
         clippy::expect_used,
         reason = "test support: a handle without the in-memory store is a bug in the test"
     )]
-    pub async fn seed_foreign_poll_owner(&self, epic: crate::models::EpicId, host: &str) {
-        use crate::sync::ReducerCaller;
-        let memory = self
-            .memory_caller
+    pub fn seed_feed_request(
+        &self,
+        epic: crate::models::EpicId,
+        kind: crate::models::FeedRequestKind,
+        worktree: &str,
+    ) -> crate::models::FeedRequestId {
+        self.memory_caller
             .as_ref()
-            .expect("seed_foreign_poll_owner needs an in-memory handle");
-        memory
-            .register_host(host.into(), String::new(), MEMORY_USER_ID.into())
-            .await
-            .expect("registering the owning host");
-        memory
-            .claim_poll_owner(crate::models::PollScopeId::Epic(epic), host.into())
-            .await
-            .expect("claiming the poll")
-            .applied()
-            .expect("the claim");
-    }
-
-    /// Write a refresh request for `epic` whose row names `requester`, as an
-    /// old row does, for a test about serving one (`store-split.allium:
-    /// RequestFeedRefresh`). Only an in-memory handle has one.
-    #[cfg(any(test, feature = "test-support"))]
-    #[expect(
-        clippy::expect_used,
-        reason = "test support: a handle without the in-memory store is a bug in the test"
-    )]
-    pub async fn seed_feed_refresh_request(&self, epic: crate::models::EpicId, requester: &str) {
-        use crate::sync::ReducerCaller;
-        let memory = self
-            .memory_caller
-            .as_ref()
-            .expect("seed_feed_refresh_request needs an in-memory handle");
-        memory
-            .register_host(requester.into(), String::new(), MEMORY_USER_ID.into())
-            .await
-            .expect("registering the requesting host");
-        memory
-            .request_feed_refresh(epic)
-            .await
-            .expect("requesting a refresh")
-            .applied()
-            .expect("the refresh request");
-        memory.stamp_feed_request_host(epic, requester);
+            .expect("seed_feed_request needs an in-memory handle")
+            .seed_feed_request(epic, kind.as_str(), worktree)
     }
 
     /// Switch `epic`'s orchestrator on with a row that names `host`, as an old

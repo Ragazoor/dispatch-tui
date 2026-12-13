@@ -309,9 +309,7 @@ fn an_agents_mark_names_a_known_agent() {
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
-        .call("alice", |ctx| {
-            ensure_orchestrator(ctx, epic)
-        })
+        .call("alice", |ctx| ensure_orchestrator(ctx, epic))
         .expect("ensure");
     let name = store
         .db()
@@ -461,7 +459,7 @@ fn a_feed_dropping_a_ready_task_takes_its_mark_with_it() {
     let ingest = |items: Vec<FeedIngestItem>| {
         store
             .call("alice", |ctx| {
-                ingest_feed(ctx, epic, items, false, "creator".into(), HOST_A.into())
+                ingest_feed(ctx, epic, items, false, "creator".into())
             })
             .expect("ingest_feed");
     };
@@ -488,6 +486,9 @@ fn a_feed_dropping_a_ready_task_takes_its_mark_with_it() {
 
     ingest(vec![]);
 
-    assert!(store.db().tasks().id().find(task).is_none(), "the stale task is gone");
+    assert!(
+        store.db().tasks().id().find(task).is_none(),
+        "the stale task is gone"
+    );
     assert!(ready(&store, task).is_none());
 }

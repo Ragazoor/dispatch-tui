@@ -1,6 +1,6 @@
 # Design: `PollOwner` — a claim-based ownership model for recurring background polling
 
-> Removed in task 53250: the `override_poll_owner` MCP tool and the task-scope override; only the epic-scope override (`OverrideFeedOwner`, TUI) remains.
+> Removed in task 53250: the `override_poll_owner` MCP tool and the task-scope override. Removed entirely in task 100007 (rules version 107): dispatch has one machine, so nothing claims a poll; the `poll_owners` table stays as dead schema.
 
 **Task:** #4865, epic #325
 **Date:** 2026-09-21

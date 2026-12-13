@@ -41,23 +41,10 @@ fn memory_caller_matches_the_real_reducers() {
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
-        // The host-naming reducers below act for "host-a" and "host-b", which
-        // D11 lets only their owner do (`store-split.allium`): register both
-        // as this connection's own, on both sides.
         let mem = mem
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         register_profiles(&real, &mem, &accepted.identity).await;
-        for host in ["host-a", "host-b", "host-c"] {
-            for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-                caller
-                    .register_host(host.into(), String::new(), accepted.identity.clone())
-                    .await
-                    .unwrap()
-                    .applied()
-                    .unwrap();
-            }
-        }
 
         // The board stamps its identity on every task it creates
         // (`src/sync/encode.rs`), and `own_tasks` serves the caller what they
@@ -202,15 +189,25 @@ fn memory_caller_matches_the_real_reducers() {
         compare_epic(epic_id_real);
 
         // -- set_task_epic: move the (backlog) task to the second epic --------------
-        real.set_task_epic(task_id_real, Some(EpicId(epic2_id_real)), String::new(), "operator".to_string())
-            .await
-            .unwrap();
+        real.set_task_epic(
+            task_id_real,
+            Some(EpicId(epic2_id_real)),
+            String::new(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.epic_id == Some(EpicId(epic2_id_real))));
-        mem.set_task_epic(task_id_mem, Some(EpicId(epic2_id_mem)), String::new(), "operator".to_string())
-            .await
-            .unwrap();
+        mem.set_task_epic(
+            task_id_mem,
+            Some(EpicId(epic2_id_mem)),
+            String::new(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
         compare_task(task_id_real.0);
         compare_epic(epic_id_real);
         compare_epic(epic2_id_real);
@@ -218,15 +215,25 @@ fn memory_caller_matches_the_real_reducers() {
 
         // Move it back, so the delete section below only has one epic's worth
         // of tasks to clean up.
-        real.set_task_epic(task_id_real, Some(EpicId(epic_id_real)), String::new(), "operator".to_string())
-            .await
-            .unwrap();
+        real.set_task_epic(
+            task_id_real,
+            Some(EpicId(epic_id_real)),
+            String::new(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.epic_id == Some(EpicId(epic_id_real))));
-        mem.set_task_epic(task_id_mem, Some(EpicId(epic_id_mem)), String::new(), "operator".to_string())
-            .await
-            .unwrap();
+        mem.set_task_epic(
+            task_id_mem,
+            Some(EpicId(epic_id_mem)),
+            String::new(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
         compare_task(task_id_real.0);
         compare_epic(epic_id_real);
         compare_epic(epic2_id_real);
@@ -236,7 +243,6 @@ fn memory_caller_matches_the_real_reducers() {
         real.save_repo_path(
             "/repo".into(),
             ts("2026-01-01 00:00:00.000"),
-            "host-a".into(),
             "org/repo".into(),
         )
         .await
@@ -245,41 +251,36 @@ fn memory_caller_matches_the_real_reducers() {
         mem.save_repo_path(
             "/repo".into(),
             ts("2026-01-01 00:00:00.000"),
-            "host-a".into(),
             "org/repo".into(),
         )
         .await
         .unwrap();
         assert_eq!(rows_real.repo_paths(), rows_mem.repo_paths(), "repo_paths");
-        assert_eq!(
-            rows_real.repo_paths_saved_by("host-a"),
-            rows_mem.repo_paths_saved_by("host-a"),
-            "repo_paths host stamp"
-        );
-        assert_eq!(
-            rows_real.repo_paths_saved_by("host-a"),
-            vec!["/repo".to_string()]
-        );
+        assert_eq!(rows_real.repo_paths(), vec!["/repo".to_string()]);
 
-        real.set_verify_command("/repo".into(), "host-a".into(), "cargo test".into())
+        real.set_verify_command("/repo".into(), "cargo test".into())
             .await
             .unwrap();
-        wait_for!(rows_real.verify_command("/repo", "host-a").unwrap().as_deref() == Some("cargo test"));
-        mem.set_verify_command("/repo".into(), "host-a".into(), "cargo test".into())
+        wait_for!(rows_real.verify_command("/repo").unwrap().as_deref() == Some("cargo test"));
+        mem.set_verify_command("/repo".into(), "cargo test".into())
             .await
             .unwrap();
         assert_eq!(
-            rows_real.verify_command("/repo", "host-a").unwrap(),
-            rows_mem.verify_command("/repo", "host-a").unwrap(),
+            rows_real.verify_command("/repo").unwrap(),
+            rows_mem.verify_command("/repo").unwrap(),
             "verify_command"
         );
 
         // -- the repository's default wrap-up mode, and a create that takes it --
-        real.set_default_wrap_up_mode("/repo".into(), "host-a".into(), "rebase".into())
+        real.set_default_wrap_up_mode("/repo".into(), "rebase".into())
             .await
             .unwrap();
-        wait_for!(rows_real.repo_wrap_up_defaults().get("/repo").copied().is_some());
-        mem.set_default_wrap_up_mode("/repo".into(), "host-a".into(), "rebase".into())
+        wait_for!(rows_real
+            .repo_wrap_up_defaults()
+            .get("/repo")
+            .copied()
+            .is_some());
+        mem.set_default_wrap_up_mode("/repo".into(), "rebase".into())
             .await
             .unwrap();
         assert_eq!(
@@ -307,13 +308,17 @@ fn memory_caller_matches_the_real_reducers() {
             Some(dispatch_tui::models::WrapUpMode::Rebase),
             "a create with no mode takes the repository's default"
         );
-        real.set_default_wrap_up_mode("/repo".into(), "host-a".into(), String::new())
+        real.set_default_wrap_up_mode("/repo".into(), String::new())
             .await
             .unwrap();
-        mem.set_default_wrap_up_mode("/repo".into(), "host-a".into(), String::new())
+        mem.set_default_wrap_up_mode("/repo".into(), String::new())
             .await
             .unwrap();
-        wait_for!(rows_real.repo_wrap_up_defaults().get("/repo").copied().is_none());
+        wait_for!(rows_real
+            .repo_wrap_up_defaults()
+            .get("/repo")
+            .copied()
+            .is_none());
         assert_eq!(rows_mem.repo_wrap_up_defaults().get("/repo").copied(), None);
 
         real.record_base_branch("/repo".into(), "main".into(), ts("2026-01-01 00:00:00.000"))
@@ -351,128 +356,142 @@ fn memory_caller_matches_the_real_reducers() {
         );
         assert_eq!(rows_real.base_branches().len(), cap);
 
-        // N3/N2: a path is one row per (path, host); adopt stamps only an
-        // unowned row; delete removes the caller's or an unowned row and
-        // refuses a path only another host has.
+        // A second save of a path touches its one row; delete removes it.
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
-                .save_repo_path(
-                    "/repo".into(),
-                    ts("2026-01-03 00:00:00.000"),
-                    "host-b".into(),
-                    "org/repo".into(),
-                )
+                .save_repo_path("/repo".into(), ts("2026-01-03 00:00:00.000"), String::new())
                 .await
                 .unwrap();
-            caller
-                .adopt_repo_path("/repo".into(), "host-c".into())
-                .await
-                .unwrap();
-            let refused = caller
-                .delete_repo_path("/repo".into(), "host-c".into())
-                .await
-                .unwrap();
-            assert!(
-                matches!(refused, ReducerOutcome::Refused(ref m) if m.contains("host-a") || m.contains("host-b")),
-                "another host's path is refused, naming it: {refused:?}"
-            );
         }
-        wait_for!(rows_real.repo_paths_saved_by("host-b") == vec!["/repo".to_string()]);
-        assert_eq!(
-            rows_real.repo_paths_saved_by("host-c"),
-            rows_mem.repo_paths_saved_by("host-c"),
-            "adopt and refused delete"
-        );
-        assert_eq!(
-            rows_real.repo_paths_saved_by("host-b"),
-            rows_mem.repo_paths_saved_by("host-b"),
-            "a second host owns its own row of the path"
+        wait_for!(
+            rows_real
+                .repo_github_paths()
+                .get("/repo")
+                .map(String::as_str)
+                == Some("org/repo")
+                && rows_real.verify_command("/repo").unwrap().as_deref() == Some("cargo test")
         );
         assert_eq!(rows_real.repo_paths(), rows_mem.repo_paths(), "repo_paths");
-
+        assert_eq!(rows_real.repo_github_paths(), rows_mem.repo_github_paths());
+        assert_eq!(
+            column(
+                &instance,
+                "SELECT COUNT(*) AS n FROM repo_paths WHERE path = '/repo'"
+            ),
+            "1",
+            "a second save writes no second row"
+        );
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
-                .delete_repo_path("/repo".into(), "host-a".into())
+                .delete_repo_path("/repo".into())
                 .await
-                .unwrap();
-            caller
-                .delete_repo_path("/repo".into(), "host-b".into())
-                .await
+                .unwrap()
+                .applied()
                 .unwrap();
         }
         wait_for!(rows_real.repo_paths().is_empty());
         assert!(rows_mem.repo_paths().is_empty());
 
-        // A3/A7: repo-path writes name a host, which any caller may name (D11);
-        // a verify command is set through the named host's own row.
-        let mut foreign = Vec::new();
+        // `core.allium: SavedRepoPath`: a row another host saved, and a second
+        // row of its path (an old dump), are acted through by the lowest id.
+        let seeded = instance.call(
+            "seed_repo_paths",
+            &[&serde_json::json!([
+                {"id": 900_001, "path": "/theirs", "last_used": "2026-01-04 00:00:00.000",
+                 "verify_command": "make b", "host": "host-b", "github_path": "",
+                 "default_wrap_up_mode": ""},
+                {"id": 900_002, "path": "/theirs", "last_used": "2026-01-04 00:00:00.000",
+                 "verify_command": "make c", "host": "host-c", "github_path": "",
+                 "default_wrap_up_mode": ""}
+            ])
+            .to_string()],
+        );
+        assert!(seeded.status.success(), "{}", describe(&seeded));
+        mem.seed_repo_path("/theirs", "host-b", "", "make b");
+        mem.seed_repo_path("/theirs", "host-c", "", "make c");
+        wait_for!(rows_real.verify_command("/theirs").unwrap().as_deref() == Some("make b"));
+        assert_eq!(
+            rows_mem.verify_command("/theirs").unwrap().as_deref(),
+            Some("make b")
+        );
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            foreign.push(vec![
-                caller
-                    .save_repo_path(
-                        "/forged".into(),
-                        ts("2026-01-04 00:00:00.000"),
-                        "not-mine".into(),
-                        String::new(),
-                    )
-                    .await
-                    .unwrap(),
-                caller
-                    .adopt_repo_path("/forged".into(), "not-mine".into())
-                    .await
-                    .unwrap(),
-                caller
-                    .delete_repo_path("/forged".into(), "not-mine".into())
-                    .await
-                    .unwrap(),
-                caller
-                    .set_verify_command("/forged".into(), "not-mine".into(), "x".into())
-                    .await
-                    .unwrap(),
-            ]);
-            // Two machines, two repositories, one path.
-            for (host, github) in [("host-a", "org/one"), ("host-b", "org/two")] {
-                caller
-                    .save_repo_path(
-                        "/code/x".into(),
-                        ts("2026-01-04 00:00:00.000"),
-                        host.into(),
-                        github.into(),
-                    )
-                    .await
-                    .unwrap();
-            }
             caller
-                .set_verify_command("/code/x".into(), "host-b".into(), "make two".into())
+                .set_verify_command("/theirs".into(), "make d".into())
                 .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            caller
+                .set_default_wrap_up_mode("/theirs".into(), "pr".into())
+                .await
+                .unwrap()
+                .applied()
                 .unwrap();
         }
-        for (real_out, mem_out) in foreign[0].iter().zip(&foreign[1]) {
-            assert_eq!(
-                std::mem::discriminant(real_out),
-                std::mem::discriminant(mem_out),
-                "both sides answer a repo-path write alike: {real_out:?} / {mem_out:?}"
-            );
-        }
-        wait_for!(rows_real.verify_command("/code/x", "host-b").unwrap().is_some());
-        for host in ["host-a", "host-b"] {
-            assert_eq!(
-                rows_real.verify_command("/code/x", host).unwrap(),
-                rows_mem.verify_command("/code/x", host).unwrap(),
-                "verify_command is read from {host}'s own row"
-            );
-        }
-        assert_eq!(rows_real.verify_command("/code/x", "host-a").unwrap(), None);
-        assert_eq!(rows_real.repo_paths(), rows_mem.repo_paths(), "repo_paths");
+        wait_for!(
+            rows_real.verify_command("/theirs").unwrap().as_deref() == Some("make d")
+                && rows_real.repo_wrap_up_defaults().contains_key("/theirs")
+        );
+        assert_eq!(
+            rows_real.verify_command("/theirs").unwrap(),
+            rows_mem.verify_command("/theirs").unwrap()
+        );
+        assert_eq!(
+            rows_real.repo_wrap_up_defaults(),
+            rows_mem.repo_wrap_up_defaults()
+        );
+        assert_eq!(
+            column(&instance, "SELECT host FROM repo_paths WHERE id = 900001"),
+            "host-b",
+            "acting through a row keeps the host it names"
+        );
+        assert_eq!(rows_real.repo_paths(), rows_mem.repo_paths(), "listed once");
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            for host in ["host-a", "host-b"] {
-                caller
-                    .delete_repo_path("/code/x".into(), host.into())
-                    .await
-                    .unwrap();
-            }
+            caller
+                .delete_repo_path("/theirs".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
         }
         wait_for!(rows_real.repo_paths().is_empty());
+        assert!(rows_mem.repo_paths().is_empty());
+        assert!(
+            no_rows(
+                &instance,
+                "SELECT id FROM repo_paths WHERE path = '/theirs'"
+            ),
+            "a delete removes every row of the path"
+        );
+
+        // `cli.allium: ClearVerifyRefusesAnUnsavedPath`'s store side.
+        for (real_out, mem_out) in [
+            (
+                real.set_verify_command("/unsaved".into(), "x".into())
+                    .await
+                    .unwrap(),
+                mem.set_verify_command("/unsaved".into(), "x".into())
+                    .await
+                    .unwrap(),
+            ),
+            (
+                real.set_default_wrap_up_mode("/unsaved".into(), "pr".into())
+                    .await
+                    .unwrap(),
+                mem.set_default_wrap_up_mode("/unsaved".into(), "pr".into())
+                    .await
+                    .unwrap(),
+            ),
+        ] {
+            match (&real_out, &mem_out) {
+                (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
+                    assert!(r.contains("no repo path /unsaved"), "{r}");
+                    assert!(m.contains("no repo path /unsaved"), "{m}");
+                }
+                other => panic!("both sides refuse an unsaved path, got {other:?}"),
+            }
+        }
+        assert!(rows_mem.repo_paths().is_empty());
 
         // -- subscriptions ----------------------------------------------------------
         // The connection's OWN identity, not an arbitrary hex string: this
@@ -635,13 +654,23 @@ fn memory_caller_matches_the_real_reducers() {
             .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
             .unwrap();
-        real.set_task_epic(moved_real, Some(EpicId(epic_id_real)), String::new(), "operator".to_string())
-            .await
-            .unwrap();
+        real.set_task_epic(
+            moved_real,
+            Some(EpicId(epic_id_real)),
+            String::new(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
         wait_for!(rows_real.unseen_task_ids().is_empty());
-        mem.set_task_epic(moved_mem, Some(EpicId(epic_id_mem)), String::new(), "operator".to_string())
-            .await
-            .unwrap();
+        mem.set_task_epic(
+            moved_mem,
+            Some(EpicId(epic_id_mem)),
+            String::new(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
         assert_eq!(
             rows_real.unseen_task_ids(),
             rows_mem.unseen_task_ids(),
@@ -664,9 +693,13 @@ fn memory_caller_matches_the_real_reducers() {
             .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
             .unwrap();
-        real.patch_task(finished_real, done_patch(), "operator".to_string()).await.unwrap();
+        real.patch_task(finished_real, done_patch(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.unseen_task_ids().is_empty());
-        mem.patch_task(finished_mem, done_patch(), "operator".to_string()).await.unwrap();
+        mem.patch_task(finished_mem, done_patch(), "operator".to_string())
+            .await
+            .unwrap();
         assert_eq!(
             rows_real.unseen_task_ids(),
             rows_mem.unseen_task_ids(),
@@ -678,8 +711,12 @@ fn memory_caller_matches_the_real_reducers() {
             (moved_real, moved_mem),
             (finished_real, finished_mem),
         ] {
-            real.patch_task(real_id, done_patch(), "operator".to_string()).await.unwrap();
-            mem.patch_task(mem_id, done_patch(), "operator".to_string()).await.unwrap();
+            real.patch_task(real_id, done_patch(), "operator".to_string())
+                .await
+                .unwrap();
+            mem.patch_task(mem_id, done_patch(), "operator".to_string())
+                .await
+                .unwrap();
             real.delete_task(real_id).await.unwrap().applied().unwrap();
             wait_for!(rows_real.task(real_id).is_none());
             mem.delete_task(mem_id).await.unwrap().applied().unwrap();
@@ -694,15 +731,13 @@ fn memory_caller_matches_the_real_reducers() {
             .unwrap();
 
         // -- settings ---------------------------------------------------------------
-        // Scoped by HOST (`docs/specs/settings.allium`), not by owner — "host-a"
-        // is the same host this scenario's subscription already asks
-        // `settings WHERE host = 'host-a'` for (`subscription_queries`), so a
-        // save lands in `rows_real` without a second subscribe.
-        real.save_setting("host-a".into(), "theme".into(), "dark".into())
+        // Found by key (`settings.allium: SettingsAreStoredByKey`); the board
+        // subscribes to every setting.
+        real.save_setting("theme".into(), "dark".into())
             .await
             .unwrap();
         wait_for!(rows_real.setting("theme").as_deref() == Some("dark"));
-        mem.save_setting("host-a".into(), "theme".into(), "dark".into())
+        mem.save_setting("theme".into(), "dark".into())
             .await
             .unwrap();
         assert_eq!(
@@ -711,13 +746,11 @@ fn memory_caller_matches_the_real_reducers() {
             "setting after save"
         );
 
-        // A second save of the same (host, key) upserts rather than adding a
-        // row (`SaveSetting`'s `@guidance`).
-        real.save_setting("host-a".into(), "theme".into(), "light".into())
+        real.save_setting("theme".into(), "light".into())
             .await
             .unwrap();
         wait_for!(rows_real.setting("theme").as_deref() == Some("light"));
-        mem.save_setting("host-a".into(), "theme".into(), "light".into())
+        mem.save_setting("theme".into(), "light".into())
             .await
             .unwrap();
         assert_eq!(
@@ -725,29 +758,24 @@ fn memory_caller_matches_the_real_reducers() {
             rows_mem.setting("theme"),
             "setting after re-save"
         );
+        assert_eq!(
+            column(&instance, "SELECT id FROM settings WHERE key = 'theme'"),
+            "/theme",
+            "a new key is one row with id \"/{{key}}\""
+        );
 
-        // An empty host is refused on both sides, and the value already saved
+        // An identity key is refused on both sides, and the value already saved
         // above is left untouched.
-        let real_empty_host = real
-            .save_setting(String::new(), "theme".into(), "purple".into())
-            .await
-            .unwrap();
-        let mem_empty_host = mem
-            .save_setting(String::new(), "theme".into(), "purple".into())
-            .await
-            .unwrap();
         let real_identity_key = real
-            .save_setting("host-a".into(), "user_identity_token".into(), "x".into())
+            .save_setting("user_identity_token".into(), "x".into())
             .await
             .unwrap();
         let mem_identity_key = mem
-            .save_setting("host-a".into(), "user_identity_token".into(), "x".into())
+            .save_setting("user_identity_token".into(), "x".into())
             .await
             .unwrap();
         assert!(!real_identity_key.won(), "real must refuse an identity key");
         assert!(!mem_identity_key.won(), "mem must refuse an identity key");
-        assert!(!real_empty_host.won(), "real must refuse an empty host");
-        assert!(!mem_empty_host.won(), "mem must refuse an empty host");
         assert_eq!(
             rows_real.setting("theme"),
             rows_mem.setting("theme"),
@@ -763,13 +791,13 @@ fn memory_caller_matches_the_real_reducers() {
             write("reviews_feed_command", Some("echo one")),
             write("reviews_feed_interval_secs", Some("600")),
         ];
-        real.set_managed_feed_settings("host-a".into(), good.clone())
+        real.set_managed_feed_settings(good.clone())
             .await
             .unwrap()
             .applied()
             .unwrap();
         wait_for!(rows_real.setting("reviews_feed_interval_secs").as_deref() == Some("600"));
-        mem.set_managed_feed_settings("host-a".into(), good)
+        mem.set_managed_feed_settings(good)
             .await
             .unwrap()
             .applied()
@@ -790,15 +818,11 @@ fn memory_caller_matches_the_real_reducers() {
             ],
         ] {
             assert!(!real
-                .set_managed_feed_settings("host-a".into(), bad.clone())
+                .set_managed_feed_settings(bad.clone())
                 .await
                 .unwrap()
                 .won());
-            assert!(!mem
-                .set_managed_feed_settings("host-a".into(), bad)
-                .await
-                .unwrap()
-                .won());
+            assert!(!mem.set_managed_feed_settings(bad).await.unwrap().won());
             for rows in [&rows_real, &rows_mem] {
                 assert_eq!(
                     rows.setting("reviews_feed_command").as_deref(),
@@ -810,13 +834,13 @@ fn memory_caller_matches_the_real_reducers() {
 
         // A write with no value clears its key.
         let clear = vec![write("reviews_feed_command", None)];
-        real.set_managed_feed_settings("host-a".into(), clear.clone())
+        real.set_managed_feed_settings(clear.clone())
             .await
             .unwrap()
             .applied()
             .unwrap();
         wait_for!(rows_real.setting("reviews_feed_command").is_none());
-        mem.set_managed_feed_settings("host-a".into(), clear)
+        mem.set_managed_feed_settings(clear)
             .await
             .unwrap()
             .applied()
@@ -827,50 +851,16 @@ fn memory_caller_matches_the_real_reducers() {
             rows_mem.setting("reviews_feed_interval_secs")
         );
 
-        // A host this connection does not own is answered the same way, for
-        // a save and a clear (D11, store-split.allium).
-        let real_foreign = [
-            real.save_setting("not-mine".into(), "theme".into(), "x".into())
-                .await
-                .unwrap(),
-            real.clear_setting("not-mine".into(), "theme".into())
-                .await
-                .unwrap(),
-        ];
-        let mem_foreign = [
-            mem.save_setting("not-mine".into(), "theme".into(), "x".into())
-                .await
-                .unwrap(),
-            mem.clear_setting("not-mine".into(), "theme".into())
-                .await
-                .unwrap(),
-        ];
-        for (real_out, mem_out) in real_foreign.iter().zip(&mem_foreign) {
-            assert!(real_out.won(), "real answers a host it does not own");
-            assert!(mem_out.won(), "mem answers a host it does not own");
-        }
-        assert_eq!(rows_real.setting("theme"), rows_mem.setting("theme"));
-
         // Clearing a key that was never set is a no-op, not a refusal
         // (`ClearSetting`'s `@guidance`).
-        let real_noop_clear = real
-            .clear_setting("host-a".into(), "never-set".into())
-            .await
-            .unwrap();
-        let mem_noop_clear = mem
-            .clear_setting("host-a".into(), "never-set".into())
-            .await
-            .unwrap();
+        let real_noop_clear = real.clear_setting("never-set".into()).await.unwrap();
+        let mem_noop_clear = mem.clear_setting("never-set".into()).await.unwrap();
         assert!(real_noop_clear.won(), "clearing an absent key is a no-op");
         assert!(mem_noop_clear.won(), "clearing an absent key is a no-op");
 
-        real.clear_setting("host-a".into(), "theme".into())
-            .await
-            .unwrap();
+        real.clear_setting("theme".into()).await.unwrap();
         wait_for!(rows_real.setting("theme").is_none());
-        mem.clear_setting("host-a".into(), "theme".into())
-            .await
-            .unwrap();
+        mem.clear_setting("theme".into()).await.unwrap();
         assert!(rows_mem.setting("theme").is_none());
 
         // Reused below and by the final delete section: task #4971's
@@ -1091,8 +1081,15 @@ fn memory_caller_matches_the_real_reducers() {
         };
         let missing_real = real.patch_learning(wrong_real, revise()).await.unwrap();
         let missing_mem = mem.patch_learning(wrong_mem, revise()).await.unwrap();
-        assert!(!missing_real.won(), "patching a missing learning is refused");
-        assert_eq!(missing_real.won(), missing_mem.won(), "patch of a missing learning");
+        assert!(
+            !missing_real.won(),
+            "patching a missing learning is refused"
+        );
+        assert_eq!(
+            missing_real.won(),
+            missing_mem.won(),
+            "patch of a missing learning"
+        );
 
         // -- agent session state: subagents + hooks (agent_state) -------------------
         let run = || bindings::TaskPatch {
@@ -1101,16 +1098,30 @@ fn memory_caller_matches_the_real_reducers() {
             worktree: Some("/repo/.worktrees/scenario".into()),
             ..blank_task_patch()
         };
-        real.patch_task(task_id_real, run(), "operator".to_string()).await.unwrap();
+        real.patch_task(task_id_real, run(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == TaskStatus::Running));
-        mem.patch_task(task_id_mem, run(), "operator".to_string()).await.unwrap();
+        mem.patch_task(task_id_mem, run(), "operator".to_string())
+            .await
+            .unwrap();
         compare_task(task_id_real.0);
-        let missing_real = real.patch_task(TaskId(999_999), run(), "operator".to_string()).await.unwrap();
-        let missing_mem = mem.patch_task(TaskId(999_999), run(), "operator".to_string()).await.unwrap();
+        let missing_real = real
+            .patch_task(TaskId(999_999), run(), "operator".to_string())
+            .await
+            .unwrap();
+        let missing_mem = mem
+            .patch_task(TaskId(999_999), run(), "operator".to_string())
+            .await
+            .unwrap();
         assert!(!missing_real.won(), "patching a missing task is refused");
-        assert_eq!(missing_real.won(), missing_mem.won(), "patch of a missing task");
+        assert_eq!(
+            missing_real.won(),
+            missing_mem.won(),
+            "patch of a missing task"
+        );
         // The hook facts are the current agent's (agents A4), and an agent
         // comes from the backfill: a worktree and none.
         let backfilled = instance.call("backfill_agents", &[]);
@@ -1162,9 +1173,7 @@ fn memory_caller_matches_the_real_reducers() {
         compare_task(task_id_real.0);
 
         real.record_session_state(task_id_real, true).await.unwrap();
-        wait_for!(rows_real
-            .task(task_id_real)
-            .is_some_and(|t| t.session_busy));
+        wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.session_busy));
         mem.record_session_state(task_id_mem, true).await.unwrap();
         compare_task(task_id_real.0);
 
@@ -1189,12 +1198,20 @@ fn memory_caller_matches_the_real_reducers() {
 
         // A Stop while a subagent is live defers rather than flips.
         let real_deferred = real
-            .try_record_stop(task_id_real, ts("2026-01-01 00:00:03.000"), dispatch_tui::models::BackgroundWork::default())
+            .try_record_stop(
+                task_id_real,
+                ts("2026-01-01 00:00:03.000"),
+                dispatch_tui::models::BackgroundWork::default(),
+            )
             .await
             .unwrap();
         wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.stop_pending));
         let mem_deferred = mem
-            .try_record_stop(task_id_mem, ts("2026-01-01 00:00:03.000"), dispatch_tui::models::BackgroundWork::default())
+            .try_record_stop(
+                task_id_mem,
+                ts("2026-01-01 00:00:03.000"),
+                dispatch_tui::models::BackgroundWork::default(),
+            )
             .await
             .unwrap();
         assert_eq!(
@@ -1438,11 +1455,19 @@ fn memory_caller_matches_the_real_reducers() {
             tmux_window: Some(held.as_str().to_string()),
             ..run()
         };
-        real.patch_task(task_id_real, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        real.patch_task(task_id_real, run_in(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == TaskStatus::Running && t.tmux_window.is_some()));
-        mem.patch_task(task_id_mem, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        mem.patch_task(task_id_mem, run_in(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         compare_task(task_id_real.0);
 
         // Another window is refused by both: a resume gave the agent this one.
@@ -1469,7 +1494,9 @@ fn memory_caller_matches_the_real_reducers() {
         )
         .await
         .unwrap();
-        wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.live_subagents == 1));
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.live_subagents == 1));
         mem.subagent_start(
             task_id_mem,
             "agent-z".into(),
@@ -1535,11 +1562,19 @@ fn memory_caller_matches_the_real_reducers() {
         // `ForgetWindowOfStoppedAgent`: a running row whose agent holds the
         // window keeps it. A resume reuses the window's name, so the running
         // check is what refuses.
-        real.patch_task(task_id_real, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        real.patch_task(task_id_real, run_in(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.tmux_window.is_some()));
-        mem.patch_task(task_id_mem, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        mem.patch_task(task_id_mem, run_in(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         compare_task(task_id_real.0);
         // A late `WindowGone` from a check issued before the crash names the
         // same window but the earlier launch: both refuse, and the resumed
@@ -1554,7 +1589,10 @@ fn memory_caller_matches_the_real_reducers() {
             .await
             .unwrap()
             .won();
-        assert!(!crash_real, "a window from an earlier launch is not crashed");
+        assert!(
+            !crash_real,
+            "a window from an earlier launch is not crashed"
+        );
         assert_eq!(crash_real, crash_mem, "crash from an earlier launch");
         compare_task(task_id_real.0);
         let release_real = real
@@ -1577,11 +1615,19 @@ fn memory_caller_matches_the_real_reducers() {
             sub_status: Some("awaiting_review".into()),
             ..blank_task_patch()
         };
-        real.patch_task(task_id_real, stopped(), "operator".to_string()).await.unwrap().applied().unwrap();
+        real.patch_task(task_id_real, stopped(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == TaskStatus::Review));
-        mem.patch_task(task_id_mem, stopped(), "operator".to_string()).await.unwrap().applied().unwrap();
+        mem.patch_task(task_id_mem, stopped(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         compare_task(task_id_real.0);
 
         // Another window is refused by both.
@@ -1638,22 +1684,36 @@ fn memory_caller_matches_the_real_reducers() {
             host: "host-unregistered".into(),
             ..own_task_in_epic(epic_id_real)
         };
-        let held_real = real.create_task(held(), "operator".to_string()).await.unwrap();
+        let held_real = real
+            .create_task(held(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(held_real).is_some());
         mem.align_next_task_id(held_real.0);
         let held_mem = mem
-            .create_task(bindings::Task {
-                epic_id: epic_id_mem,
-                ..held()
-            }, "operator".to_string())
+            .create_task(
+                bindings::Task {
+                    epic_id: epic_id_mem,
+                    ..held()
+                },
+                "operator".to_string(),
+            )
             .await
             .unwrap();
         // Running, so Stop has a turn to end.
-        real.patch_task(held_real, run(), "operator".to_string()).await.unwrap().applied().unwrap();
+        real.patch_task(held_real, run(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real
             .task(held_real)
             .is_some_and(|t| t.status == TaskStatus::Running));
-        mem.patch_task(held_mem, run(), "operator".to_string()).await.unwrap().applied().unwrap();
+        mem.patch_task(held_mem, run(), "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         compare_task(held_real.0);
         let later = ts("2026-01-01 02:00:00.000");
         let mut answers = Vec::new();
@@ -1666,13 +1726,22 @@ fn memory_caller_matches_the_real_reducers() {
                 .await
                 .unwrap();
             let won: Vec<bool> = [
-                caller.record_pre_tool_use(id, SubStatus::Active, later).await.unwrap(),
+                caller
+                    .record_pre_tool_use(id, SubStatus::Active, later)
+                    .await
+                    .unwrap(),
                 caller
                     .record_notification(id, NotificationWrite::Raise, later)
                     .await
                     .unwrap(),
-                caller.record_user_prompt_submit(id, later, later).await.unwrap(),
-                caller.subagent_clear_and_void_pending_stop(id).await.unwrap(),
+                caller
+                    .record_user_prompt_submit(id, later, later)
+                    .await
+                    .unwrap(),
+                caller
+                    .subagent_clear_and_void_pending_stop(id)
+                    .await
+                    .unwrap(),
             ]
             .iter()
             .map(ReducerOutcome::won)
@@ -1692,12 +1761,20 @@ fn memory_caller_matches_the_real_reducers() {
         wait_for!(rows_real.task(held_real).map(|t| t.live_subagents) == Some(0));
         compare_task(held_real.0);
         // Out of the epic's way before the scenario deletes it.
-        real.patch_task(held_real, mark_done(), "operator".to_string()).await.unwrap();
+        real.patch_task(held_real, mark_done(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real
             .task(held_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        mem.patch_task(held_mem, mark_done(), "operator".to_string()).await.unwrap();
-        real.delete_task(held_real).await.unwrap().applied().unwrap();
+        mem.patch_task(held_mem, mark_done(), "operator".to_string())
+            .await
+            .unwrap();
+        real.delete_task(held_real)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real.task(held_real).is_none());
         mem.delete_task(held_mem).await.unwrap().applied().unwrap();
         assert!(rows_mem.task(held_mem).is_none());
@@ -1718,20 +1795,16 @@ fn memory_caller_matches_the_real_reducers() {
                 .map(|p| (p.title, p.description, p.sort_order, p.created_by))
                 .collect()
         };
-        let package_links = |rows: &SharedRows| -> Vec<(usize, dispatch_tui::models::WorkPackageItem)> {
-            let mut ids: Vec<_> = rows.work_packages().into_iter().map(|p| p.id).collect();
-            ids.sort();
-            rows.work_package_links()
-                .into_iter()
-                .map(|l| {
-                    (
-                        ids.iter().position(|id| *id == l.work_package_id),
-                        l.item,
-                    )
-                })
-                .map(|(pos, item)| (pos.unwrap_or(usize::MAX), item))
-                .collect()
-        };
+        let package_links =
+            |rows: &SharedRows| -> Vec<(usize, dispatch_tui::models::WorkPackageItem)> {
+                let mut ids: Vec<_> = rows.work_packages().into_iter().map(|p| p.id).collect();
+                ids.sort();
+                rows.work_package_links()
+                    .into_iter()
+                    .map(|l| (ids.iter().position(|id| *id == l.work_package_id), l.item))
+                    .map(|(pos, item)| (pos.unwrap_or(usize::MAX), item))
+                    .collect()
+            };
         let is_newest_package = |rows: &SharedRows, id: dispatch_tui::models::WorkPackageId| {
             rows.work_packages().iter().map(|p| p.id).max() == Some(id)
         };
@@ -1801,10 +1874,7 @@ fn memory_caller_matches_the_real_reducers() {
             assert_eq!(r.won(), m.won(), "unlink");
         }
         wait_for!(rows_real.work_package_links().len() == 1);
-        assert_eq!(
-            package_links(&rows_real),
-            package_links(&rows_mem)
-        );
+        assert_eq!(package_links(&rows_real), package_links(&rows_mem));
 
         let rename = || bindings::WorkPackagePatch {
             title: Some(" Window 2".into()),
@@ -1911,21 +1981,11 @@ fn memory_caller_matches_the_real_reducers() {
             sort_order: None,
         };
         let r = real
-            .update_work_package_with_links(
-                with_links_real,
-                retitle(),
-                vec![task_item],
-                vec![],
-            )
+            .update_work_package_with_links(with_links_real, retitle(), vec![task_item], vec![])
             .await
             .unwrap();
         let m = mem
-            .update_work_package_with_links(
-                with_links_mem,
-                retitle(),
-                vec![task_item],
-                vec![],
-            )
+            .update_work_package_with_links(with_links_mem, retitle(), vec![task_item], vec![])
             .await
             .unwrap();
         assert!(r.won() && m.won(), "a valid update is applied");
@@ -1976,50 +2036,6 @@ fn memory_caller_matches_the_real_reducers() {
         wait_for!(rows_real.work_packages().len() == 1);
         mem.delete_work_package(with_links_mem).await.unwrap();
         assert_eq!(package_shapes(&rows_real), package_shapes(&rows_mem));
-
-        // -- poll ownership (agent_state) ----------------------------------------
-        real.claim_poll_owner(PollScopeId::Task(task_id_real), "host-a".into())
-            .await
-            .unwrap();
-        wait_for!(rows_real
-            .poll_owner(PollScopeId::Task(task_id_real))
-            .is_some());
-        mem.claim_poll_owner(PollScopeId::Task(task_id_mem), "host-a".into())
-            .await
-            .unwrap();
-        assert_eq!(
-            rows_real.poll_owner(PollScopeId::Task(task_id_real)),
-            rows_mem.poll_owner(PollScopeId::Task(task_id_mem)),
-            "poll_owner after claim"
-        );
-
-        // A second claim leaves the existing owner alone.
-        real.claim_poll_owner(PollScopeId::Task(task_id_real), "host-b".into())
-            .await
-            .unwrap();
-        mem.claim_poll_owner(PollScopeId::Task(task_id_mem), "host-b".into())
-            .await
-            .unwrap();
-        assert_eq!(
-            rows_real.poll_owner(PollScopeId::Task(task_id_real)),
-            rows_mem.poll_owner(PollScopeId::Task(task_id_mem)),
-            "poll_owner unchanged after a second claim"
-        );
-
-        real.override_poll_owner(PollScopeId::Task(task_id_real), "host-b".into())
-            .await
-            .unwrap();
-        wait_for!(rows_real
-            .poll_owner(PollScopeId::Task(task_id_real))
-            .is_some_and(|p| p.host == "host-b"));
-        mem.override_poll_owner(PollScopeId::Task(task_id_mem), "host-b".into())
-            .await
-            .unwrap();
-        assert_eq!(
-            rows_real.poll_owner(PollScopeId::Task(task_id_real)),
-            rows_mem.poll_owner(PollScopeId::Task(task_id_mem)),
-            "poll_owner after override"
-        );
 
         // -- host registry (agent_state) -----------------------------------------
         // No board-visible reader on either side (see `SharedRows`'s own
@@ -2099,7 +2115,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("feed-a"), feed_item("feed-b")],
             false,
             accepted.identity.clone(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2109,7 +2124,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("feed-a"), feed_item("feed-b")],
             false,
             "conformance".into(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2125,7 +2139,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("feed-a")],
             false,
             accepted.identity.clone(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2135,7 +2148,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("feed-a")],
             false,
             "conformance".into(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2151,7 +2163,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![],
             false,
             accepted.identity.clone(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2163,7 +2174,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![],
             false,
             "conformance".into(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2178,7 +2188,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("retire-me")],
             false,
             accepted.identity.clone(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2190,7 +2199,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("retire-me")],
             false,
             "conformance".into(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2202,10 +2210,20 @@ fn memory_caller_matches_the_real_reducers() {
         wait_for!(rows_real
             .task(retire_task_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        mem.patch_task(retire_task_mem, mark_done(), "operator".to_string()).await.unwrap();
-        real.delete_task(retire_task_real).await.unwrap().applied().unwrap();
+        mem.patch_task(retire_task_mem, mark_done(), "operator".to_string())
+            .await
+            .unwrap();
+        real.delete_task(retire_task_real)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real.task(retire_task_real).is_none());
-        mem.delete_task(retire_task_mem).await.unwrap().applied().unwrap();
+        mem.delete_task(retire_task_mem)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         // The retired record is private to the module (no view serves it), so
         // the pair is compared by what it does: ingesting the retired item
         // again inserts nothing.
@@ -2214,7 +2232,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("retire-me")],
             false,
             accepted.identity.clone(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2223,7 +2240,6 @@ fn memory_caller_matches_the_real_reducers() {
             vec![feed_item("retire-me")],
             false,
             "conformance".into(),
-            "host-a".into(),
         )
         .await
         .unwrap();
@@ -2233,9 +2249,17 @@ fn memory_caller_matches_the_real_reducers() {
             "a retired feed item is not ingested again"
         );
 
-        real.delete_epic(EpicId(feed_epic_id_real)).await.unwrap().applied().unwrap();
+        real.delete_epic(EpicId(feed_epic_id_real))
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real.epic(EpicId(feed_epic_id_real)).is_none());
-        mem.delete_epic(EpicId(feed_epic_id_mem)).await.unwrap().applied().unwrap();
+        mem.delete_epic(EpicId(feed_epic_id_mem))
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
 
         // -- delete_task's learnings cascade (learnings, task #5003) ----------------
         // `delete_task_side_effects`'s learnings half: a sourced learning is
@@ -2270,17 +2294,29 @@ fn memory_caller_matches_the_real_reducers() {
         // (spacetime/module/src/lib.rs::delete_task) — this scenario predates
         // that guard, so the task must be marked done first or the real side
         // refuses the delete while the (guard-unaware) mem side does not.
-        real.patch_task(task_id_real, mark_done(), "operator".to_string()).await.unwrap();
+        real.patch_task(task_id_real, mark_done(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        mem.patch_task(task_id_mem, mark_done(), "operator".to_string()).await.unwrap();
+        mem.patch_task(task_id_mem, mark_done(), "operator".to_string())
+            .await
+            .unwrap();
         compare_task(task_id_real.0);
         compare_epic(epic_id_real);
 
-        real.delete_task(task_id_real).await.unwrap().applied().unwrap();
+        real.delete_task(task_id_real)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real.task(task_id_real).is_none());
-        mem.delete_task(task_id_mem).await.unwrap().applied().unwrap();
+        mem.delete_task(task_id_mem)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         assert!(rows_mem.task(task_id_mem).is_none());
         compare_epic(epic_id_real);
 
@@ -2301,14 +2337,30 @@ fn memory_caller_matches_the_real_reducers() {
         assert!(rows_real.retrievals_for_task(task_id_real).is_empty());
         assert!(rows_mem.retrievals_for_task(task_id_mem).is_empty());
 
-        real.delete_epic(EpicId(epic_id_real)).await.unwrap().applied().unwrap();
+        real.delete_epic(EpicId(epic_id_real))
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real.epic(EpicId(epic_id_real)).is_none());
-        mem.delete_epic(EpicId(epic_id_mem)).await.unwrap().applied().unwrap();
+        mem.delete_epic(EpicId(epic_id_mem))
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         assert!(rows_mem.epic(EpicId(epic_id_mem)).is_none());
 
-        real.delete_epic(EpicId(epic2_id_real)).await.unwrap().applied().unwrap();
+        real.delete_epic(EpicId(epic2_id_real))
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real.epic(EpicId(epic2_id_real)).is_none());
-        mem.delete_epic(EpicId(epic2_id_mem)).await.unwrap().applied().unwrap();
+        mem.delete_epic(EpicId(epic2_id_mem))
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         assert!(rows_mem.epic(EpicId(epic2_id_mem)).is_none());
     });
 }

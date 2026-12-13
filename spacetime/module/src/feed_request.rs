@@ -1,19 +1,15 @@
 //! Feed requests: work one host asks another host to do for a feed epic.
 //!
-//! Spec: `docs/specs/store-split.allium`: `FeedRequest`, `RequestFeedRefresh`,
-//! `HostClaimsFeedRequest`, `HostReportsFeedRequestDone`,
-//! `HostReportsFeedRequestFailed`, `StaleDeleteRequestsTeardownOnTheHoldingHost`
-//! and `FeedRequestRowsArePruned`; `docs/specs/feeds.allium`: `SerialisedFeedCycle`
-//! (scope across hosts).
+//! Spec: `docs/specs/store-split.allium`: `FeedRequest`,
+//! `HostClaimsFeedRequest`, `HostReportsFeedRequestDone` and
+//! `HostReportsFeedRequestFailed`.
 //!
-//! Two kinds share one table. A `refresh` row asks the epic's poll owner to run
-//! one feed cycle (a manual "r" pressed on another host). A `teardown` row asks
-//! the host that dispatched a feed task to release its worktree and window after
-//! the stale delete removed the task's row.
-//!
-//! Neither kind has a deadline or a backstop timer: a teardown must outlive its
-//! host being offline. Every decision is a pure function over rows; the reducers
-//! only read the rows, call those and write what they return.
+//! No reducer writes a row any more: a `refresh` row asked a feed epic's poll
+//! owner for one cycle until rules version 107 removed poll claims, and a
+//! `teardown` row asked for a removed feed task's worktree until 101. The board
+//! still claims and serves an open teardown row an older module left. Every
+//! decision is a pure function over rows; the reducers only read the rows, call
+//! those and write what they return.
 
 use super::*;
 
@@ -31,9 +27,7 @@ pub struct FeedRequest {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
-    /// `refresh`, or `teardown` on a row an older module wrote: no reducer
-    /// writes a teardown row since rules version 101, and a board still
-    /// serves an open one.
+    /// `refresh` or `teardown`, on a row an older module wrote (header).
     pub kind: String,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
     /// compared. Indexed: the views read every row through this index.
@@ -70,10 +64,6 @@ pub const FEED_RUNNING: &str = "running";
 pub const FEED_DONE: &str = "done";
 pub const FEED_FAILED: &str = "failed";
 
-/// How long a `requested` refresh row waits before it is stale: a refresh the
-/// owner never served in this long is no longer what its requester wants.
-pub const STALE_REFRESH_REQUEST_SECS: i64 = 60 * 60;
-
 /// How long a `running` feed request must have been running before the same
 /// host may claim it again. A board that died mid-serve left the row running;
 /// a second board on the same host id must not serve it while the first still
@@ -106,50 +96,6 @@ pub fn blank_feed_request() -> FeedRequest {
         finished_at: String::new(),
         reason: String::new(),
     }
-}
-
-/// `RequestFeedRefresh`'s row.
-pub fn new_refresh_request(epic_id: i64, requested_by: &str, now: &str) -> FeedRequest {
-    FeedRequest {
-        kind: FEED_REQUEST_REFRESH.into(),
-        epic_id,
-        requested_by: requested_by.into(),
-        state: FEED_REQUESTED.into(),
-        requested_at: now.into(),
-        ..blank_feed_request()
-    }
-}
-
-/// What `RequestFeedRefresh` does once its `requires` hold.
-#[derive(Debug, PartialEq, Eq)]
-pub enum RefreshDecision {
-    /// Write a new request for the owner.
-    Write,
-    /// A request for the epic still waits to be claimed: the owner will read
-    /// the feed after this ask, so nothing to write.
-    Coalesced,
-}
-
-/// `RequestFeedRefresh`'s `requires`, in the order a caller is best told about
-/// them. `requested_for_epic` is whether a refresh row for the epic is still
-/// `requested`: only that one coalesces an ask. A `running` row's board has
-/// already read the feed, so an ask that arrives after the claim needs a cycle
-/// of its own.
-pub fn decide_feed_refresh(
-    epic: Option<&Epic>,
-    requested_for_epic: bool,
-) -> Result<RefreshDecision, String> {
-    let Some(epic) = epic else {
-        return Err("epic does not exist".to_string());
-    };
-    if epic.feed_command.is_empty() {
-        return Err(format!("epic {} has no feed command", epic.id));
-    }
-    Ok(if requested_for_epic {
-        RefreshDecision::Coalesced
-    } else {
-        RefreshDecision::Write
-    })
 }
 
 /// `HostClaimsFeedRequest`'s `requires`: a row that is `requested`, or
@@ -218,34 +164,6 @@ pub fn failed_feed_request_row(row: FeedRequest, reason: &str, now: &str) -> Fee
     }
 }
 
-/// `FeedRequestRowsArePruned`: a terminal row finished before
-/// `cutoff`, and a `requested` refresh row requested before `stale_cutoff`. An
-/// open teardown row is never selected: an offline host must still find it.
-pub fn prunable_feed_requests(cutoff: &str, stale_cutoff: &str, rows: &[FeedRequest]) -> Vec<i64> {
-    rows.iter()
-        .filter(|r| {
-            if feed_request_is_open(&r.state) {
-                r.kind == FEED_REQUEST_REFRESH
-                    && r.state == FEED_REQUESTED
-                    && r.requested_at.as_str() < stale_cutoff
-            } else {
-                let at = if r.finished_at.is_empty() {
-                    r.requested_at.as_str()
-                } else {
-                    r.finished_at.as_str()
-                };
-                at < cutoff
-            }
-        })
-        .map(|r| r.id)
-        .collect()
-}
-
-/// The cutoff before which a `requested` refresh row is stale.
-pub fn stale_refresh_cutoff(now_micros: i64) -> String {
-    format_timestamp_micros(now_micros - STALE_REFRESH_REQUEST_SECS * MICROS_PER_SEC)
-}
-
 // -- Reducers -----------------------------------------------------------------
 
 fn find_feed_request(ctx: &ReducerContext, id: i64) -> Result<FeedRequest, String> {
@@ -254,47 +172,6 @@ fn find_feed_request(ctx: &ReducerContext, id: i64) -> Result<FeedRequest, Strin
         .id()
         .find(id)
         .ok_or_else(|| format!("feed request {id} does not exist"))
-}
-
-/// Delete the rows [`prunable_feed_requests`] selects. Called before a request
-/// is written.
-pub(crate) fn prune_feed_requests(ctx: &ReducerContext) {
-    let micros = ctx.timestamp.to_micros_since_unix_epoch();
-    let rows: Vec<FeedRequest> = ctx.db.feed_requests().iter().collect();
-    for id in prunable_feed_requests(
-        &request_retention_cutoff(micros),
-        &stale_refresh_cutoff(micros),
-        &rows,
-    ) {
-        ctx.db.feed_requests().id().delete(id);
-    }
-}
-
-/// A refresh of `epic_id` still waiting for its board
-/// (`OneRequestedRefreshRequestPerEpic`).
-pub fn is_requested_refresh_of(row: &FeedRequest, epic_id: i64) -> bool {
-    row.kind == FEED_REQUEST_REFRESH && row.epic_id == epic_id && row.state == FEED_REQUESTED
-}
-
-/// `RequestFeedRefresh`: ask for one feed cycle of the epic.
-#[spacetimedb::reducer]
-pub fn request_feed_refresh(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
-    let epic = ctx.db.epics().id().find(epic_id);
-    let requested_for_epic = ctx
-        .db
-        .feed_requests()
-        .iter()
-        .any(|r| is_requested_refresh_of(&r, epic_id));
-    let decision = decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
-    if decision == RefreshDecision::Write {
-        prune_feed_requests(ctx);
-        ctx.db.feed_requests().insert(new_refresh_request(
-            epic_id,
-            &caller_identity(ctx),
-            &now(ctx),
-        ));
-    }
-    Ok(())
 }
 
 /// `HostClaimsFeedRequest`.

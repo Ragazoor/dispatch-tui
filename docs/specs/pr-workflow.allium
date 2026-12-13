@@ -247,31 +247,22 @@ surface PrBodyEditHook {
 rule PollPrStatus {
     when: core/Tick()
 
-    -- `pr_poll_due` answers false in exactly three cases: this host sent a
+    -- `pr_poll_due` answers false in exactly three cases: this board sent a
     -- check for the task less than core/config.pr_poll_interval ago (failed
     -- or not), polling gave up on the task (PrPollState.gave_up), or its
     -- transient backoff deadline has not passed yet (next_poll_at > now). A
     -- task with no poll state has never failed, so only the interval gates
     -- it.
     --
-    -- Every due task is admitted, whoever runs this tick. For a host-less
-    -- task `owns` below (not this filter) narrows that to the one host
-    -- allowed to act. Narrowing here instead, with a `PollOwner` lookup in
-    -- the filter itself, is not available: `where` predicates cannot bind
-    -- the `let` this rule needs to also read `poll_owner` inside `ensures`.
+    -- Every due task is polled by this board, whether it has a host or not:
+    -- the one board polls every PR task with no claim (core.allium:
+    -- PollOwner is a dead table).
     for task in core/Tasks
         where status = review
           and url != null
           and url.url_type = pr
           and pr_poll_due(task):
 
-        -- No PollOwner row is ever created or consulted for a task WITH a
-        -- worktree. Only a host-less task (an "open
-        -- PRs"-style feed upserted it straight into review with no dispatch,
-        -- so it never got a worktree — see feeds.allium: UpsertFeedTasks)
-        -- needs one.
-        let poll_owner = if task.host = null: core/PollOwner{scope: task, scope_id: task.id} else: null
-        let owns = task.host != null or not exists poll_owner or poll_owner.host = core/local_host()
         -- Read BEFORE the report: an accepted merge clears the window in the
         -- store and the host still has to kill it (PrMerged), and a closed PR
         -- the task already showed as closed changed nothing, so it gets no
@@ -290,102 +281,85 @@ rule PollPrStatus {
         --                                   backoff and try again later
         -- Only pr-typed urls are polled; tasks carrying a security_alert,
         -- issue, or other url are never polled for PR merge/close.
-        --
-        -- A host-less task with no PollOwner row is claimed here, through
-        -- feeds.allium's ClaimPollOwner (the claim_poll_owner reducer, which
-        -- checks the caller's host), by whichever host's tick
-        -- reaches this point first for it. The claim is permanent
-        -- (core/PollOwner): there is no expiry, no automatic failover and no
-        -- way to reassign a task-scope claim to another host. Unlike
-        -- feeds.allium's FeedTick, the poll does not wait for the claim to
-        -- come back: it proceeds in the same tick, and a claim call that fails
-        -- does not stop it (see "Host scoping" below). A host that is NOT
-        -- the owner (`owns = false`) does nothing at all this tick: no GitHub
-        -- call, no PrPollState write, no claim attempt — it is simply not
-        -- this host's task to act on.
         ensures:
-            if owns:
-                if task.host = null and not exists poll_owner:
-                    feeds/PollOwnerClaimed(scope: task, scope_id: task.id, host: core/local_host())
+            let read = check_pr_status(task.url.url)
+            -- The raw strings gh printed go to the module, which parses
+            -- them and writes the task (ReportPrStatus). Nothing on the
+            -- board reads them.
+            if read.kind = core/PrCheckOutcome.succeeded:
+                PrStatusReported(
+                    task: task,
+                    state: read.state,
+                    review_decision: read.review_decision
+                )
+            -- The module's answer to that report; null when gh failed and
+            -- nothing was posted.
+            let reply = if read.kind = core/PrCheckOutcome.succeeded: pr_report_reply(task) else: null
+            let permanent = read.kind = core/PrCheckOutcome.failed_permanently
+                or reply = PrReportReply.refused
+            -- gh's failure text, or the module's refusal, for the log line
+            -- and the give-up notice.
+            let reason = pr_read_failure_reason(read, reply)
+            let poll = PrPollState{task}
 
-                let read = check_pr_status(task.url.url)
-                -- The raw strings gh printed go to the module, which parses
-                -- them and writes the task (ReportPrStatus). Nothing on the
-                -- board reads them.
-                if read.kind = core/PrCheckOutcome.succeeded:
-                    PrStatusReported(
-                        task: task,
-                        state: read.state,
-                        review_decision: read.review_decision
-                    )
-                -- The module's answer to that report; null when gh failed and
-                -- nothing was posted.
-                let reply = if read.kind = core/PrCheckOutcome.succeeded: pr_report_reply(task) else: null
-                let permanent = read.kind = core/PrCheckOutcome.failed_permanently
-                    or reply = PrReportReply.refused
-                -- gh's failure text, or the module's refusal, for the log line
-                -- and the give-up notice.
-                let reason = pr_read_failure_reason(read, reply)
-                let poll = PrPollState{task}
+            if reply = PrReportReply.accepted:
+                -- Reaching GitHub, and the module accepting what it said,
+                -- retires every earlier failure, including a give-up. This
+                -- is the only path out of pr_unreachable (the module clears
+                -- it in the same report).
+                if exists poll:
+                    poll.consecutive_permanent_failures = 0
+                    poll.consecutive_transient_failures = 0
+                    poll.next_poll_at = null
+                if upper(read.state) = "MERGED":
+                    PrMergeAccepted(task: task, window: window_before)
+                else if upper(read.state) = "CLOSED"
+                    and sub_status_before != core/SubStatus.pr_closed:
+                    PrCloseAccepted(task: task)
 
-                if reply = PrReportReply.accepted:
-                    -- Reaching GitHub, and the module accepting what it said,
-                    -- retires every earlier failure, including a give-up. This
-                    -- is the only path out of pr_unreachable (the module clears
-                    -- it in the same report).
-                    if exists poll:
-                        poll.consecutive_permanent_failures = 0
-                        poll.consecutive_transient_failures = 0
-                        poll.next_poll_at = null
-                    if upper(read.state) = "MERGED":
-                        PrMergeAccepted(task: task, window: window_before)
-                    else if upper(read.state) = "CLOSED"
-                        and sub_status_before != core/SubStatus.pr_closed:
-                        PrCloseAccepted(task: task)
-
-                else if permanent:
-                    let failures =
-                        if exists poll: poll.consecutive_permanent_failures + 1
-                        else: 1
-                    if exists poll:
-                        poll.consecutive_permanent_failures = failures
-                    else:
-                        PrPollState.created(
-                            task: task,
-                            consecutive_permanent_failures: failures,
-                            consecutive_transient_failures: 0,
-                            next_poll_at: null
-                        )
-                    -- The counter rises by one per failure, so it passes the
-                    -- threshold exactly once: a late in-flight failure after
-                    -- the give-up does not give up again.
-                    if failures = core/config.pr_poll_permanent_failure_threshold:
-                        PrPollThresholdReached(task: task, reason: reason)
-
+            else if permanent:
+                let failures =
+                    if exists poll: poll.consecutive_permanent_failures + 1
+                    else: 1
+                if exists poll:
+                    poll.consecutive_permanent_failures = failures
                 else:
-                    -- Transient: the permanent counter is deliberately left
-                    -- untouched — a network blip must never accumulate towards a
-                    -- give-up — and only the deadline moves: pr_poll_interval
-                    -- doubled per consecutive transient failure, capped at
-                    -- pr_poll_backoff_max.
-                    let transients =
-                        if exists poll: poll.consecutive_transient_failures + 1
-                        else: 1
-                    let deadline = now + doubled_backoff(
-                        core/config.pr_poll_interval,
-                        core/config.pr_poll_backoff_max,
-                        transients
+                    PrPollState.created(
+                        task: task,
+                        consecutive_permanent_failures: failures,
+                        consecutive_transient_failures: 0,
+                        next_poll_at: null
                     )
-                    if exists poll:
-                        poll.consecutive_transient_failures = transients
-                        poll.next_poll_at = deadline
-                    else:
-                        PrPollState.created(
-                            task: task,
-                            consecutive_permanent_failures: 0,
-                            consecutive_transient_failures: 1,
-                            next_poll_at: deadline
-                        )
+                -- The counter rises by one per failure, so it passes the
+                -- threshold exactly once: a late in-flight failure after
+                -- the give-up does not give up again.
+                if failures = core/config.pr_poll_permanent_failure_threshold:
+                    PrPollThresholdReached(task: task, reason: reason)
+
+            else:
+                -- Transient: the permanent counter is deliberately left
+                -- untouched — a network blip must never accumulate towards a
+                -- give-up — and only the deadline moves: pr_poll_interval
+                -- doubled per consecutive transient failure, capped at
+                -- pr_poll_backoff_max.
+                let transients =
+                    if exists poll: poll.consecutive_transient_failures + 1
+                    else: 1
+                let deadline = now + doubled_backoff(
+                    core/config.pr_poll_interval,
+                    core/config.pr_poll_backoff_max,
+                    transients
+                )
+                if exists poll:
+                    poll.consecutive_transient_failures = transients
+                    poll.next_poll_at = deadline
+                else:
+                    PrPollState.created(
+                        task: task,
+                        consecutive_permanent_failures: 0,
+                        consecutive_transient_failures: 1,
+                        next_poll_at: deadline
+                    )
 
     @guidance
         -- Runs during each tick for review tasks whose url is pr-typed
@@ -432,25 +406,6 @@ rule PollPrStatus {
         -- none available: the fix for "no account has access" happens on
         -- GitHub. Give-up state is session-scoped (PrPollState), so a
         -- restart retries; and any accepted report clears pr_unreachable.
-        --
-        -- == Host scoping ==
-        --
-        -- Without `owns` two hosts' ticks would both run this rule for the same
-        -- host-less task: the merge/close outcome converges (harmless), but
-        -- consecutive_permanent_failures, consecutive_transient_failures and
-        -- next_poll_at are per-attempt counters two hosts polling at their
-        -- own cadence would race. `owns` above closes this: a worktree-backed
-        -- task is polled by whichever board runs the tick; a host-less one
-        -- (see feeds.allium: UpsertFeedTasks for where those come from) gets
-        -- a single, explicit, permanent owner from core/PollOwner. A single
-        -- doubled poll at the exact instant two hosts
-        -- both see a fresh, unclaimed host-less task for the first time is
-        -- possible (whichever claim the store serialises first wins; the
-        -- loser's next tick sees the winner's row and stands down) and is not
-        -- a correctness problem — it costs one extra `gh` call, the same
-        -- order of cost this rule's own transient-failure tolerance already
-        -- accepts. That is why the poll proceeds without waiting for its
-        -- claim (src/runtime/pr.rs::TuiRuntime::exec_check_status_if_owned).
 }
 
 rule PrPollGaveUp {
@@ -636,8 +591,6 @@ rule ReportPrStatus {
         -- task Done and writes nothing (FinishTaskConflict applies only while
         -- the task is running or review). Only RequestCloseTask fails open
         -- rows, because it writes a close row of its own.
-        -- The host that polls a host-less task is chosen by core/PollOwner;
-        -- the module does not check ownership of the poll.
         -- A closed PR overrides conflict: it is the stronger
         -- signal. An open one never does.
 }

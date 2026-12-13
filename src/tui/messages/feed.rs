@@ -34,14 +34,6 @@ pub enum FeedMessage {
     /// success nor a failure, and reporting it as a failure would blame the
     /// user's feed command for a serialisation decision.
     AlreadyRefreshing { epic_title: String },
-    /// The refresh ran nothing here: another host owns this epic's polling, so a
-    /// refresh request was written for it to serve on its next tick
-    /// (feeds.allium: SerialisedFeedCycle, scope across hosts). Neither a
-    /// success nor a failure.
-    OwnerWillRefresh {
-        epic_title: String,
-        owner_host: String,
-    },
 }
 
 impl FeedMessage {
@@ -58,10 +50,6 @@ impl FeedMessage {
             FeedMessage::AlreadyRefreshing { epic_title } => {
                 app.handle_feed_already_refreshing(epic_title)
             }
-            FeedMessage::OwnerWillRefresh {
-                epic_title,
-                owner_host,
-            } => app.handle_feed_owner_will_refresh(epic_title, owner_host),
         }
     }
 }

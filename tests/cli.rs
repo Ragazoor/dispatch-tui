@@ -712,9 +712,8 @@ async fn prune_repo_paths_removes_nonexistent_paths() {
     );
 }
 
-/// Two handles over ONE shared store, as two machines on one board are: the
-/// first is this host (`"test-host"`), the second is named by `other`. Rows
-/// saved through the returned caller carry whatever host the test names.
+/// A store and the memory caller behind it, so a test can seed a row that
+/// names a host no reducer writes any more.
 fn shared_store_with_caller() -> (
     tempfile::TempDir,
     Store,
@@ -756,92 +755,53 @@ async fn seed_repo_path_saved_by(
     memory.seed_repo_path(path, host, "", "cargo test");
 }
 
-// surface-provides.PruneRepoPathsViaCli — another host's path is not judged by
-// this host's disk, and neither is its verify command lost.
+// cli.allium: PruneRepoPathsViaCli — a missing path goes whatever host its row
+// names, and its verify command with it.
 #[tokio::test]
-async fn prune_repo_paths_keeps_a_missing_path_another_host_saved() {
-    let (_dir, db, memory) = shared_store_with_caller();
-    let foreign = "/home/b/code/dispatch-test-only-on-host-b";
-    seed_repo_path_saved_by(&db, &memory, "host-b", foreign).await;
-
-    let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
-    let stdout = String::from_utf8(out).unwrap();
-
-    assert!(
-        !stdout.contains("removed: "),
-        "must not remove a row saved by another host, got: {stdout}"
-    );
-    assert!(
-        stdout.contains("0 path(s) removed, 1 kept."),
-        "kept counts the whole store, got: {stdout}"
-    );
-    assert!(
-        dispatch_tui::store::RepoConfigRead::list_repo_paths(&db)
-            .await
-            .contains(&foreign.to_string()),
-        "the other host's row, with its verify command, must survive"
-    );
-}
-
-// K1 — an unowned row whose path is missing HERE says nothing about the host
-// that will adopt it: prune leaves it alone, verify command included.
-#[tokio::test]
-async fn prune_repo_paths_keeps_an_unowned_row_whose_path_is_missing_here() {
+async fn prune_repo_paths_removes_a_missing_path_whatever_host_its_row_names() {
     let (_dir, db, memory) = shared_store_with_caller();
     let legacy = "/dispatch-test-nonexistent-legacy-77777";
+    let theirs = "/dispatch-test-nonexistent-theirs-77777";
     seed_repo_path_saved_by(&db, &memory, "", legacy).await;
+    seed_repo_path_saved_by(&db, &memory, "host-b", theirs).await;
 
     let mut out = Vec::new();
     commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
-    assert!(!stdout.contains("removed: "), "got: {stdout}");
+    for path in [legacy, theirs] {
+        assert!(
+            stdout.contains(&format!("removed: {path}")),
+            "got: {stdout}"
+        );
+        assert!(
+            dispatch_tui::store::RepoConfigRead::get_verify_command(&db, path)
+                .await
+                .unwrap()
+                .is_none(),
+            "a pruned row takes its verify command with it"
+        );
+    }
     assert!(
-        stdout.contains("0 path(s) removed, 1 kept."),
+        stdout.contains("2 path(s) removed, 0 kept."),
         "got: {stdout}"
     );
-    assert_eq!(
-        dispatch_tui::store::RepoConfigRead::get_verify_command(&db, legacy)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("cargo test")
-    );
+    assert!(dispatch_tui::store::RepoConfigRead::list_repo_paths(&db)
+        .await
+        .is_empty());
 }
 
-// W2 — an unowned row whose path exists here is adopted: kept, stamped with
-// this host, verify command intact.
 #[tokio::test]
-async fn prune_repo_paths_adopts_an_unowned_row_whose_path_exists_here() {
+async fn prune_repo_paths_keeps_a_host_less_row_whose_path_exists() {
     let (dir, db, memory) = shared_store_with_caller();
     let legacy = dir.path().to_string_lossy().into_owned();
     seed_repo_path_saved_by(&db, &memory, "", &legacy).await;
-    assert!(
-        !dispatch_tui::store::RepoConfigRead::list_repo_paths_saved_by_this_host(&db)
-            .await
-            .contains(&legacy),
-        "starts unowned"
-    );
 
     let mut out = Vec::new();
     commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
-    assert!(
-        stdout.contains(&format!("adopted: {legacy}")),
-        "got: {stdout}"
-    );
-    assert!(
-        stdout.contains("0 path(s) removed, 1 kept."),
-        "got: {stdout}"
-    );
-    assert!(
-        dispatch_tui::store::RepoConfigRead::list_repo_paths_saved_by_this_host(&db)
-            .await
-            .contains(&legacy),
-        "adopted rows belong to this host"
-    );
+    assert_eq!(stdout, "0 path(s) removed, 1 kept.\n");
     assert_eq!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, &legacy)
             .await
@@ -851,46 +811,10 @@ async fn prune_repo_paths_adopts_an_unowned_row_whose_path_exists_here() {
     );
 }
 
-// T1 — this host's own missing path goes, and its verify command with it.
+// A store restored from an old dump may hold two rows of one path: the path
+// is reported and counted once, and both rows go.
 #[tokio::test]
-async fn prune_repo_paths_removes_this_hosts_missing_path_and_its_verify_command() {
-    let (_dir, db, memory) = shared_store_with_caller();
-    let mine = "/dispatch-test-nonexistent-mine-77777";
-    let theirs = "/dispatch-test-nonexistent-theirs-77777";
-    seed_repo_path_saved_by(&db, &memory, dispatch_tui::store::MEMORY_HOST_ID, mine).await;
-    seed_repo_path_saved_by(&db, &memory, "host-b", theirs).await;
-
-    let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
-    let stdout = String::from_utf8(out).unwrap();
-
-    assert!(
-        stdout.contains(&format!("removed: {mine}")),
-        "got: {stdout}"
-    );
-    assert!(
-        stdout.contains("1 path(s) removed, 1 kept."),
-        "got: {stdout}"
-    );
-    assert!(
-        dispatch_tui::store::RepoConfigRead::get_verify_command(&db, mine)
-            .await
-            .unwrap()
-            .is_none(),
-        "this host's pruned row takes its verify command with it"
-    );
-    assert!(
-        dispatch_tui::store::RepoConfigRead::list_repo_paths(&db)
-            .await
-            .contains(&theirs.to_string()),
-        "the other host's row stays"
-    );
-}
-
-// cli.allium: PruneRepoPathsViaCli — kept counts the paths still saved, so a
-// path this host removed stays counted while another host's row of it remains.
-#[tokio::test]
-async fn prune_repo_paths_counts_a_path_another_host_still_saves_as_kept() {
+async fn prune_repo_paths_removes_every_row_of_a_missing_path() {
     let (_dir, db, memory) = shared_store_with_caller();
     let shared = "/dispatch-test-nonexistent-shared-77777";
     seed_repo_path_saved_by(&db, &memory, dispatch_tui::store::MEMORY_HOST_ID, shared).await;
@@ -900,14 +824,13 @@ async fn prune_repo_paths_counts_a_path_another_host_still_saves_as_kept() {
     commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
-    assert!(
-        stdout.contains(&format!("removed: {shared}")),
-        "got: {stdout}"
+    assert_eq!(
+        stdout,
+        format!("removed: {shared}\n1 path(s) removed, 0 kept.\n")
     );
-    assert!(
-        stdout.contains("1 path(s) removed, 1 kept."),
-        "the other host's row still saves the path; got: {stdout}"
-    );
+    assert!(dispatch_tui::store::RepoConfigRead::list_repo_paths(&db)
+        .await
+        .is_empty());
 }
 
 #[tokio::test]
@@ -973,17 +896,14 @@ async fn dispatch_repo_clear_wrap_up_removes_the_mode() {
     assert_eq!(list(&db).await, "/r\n");
 }
 
-/// A path this machine never saved is refused and nothing is written.
+/// An unsaved path is refused and nothing is written.
 #[tokio::test]
-async fn dispatch_repo_clear_wrap_up_refuses_a_path_this_host_never_saved() {
+async fn dispatch_repo_clear_wrap_up_refuses_an_unsaved_path() {
     let (_tmp, db) = in_memory_store().await;
     let err = commands::clear_wrap_up(&db, None, "/typo", &mut Vec::new())
         .await
         .unwrap_err();
-    assert!(
-        err.to_string().contains("this machine has not saved /typo"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("no repo path /typo"), "{err}");
     assert!(db.list_repo_paths().await.is_empty());
 }
 
@@ -1048,11 +968,10 @@ async fn dispatch_repo_set_verify_refused_command_writes_nothing() {
     );
 }
 
-// C3: set-verify on a path only another host saved must not take that row
-// over: this host gets a row of its own and sets the command through it, and
-// the other host keeps its row.
+// C3: set-verify on a path another host saved acts through that row: no
+// second row, and the command is read back from it.
 #[tokio::test]
-async fn dispatch_repo_set_verify_keeps_the_host_of_an_existing_row() {
+async fn dispatch_repo_set_verify_acts_through_a_row_another_host_saved() {
     let (_dir, db, memory) = shared_store_with_caller();
     let theirs = "/home/a/code/only-on-host-a";
     seed_repo_path_saved_by(&db, &memory, "host-a", theirs).await;
@@ -1061,12 +980,6 @@ async fn dispatch_repo_set_verify_keeps_the_host_of_an_existing_row() {
         .await
         .unwrap();
 
-    assert!(
-        dispatch_tui::store::RepoConfigRead::list_repo_paths_saved_by_this_host(&db)
-            .await
-            .contains(&theirs.to_string()),
-        "this host must get its own row, or its feeds and verify reads cannot see the path"
-    );
     assert_eq!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, theirs)
             .await
@@ -1074,28 +987,18 @@ async fn dispatch_repo_set_verify_keeps_the_host_of_an_existing_row() {
             .as_deref(),
         Some("make check")
     );
-    assert_eq!(
-        dispatch_tui::store::RepoConfigRead::list_repo_paths(&db)
-            .await
-            .iter()
-            .filter(|p| p.as_str() == theirs)
-            .count(),
-        1,
-        "the picker lists the path once though two hosts hold it"
-    );
 }
 
-// cli.allium: ClearVerifyRefusesAPathThisHostNeverSaved.
+// cli.allium: ClearVerifyRefusesAnUnsavedPath.
 #[tokio::test]
 async fn dispatch_repo_clear_verify_refuses_an_unknown_path() {
     let (_tmp, db) = in_memory_store().await;
     let mut out = Vec::new();
     let err = commands::clear_verify(&db, None, "/unknown", &mut out)
         .await
-        .expect_err("a path this machine never saved is refused");
+        .expect_err("an unsaved path is refused");
     assert!(
-        err.to_string()
-            .contains("this machine has not saved /unknown"),
+        err.to_string().contains("no repo path /unknown"),
         "got: {err}"
     );
     assert!(out.is_empty(), "nothing is reported as cleared");
@@ -1105,17 +1008,20 @@ async fn dispatch_repo_clear_verify_refuses_an_unknown_path() {
 }
 
 #[tokio::test]
-async fn dispatch_repo_clear_verify_refuses_a_path_only_another_host_saved() {
+async fn dispatch_repo_clear_verify_clears_through_a_row_another_host_saved() {
     let (_dir, db, memory) = shared_store_with_caller();
     let theirs = "/dispatch-test-theirs-clear-77777";
     seed_repo_path_saved_by(&db, &memory, "host-b", theirs).await;
 
-    let err = commands::clear_verify(&db, None, theirs, &mut Vec::new())
+    commands::clear_verify(&db, None, theirs, &mut Vec::new())
         .await
-        .expect_err("another host's path is not this machine's to clear");
-    assert!(
-        err.to_string().contains("this machine has not saved"),
-        "got: {err}"
+        .unwrap();
+
+    assert_eq!(
+        dispatch_tui::store::RepoConfigRead::get_verify_command(&db, theirs)
+            .await
+            .unwrap(),
+        None
     );
 }
 

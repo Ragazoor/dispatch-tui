@@ -6,7 +6,6 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
-pub mod adopt_repo_path_reducer;
 pub mod agent_type;
 pub mod answer_waiting_item_reducer;
 pub mod apply_learning_verdicts_reducer;
@@ -31,7 +30,6 @@ pub mod change_orchestrator_settings_reducer;
 pub mod check_deletable_procedure;
 pub mod claim_dispatch_request_reducer;
 pub mod claim_feed_request_reducer;
-pub mod claim_poll_owner_reducer;
 pub mod claim_session_request_reducer;
 pub mod claim_store_owner_reducer;
 pub mod clear_ready_mark_reducer;
@@ -97,7 +95,6 @@ pub mod orchestrator_log_entry_type;
 pub mod orchestrator_request_dispatch_reducer;
 pub mod orchestrator_turn_completed_reducer;
 pub mod orchestrator_type;
-pub mod override_poll_owner_reducer;
 pub mod own_bookmarks_table;
 pub mod own_epics_table;
 pub mod own_packages_table;
@@ -147,7 +144,6 @@ pub mod report_session_request_done_reducer;
 pub mod report_session_request_failed_reducer;
 pub mod request_dispatch_reducer;
 pub mod request_exit_session_reducer;
-pub mod request_feed_refresh_reducer;
 pub mod request_wrap_up_reducer;
 pub mod resolve_waiting_item_reducer;
 pub mod restart_orchestrator_reducer;
@@ -255,7 +251,6 @@ pub mod work_package_type;
 pub mod workspace_type;
 pub mod write_epic_note_reducer;
 
-pub use adopt_repo_path_reducer::adopt_repo_path;
 pub use agent_type::Agent;
 pub use answer_waiting_item_reducer::answer_waiting_item;
 pub use apply_learning_verdicts_reducer::apply_learning_verdicts;
@@ -280,7 +275,6 @@ pub use change_orchestrator_settings_reducer::change_orchestrator_settings;
 pub use check_deletable_procedure::check_deletable;
 pub use claim_dispatch_request_reducer::claim_dispatch_request;
 pub use claim_feed_request_reducer::claim_feed_request;
-pub use claim_poll_owner_reducer::claim_poll_owner;
 pub use claim_session_request_reducer::claim_session_request;
 pub use claim_store_owner_reducer::claim_store_owner;
 pub use clear_ready_mark_reducer::clear_ready_mark;
@@ -346,7 +340,6 @@ pub use orchestrator_log_entry_type::OrchestratorLogEntry;
 pub use orchestrator_request_dispatch_reducer::orchestrator_request_dispatch;
 pub use orchestrator_turn_completed_reducer::orchestrator_turn_completed;
 pub use orchestrator_type::Orchestrator;
-pub use override_poll_owner_reducer::override_poll_owner;
 pub use own_bookmarks_table::*;
 pub use own_epics_table::*;
 pub use own_packages_table::*;
@@ -396,7 +389,6 @@ pub use report_session_request_done_reducer::report_session_request_done;
 pub use report_session_request_failed_reducer::report_session_request_failed;
 pub use request_dispatch_reducer::request_dispatch;
 pub use request_exit_session_reducer::request_exit_session;
-pub use request_feed_refresh_reducer::request_feed_refresh;
 pub use request_wrap_up_reducer::request_wrap_up;
 pub use resolve_waiting_item_reducer::resolve_waiting_item;
 pub use restart_orchestrator_reducer::restart_orchestrator;
@@ -512,10 +504,6 @@ pub use write_epic_note_reducer::write_epic_note;
 /// to indicate which reducer caused the event.
 
 pub enum Reducer {
-    AdoptRepoPath {
-        path: String,
-        host: String,
-    },
     AnswerWaitingItem {
         id: i64,
         option: i64,
@@ -582,11 +570,6 @@ pub enum Reducer {
     ClaimFeedRequest {
         request_id: i64,
     },
-    ClaimPollOwner {
-        scope: String,
-        scope_id: i64,
-        host: String,
-    },
     ClaimSessionRequest {
         request_id: i64,
     },
@@ -596,7 +579,6 @@ pub enum Reducer {
         actor: String,
     },
     ClearSetting {
-        host: String,
         key: String,
     },
     CloseTask {
@@ -632,7 +614,6 @@ pub enum Reducer {
     },
     DeleteRepoPath {
         path: String,
-        host: String,
     },
     DeleteTask {
         id: i64,
@@ -676,7 +657,6 @@ pub enum Reducer {
         items: Vec<FeedIngestItem>,
         additive: bool,
         created_by: String,
-        host: String,
     },
     LinkWorkPackageItem {
         work_package_id: i64,
@@ -718,11 +698,6 @@ pub enum Reducer {
     },
     OrchestratorTurnCompleted {
         name: String,
-    },
-    OverridePollOwner {
-        scope: String,
-        scope_id: i64,
-        host: String,
     },
     PassOnWaitingItem {
         id: i64,
@@ -876,9 +851,6 @@ pub enum Reducer {
         pr_url: String,
         actor: String,
     },
-    RequestFeedRefresh {
-        epic_id: i64,
-    },
     RequestWrapUp {
         task_id: i64,
         action: String,
@@ -892,11 +864,9 @@ pub enum Reducer {
     SaveRepoPath {
         path: String,
         last_used: String,
-        host: String,
         github_path: String,
     },
     SaveSetting {
-        host: String,
         key: String,
         value: String,
     },
@@ -979,7 +949,6 @@ pub enum Reducer {
     },
     SetDefaultWrapUpMode {
         path: String,
-        host: String,
         mode: String,
     },
     SetDisplayName {
@@ -990,7 +959,6 @@ pub enum Reducer {
         group_by_repo: bool,
     },
     SetManagedFeedSettings {
-        host: String,
         writes: Vec<SettingWrite>,
     },
     SetSchemaVersion {
@@ -1004,7 +972,6 @@ pub enum Reducer {
     },
     SetVerifyCommand {
         path: String,
-        host: String,
         command: String,
     },
     StartBoardOrchestratorSession {
@@ -1092,7 +1059,6 @@ impl __sdk::InModule for Reducer {
 impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
-            Reducer::AdoptRepoPath { .. } => "adopt_repo_path",
             Reducer::AnswerWaitingItem { .. } => "answer_waiting_item",
             Reducer::ApplyLearningVerdicts { .. } => "apply_learning_verdicts",
             Reducer::ArchiveStaleLearnings { .. } => "archive_stale_learnings",
@@ -1110,7 +1076,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::ChangeOrchestratorSettings { .. } => "change_orchestrator_settings",
             Reducer::ClaimDispatchRequest { .. } => "claim_dispatch_request",
             Reducer::ClaimFeedRequest { .. } => "claim_feed_request",
-            Reducer::ClaimPollOwner { .. } => "claim_poll_owner",
             Reducer::ClaimSessionRequest { .. } => "claim_session_request",
             Reducer::ClaimStoreOwner => "claim_store_owner",
             Reducer::ClearReadyMark { .. } => "clear_ready_mark",
@@ -1148,7 +1113,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::OrchestratorCloseTask { .. } => "orchestrator_close_task",
             Reducer::OrchestratorRequestDispatch { .. } => "orchestrator_request_dispatch",
             Reducer::OrchestratorTurnCompleted { .. } => "orchestrator_turn_completed",
-            Reducer::OverridePollOwner { .. } => "override_poll_owner",
             Reducer::PassOnWaitingItem { .. } => "pass_on_waiting_item",
             Reducer::PatchEpic { .. } => "patch_epic",
             Reducer::PatchLearning { .. } => "patch_learning",
@@ -1183,7 +1147,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::ReportSessionRequestFailed { .. } => "report_session_request_failed",
             Reducer::RequestDispatch { .. } => "request_dispatch",
             Reducer::RequestExitSession { .. } => "request_exit_session",
-            Reducer::RequestFeedRefresh { .. } => "request_feed_refresh",
             Reducer::RequestWrapUp { .. } => "request_wrap_up",
             Reducer::ResolveWaitingItem { .. } => "resolve_waiting_item",
             Reducer::RestartOrchestrator { .. } => "restart_orchestrator",
@@ -1246,14 +1209,7 @@ impl __sdk::Reducer for Reducer {
     #[allow(clippy::clone_on_copy)]
     fn args_bsatn(&self) -> Result<Vec<u8>, __sats::bsatn::EncodeError> {
         match self {
-                        Reducer::AdoptRepoPath{
-                path,
-                host,
-}             => __sats::bsatn::to_vec(&adopt_repo_path_reducer::AdoptRepoPathArgs {
-                path: path.clone(),
-                host: host.clone(),
-}),
-            Reducer::AnswerWaitingItem{
+                        Reducer::AnswerWaitingItem{
                 id,
                 option,
                 text,
@@ -1369,15 +1325,6 @@ Reducer::BatchDelete{
 }             => __sats::bsatn::to_vec(&claim_feed_request_reducer::ClaimFeedRequestArgs {
                 request_id: request_id.clone(),
 }),
-            Reducer::ClaimPollOwner{
-                scope,
-                scope_id,
-                host,
-}             => __sats::bsatn::to_vec(&claim_poll_owner_reducer::ClaimPollOwnerArgs {
-                scope: scope.clone(),
-                scope_id: scope_id.clone(),
-                host: host.clone(),
-}),
             Reducer::ClaimSessionRequest{
                 request_id,
 }             => __sats::bsatn::to_vec(&claim_session_request_reducer::ClaimSessionRequestArgs {
@@ -1393,10 +1340,8 @@ Reducer::ClearReadyMark{
                 actor: actor.clone(),
 }),
             Reducer::ClearSetting{
-                host,
                 key,
 }             => __sats::bsatn::to_vec(&clear_setting_reducer::ClearSettingArgs {
-                host: host.clone(),
                 key: key.clone(),
 }),
             Reducer::CloseTask{
@@ -1454,10 +1399,8 @@ Reducer::ClearReadyMark{
 }),
             Reducer::DeleteRepoPath{
                 path,
-                host,
 }             => __sats::bsatn::to_vec(&delete_repo_path_reducer::DeleteRepoPathArgs {
                 path: path.clone(),
-                host: host.clone(),
 }),
             Reducer::DeleteTask{
                 id,
@@ -1529,13 +1472,11 @@ Reducer::FlattenEpic{
                 items,
                 additive,
                 created_by,
-                host,
 }             => __sats::bsatn::to_vec(&ingest_feed_reducer::IngestFeedArgs {
                 epic_id: epic_id.clone(),
                 items: items.clone(),
                 additive: additive.clone(),
                 created_by: created_by.clone(),
-                host: host.clone(),
 }),
             Reducer::LinkWorkPackageItem{
                 work_package_id,
@@ -1609,15 +1550,6 @@ Reducer::OrchestratorCloseTask{
                 name,
 }             => __sats::bsatn::to_vec(&orchestrator_turn_completed_reducer::OrchestratorTurnCompletedArgs {
                 name: name.clone(),
-}),
-            Reducer::OverridePollOwner{
-                scope,
-                scope_id,
-                host,
-}             => __sats::bsatn::to_vec(&override_poll_owner_reducer::OverridePollOwnerArgs {
-                scope: scope.clone(),
-                scope_id: scope_id.clone(),
-                host: host.clone(),
 }),
             Reducer::PassOnWaitingItem{
                 id,
@@ -1891,11 +1823,6 @@ Reducer::RaiseBoardOrchestratorItem{
                 pr_url: pr_url.clone(),
                 actor: actor.clone(),
 }),
-            Reducer::RequestFeedRefresh{
-                epic_id,
-}             => __sats::bsatn::to_vec(&request_feed_refresh_reducer::RequestFeedRefreshArgs {
-                epic_id: epic_id.clone(),
-}),
             Reducer::RequestWrapUp{
                 task_id,
                 action,
@@ -1916,20 +1843,16 @@ Reducer::RaiseBoardOrchestratorItem{
             Reducer::SaveRepoPath{
                 path,
                 last_used,
-                host,
                 github_path,
 }             => __sats::bsatn::to_vec(&save_repo_path_reducer::SaveRepoPathArgs {
                 path: path.clone(),
                 last_used: last_used.clone(),
-                host: host.clone(),
                 github_path: github_path.clone(),
 }),
             Reducer::SaveSetting{
-                host,
                 key,
                 value,
 }             => __sats::bsatn::to_vec(&save_setting_reducer::SaveSettingArgs {
-                host: host.clone(),
                 key: key.clone(),
                 value: value.clone(),
 }),
@@ -2064,11 +1987,9 @@ Reducer::RaiseBoardOrchestratorItem{
 }),
             Reducer::SetDefaultWrapUpMode{
                 path,
-                host,
                 mode,
 }             => __sats::bsatn::to_vec(&set_default_wrap_up_mode_reducer::SetDefaultWrapUpModeArgs {
                 path: path.clone(),
-                host: host.clone(),
                 mode: mode.clone(),
 }),
             Reducer::SetDisplayName{
@@ -2084,10 +2005,8 @@ Reducer::RaiseBoardOrchestratorItem{
                 group_by_repo: group_by_repo.clone(),
 }),
             Reducer::SetManagedFeedSettings{
-                host,
                 writes,
 }             => __sats::bsatn::to_vec(&set_managed_feed_settings_reducer::SetManagedFeedSettingsArgs {
-                host: host.clone(),
                 writes: writes.clone(),
 }),
             Reducer::SetSchemaVersion{
@@ -2108,11 +2027,9 @@ Reducer::RaiseBoardOrchestratorItem{
 }),
             Reducer::SetVerifyCommand{
                 path,
-                host,
                 command,
 }             => __sats::bsatn::to_vec(&set_verify_command_reducer::SetVerifyCommandArgs {
                 path: path.clone(),
-                host: host.clone(),
                 command: command.clone(),
 }),
             Reducer::StartBoardOrchestratorSession{

@@ -131,8 +131,7 @@ rule TestBoardReadsShareTheHandlesRows {
         -- the handle pushes its resulting rows into the same
         -- sync::rows::SharedRows a real board's Store reads, the rows a
         -- production board would receive from a subscription after the same
-        -- call. So a write is visible to the board reads at once, PollOwner
-        -- claims are real rather than always "unclaimed", and every
+        -- call. So a write is visible to the board reads at once, and every
         -- downstream read and decode runs unchanged (sync.allium says what
         -- those reads mean in production). There is no SQLite-backed
         -- BoardReads.

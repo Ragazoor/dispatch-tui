@@ -9,7 +9,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct SaveRepoPathArgs {
     pub path: String,
     pub last_used: String,
-    pub host: String,
     pub github_path: String,
 }
 
@@ -18,7 +17,6 @@ impl From<SaveRepoPathArgs> for super::Reducer {
         Self::SaveRepoPath {
             path: args.path,
             last_used: args.last_used,
-            host: args.host,
             github_path: args.github_path,
         }
     }
@@ -43,10 +41,9 @@ pub trait save_repo_path {
         &self,
         path: String,
         last_used: String,
-        host: String,
         github_path: String,
     ) -> __sdk::Result<()> {
-        self.save_repo_path_then(path, last_used, host, github_path, |_, _| {})
+        self.save_repo_path_then(path, last_used, github_path, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `save_repo_path` to run as soon as possible,
@@ -59,7 +56,6 @@ pub trait save_repo_path {
         &self,
         path: String,
         last_used: String,
-        host: String,
         github_path: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -73,7 +69,6 @@ impl save_repo_path for super::RemoteReducers {
         &self,
         path: String,
         last_used: String,
-        host: String,
         github_path: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -84,7 +79,6 @@ impl save_repo_path for super::RemoteReducers {
             SaveRepoPathArgs {
                 path,
                 last_used,
-                host,
                 github_path,
             },
             callback,

@@ -38,7 +38,7 @@ pub fn resaved_verify_command(existing: &RepoPath, github_path: &str, repository
 /// Every row of the repository at `path`: each row of that path, and each
 /// sibling of any of them. Every row of the path is asked, not the first one
 /// found, so a row of the path with no GitHub path cannot hide the
-/// repository's other machines. Empty exactly when no row has `path`.
+/// repository's other clones. Empty exactly when no row has `path`.
 pub fn rows_of_the_repository_at<'a>(rows: &'a [RepoPath], path: &str) -> Vec<&'a RepoPath> {
     let named: Vec<&RepoPath> = rows.iter().filter(|r| r.path == path).collect();
     rows.iter()
@@ -72,23 +72,23 @@ pub fn is_sibling(a: &RepoPath, b: &RepoPath) -> bool {
     a.id == b.id || (!a.github_path.is_empty() && a.github_path == b.github_path)
 }
 
-/// Record a repo path for `host`, or touch the row it already has.
-///
-/// A path is one row per `(path, host)`: two machines that both have
-/// `~/Code/api` each own a row, so each one's feed resolves it. `host` takes
-/// the row it already owns; failing that it adopts an unowned row of the path
-/// (saved before hosts were recorded); failing that it inserts. `github_path`
-/// (`org/repo`, `""` when unknown) is stamped when non-empty. A row that has
-/// no verify command, or learns its GitHub path, joins its repository's (see
-/// `resaved_verify_command`).
-/// `adopt_repo_path` is the way to claim an unowned row without touching
-/// `last_used`.
+/// The row a request naming `path` acts through: the lowest-id row of the
+/// path, whatever host it names (`core.allium: SavedRepoPath`). A store
+/// restored from an old dump may hold two rows of one path.
+pub fn row_of_path<'a>(rows: &'a [RepoPath], path: &str) -> Option<&'a RepoPath> {
+    rows.iter().filter(|r| r.path == path).min_by_key(|r| r.id)
+}
+
+/// Record a repo path, or touch the row it already has (`dispatch.allium:
+/// RecordRepoPath`). The row is [`row_of_path`]'s; a new row writes host
+/// `""`. `github_path` (`org/repo`, `""` when unknown) is stamped when
+/// non-empty. A row that has no verify command, or learns its GitHub path,
+/// joins its repository's (see `resaved_verify_command`).
 #[spacetimedb::reducer]
 pub fn save_repo_path(
     ctx: &ReducerContext,
     path: String,
     last_used: String,
-    host: String,
     github_path: String,
 ) -> Result<(), String> {
     if path.trim().is_empty() {
@@ -96,12 +96,7 @@ pub fn save_repo_path(
     }
     // One read of the table serves the lookup, the join and the share.
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
-    let own = all
-        .iter()
-        .find(|r| r.path == path && r.host == host)
-        .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-        .cloned();
-    let row = match own {
+    let row = match row_of_path(&all, &path).cloned() {
         Some(existing) => {
             let github_path = if github_path.is_empty() {
                 existing.github_path.clone()
@@ -112,7 +107,6 @@ pub fn save_repo_path(
             let verify_command = resaved_verify_command(&existing, &github_path, &repository);
             ctx.db.repo_paths().id().update(RepoPath {
                 last_used,
-                host,
                 github_path,
                 verify_command,
                 ..existing
@@ -125,7 +119,7 @@ pub fn save_repo_path(
                 path,
                 last_used,
                 verify_command,
-                host,
+                host: String::new(),
                 github_path,
                 default_wrap_up_mode: String::new(),
             })
@@ -141,68 +135,19 @@ pub fn save_repo_path(
     Ok(())
 }
 
-/// Claim a row no host owns for `host`, keeping its verify command and
-/// `last_used`.
-///
-/// Stamps only when the stored host is empty: a row another host owns, or no
-/// row at all, is left as it is (not an error: a stale view is no reason to
-/// fail a prune).
+/// Forget a repo path: every row of it goes, with its verify command; sibling
+/// rows keep theirs. A path with no row is not an error (a stale view).
 #[spacetimedb::reducer]
-pub fn adopt_repo_path(ctx: &ReducerContext, path: String, host: String) -> Result<(), String> {
-    if host.is_empty() {
-        return Err("host is empty".into());
-    }
-    // `host` may already own a row of this path; a second would break the
-    // one-row-per-(path, host) rule, so that case drops the unowned row.
-    let owns = ctx
-        .db
-        .repo_paths()
-        .iter()
-        .any(|r| r.path == path && r.host == host);
-    if let Some(existing) = ctx
-        .db
-        .repo_paths()
-        .iter()
-        .find(|r| r.path == path && r.host.is_empty())
-    {
-        if owns {
-            ctx.db.repo_paths().id().delete(existing.id);
-        } else {
-            ctx.db
-                .repo_paths()
-                .id()
-                .update(RepoPath { host, ..existing });
-        }
-    }
-    Ok(())
-}
-
-/// Remove `host`'s row of a repo path, or an unowned one.
-///
-/// A path only another host has is refused, naming that host: the caller asked
-/// to forget something this host does not own, and silently doing nothing made
-/// the row come back on reload. A path nobody has is not an error (a stale
-/// view). The row's verify command goes with it; sibling rows keep theirs.
-#[spacetimedb::reducer]
-pub fn delete_repo_path(ctx: &ReducerContext, path: String, host: String) -> Result<(), String> {
-    let rows: Vec<RepoPath> = ctx
+pub fn delete_repo_path(ctx: &ReducerContext, path: String) -> Result<(), String> {
+    let ids: Vec<i64> = ctx
         .db
         .repo_paths()
         .iter()
         .filter(|r| r.path == path)
+        .map(|r| r.id)
         .collect();
-    let mine: Vec<&RepoPath> = rows
-        .iter()
-        .filter(|r| r.host == host || r.host.is_empty())
-        .collect();
-    if mine.is_empty() {
-        return match rows.first() {
-            Some(other) => Err(format!("repo path {path} is owned by host {}", other.host)),
-            None => Ok(()),
-        };
-    }
-    for row in mine {
-        ctx.db.repo_paths().id().delete(row.id);
+    for id in ids {
+        ctx.db.repo_paths().id().delete(id);
     }
     Ok(())
 }
@@ -248,29 +193,20 @@ pub fn unify_repo_verify_commands(ctx: &ReducerContext) {
     }
 }
 
-/// Set or clear a repo's verify command, acting through `host`'s row.
+/// Set or clear a repo's verify command, acting through [`row_of_path`].
 ///
 /// `""` clears it. Newlines are refused here rather than at the caller, because
 /// this is the one place every caller passes through — the command is run as a
-/// single shell line, and a second line would run unannounced. The caller must
-/// own `host`. The row is `host`'s own row of `path`, else an unowned one; a
-/// row only another host has is not reachable, so two machines holding
-/// different repositories at one path cannot set each other's command. The
-/// command then goes to every row of that row's repository.
+/// single shell line, and a second line would run unannounced. The command
+/// goes to every row of that row's repository.
 #[spacetimedb::reducer]
-pub fn set_verify_command(
-    ctx: &ReducerContext,
-    path: String,
-    host: String,
-    command: String,
-) -> Result<(), String> {
+pub fn set_verify_command(ctx: &ReducerContext, path: String, command: String) -> Result<(), String> {
     if command.contains('\n') || command.contains('\r') {
         return Err("verify command must be a single line; chain steps with && or ;".into());
     }
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
-    // The command belongs to the repository: every row that is the same one,
-    // whatever host owns it.
-    for row in repository_acted_through(&all, &path, &host)? {
+    // The command belongs to the repository: every row that is the same one.
+    for row in repository_acted_through(&all, &path)? {
         ctx.db.repo_paths().id().update(RepoPath {
             verify_command: command.clone(),
             ..row.clone()
@@ -279,21 +215,11 @@ pub fn set_verify_command(
     Ok(())
 }
 
-/// The rows of the repository `host` acts on through `path`: its own row of
-/// the path, else an unowned one, and every row of that row's repository. A
-/// path only another host has is refused, so two machines holding different
-/// repositories at one path cannot set each other's settings.
-pub fn repository_acted_through<'a>(
-    all: &'a [RepoPath],
-    path: &str,
-    host: &str,
-) -> Result<Vec<&'a RepoPath>, String> {
-    let Some(named) = all
-        .iter()
-        .find(|r| r.path == path && r.host == host)
-        .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-    else {
-        return Err(format!("no repo path {path} for host {host}"));
+/// The rows of the repository a request naming `path` acts on: those of
+/// [`row_of_path`]'s repository. A path with no row is refused.
+pub fn repository_acted_through<'a>(all: &'a [RepoPath], path: &str) -> Result<Vec<&'a RepoPath>, String> {
+    let Some(named) = row_of_path(all, path) else {
+        return Err(format!("no repo path {path}"));
     };
     Ok(rows_of_the_repository_of(all, named))
 }
@@ -336,19 +262,13 @@ pub fn validate_default_wrap_up_mode(mode: &str) -> Result<(), String> {
     }
 }
 
-/// Set (or, with `""`, clear) the default wrap-up mode of the repository
-/// `host`'s row of `path` belongs to. Reaches its rows as
-/// [`set_verify_command`] does, with the same authority.
+/// Set (or, with `""`, clear) the default wrap-up mode of the repository at
+/// `path`. Reaches its rows as [`set_verify_command`] does.
 #[spacetimedb::reducer]
-pub fn set_default_wrap_up_mode(
-    ctx: &ReducerContext,
-    path: String,
-    host: String,
-    mode: String,
-) -> Result<(), String> {
+pub fn set_default_wrap_up_mode(ctx: &ReducerContext, path: String, mode: String) -> Result<(), String> {
     validate_default_wrap_up_mode(&mode)?;
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
-    for row in repository_acted_through(&all, &path, &host)? {
+    for row in repository_acted_through(&all, &path)? {
         ctx.db.repo_paths().id().update(RepoPath {
             default_wrap_up_mode: mode.clone(),
             ..row.clone()
@@ -416,14 +336,11 @@ pub fn base_branches_beyond_cap<R: std::borrow::Borrow<RepoBaseBranch>>(
 
 // -- Settings (Phase 9) -------------------------------------------------------
 
-/// The derived key of a setting row. Must agree character for
-/// character with the SQLite side's equivalent, the same requirement
-/// `subscription_id` below states for `Subscription`. `pub` (like
-/// `subscription_id`) so `MemoryReducerCaller` (`src/sync/memory_caller.rs`)
-/// calls this directly rather than re-deriving it, per
-/// `spacetime-memory-store.allium`'s `ReducerConformance` guidance.
-pub fn host_scoped_id(host: &str, key: &str) -> String {
-    format!("{host}/{key}")
+/// The id of a setting row a save creates (`settings.allium:
+/// SettingsAreStoredByKey`). Rows saved before keep their `"{host}/{key}"`
+/// id; a setting is found by `key`, never by id.
+pub fn new_setting_id(key: &str) -> String {
+    format!("/{key}")
 }
 
 /// Setting keys that name a host's identity or credential. They live in the
@@ -431,38 +348,72 @@ pub fn host_scoped_id(host: &str, key: &str) -> String {
 pub const IDENTITY_SETTING_KEYS: [&str; 4] =
     ["host_id", "host_label", "user_identity", "user_identity_token"];
 
-#[spacetimedb::reducer]
-pub fn save_setting(
-    ctx: &ReducerContext,
-    host: String,
+/// What a save of `key` writes: the lowest-id row of the key with the new
+/// value, or a new row, and the ids of the key's other rows, which go
+/// (`core.allium: SettingIsUniquePerKey`).
+pub fn setting_save<'a>(
+    rows: impl IntoIterator<Item = &'a Setting>,
     key: String,
     value: String,
-) -> Result<(), String> {
-    if host.trim().is_empty() {
-        return Err("a host id must not be empty".to_string());
+) -> (Setting, Vec<String>) {
+    let mut of_key: Vec<&Setting> = rows.into_iter().filter(|s| s.key == key).collect();
+    of_key.sort_by(|a, b| a.id.cmp(&b.id));
+    let stale = of_key.iter().skip(1).map(|s| s.id.clone()).collect();
+    let row = match of_key.first() {
+        Some(existing) => Setting {
+            value,
+            ..(*existing).clone()
+        },
+        None => Setting {
+            id: new_setting_id(&key),
+            host: String::new(),
+            key,
+            value,
+        },
+    };
+    (row, stale)
+}
+
+/// The ids of every row of `key`: what a clear deletes.
+pub fn setting_ids_of<'a>(rows: impl IntoIterator<Item = &'a Setting>, key: &str) -> Vec<String> {
+    rows.into_iter()
+        .filter(|s| s.key == key)
+        .map(|s| s.id.clone())
+        .collect()
+}
+
+fn write_setting(ctx: &ReducerContext, key: String, value: String) {
+    let (row, stale) = setting_save(&ctx.db.settings().iter().collect::<Vec<_>>(), key, value);
+    for id in stale {
+        ctx.db.settings().id().delete(&id);
     }
+    if ctx.db.settings().id().find(&row.id).is_some() {
+        ctx.db.settings().id().update(row);
+    } else {
+        ctx.db.settings().insert(row);
+    }
+}
+
+fn delete_setting(ctx: &ReducerContext, key: &str) {
+    for id in setting_ids_of(&ctx.db.settings().iter().collect::<Vec<_>>(), key) {
+        ctx.db.settings().id().delete(&id);
+    }
+}
+
+#[spacetimedb::reducer]
+pub fn save_setting(ctx: &ReducerContext, key: String, value: String) -> Result<(), String> {
     if IDENTITY_SETTING_KEYS.contains(&key.as_str()) {
         return Err(format!(
             "{key:?} is a host identity/credential key, not a generic setting"
         ));
     }
-    let id = host_scoped_id(&host, &key);
-    match ctx.db.settings().id().find(&id) {
-        Some(existing) => ctx.db.settings().id().update(Setting { value, ..existing }),
-        None => ctx.db.settings().insert(Setting {
-            id,
-            host,
-            key,
-            value,
-        }),
-    };
+    write_setting(ctx, key, value);
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn clear_setting(ctx: &ReducerContext, host: String, key: String) -> Result<(), String> {
-    let id = host_scoped_id(&host, &key);
-    ctx.db.settings().id().delete(&id);
+pub fn clear_setting(ctx: &ReducerContext, key: String) -> Result<(), String> {
+    delete_setting(ctx, &key);
     Ok(())
 }
 
@@ -511,32 +462,13 @@ pub fn check_managed_feed_writes(writes: &[SettingWrite]) -> Result<(), String> 
 /// calls must not leave one without the other. Every write is judged first
 /// ([`check_managed_feed_writes`]); none lands unless all pass.
 #[spacetimedb::reducer]
-pub fn set_managed_feed_settings(
-    ctx: &ReducerContext,
-    host: String,
-    writes: Vec<SettingWrite>,
-) -> Result<(), String> {
-    if host.trim().is_empty() {
-        return Err("a host id must not be empty".to_string());
-    }
+pub fn set_managed_feed_settings(ctx: &ReducerContext, writes: Vec<SettingWrite>) -> Result<(), String> {
     check_managed_feed_writes(&writes)?;
     for SettingWrite { key, value } in writes {
-        let id = host_scoped_id(&host, &key);
         match value {
-            Some(value) => match ctx.db.settings().id().find(&id) {
-                Some(existing) => ctx.db.settings().id().update(Setting { value, ..existing }),
-                None => ctx.db.settings().insert(Setting {
-                    id,
-                    host: host.clone(),
-                    key,
-                    value,
-                }),
-            },
-            None => {
-                ctx.db.settings().id().delete(&id);
-                continue;
-            }
-        };
+            Some(value) => write_setting(ctx, key, value),
+            None => delete_setting(ctx, &key),
+        }
     }
     Ok(())
 }

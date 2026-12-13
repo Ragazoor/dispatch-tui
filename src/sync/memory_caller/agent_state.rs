@@ -7,14 +7,11 @@ use chrono::{DateTime, Utc};
 
 use dispatch_spacetime_module as module;
 
-use crate::models::{NotificationWrite, PollScopeId, SubStatus, TaskId};
+use crate::models::{NotificationWrite, SubStatus, TaskId};
 
 use super::super::encode;
 use super::super::writes::{DrainReadBack, ReducerOutcome};
-use super::{
-    MemoryReducerCaller, Tables, ACTIVE, AWAITING_REVIEW, NEEDS_INPUT, POLL_SCOPE_TASK, REVIEW,
-    RUNNING,
-};
+use super::{MemoryReducerCaller, Tables, ACTIVE, AWAITING_REVIEW, NEEDS_INPUT, REVIEW, RUNNING};
 
 impl MemoryReducerCaller {
     /// Delete every `task_subagents` row for `task_id`. Learnings are not
@@ -157,47 +154,6 @@ impl MemoryReducerCaller {
                 is_review: t.status == REVIEW,
             },
             None => DrainReadBack::default(),
-        }
-    }
-
-    /// Find-or-create-or-reassign a [`module::PollOwner`] row for
-    /// `(scope, scope_id)`. Mirrors the module's `write_poll_owner_row`.
-    pub(super) fn write_poll_owner_row(
-        &self,
-        tables: &mut Tables,
-        scope: &str,
-        scope_id: i64,
-        host: String,
-        force: bool,
-    ) {
-        let existing = tables
-            .poll_owners
-            .values()
-            .find(|p| p.scope_id == scope_id && p.scope == scope)
-            .cloned();
-        match existing {
-            Some(row) if force => {
-                let updated = module::PollOwner {
-                    host,
-                    claimed_at: self.now(),
-                    ..row
-                };
-                tables.poll_owners.insert(updated.id, updated.clone());
-                self.rows.upsert_poll_owner(&updated.mirror());
-            }
-            Some(_) => {}
-            None => {
-                let id = Self::assign_id(0, &mut tables.next_poll_owner_id);
-                let row = module::PollOwner {
-                    id,
-                    scope: scope.to_string(),
-                    scope_id,
-                    host,
-                    claimed_at: self.now(),
-                };
-                tables.poll_owners.insert(id, row.clone());
-                self.rows.upsert_poll_owner(&row.mirror());
-            }
         }
     }
 
@@ -606,51 +562,6 @@ impl MemoryReducerCaller {
             Ok(()) => Ok(ReducerOutcome::Applied(vec![])),
             Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
-    }
-
-    /// Mirrors the module's `require_claimable_scope`: the scope exists.
-    fn require_claimable_scope(
-        &self,
-        tables: &Tables,
-        scope: &str,
-        scope_id: i64,
-    ) -> Result<(), String> {
-        if scope == POLL_SCOPE_TASK {
-            return if tables.tasks.contains_key(&scope_id) {
-                Ok(())
-            } else {
-                Err(format!("task {scope_id} does not exist"))
-            };
-        }
-        tables.require_epic(scope_id).map(|_| ())
-    }
-
-    pub(super) fn apply_claim_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        let (scope, scope_id) = target.wire();
-        let mut tables = self.lock();
-        if let Err(why) = self.require_claimable_scope(&tables, scope, scope_id) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        self.write_poll_owner_row(&mut tables, scope, scope_id, host, false);
-        Ok(ReducerOutcome::Applied(vec![]))
-    }
-
-    pub(super) fn apply_override_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        let (scope, scope_id) = target.wire();
-        let mut tables = self.lock();
-        if let Err(why) = self.require_claimable_scope(&tables, scope, scope_id) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        self.write_poll_owner_row(&mut tables, scope, scope_id, host, true);
-        Ok(ReducerOutcome::Applied(vec![]))
     }
 
     /// No recalculation: `sub_status` is derived board state, not a

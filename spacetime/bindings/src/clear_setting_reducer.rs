@@ -7,16 +7,12 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct ClearSettingArgs {
-    pub host: String,
     pub key: String,
 }
 
 impl From<ClearSettingArgs> for super::Reducer {
     fn from(args: ClearSettingArgs) -> Self {
-        Self::ClearSetting {
-            host: args.host,
-            key: args.key,
-        }
+        Self::ClearSetting { key: args.key }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait clear_setting {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`clear_setting:clear_setting_then`] to run a callback after the reducer completes.
-    fn clear_setting(&self, host: String, key: String) -> __sdk::Result<()> {
-        self.clear_setting_then(host, key, |_, _| {})
+    fn clear_setting(&self, key: String) -> __sdk::Result<()> {
+        self.clear_setting_then(key, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `clear_setting` to run as soon as possible,
@@ -47,7 +43,6 @@ pub trait clear_setting {
     ///  and its status can be observed with the `callback`.
     fn clear_setting_then(
         &self,
-        host: String,
         key: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +54,6 @@ pub trait clear_setting {
 impl clear_setting for super::RemoteReducers {
     fn clear_setting_then(
         &self,
-        host: String,
         key: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -67,6 +61,6 @@ impl clear_setting for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(ClearSettingArgs { host, key }, callback)
+            .invoke_reducer_with_callback(ClearSettingArgs { key }, callback)
     }
 }

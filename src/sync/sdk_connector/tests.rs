@@ -544,17 +544,11 @@ mod unconnected {
         );
         refused(
             "delete_repo_path",
-            caller
-                .delete_repo_path("/repo".into(), "h".into())
-                .await
-                .unwrap_err(),
+            caller.delete_repo_path("/repo".into()).await.unwrap_err(),
         );
         refused(
             "clear_setting",
-            caller
-                .clear_setting(host(), "key".into())
-                .await
-                .unwrap_err(),
+            caller.clear_setting("key".into()).await.unwrap_err(),
         );
         refused(
             "create_learning",

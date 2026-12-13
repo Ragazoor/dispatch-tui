@@ -189,7 +189,7 @@ impl Store {
             .flatten()
             .unwrap_or_default();
         self.caller
-            .ingest_feed(epic_id, wire_items, additive, created_by, self.host.clone())
+            .ingest_feed(epic_id, wire_items, additive, created_by)
             .await?
             .applied()?;
         let mut below: Vec<EpicId> =

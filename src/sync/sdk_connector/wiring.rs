@@ -17,9 +17,9 @@ use crate::spacetime::bindings::{
     VisibleFeedRequestsTableAccess as _, VisibleHostOrchestrationsTableAccess as _,
     VisibleLearningRetrievalsTableAccess as _, VisibleLearningsTableAccess as _,
     VisibleOrchestratorLogTableAccess as _, VisibleOrchestratorsTableAccess as _,
-    VisiblePollOwnersTableAccess as _, VisibleReadyMarksTableAccess as _,
-    VisibleSessionRequestsTableAccess as _, VisibleTaskChangesTableAccess as _,
-    VisibleWaitingItemsTableAccess as _, VisibleWorkPackageLinksTableAccess as _,
+    VisibleReadyMarksTableAccess as _, VisibleSessionRequestsTableAccess as _,
+    VisibleTaskChangesTableAccess as _, VisibleWaitingItemsTableAccess as _,
+    VisibleWorkPackageLinksTableAccess as _,
 };
 use crate::sync::SharedRows;
 
@@ -230,14 +230,6 @@ fn board_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables) 
 
 /// The remaining views.
 fn shared_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables) {
-    wire_view!(
-        mode,
-        rows,
-        db,
-        visible_poll_owners,
-        upsert_poll_owner,
-        retire_poll_owner
-    );
     wire_view!(
         mode,
         rows,

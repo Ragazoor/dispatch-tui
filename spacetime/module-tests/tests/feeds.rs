@@ -37,7 +37,7 @@ fn ingest(store: &Store, epic: i64, items: Vec<FeedTaskUpsertItem>, created_by: 
     store.register_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| {
-            ingest_feed(ctx, epic, wrapped, false, created_by.into(), HOST_A.into())
+            ingest_feed(ctx, epic, wrapped, false, created_by.into())
         })
         .expect("ingest_feed");
 }
@@ -124,7 +124,12 @@ fn an_item_the_task_rules_refuse_refuses_the_whole_ingest() {
     let store = Store::new();
     let epic = feed_epic(&store, "feed", 0);
     store.register_host_for(HOST_A, "alice");
-    ingest(&store, epic, vec![feed_item("old-1", "absent next", "backlog")], CREATOR);
+    ingest(
+        &store,
+        epic,
+        vec![feed_item("old-1", "absent next", "backlog")],
+        CREATOR,
+    );
     let old = by_external_id(&store, "old-1")[0].id;
     let mut bad = feed_item("bad-1", "bad", "backlog");
     bad.sub_status = "conflict".into();
@@ -137,12 +142,18 @@ fn an_item_the_task_rules_refuse_refuses_the_whole_ingest() {
         .collect();
     let refused = store
         .call("alice", |ctx| {
-            ingest_feed(ctx, epic, items, false, CREATOR.into(), HOST_A.into())
+            ingest_feed(ctx, epic, items, false, CREATOR.into())
         })
         .expect_err("a refused item refuses the ingest");
-    assert!(refused.contains("bad-1"), "the refusal names its item: {refused}");
+    assert!(
+        refused.contains("bad-1"),
+        "the refusal names its item: {refused}"
+    );
     assert!(task_exists(&store, old), "a refused cycle removes no card");
-    assert!(by_external_id(&store, "ok-1").is_empty(), "nothing of the cycle lands");
+    assert!(
+        by_external_id(&store, "ok-1").is_empty(),
+        "nothing of the cycle lands"
+    );
     assert!(by_external_id(&store, "bad-1").is_empty());
 }
 
@@ -152,7 +163,12 @@ fn an_item_the_task_rules_refuse_refuses_the_whole_ingest() {
 fn a_kept_card_moved_back_to_backlog_survives_the_next_absent_cycle() {
     let store = Store::new();
     let epic = feed_epic(&store, "feed", 0);
-    ingest(&store, epic, vec![feed_item("k-1", "kept", "backlog")], CREATOR);
+    ingest(
+        &store,
+        epic,
+        vec![feed_item("k-1", "kept", "backlog")],
+        CREATOR,
+    );
     let id = by_external_id(&store, "k-1")[0].id;
     store
         .call("alice", |ctx| {
@@ -316,13 +332,17 @@ fn an_identical_emission_writes_nothing_on_any_feed_shape() {
         let run = || {
             store
                 .call("alice", |ctx| {
-                    ingest_feed(ctx, epic, emission(), false, CREATOR.into(), HOST_A.into())
+                    ingest_feed(ctx, epic, emission(), false, CREATOR.into())
                 })
                 .expect("ingest_feed");
         };
         run();
         let before = ingest_footprint(&store);
-        assert_eq!(by_external_id(&store, "a").len(), 1, "{shape}: not ingested");
+        assert_eq!(
+            by_external_id(&store, "a").len(),
+            1,
+            "{shape}: not ingested"
+        );
         store.advance_secs(60);
         run();
         assert_eq!(
@@ -360,7 +380,7 @@ fn an_approved_review_in_progress_stays_until_its_pr_leaves() {
         };
         store
             .call("alice", |ctx| {
-                ingest_feed(ctx, epic, items, false, CREATOR.into(), HOST_A.into())
+                ingest_feed(ctx, epic, items, false, CREATOR.into())
             })
             .expect("ingest_feed");
     };
@@ -730,7 +750,11 @@ fn batch_delete_takes_a_selected_epics_unfinished_tasks() {
         })
         .expect("batch_delete");
     assert_eq!(store.db().tasks().iter().count(), 0);
-    assert_eq!(store.db().epics().iter().count(), 1, "only the selected epic goes");
+    assert_eq!(
+        store.db().epics().iter().count(),
+        1,
+        "only the selected epic goes"
+    );
 }
 
 /// `tasks.allium: BatchDelete`'s atomic guarantee: one done task and one undone
@@ -941,8 +965,8 @@ fn a_feed_insert_without_a_mode_takes_its_repositorys_default() {
     store.register_host_for(HOST_A, "alice");
     store
         .call("alice", |ctx| {
-            save_repo_path(ctx, "/repo".into(), "t".into(), HOST_A.into(), String::new())?;
-            set_default_wrap_up_mode(ctx, "/repo".into(), HOST_A.into(), "rebase".into())
+            save_repo_path(ctx, "/repo".into(), "t".into(), String::new())?;
+            set_default_wrap_up_mode(ctx, "/repo".into(), "rebase".into())
         })
         .expect("default");
     let epic = feed_epic(&store, "feed", 0);

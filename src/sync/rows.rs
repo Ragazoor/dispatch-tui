@@ -40,8 +40,8 @@ use tokio::sync::watch;
 
 use crate::models::{
     Agent, AgentId, DispatchRequest, DispatchRequestId, Epic, EpicId, FeedRequest, Learning,
-    LearningFilter, LearningId, LearningRetrieval, PollScopeId, SessionRequest, SessionRequestId,
-    Task, TaskId, WorkPackage, WorkPackageId, WorkPackageLink,
+    LearningFilter, LearningId, LearningRetrieval, SessionRequest, SessionRequestId, Task, TaskId,
+    WorkPackage, WorkPackageId, WorkPackageLink,
 };
 use crate::spacetime::bindings;
 
@@ -80,20 +80,6 @@ pub struct HostRow {
     pub id: String,
     pub label: Option<String>,
     pub owner: Option<String>,
-}
-
-/// One `poll_owners` row: which host is allowed to run recurring background
-/// polling for a task or an epic with no natural owner of its own
-/// (`core.allium: PollOwner`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PollOwnerRow {
-    pub id: i64,
-    /// `"task"` or `"epic"` — see `pr-workflow.allium: PollPrStatus` and
-    /// `feeds.allium: FeedTick`, the two consumers.
-    pub scope: String,
-    pub scope_id: i64,
-    /// The owning `Host.id`.
-    pub host: String,
 }
 
 /// What the orchestrator tick reads, from one moment of the rows
@@ -165,14 +151,6 @@ struct Rows {
     unreadable_repo_paths: BTreeMap<i64, bindings::RepoPath>,
     repo_base_branches: BTreeMap<i64, RepoBaseBranchRow>,
     hosts: BTreeMap<String, HostRow>,
-    poll_owners: BTreeMap<i64, PollOwnerRow>,
-    /// The raw row behind each `poll_owners` entry; `retire_poll_owner`
-    /// compares against it (the decoder drops `claimed_at`).
-    raw_poll_owners: BTreeMap<i64, bindings::PollOwner>,
-    /// `(scope, scope_id) -> id`, kept in step with `poll_owners` on every
-    /// insert/remove. `poll_owner()` is read on every `PollPrStatus`/
-    /// `FeedTick` tick and must not degrade to a scan as the table grows.
-    poll_owners_by_scope: BTreeMap<(String, i64), i64>,
     /// The knowledge base (Phase 10, task #4914). Arrives through the
     /// `visible_learnings` and `visible_learning_retrievals` views, so the
     /// store has already narrowed it to what this person may see; the only
@@ -469,7 +447,6 @@ impl Rows {
             && self.unreadable_repo_paths.is_empty()
             && self.repo_base_branches.is_empty()
             && self.hosts.is_empty()
-            && self.poll_owners.is_empty()
             && self.learnings.is_empty()
             && self.raw_learnings.is_empty()
             && self.learning_retrievals.is_empty()
@@ -762,28 +739,6 @@ impl SharedRows {
 
     pub fn remove_host(&self, id: &str) {
         self.write(|rows| rows.hosts.remove(id).is_some());
-    }
-
-    pub fn upsert_poll_owner(&self, row: &bindings::PollOwner) {
-        let value = decode::poll_owner(row);
-        self.write(|rows| {
-            rows.poll_owners_by_scope
-                .insert((value.scope.clone(), value.scope_id), value.id);
-            rows.raw_poll_owners.insert(value.id, row.clone());
-            rows.poll_owners.insert(value.id, value);
-            true
-        });
-    }
-
-    pub fn remove_poll_owner(&self, id: i64) {
-        self.write(|rows| match rows.poll_owners.remove(&id) {
-            Some(row) => {
-                rows.raw_poll_owners.remove(&id);
-                rows.poll_owners_by_scope.remove(&(row.scope, row.scope_id));
-                true
-            }
-            None => false,
-        })
     }
 
     pub fn upsert_learning(&self, row: &bindings::Learning) {
@@ -1457,19 +1412,6 @@ impl SharedRows {
         });
     }
 
-    pub fn retire_poll_owner(&self, old: &bindings::PollOwner) {
-        let decoded = decode::poll_owner(old);
-        self.write(|rows| {
-            let held = remove_if_held(&mut rows.raw_poll_owners, &old.id, old);
-            if held {
-                rows.poll_owners.remove(&old.id);
-                rows.poll_owners_by_scope
-                    .remove(&(decoded.scope.clone(), decoded.scope_id));
-            }
-            held
-        });
-    }
-
     pub fn retire_learning(&self, old: &bindings::Learning) {
         if decode::learning(old).is_err() {
             self.write(|rows| rows.retire_unreadable(row_kind::LEARNING, old.id, old));
@@ -1919,18 +1861,6 @@ impl SharedRows {
         self.read(|rows| rows.hosts.get(host_id).and_then(|h| h.owner.clone()))
     }
 
-    /// The `PollOwner` row for `(scope, scope_id)`, or `None` if unclaimed.
-    /// `core.allium: PollOwner`.
-    pub fn poll_owner(&self, target: PollScopeId) -> Option<PollOwnerRow> {
-        let (scope, scope_id) = target.wire();
-        self.read(|rows| {
-            let id = rows
-                .poll_owners_by_scope
-                .get(&(scope.to_string(), scope_id))?;
-            rows.poll_owners.get(id).cloned()
-        })
-    }
-
     /// One dispatch request row by id; an error when it is unreadable.
     pub fn dispatch_request(
         &self,
@@ -2010,7 +1940,8 @@ impl SharedRows {
         self.read(|rows| {
             let mut out: Vec<&RepoPathRow> = rows.repo_paths.values().collect();
             out.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(a.id.cmp(&b.id)));
-            // One row per (path, host): a path several hosts saved is listed once.
+            // A store restored from an old dump may hold two rows of one path:
+            // it is listed once.
             let mut seen = std::collections::HashSet::new();
             out.into_iter()
                 .filter(|row| seen.insert(row.path.as_str()))
@@ -2019,62 +1950,15 @@ impl SharedRows {
         })
     }
 
-    /// The paths `host` saved, in [`Self::repo_paths`]'s order. A row with no
-    /// recorded host belongs to no one, so it is in nobody's list; see
-    /// [`Self::repo_paths_unowned`].
-    pub fn repo_paths_saved_by(&self, host: &str) -> Vec<String> {
-        self.read(|rows| {
-            let mut out: Vec<&RepoPathRow> = rows
-                .repo_paths
-                .values()
-                .filter(|row| !row.host.is_empty() && row.host == host)
-                .collect();
-            out.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(a.id.cmp(&b.id)));
-            out.into_iter().map(|row| row.path.clone()).collect()
-        })
-    }
-
-    /// The paths `host` saved whose row has no GitHub path yet: rows saved
-    /// before the board stamped one. Unordered.
-    pub fn repo_paths_saved_by_without_github(&self, host: &str) -> Vec<String> {
+    /// The paths whose row has no GitHub path yet: rows saved before the board
+    /// stamped one. Unordered.
+    pub fn repo_paths_without_github(&self) -> Vec<String> {
         self.read(|rows| {
             rows.repo_paths
                 .values()
-                .filter(|row| {
-                    !row.host.is_empty() && row.host == host && row.github_path.is_empty()
-                })
+                .filter(|row| row.github_path.is_empty())
                 .map(|row| row.path.clone())
                 .collect()
-        })
-    }
-
-    /// The distinct paths that have a row `host` does not own: another
-    /// host's, or one saved before rows carried a host. Unordered.
-    pub fn repo_paths_saved_by_others(&self, host: &str) -> Vec<String> {
-        self.read(|rows| {
-            let mut out: Vec<String> = rows
-                .repo_paths
-                .values()
-                .filter(|row| row.host != host)
-                .map(|row| row.path.clone())
-                .collect();
-            out.sort();
-            out.dedup();
-            out
-        })
-    }
-
-    /// The paths saved before rows carried a host, in [`Self::repo_paths`]'s
-    /// order. No host owns them; every host's prune may judge them.
-    pub fn repo_paths_unowned(&self) -> Vec<String> {
-        self.read(|rows| {
-            let mut out: Vec<&RepoPathRow> = rows
-                .repo_paths
-                .values()
-                .filter(|row| row.host.is_empty())
-                .collect();
-            out.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(a.id.cmp(&b.id)));
-            out.into_iter().map(|row| row.path.clone()).collect()
         })
     }
 
@@ -2126,30 +2010,34 @@ impl SharedRows {
         })
     }
 
-    /// The verify command stored on `host`'s `repo_paths` row of `path`, else
-    /// on an unowned row of it (saved before hosts were recorded), if any. A
-    /// row only another host has is not read: two machines may hold different
-    /// repositories at one path. Mirrors the module's `set_verify_command`.
-    /// An error when the row it would read is one the board cannot decode.
-    pub fn verify_command(&self, path: &str, host: &str) -> anyhow::Result<Option<String>> {
+    /// The verify command stored on the lowest-id `repo_paths` row of `path`,
+    /// the row the module's `set_verify_command` acts through
+    /// (`config.rs::row_of_path`). An error when that row is one the board
+    /// cannot decode.
+    pub fn verify_command(&self, path: &str) -> anyhow::Result<Option<String>> {
         self.read(|rows| {
-            for owner in [host, ""] {
-                if let Some(row) = rows
-                    .repo_paths
-                    .values()
-                    .find(|row| row.path == path && row.host == owner)
-                {
-                    return Ok(row.verify_command.clone());
-                }
-                if let Some(raw) = rows
-                    .unreadable_repo_paths
-                    .values()
-                    .find(|row| row.path == path && row.host == owner)
-                {
+            let read = rows
+                .repo_paths
+                .values()
+                .filter(|row| row.path == path)
+                .min_by_key(|row| row.id);
+            let unreadable = rows
+                .unreadable_repo_paths
+                .values()
+                .filter(|row| row.path == path)
+                .min_by_key(|row| row.id);
+            match (read, unreadable) {
+                (Some(row), Some(raw)) if raw.id < row.id => {
                     rows.unreadable_error(row_kind::REPO_PATH, raw.id)?;
+                    Ok(None)
                 }
+                (Some(row), _) => Ok(row.verify_command.clone()),
+                (None, Some(raw)) => {
+                    rows.unreadable_error(row_kind::REPO_PATH, raw.id)?;
+                    Ok(None)
+                }
+                (None, None) => Ok(None),
             }
-            Ok(None)
         })
     }
 

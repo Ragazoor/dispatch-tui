@@ -2416,7 +2416,7 @@ rule SetDefaultWrapUpModeViaMcp {
     -- mode is one of core/WrapUpMode's literals; any other string is
     -- refused with JSON-RPC -32602 (invalid params) before the store is
     -- called. Omitted or null clears the default.
-    requires: saved_on_this_host(repo_path)
+    requires: is_saved(repo_path)
 
     ensures: core/SavedRepoPath.default_wrap_up_mode_set(
         path: repo_path,
@@ -2426,10 +2426,10 @@ rule SetDefaultWrapUpModeViaMcp {
     @guidance
         -- `default-wrap-up-mode_set` sets or clears the repository's default
         -- wrap-up mode (core/SavedRepoPath.default_wrap_up_mode). The store
-        -- acts through this host's row of the path, else an unowned one, and
-        -- writes every row of that row's repository, as set_verify_command
-        -- does. A path this host has no row of is refused with the store's
-        -- reason ("no repo path ..."): the tool does not save a path.
+        -- acts through the lowest-id row of the path and writes every row of
+        -- that row's repository, as set_verify_command does. A path with no
+        -- row is refused with the store's reason ("no repo path <path>"): the
+        -- tool does not save a path.
         --
         -- The reply names the path and the mode set, or says it was cleared,
         -- and says that it applies to tasks created from now on: existing
@@ -2439,8 +2439,8 @@ rule SetDefaultWrapUpModeViaMcp {
         -- `dispatch repo list` shows the default per path.
         --
         -- == Black boxes ==
-        -- saved_on_this_host(path) is whether this host has a row of the
-        -- path: its own, or one no host owns.
+        -- is_saved(path) is whether the path has a row, whatever host the
+        -- row names.
 }
 
 rule SetVerifyCommandViaMcp {
@@ -2512,7 +2512,7 @@ rule SetReviewCommandViaMcp {
 
     @guidance
         -- idempotent. review-command_set names the command a pr_review task's runbook
-        -- runs (dispatch-prompt.allium: RenderPrReviewRunbook), for this host.
+        -- runs (dispatch-prompt.allium: RenderPrReviewRunbook).
         -- The reply names the command now in effect, either the saved
         -- one or settings/config.default_review_command. A command
         -- containing "\n" or "\r" is rejected at the handler with -32602.

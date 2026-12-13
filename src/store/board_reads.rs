@@ -29,7 +29,7 @@ use async_trait::async_trait;
 use super::{
     DispatchRequestRead, EpicRead, RepoConfigRead, SessionRequestRead, TaskRead, WorkPackageRead,
 };
-use crate::models::{PollScopeId, TaskId};
+use crate::models::TaskId;
 
 /// `sync.allium: board_rows_complete()`, for any holder of a store handle.
 #[async_trait]
@@ -79,12 +79,6 @@ pub trait BoardReads:
     + SessionRequestRead
     + RowsComplete
 {
-    /// The `Host.id` allowed to run recurring background polling for
-    /// `target`, or `None` if unclaimed (`core.allium: PollOwner`). See
-    /// `pr-workflow.allium: PollPrStatus` and `feeds.allium: FeedTick`, the two
-    /// callers.
-    async fn poll_owner(&self, target: PollScopeId) -> Option<String>;
-
     /// A number that changes when the rows do.
     ///
     /// The subscription's generation, read straight from the rows in memory, so

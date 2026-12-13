@@ -429,28 +429,6 @@ fn an_agent_update_in_an_ignored_column_keeps_the_new_row() {
     assert_eq!(rows.agents().len(), 1, "delete first");
 }
 
-/// Y2: a poll claim re-written in `claimed_at` keeps its row.
-#[test]
-fn a_poll_owner_update_in_an_ignored_column_keeps_the_new_row() {
-    let claim = |claimed_at: &str| bindings::PollOwner {
-        id: 3,
-        scope: "epic".into(),
-        scope_id: 5,
-        host: "host-a".into(),
-        claimed_at: claimed_at.into(),
-    };
-    let (old, new) = (claim("2026-11-03 09:00:00"), claim("2026-11-03 10:00:00"));
-    let rows = SharedRows::new();
-    rows.upsert_poll_owner(&old);
-    rows.upsert_poll_owner(&new);
-    rows.retire_poll_owner(&old);
-    assert!(
-        rows.poll_owner(crate::models::PollScopeId::Epic(EpicId(5)))
-            .is_some(),
-        "insert first"
-    );
-}
-
 /// Y4: a second undecodable version must keep the mark, whichever half of the
 /// update arrives first.
 #[test]
@@ -681,26 +659,6 @@ const IGNORED_COLUMN_CASES: &[(&str, fn())] = &[
             |r, x| r.upsert_agent(x),
             |r, x| r.retire_agent(x),
             |r| r.agents().len() == 1,
-        );
-    }),
-    ("poll_owner", || {
-        let claim = |claimed_at: &str| bindings::PollOwner {
-            id: 3,
-            scope: "epic".into(),
-            scope_id: 5,
-            host: "host-a".into(),
-            claimed_at: claimed_at.into(),
-        };
-        survives_in_either_order(
-            "poll_owner",
-            claim("2026-11-03 09:00:00"),
-            claim("2026-11-03 10:00:00"),
-            |r, x| r.upsert_poll_owner(x),
-            |r, x| r.retire_poll_owner(x),
-            |r| {
-                r.poll_owner(crate::models::PollScopeId::Epic(EpicId(5)))
-                    .is_some()
-            },
         );
     }),
     ("learning", || {

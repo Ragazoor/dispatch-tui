@@ -60,33 +60,18 @@ fn claim(store: &Store, who: &str, req: i64) -> Result<(), String> {
     store.call(who, |ctx| claim_dispatch_request(ctx, req))
 }
 
-fn report_dispatched(
-    store: &Store,
-    who: &str,
-    req: i64,
-    worktree: &str,
-) -> Result<(), String> {
+fn report_dispatched(store: &Store, who: &str, req: i64, worktree: &str) -> Result<(), String> {
     store.call(who, |ctx| {
-        report_dispatch_provisioned(
-            ctx,
-            req,
-            worktree.into(),
-            "task-1".into(),
-            false,
-        )
+        report_dispatch_provisioned(ctx, req, worktree.into(), "task-1".into(), false)
     })
 }
 
 fn report_failed(store: &Store, who: &str, req: i64) -> Result<(), String> {
-    store.call(who, |ctx| {
-        report_dispatch_failed(ctx, req, "boom".into())
-    })
+    store.call(who, |ctx| report_dispatch_failed(ctx, req, "boom".into()))
 }
 
 fn sweep(store: &Store, who: &str) -> Result<(), String> {
-    store.call(who, |ctx| {
-        fail_interrupted_dispatch_requests(ctx)
-    })
+    store.call(who, |ctx| fail_interrupted_dispatch_requests(ctx))
 }
 
 fn patch(store: &Store, id: i64, patch: TaskPatch) {
@@ -196,19 +181,11 @@ fn claim_then_report_dispatched_records_the_worktree_and_cancels_the_timer() {
     let req = only_request(&store).id;
 
     store
-        .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req)
-        })
+        .call("alice", |ctx| claim_dispatch_request(ctx, req))
         .expect("claim");
     store
         .call("alice", |ctx| {
-            report_dispatch_provisioned(
-                ctx,
-                req,
-                "/wt/1-t".into(),
-                "task-1".into(),
-                false,
-            )
+            report_dispatch_provisioned(ctx, req, "/wt/1-t".into(), "task-1".into(), false)
         })
         .expect("report");
 
@@ -225,9 +202,7 @@ fn a_failed_report_releases_the_bare_claim() {
     request(&store, id).expect("request_dispatch");
     let req = only_request(&store).id;
     store
-        .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req)
-        })
+        .call("alice", |ctx| claim_dispatch_request(ctx, req))
         .expect("claim");
     store
         .call("alice", |ctx| {
@@ -294,9 +269,7 @@ fn the_backstop_leaves_a_request_that_already_finished() {
         .next()
         .expect("the backstop timer row");
     store
-        .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req)
-        })
+        .call("alice", |ctx| claim_dispatch_request(ctx, req))
         .expect("claim");
     store
         .call("alice", |ctx| {
@@ -459,13 +432,7 @@ fn a_dispatched_report_records_the_result_on_the_row_and_the_task() {
     claim(&store, "alice", req).expect("claim");
     store
         .call("alice", |ctx| {
-            report_dispatch_provisioned(
-                ctx,
-                req,
-                "/wt/1-t".into(),
-                "task-1".into(),
-                true,
-            )
+            report_dispatch_provisioned(ctx, req, "/wt/1-t".into(), "task-1".into(), true)
         })
         .expect("report");
 
@@ -668,9 +635,7 @@ fn close_task_fails_the_tasks_open_dispatch_request() {
     let req = only_request(&store).id;
 
     store
-        .call("alice", |ctx| {
-            close_task(ctx, id, "operator".to_string())
-        })
+        .call("alice", |ctx| close_task(ctx, id, "operator".to_string()))
         .expect("close_task");
 
     let row = only_request(&store);
@@ -758,14 +723,7 @@ fn a_feed_ingest_that_keeps_a_claimed_stale_task_fails_its_open_request() {
     };
     let ingest = |items: Vec<FeedIngestItem>| {
         store.call("alice", |ctx| {
-            ingest_feed(
-                ctx,
-                epic,
-                items,
-                false,
-                "test-creator".into(),
-                HOST_A.into(),
-            )
+            ingest_feed(ctx, epic, items, false, "test-creator".into())
         })
     };
     ingest(vec![item]).expect("first ingest");
@@ -780,7 +738,12 @@ fn a_feed_ingest_that_keeps_a_claimed_stale_task_fails_its_open_request() {
 
     ingest(vec![]).expect("second ingest");
 
-    let kept = store.db().tasks().id().find(task).expect("kept, not deleted");
+    let kept = store
+        .db()
+        .tasks()
+        .id()
+        .find(task)
+        .expect("kept, not deleted");
     assert_eq!(kept.status, "done");
     assert!(kept.left_feed);
     let rows: Vec<_> = store.db().dispatch_requests().iter().collect();
@@ -993,7 +956,10 @@ fn moving_to_done_fails_a_waiting_request_and_refuses_a_provisioning_report() {
     let row = request_for(&store, waiting);
     assert_eq!(row.state, DISPATCH_FAILED);
     assert_eq!(row.reason, "task moved to done");
-    assert_eq!(request_for(&store, provisioning).state, DISPATCH_PROVISIONING);
+    assert_eq!(
+        request_for(&store, provisioning).state,
+        DISPATCH_PROVISIONING
+    );
 
     assert!(report_dispatched(&store, "alice", req, "/wt/2-u").is_err());
     let task = store.task(provisioning);

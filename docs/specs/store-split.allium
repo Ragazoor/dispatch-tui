@@ -8,21 +8,21 @@
 --        its lifecycle live here rather than in a domain spec: the dispatch
 --        request (DispatchRequest), the session request for wrap-up,
 --        exit-session and the done-path close (SessionRequest), and the feed
---        request for a refresh or a teardown (FeedRequest). dispatch.allium,
+--        request (FeedRequest), which no rule writes any more. dispatch.allium,
 --        mcp-task-tools.allium, pr-workflow.allium, epics.allium,
 --        tasks.allium, feeds.allium, sync.allium and spacetime-seed.allium
 --        point back here. The module's other data rules live in the spec of
 --        the data they guard: task writes in tasks.allium, epic and
 --        work-package updates in epics.allium and work-packages.allium, PR
---        state in pr-workflow.allium, poll ownership in feeds.allium.
+--        state in pr-workflow.allium, feed ingest in feeds.allium.
 -- Includes: The split rule, the "host work stays thin" rule, the request-row
 --           model for multi-step work, the version gate, the decisions every
 --           request row follows (D1–D12, W1–W13, P1–P5, X1–X6 below), the
 --           dispatch request row and its lifecycle, the session request row
 --           (wrap-up, exit-session and close) and its lifecycle,
 --           task_update's done-path close and its close row, the feed
---           request row (a refresh asked of an epic's poll owner; the
---           teardown kind no rule writes any more) and its lifecycle, the host-scoped setting writes,
+--           request row (no rule writes one any more; a board still serves an
+--           old open teardown row) and its lifecycle, the setting writes by key,
 --           the identities every write takes from the caller
 --           (StoreWriteChecks: IdentitiesAreTheCallers), and the details
 --           still undecided.
@@ -36,8 +36,7 @@
 --           transaction); the rest of wrap-up and PR handling
 --           (pr-workflow.allium);
 --           what a host does to serve a claimed feed request — the feed
---           cycle and the teardown (feeds.allium: ServeFeedRefreshRequest,
---           ServeFeedTeardownRequest);
+--           teardown (feeds.allium: ServeFeedTeardownRequest);
 --           feed execution and routing (feeds.allium, feed-scripts.allium);
 --           what a host does after a PR merge (pr-workflow.allium: PrMerged);
 --           the store's
@@ -427,9 +426,9 @@ enum SessionRequestKind { wrap_up | exit_session | close }
 
 enum SessionRequestState { requested | running | done | failed }
 
--- What a feed request asks for: one feed cycle run by the
--- epic's poll owner, or the release of a removed feed task's worktree and
--- window by the host that holds them.
+-- What a feed request asked for: one feed cycle run by the epic's former
+-- poll owner, or the release of a removed feed task's worktree and window.
+-- No rule writes either kind any more (FeedRequest).
 enum FeedRequestKind { refresh | teardown }
 
 enum FeedRequestState { requested | running | done | failed }
@@ -604,18 +603,22 @@ entity SessionRequest {
 }
 
 -- One request for a host to do feed work, from the moment the
--- module writes it until its host reports it done or failed, and kept
--- afterwards as history until it is pruned (FeedRequestRowsArePruned). Stored as
--- the module's feed_requests table: one table, two kinds. A refresh row asks
--- an epic's poll owner to run one feed cycle (a manual "r" pressed on another
--- host, RequestFeedRefresh). A teardown row asked a host to release a removed
--- feed task's worktree and window; no rule writes one any more, and a board
--- still serves an old open one. An absent optional
+-- module wrote it until its host reported it done or failed. Stored as the
+-- module's feed_requests table: one table, two kinds. No rule writes a row of
+-- either kind any more, and nothing prunes the table, so the rows already
+-- there stay. A refresh row once asked an epic's poll owner to run one feed
+-- cycle; the board no longer serves one, and an old refresh row is left in the
+-- table as it is. A teardown row asked a host to release a removed feed task's
+-- worktree and window; a board still serves an old open one. An absent optional
 -- field below is stored as "" (a row reference as 0) rather than as an
 -- Option; that is storage, not behaviour.
+-- allium check reports this entity unused (entity.unused): no rule here
+-- creates or looks up a row any more, and the checker does not count the
+-- collection walks that still read it (feeds.allium: FeedTick, the claim and
+-- report rules below). Expected.
 entity FeedRequest {
     kind: FeedRequestKind
-    -- A kept column: "" on a refresh row, an id on older rows. Never
+    -- A kept column: "" on the last refresh rows, an id on older rows. Never
     -- compared: the board's subscription delivers every row (sync.allium:
     -- SubscribeToFeedRequests).
     host: core/Host
@@ -656,9 +659,8 @@ entity FeedRequest {
 
     -- NO DEADLINE AND NO BACKSTOP TIMER, unlike DispatchRequest and
     -- SessionRequest. An old open teardown row waits until a board serves
-    -- it: a timer that failed the row would strand its worktree for good. A
-    -- refresh row is bounded instead by the prune
-    -- (config.stale_refresh_request_window, FeedRequestRowsArePruned).
+    -- it: a timer that failed the row would strand its worktree for good. An
+    -- old open refresh row waits for nothing: no rule serves it.
 }
 
 ------------------------------------------------------------
@@ -705,23 +707,16 @@ config {
     session_request_backstop_grace: Duration = 10.seconds
 
     -- How long a finished request row, of any of the three tables, is kept
-    -- for anyone to read before RequestRowsArePruned (dispatch and session
-    -- rows) or FeedRequestRowsArePruned (feed rows) may remove it. Measured
+    -- for anyone to read before RequestRowsArePruned may remove it (dispatch
+    -- and session rows; nothing prunes feed rows, since none is written). Measured
     -- from the row's finished_at, or its requested_at when it never recorded
     -- one. The module's REQUEST_RETENTION_DAYS.
     request_retention: Duration = 14.days
 
-    -- How long a refresh FeedRequest may sit requested before
-    -- FeedRequestRowsArePruned may remove it. A refresh asked of a
-    -- poll owner that has been offline this long is moot: the asker wanted
-    -- fresh data then, not whenever the owner returns. The module's
-    -- STALE_REFRESH_REQUEST_SECS. A teardown row has no such window.
-    stale_refresh_request_window: Duration = 1.hours
-
     -- How long a FeedRequest must have been running, measured from its
     -- claimed_at, before its host may claim it again (HostClaimsFeedRequest).
-    -- A feed command is capped at two minutes and a teardown takes seconds, so
-    -- this is past any live serve: a row still running before it is most
+    -- A teardown takes seconds (and a refresh row, when one was served, ran a
+    -- feed command capped at two minutes), so this is past any live serve: a row still running before it is most
     -- likely being served, possibly by a second board on the same host id,
     -- and a row older than it was left by a board that died. The module's
     -- RECLAIM_RUNNING_FEED_REQUEST_SECS.
@@ -1619,7 +1614,7 @@ rule RequestRowsArePruned {
         -- of their own to keep alive. It sweeps the dispatch_requests and
         -- session_requests tables, for every task and every host, not only
         -- the requesting task's rows. feed_requests has its own sweep
-        -- (FeedRequestRowsArePruned), run by the feed writers.
+        -- (none: no rule writes a feed request row, so none is pruned).
         --
         -- OPEN ROWS ARE NEVER PRUNED, whatever their age; their timers finish
         -- them first.
@@ -1641,83 +1636,11 @@ rule RequestRowsArePruned {
         -- Implementation: spacetime/module/src/request_retention.rs::prune_terminal_requests.
 }
 
-rule FeedRequestRowsArePruned {
-    when: PruneFeedRequestRows(at)
-
-    let cutoff = at - config.request_retention
-
-    -- A finished feed request goes on age alone, as a close row does. An
-    -- open one is kept, except a refresh row still requested past
-    -- config.stale_refresh_request_window. An open teardown row is never
-    -- pruned, whatever its age.
-    ensures:
-        for request in FeedRequests:
-            if (not request.is_open
-                    and (request.finished_at ?? request.requested_at) < cutoff)
-               or (request.kind = refresh and request.state = requested
-                   and request.requested_at < at - config.stale_refresh_request_window):
-                not exists request
-
-    @guidance
-        -- Emitted by the one feed writer, RequestFeedRefresh, before the new
-        -- row is written. It sweeps feed_requests for every epic and every
-        -- host. The dispatch and
-        -- wrap-up writes do not run it (an open question below).
-        --
-        -- A FeedRequest has no timer, so the open-row rule bends once: a
-        -- refresh its poll owner never picked up is stale after
-        -- config.stale_refresh_request_window. A running refresh row is kept
-        -- (its board may yet report), and an old open teardown row is kept
-        -- until a board serves it.
-        --
-        -- Implementation: spacetime/module/src/feed_request.rs::prune_feed_requests.
-}
-
--- == Feed requests: a refresh asked of the poll owner ==
-
-rule RequestFeedRefresh {
-    when: FeedRefreshRequested(epic)
-
-    -- An epic that does not exist is refused, as is one with no feed command.
-    requires: epic.feed_command != null
-
-    let already_requested = FeedRequests.any(r =>
-        r.kind = refresh and r.epic = epic and r.state = requested)
-
-    ensures:
-        if not already_requested:
-            PruneFeedRequestRows(at: now)
-            FeedRequest.created(
-                kind: refresh,
-                host: "",
-                epic: epic,
-                requested_by: caller(),
-                state: requested,
-                requested_at: now
-            )
-
-    @guidance
-        -- The request_feed_refresh(epic_id) reducer, called by a manual
-        -- "r" on a host that is not the epic's poll owner (feeds.allium:
-        -- ManualFeedTrigger). A refusal names why and writes nothing.
-        --
-        -- IDEMPOTENT while the row waits. A refresh row for the epic is still
-        -- requested: nothing is written and the call succeeds,
-        -- so a second "r" adds nothing the next cycle would not already cover
-        -- (OneRequestedRefreshRequestPerEpic). Once a board has claimed that
-        -- row it read the feed before this ask, so the ask writes a new row
-        -- of its own.
-        --
-        -- No deadline and no timer (FeedRequest). The poll owner serves the
-        -- row on its next poll tick (feeds.allium: ServeFeedRefreshRequest);
-        -- a row it never picks up is pruned once older than
-        -- config.stale_refresh_request_window.
-}
-
 rule HostClaimsFeedRequest {
     when: FeedRequestDelivered(request)
 
-    -- Any open row may be claimed by the caller, whatever host it names.
+    -- Any open row may be claimed by the caller, whatever host it names. The
+    -- board claims only teardown rows; an old refresh row is left alone.
     -- requested, or running: a running row was left by a board that died
     -- mid-serve, and both kinds of work are idempotent, so it is served
     -- again rather than failed. But only once config.feed_request_reclaim_grace
@@ -1749,7 +1672,7 @@ rule HostClaimsFeedRequest {
         -- its worktree for good.
         --
         -- Only an accepted claim lets the board serve the row (feeds.allium:
-        -- ServeFeedRefreshRequest, ServeFeedTeardownRequest). A board whose
+        -- ServeFeedTeardownRequest). A board whose
         -- claim was refused or never reached the store hands the row back, and
         -- offers it again on its next tick, so a transport error does not
         -- drop a request for the life of the board; a running row inside the
@@ -1784,11 +1707,9 @@ rule HostReportsFeedRequestFailed {
 
     @guidance
         -- report_feed_request_failed(id, reason). reason is the
-        -- host's message: the feed cycle's failure, or the teardown's.
-        -- Nothing else in the store changes; a failed refresh leaves the
-        -- epic's tasks as the failed cycle left them (feeds.allium:
-        -- FeedCommandFailure), and a failed teardown leaves what it could not
-        -- remove on disk.
+        -- host's message: the teardown's failure.
+        -- Nothing else in the store changes; a failed teardown leaves
+        -- what it could not remove on disk.
 }
 
 -- == The done-path close: close_task and update_task's close row ==
@@ -1991,44 +1912,57 @@ rule UpdateTaskDoneWritesACloseRow {
         -- route uses patch_task for a status edit.
 }
 
--- == Host-scoped setting writes ==
+-- == Setting writes by key ==
 
-rule SaveSettingForHost {
-    when: settings/SettingSaved(host, key, value)
-
+rule SaveSettingByKey {
+    when: settings/SettingSaved(key, value)
 
     -- The four identity/credential keys are never settings (settings.allium
     -- Excludes): the store refuses them, not only the board.
     requires: key not in settings/config.identity_setting_keys
 
     -- Bound before the ensures, which reads the resulting state.
-    let had_row = exists core/Setting{host: host, key: key}
+    let rows = settings_of_key(key)
+    let kept = lowest_id_setting(key)
 
     ensures:
-        if had_row:
-            core/Setting{host: host, key: key}.value = value
+        if rows.count > 0:
+            kept.value = value
+            for other in rows:
+                if other != kept:
+                    not exists other
         else:
-            core/Setting.created(host: host, key: key, value: value)
+            core/Setting.created(host: "", key: key, value: value)
 
     @guidance
-        -- save_setting. An upsert on (host, key) (settings.allium:
-        -- SaveSetting). The only rule that creates or changes a setting row:
-        -- SetManagedFeedSettingsForHost writes through it.
+        -- save_setting. An upsert on the key alone (settings.allium:
+        -- SaveSetting). It updates the row with that key whatever its id: an
+        -- older row keeps its "{host}/{key}" id and its host. When a restored
+        -- dump holds several rows of the key, the save updates the lowest-id
+        -- one and deletes the others (core.allium: SettingIsUniquePerKey). A
+        -- new row gets the id "/{key}" and host "". The only rule that creates
+        -- or changes a setting row: SetManagedFeedSettingsByKey writes
+        -- through it.
+        --
+        -- == Black boxes ==
+        -- settings_of_key(key) is every core/Setting row whose key is key;
+        -- lowest_id_setting(key) is the one of them with the lowest id (the
+        -- store's primary key, not a field of core/Setting).
 }
 
-rule ClearSettingForHost {
-    when: settings/SettingCleared(host, key)
+rule ClearSettingByKey {
+    when: settings/SettingCleared(key)
 
-
-    ensures: not exists core/Setting{host: host, key: key}
+    ensures: not exists core/Setting{key: key}
 
     @guidance
-        -- clear_setting. A key that was never set is a no-op, not a
-        -- refusal (settings.allium: ClearSetting).
+        -- clear_setting. It deletes every row of the key, whatever its id or
+        -- host. A key that was never set is a no-op, not a refusal
+        -- (settings.allium: ClearSetting).
 }
 
-rule SetManagedFeedSettingsForHost {
-    when: settings/ManagedFeedSettingsWritten(host, writes)
+rule SetManagedFeedSettingsByKey {
+    when: settings/ManagedFeedSettingsWritten(writes)
 
     -- Every write is judged before any lands: a managed-feed key, named
     -- once, and an interval that is a whole number.
@@ -2041,9 +1975,9 @@ rule SetManagedFeedSettingsForHost {
     ensures:
         for write in writes:
             if write.value != null:
-                settings/SettingSaved(host: host, key: write.key, value: write.value)
+                settings/SettingSaved(key: write.key, value: write.value)
             else:
-                settings/SettingCleared(host: host, key: write.key)
+                settings/SettingCleared(key: write.key)
 
     @guidance
         -- set_managed_feed_settings; twin: apply_set_managed_feed_settings.
@@ -2094,19 +2028,6 @@ invariant EveryExitSessionHadAWrapUp {
             and r.wrap_up_request.kind = wrap_up
             and r.wrap_up_request.state = done
             and r.wrap_up_request.task = r.task)
-}
-
--- An epic holds at most one REQUESTED refresh request, for any host.
--- RequestFeedRefresh writes nothing while one waits to be claimed, because
--- the serving board reads the feed after that ask. A running row does not
--- count: its board read the feed before this ask, so the ask needs a cycle of
--- its own.
-invariant OneRequestedRefreshRequestPerEpic {
-    for a in FeedRequests:
-        for b in FeedRequests:
-            a != b and a.kind = refresh and b.kind = refresh
-                and a.epic = b.epic
-                implies not (a.state = requested and b.state = requested)
 }
 
 -- X1: a close row consumed no token, and its action is always done.
@@ -2163,8 +2084,7 @@ invariant CloseRowsCarryNoToken {
 -- The module's request-row reducers. Any store client may call them; each
 -- rule above decides whether the call stands. The
 -- writers are the board's launch paths and the MCP tools
--- (request_dispatch, request_wrap_up, request_exit_session, close_task,
--- request_feed_refresh); the claims and reports come from the board that
+-- (request_dispatch, request_wrap_up, request_exit_session, close_task); the claims and reports come from the board that
 -- serves the row (claim_*, report_*). Rules in other specs that raise one of these
 -- emit it qualified (split/DispatchRequested(...)).
 surface ModuleRequestReducers {
@@ -2175,7 +2095,6 @@ surface ModuleRequestReducers {
         WrapUpRequested(task, action)
         ExitSessionRequested(task, token, action, pr_url?)
         CloseTaskRequested(task)
-        FeedRefreshRequested(epic)
         -- The claims: a host's board claiming a row its subscription
         -- delivered (claim_dispatch_request, claim_session_request,
         -- claim_feed_request).
@@ -2207,8 +2126,6 @@ surface StoreWriteReducers {
 open question "Teardown window left alive by a task delete: DeletingATaskDeletesItsRequestRows removes an exit_session or close row in the same transaction that fails it, so a host whose teardown had not yet run sees the row vanish rather than fail, KillWindowOfFailedExitSession never fires, and the delete's own teardown has no window to kill (the close already cleared it from the task). Should a host also kill the window of a teardown row it saw open and then sees removed, should the delete keep an open teardown row until its host has acted on it, or is a surviving window acceptable in this narrow case (a task deleted within the teardown's budget of its close)?"
 
 open question "Window left alive (W5, W7, W8): an exit_session or close row the backstop fails because its board was closed or hung, or one the restart sweep fails, may leave the agent's tmux window alive on a task that is already Done or Review. The starting board kills the window of a row its own sweep failed (a row failed by deletion is removed with it, a separate open question above). Should a starting board also kill the windows of teardown rows that failed 'timed out' while it was not running (W8 otherwise treats them as history, as D12 does), or is a surviving window acceptable?"
-
-open question "Feed request prune emitters: FeedRequestRowsArePruned runs only from request_feed_refresh, not from request_dispatch or request_wrap_up. A person who never asks for a refresh therefore never prunes finished feed rows. Should every request write sweep all three tables, or is the sweep at the one feed writer acceptable?"
 
 open question "task_update's done path when close_task gets NO ANSWER: the board treats a no-answer like a refusal and the tool replies that the task could NOT be moved to done and is still in its previous status. The close may in fact have landed. A retry is a done -> done re-close (no restamp, no respawn), but for a task with a pr-typed url it writes a second close row and runs gh pr close again. Should the tool settle a no-answer by re-reading the task, as session_exit settles its own no-answer by looking for the row (mcp-task-tools.allium: ExitSessionViaMcp), or is the 'try again' reply acceptable?"
 

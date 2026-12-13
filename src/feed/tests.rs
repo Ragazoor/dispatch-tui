@@ -3,8 +3,7 @@ use std::sync::Arc;
 use super::*;
 use crate::models::{test_tmux_window, TaskStatus, TaskTag, MIN_FEED_INTERVAL_SECS};
 use crate::store::{
-    EpicCrud, EpicPatch, EpicRead, FeedRequestStore, PollOwnershipStore, RepoConfigStore, Store,
-    TaskCrud,
+    EpicCrud, EpicPatch, EpicRead, FeedRequestStore, RepoConfigStore, Store, TaskCrud,
 };
 
 use super::exec::AlwaysFailRunner;
@@ -21,10 +20,7 @@ fn make_runner_with_runner(
 ) -> (FeedRunner, mpsc::UnboundedReceiver<BoardEvent>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let board_reads: Arc<dyn crate::store::BoardReads> = db.clone();
-    (
-        FeedRunner::new(db, tx, runner, board_reads, "test-host".into()),
-        rx,
-    )
+    (FeedRunner::new(db, tx, runner, board_reads), rx)
 }
 
 /// `tick()` hands a slow feed command to a background task; it must not
@@ -47,11 +43,11 @@ async fn tick_does_not_block_event_loop() {
         .expect("tick() must dispatch the feed command, not await it");
 }
 
-/// store-split.allium: FeedRequest, feeds.allium: ServeFeedRefreshRequest. A
-/// refresh another host asked of this poll owner runs one cycle on the next
-/// tick, whatever the interval, and its row ends `done`.
+/// `store-split.allium: FeedRequest`: the tick serves an open teardown row
+/// an older module left, and leaves an open refresh row alone: no poll owner
+/// is asked for a cycle any more.
 #[tokio::test]
-async fn tick_serves_a_refresh_another_host_asked_for() {
+async fn tick_serves_a_teardown_row_but_not_a_refresh_row() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Asked", "", None).await.unwrap();
     db.patch_epic(
@@ -62,52 +58,33 @@ async fn tick_serves_a_refresh_another_host_asked_for() {
     )
     .await
     .unwrap();
-    db.claim_poll_owner(crate::models::PollScopeId::Epic(epic.id))
-        .await
-        .unwrap();
-    db.seed_feed_refresh_request(epic.id, "other-host").await;
-
-    let (mut runner, _rx) = make_runner(db.clone());
-    // The interval has not elapsed, so only the request can start a cycle.
-    runner.last_run.insert(epic.id, Instant::now());
-    runner.tick().await;
-    runner.join_spawned_jobs().await;
-
-    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
-    let rows = db.feed_requests().await;
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].state, crate::models::FeedRequestState::Done);
-
-    // Served once: a second tick does not run it again.
-    runner.tick().await;
-    runner.join_spawned_jobs().await;
-    assert_eq!(db.feed_requests().await.len(), 1);
-}
-
-/// store-split.allium: RequestFeedRefresh writes a refresh with no poll owner
-/// for the asking host; feeds.allium: ServeFeedRefreshRequest runs it.
-#[tokio::test]
-async fn tick_serves_a_refresh_for_an_epic_nobody_polls() {
-    let db = Arc::new(Store::open_in_memory().unwrap());
-    let epic = db.create_epic("Unowned", "", None).await.unwrap();
-    db.patch_epic(
+    let refresh = db.seed_feed_request(epic.id, crate::models::FeedRequestKind::Refresh, "");
+    let teardown = db.seed_feed_request(
         epic.id,
-        &EpicPatch::new().feed_command(Some(
-            r#"echo '[{"external_id":"u1","title":"U","description":"","status":"backlog","tag":"bug"}]'"#,
-        )),
-    )
-    .await
-    .unwrap();
-    db.seed_feed_refresh_request(epic.id, "test-host").await;
+        crate::models::FeedRequestKind::Teardown,
+        "/repo/.worktrees/gone",
+    );
 
     let (mut runner, _rx) = make_runner(db.clone());
     runner.last_run.insert(epic.id, Instant::now());
     runner.tick().await;
     runner.join_spawned_jobs().await;
 
-    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
+    let state_of =
+        |rows: &[crate::models::FeedRequest], id| rows.iter().find(|r| r.id == id).map(|r| r.state);
     let rows = db.feed_requests().await;
-    assert_eq!(rows[0].state, crate::models::FeedRequestState::Done);
+    assert_eq!(
+        state_of(&rows, refresh),
+        Some(crate::models::FeedRequestState::Requested)
+    );
+    assert!(
+        !state_of(&rows, teardown).is_some_and(|s| s.is_open()),
+        "the teardown row was served: {rows:?}"
+    );
+    assert!(
+        db.list_tasks_for_epic(epic.id).await.is_empty(),
+        "the refresh row ran no cycle inside the interval"
+    );
 }
 
 #[tokio::test]
@@ -136,9 +113,9 @@ async fn tick_background_task_upserts_tasks() {
 }
 
 /// store-split.allium D11: no host compares the command's setter with its
-/// owner, so this host claims and runs a command somebody else set.
+/// owner, so the board runs a command somebody else set.
 #[tokio::test]
-async fn tick_claims_and_runs_a_command_another_person_set() {
+async fn tick_runs_a_command_another_person_set() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Theirs", "", None).await.unwrap();
     db.patch_epic(
@@ -156,14 +133,6 @@ async fn tick_claims_and_runs_a_command_another_person_set() {
     runner.join_spawned_jobs().await;
 
     assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
-    let board: Arc<dyn crate::store::BoardReads> = db.clone();
-    assert_eq!(
-        board
-            .poll_owner(crate::models::PollScopeId::Epic(epic.id))
-            .await
-            .as_deref(),
-        Some(crate::store::HostStore::host_id(&*db))
-    );
 }
 
 #[tokio::test]
@@ -1339,7 +1308,6 @@ async fn start_background_task_eventually_runs_feed_command() {
         tx,
         proc_runner,
         board_reads,
-        "test-host".into(),
     );
     runner.start();
 
@@ -2365,16 +2333,12 @@ async fn a_teardown_whose_serve_panicked_is_handed_back() {
     db.patch_epic(epic.id, &EpicPatch::new().feed_command(Some("true")))
         .await
         .unwrap();
-    db.claim_poll_owner(crate::models::PollScopeId::Epic(epic.id))
-        .await
-        .unwrap();
-    db.seed_feed_refresh_request(epic.id, "other-host").await;
-    let seeded = db.feed_requests().await.remove(0);
-    let row = crate::models::FeedRequest {
-        kind: crate::models::FeedRequestKind::Teardown,
-        worktree: Some("/repo/.worktrees/gone".into()),
-        ..seeded
-    };
+    db.seed_feed_request(
+        epic.id,
+        crate::models::FeedRequestKind::Teardown,
+        "/repo/.worktrees/gone",
+    );
+    let row = db.feed_requests().await.remove(0);
     let served = requests::ServedRequests::default();
     let rows = vec![row.clone()];
     assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);

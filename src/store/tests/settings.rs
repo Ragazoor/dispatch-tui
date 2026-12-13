@@ -399,15 +399,44 @@ async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
     };
     git(&["init", "-q"]);
     db.save_repo_path(&path).await.unwrap();
-    assert_eq!(
-        db.stamp_github_paths_of_this_host().await,
-        0,
-        "no origin yet"
-    );
+    assert_eq!(db.stamp_github_paths().await, 0, "no origin yet");
 
     git(&["remote", "add", "origin", "git@github.com:org/api.git"]);
-    assert_eq!(db.stamp_github_paths_of_this_host().await, 1);
-    assert_eq!(db.stamp_github_paths_of_this_host().await, 0, "once");
+    assert_eq!(db.stamp_github_paths().await, 1);
+    assert_eq!(db.stamp_github_paths().await, 0, "once");
+}
+
+/// One machine: the startup re-save stamps a legacy row whatever host it
+/// names, and keeps that host on it.
+#[tokio::test]
+async fn startup_resave_stamps_a_row_another_host_saved() {
+    let db = in_memory_db().await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_str().unwrap().to_string();
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "git@github.com:org/api.git"][..],
+    ] {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    db.memory_caller
+        .as_ref()
+        .unwrap()
+        .seed_repo_path(path.as_str(), "other-host", "", "");
+
+    assert_eq!(db.stamp_github_paths().await, 1);
+    assert_eq!(
+        db.list_repo_github_paths()
+            .await
+            .get(&path)
+            .map(String::as_str),
+        Some("org/api")
+    );
 }
 
 /// `core.allium: SavedRepoPath`: a git read that fails is not "no GitHub
@@ -453,5 +482,5 @@ async fn startup_resave_skips_a_row_whose_origin_git_cannot_read() {
         .await
         .with_runner(std::sync::Arc::new(runner));
     db.save_repo_path("/home/me/repo").await.unwrap();
-    assert_eq!(db.stamp_github_paths_of_this_host().await, 0);
+    assert_eq!(db.stamp_github_paths().await, 0);
 }

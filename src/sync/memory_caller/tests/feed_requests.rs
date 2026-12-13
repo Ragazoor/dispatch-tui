@@ -1,10 +1,10 @@
 use super::feed::feed_item;
 use super::*;
-use crate::models::{FeedRequestId, FeedRequestState, PollScopeId};
+use crate::models::{FeedRequestId, FeedRequestState};
 
 // -- Feed requests (store-split.allium: FeedRequest) -----------------------------
 
-/// Alice's caller owning `laptop` and `desktop`, and a feed epic.
+/// Alice's caller and a feed epic.
 async fn world() -> (MemoryReducerCaller, Arc<SharedRows>, EpicId) {
     let (caller, rows) = caller();
     world_on(caller, rows).await
@@ -15,12 +15,6 @@ async fn world_on(
     rows: Arc<SharedRows>,
 ) -> (MemoryReducerCaller, Arc<SharedRows>, EpicId) {
     let caller = caller.with_sender("alice");
-    for host in ["laptop", "desktop"] {
-        caller
-            .register_host(host.into(), host.into(), "alice".into())
-            .await
-            .unwrap();
-    }
     let epic = caller.create_epic(blank_epic()).await.unwrap();
     {
         let mut tables = caller.lock();
@@ -32,63 +26,9 @@ async fn world_on(
 }
 
 #[tokio::test]
-async fn a_refresh_request_is_coalesced() {
-    let (caller, rows, epic) = world().await;
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-
-    let first = caller.request_feed_refresh(epic).await.unwrap();
-    assert!(matches!(first, ReducerOutcome::Applied(_)), "{first:?}");
-    caller
-        .request_feed_refresh(epic)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-
-    let held = rows.feed_requests();
-    assert_eq!(held.len(), 1);
-    assert_eq!(held[0].host, "");
-    assert_eq!(held[0].epic_id, Some(epic));
-    assert_eq!(held[0].state, FeedRequestState::Requested);
-}
-
-#[tokio::test]
-async fn a_refresh_request_names_no_host_with_or_without_an_owner() {
-    let (caller, rows, epic) = world().await;
-    caller
-        .request_feed_refresh(epic)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    assert_eq!(rows.feed_requests()[0].host, "");
-
-    let (caller, rows, epic) = world().await;
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-    caller
-        .request_feed_refresh(epic)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    assert_eq!(rows.feed_requests()[0].host, "");
-}
-
-#[tokio::test]
 async fn any_host_claims_and_reports_a_request() {
     let (caller, rows, epic) = world().await;
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-    caller.request_feed_refresh(epic).await.unwrap();
-    let id = rows.feed_requests()[0].id;
+    let id = caller.seed_feed_request(epic, module::FEED_REQUEST_TEARDOWN, "/wt/a");
 
     caller
         .claim_feed_request(id)
@@ -153,7 +93,7 @@ async fn a_stale_delete_writes_no_teardown_row_whoever_holds_the_task() {
         let caller = &caller;
         async move {
             caller
-                .ingest_feed(epic, items, false, "alice".into(), "laptop".into())
+                .ingest_feed(epic, items, false, "alice".into())
                 .await
                 .unwrap()
                 .applied()
@@ -171,48 +111,17 @@ async fn a_stale_delete_writes_no_teardown_row_whoever_holds_the_task() {
 }
 
 #[tokio::test]
-async fn a_refresh_asked_after_the_owner_claimed_the_first_is_a_new_row() {
-    let (caller, rows, epic) = world().await;
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-    caller.request_feed_refresh(epic).await.unwrap();
-    let first = rows.feed_requests()[0].id;
-    caller
-        .claim_feed_request(first)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-
-    caller
-        .request_feed_refresh(epic)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-
-    assert_eq!(rows.feed_requests().len(), 2);
-}
-
-#[tokio::test]
 async fn a_running_request_is_claimed_again_only_after_the_grace_period() {
     let clock = crate::clock::FixedClock::new(
         chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 1, 1, 0, 0, 0).unwrap(),
     );
     let rows = Arc::new(SharedRows::new());
-    let (caller, rows, epic) = world_on(
+    let (caller, _rows, epic) = world_on(
         MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone())),
         rows,
     )
     .await;
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-    caller.request_feed_refresh(epic).await.unwrap();
-    let id = rows.feed_requests()[0].id;
+    let id = caller.seed_feed_request(epic, module::FEED_REQUEST_TEARDOWN, "/wt/a");
     let claim = || caller.claim_feed_request(id);
     claim().await.unwrap().applied().unwrap();
 
@@ -222,60 +131,6 @@ async fn a_running_request_is_claimed_again_only_after_the_grace_period() {
     assert!(matches!(claim().await.unwrap(), ReducerOutcome::Refused(_)));
     clock.advance(chrono::Duration::seconds(2));
     claim().await.unwrap().applied().unwrap();
-}
-
-// -- FeedRequestRowsArePruned (store-split.allium) -----------------------------
-
-/// The dispatch and session writes sweep only their own two tables
-/// (RequestRowsArePruned): an old finished feed row survives a new dispatch
-/// request, and the next feed write sweeps it (FeedRequestRowsArePruned).
-#[tokio::test]
-async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
-    let (caller, rows, clock) = super::dispatch_requests::caller_with_clock();
-    let (caller, rows, epic) = world_on(caller, rows).await;
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-    caller.request_feed_refresh(epic).await.unwrap();
-    let old = rows.feed_requests()[0].id;
-    caller
-        .claim_feed_request(old)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    caller
-        .report_feed_request_done(old)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-
-    clock.advance(chrono::Duration::days(15));
-    let task = caller
-        .create_task(blank_task(), "operator".to_string())
-        .await
-        .unwrap();
-    super::dispatch_requests::request(&caller, task, "user", "dispatch")
-        .await
-        .applied()
-        .unwrap();
-    assert!(
-        feed_request(&rows, old).is_some(),
-        "a dispatch request does not sweep feed_requests"
-    );
-
-    caller
-        .request_feed_refresh(epic)
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    assert!(
-        feed_request(&rows, old).is_none(),
-        "the next feed write sweeps the 15-day-old finished row"
-    );
 }
 
 fn feed_request(rows: &SharedRows, id: FeedRequestId) -> Option<crate::models::FeedRequest> {

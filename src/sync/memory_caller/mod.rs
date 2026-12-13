@@ -45,8 +45,7 @@ use dispatch_spacetime_module as module;
 use crate::clock::Clock;
 use crate::models::{
     DispatchRequestId, EpicId, FeedRequestId, LearningId, LearningVerdict, NotificationWrite,
-    PollScopeId, RetrievalSource, SessionRequestId, SubStatus, TaskId, WorkPackageId,
-    WorkPackageItem,
+    RetrievalSource, SessionRequestId, SubStatus, TaskId, WorkPackageId, WorkPackageItem,
 };
 use crate::spacetime::bindings;
 
@@ -97,7 +96,6 @@ const REVIEW: &str = "review";
 const ACTIVE: &str = "active";
 const AWAITING_REVIEW: &str = "awaiting_review";
 const NEEDS_INPUT: &str = "needs_input";
-const POLL_SCOPE_TASK: &str = "task";
 
 /// Mirrors the module's own `MAX_EPIC_DEPTH`: a corrupt `parent_epic_id` cycle
 /// is unreachable through any writer here, so this is a stack-overflow guard
@@ -175,7 +173,6 @@ struct Tables {
     next_repo_path_id: i64,
     next_repo_base_branch_id: i64,
     next_usage_event_id: i64,
-    next_poll_owner_id: i64,
     next_retired_feed_item_id: i64,
     next_learning_id: i64,
     next_learning_retrieval_id: i64,
@@ -203,7 +200,6 @@ impl Tables {
             next_repo_path_id: 1,
             next_repo_base_branch_id: 1,
             next_usage_event_id: 1,
-            next_poll_owner_id: 1,
             next_retired_feed_item_id: 1,
             next_learning_id: 1,
             next_learning_retrieval_id: 1,
@@ -816,36 +812,21 @@ impl ReducerCaller for MemoryReducerCaller {
         &self,
         path: String,
         last_used: DateTime<Utc>,
-        host: String,
         github_path: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_save_repo_path(path, last_used, host, github_path)
+        self.apply_save_repo_path(path, last_used, github_path)
     }
 
-    async fn adopt_repo_path(&self, path: String, host: String) -> Result<ReducerOutcome> {
-        self.apply_adopt_repo_path(path, host)
+    async fn delete_repo_path(&self, path: String) -> Result<ReducerOutcome> {
+        self.apply_delete_repo_path(path)
     }
 
-    async fn delete_repo_path(&self, path: String, host: String) -> Result<ReducerOutcome> {
-        self.apply_delete_repo_path(path, host)
+    async fn set_verify_command(&self, path: String, command: String) -> Result<ReducerOutcome> {
+        self.apply_set_verify_command(path, command)
     }
 
-    async fn set_verify_command(
-        &self,
-        path: String,
-        host: String,
-        command: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_set_verify_command(path, host, command)
-    }
-
-    async fn set_default_wrap_up_mode(
-        &self,
-        path: String,
-        host: String,
-        mode: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_set_default_wrap_up_mode(path, host, mode)
+    async fn set_default_wrap_up_mode(&self, path: String, mode: String) -> Result<ReducerOutcome> {
+        self.apply_set_default_wrap_up_mode(path, mode)
     }
 
     async fn record_base_branch(
@@ -873,25 +854,19 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_unsubscribe_from_epic(subscriber, epic_id)
     }
 
-    async fn save_setting(
-        &self,
-        host: String,
-        key: String,
-        value: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_save_setting(host, key, value)
+    async fn save_setting(&self, key: String, value: String) -> Result<ReducerOutcome> {
+        self.apply_save_setting(key, value)
     }
 
-    async fn clear_setting(&self, host: String, key: String) -> Result<ReducerOutcome> {
-        self.apply_clear_setting(host, key)
+    async fn clear_setting(&self, key: String) -> Result<ReducerOutcome> {
+        self.apply_clear_setting(key)
     }
 
     async fn set_managed_feed_settings(
         &self,
-        host: String,
         writes: Vec<bindings::SettingWrite>,
     ) -> Result<ReducerOutcome> {
-        self.apply_set_managed_feed_settings(host, writes)
+        self.apply_set_managed_feed_settings(writes)
     }
 
     async fn create_learning(&self, row: bindings::Learning) -> Result<LearningId> {
@@ -1081,15 +1056,8 @@ impl ReducerCaller for MemoryReducerCaller {
         items: Vec<bindings::FeedIngestItem>,
         additive: bool,
         created_by: String,
-        host: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_ingest_feed(epic_id, items, additive, created_by, host)
-    }
-
-    async fn request_feed_refresh(&self, epic: EpicId) -> Result<ReducerOutcome> {
-        self.faulted("request_feed_refresh", || {
-            self.apply_request_feed_refresh(epic)
-        })
+        self.apply_ingest_feed(epic_id, items, additive, created_by)
     }
 
     async fn claim_feed_request(&self, id: FeedRequestId) -> Result<ReducerOutcome> {
@@ -1175,18 +1143,6 @@ impl ReducerCaller for MemoryReducerCaller {
         item: WorkPackageItem,
     ) -> Result<ReducerOutcome> {
         self.apply_unlink_work_package_item(id, item)
-    }
-
-    async fn claim_poll_owner(&self, target: PollScopeId, host: String) -> Result<ReducerOutcome> {
-        self.apply_claim_poll_owner(target, host)
-    }
-
-    async fn override_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> Result<ReducerOutcome> {
-        self.apply_override_poll_owner(target, host)
     }
 
     async fn batch_patch_sub_status(

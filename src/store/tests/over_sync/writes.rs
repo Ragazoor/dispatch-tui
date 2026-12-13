@@ -12,15 +12,14 @@ use crate::clock::{Clock, FixedClock};
 use std::sync::{Arc, Mutex};
 
 use crate::models::{
-    EpicId, LearningId, NotificationWrite, PollScopeId, RetrievalSource, StopOutcome, SubStatus,
-    SubagentDrain, TaskId, TaskStatus, UserPromptOutcome, WorkPackageId, WorkPackageItem,
+    EpicId, LearningId, NotificationWrite, RetrievalSource, StopOutcome, SubStatus, SubagentDrain,
+    TaskId, TaskStatus, UserPromptOutcome, WorkPackageId, WorkPackageItem,
 };
 
 use crate::spacetime::bindings;
 use crate::store::{
-    CreateTaskRequest, EpicCrud, LearningRetrievalStore, LearningStore, PollOwnershipStore,
-    RepoConfigStore, SettingsStore, Store, SubscriptionStore, TaskCrud, TaskPatch, UsageStore,
-    WorkPackageCrud,
+    CreateTaskRequest, EpicCrud, LearningRetrievalStore, LearningStore, RepoConfigStore,
+    SettingsStore, Store, SubscriptionStore, TaskCrud, TaskPatch, UsageStore, WorkPackageCrud,
 };
 
 use crate::sync::encode;
@@ -82,11 +81,10 @@ enum Sent {
     Flatten(i64),
     SetGroupByRepo(i64, bool),
     EditEpic(i64, Option<bool>, Option<String>),
-    SaveRepoPath(String, String, String),
-    AdoptRepoPath(String, String),
-    DeleteRepoPath(String, String),
-    SetVerifyCommand(String, String, String),
-    SetDefaultWrapUpMode(String, String, String),
+    SaveRepoPath(String, String),
+    DeleteRepoPath(String),
+    SetVerifyCommand(String, String),
+    SetDefaultWrapUpMode(String, String),
     RecordBaseBranch(String, String, String),
     Subscribe(String, i64),
     Unsubscribe(String, i64),
@@ -103,13 +101,10 @@ enum Sent {
     RecordNotification(i64, String, String),
     RecordUserPromptSubmit(i64, String, String),
     MarkPrLearningsGateShown(i64, String),
-    IngestFeed(i64, usize, bool, String, String),
-    RequestFeedRefresh(i64),
+    IngestFeed(i64, usize, bool, String),
     ClaimFeedRequest(i64),
     ReportFeedRequestDone(i64),
     ReportFeedRequestFailed(i64, String),
-    ClaimPollOwner(String, i64, String),
-    OverridePollOwner(String, i64, String),
     BatchPatchSubStatus(usize),
     RegisterHost(String, String, String),
     RequestDispatch(TaskId, String, String),
@@ -127,9 +122,9 @@ enum Sent {
     CloseTask(TaskId),
     EnsureManagedEpics(String, i64, String, i64),
     FailInterruptedSessionRequests,
-    SaveSetting(String, String, String),
-    ClearSetting(String, String),
-    SetManagedFeedSettings(String, Vec<(String, Option<String>)>),
+    SaveSetting(String, String),
+    ClearSetting(String),
+    SetManagedFeedSettings(Vec<(String, Option<String>)>),
     CreateLearning(Box<bindings::Learning>),
     PatchLearning(i64, Box<bindings::LearningPatch>),
     DeleteLearning(i64),
@@ -687,37 +682,30 @@ impl ReducerCaller for RecordingCaller {
         &self,
         path: String,
         last_used: DateTime<Utc>,
-        host: String,
         _github_path: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let last_used = encode::stamp(last_used);
-        self.answer(Sent::SaveRepoPath(path, last_used, host))
+        self.answer(Sent::SaveRepoPath(path, last_used))
     }
 
-    async fn adopt_repo_path(&self, path: String, host: String) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::AdoptRepoPath(path, host))
-    }
-
-    async fn delete_repo_path(&self, path: String, host: String) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::DeleteRepoPath(path, host))
+    async fn delete_repo_path(&self, path: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::DeleteRepoPath(path))
     }
 
     async fn set_verify_command(
         &self,
         path: String,
-        host: String,
         command: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SetVerifyCommand(path, host, command))
+        self.answer(Sent::SetVerifyCommand(path, command))
     }
 
     async fn set_default_wrap_up_mode(
         &self,
         path: String,
-        host: String,
         mode: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SetDefaultWrapUpMode(path, host, mode))
+        self.answer(Sent::SetDefaultWrapUpMode(path, mode))
     }
 
     async fn record_base_branch(
@@ -748,26 +736,20 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::Unsubscribe(subscriber, epic_id))
     }
 
-    async fn save_setting(
-        &self,
-        host: String,
-        key: String,
-        value: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SaveSetting(host, key, value))
+    async fn save_setting(&self, key: String, value: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::SaveSetting(key, value))
     }
 
-    async fn clear_setting(&self, host: String, key: String) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ClearSetting(host, key))
+    async fn clear_setting(&self, key: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::ClearSetting(key))
     }
 
     async fn set_managed_feed_settings(
         &self,
-        host: String,
         writes: Vec<bindings::SettingWrite>,
     ) -> anyhow::Result<ReducerOutcome> {
         let writes = writes.into_iter().map(|w| (w.key, w.value)).collect();
-        self.answer(Sent::SetManagedFeedSettings(host, writes))
+        self.answer(Sent::SetManagedFeedSettings(writes))
     }
 
     async fn create_learning(&self, row: bindings::Learning) -> anyhow::Result<LearningId> {
@@ -1024,23 +1006,17 @@ impl ReducerCaller for RecordingCaller {
         items: Vec<bindings::FeedIngestItem>,
         additive: bool,
         created_by: String,
-        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let outcome = self.answer(Sent::IngestFeed(
             epic_id.0,
             items.len(),
             additive,
             created_by,
-            host,
         ))?;
         if matches!(outcome, ReducerOutcome::Applied(_)) {
             self.simulate_feed_removal();
         }
         Ok(outcome)
-    }
-
-    async fn request_feed_refresh(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RequestFeedRefresh(epic.0))
     }
 
     async fn claim_feed_request(
@@ -1149,26 +1125,6 @@ impl ReducerCaller for RecordingCaller {
             item.kind().to_string(),
             item.raw_id(),
         ))
-    }
-
-    async fn claim_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let (scope, scope_id) = target.wire();
-        let scope = scope.to_string();
-        self.answer(Sent::ClaimPollOwner(scope, scope_id, host))
-    }
-
-    async fn override_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let (scope, scope_id) = target.wire();
-        let scope = scope.to_string();
-        self.answer(Sent::OverridePollOwner(scope, scope_id, host))
     }
 
     async fn batch_patch_sub_status(

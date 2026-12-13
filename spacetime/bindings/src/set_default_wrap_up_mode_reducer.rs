@@ -8,7 +8,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct SetDefaultWrapUpModeArgs {
     pub path: String,
-    pub host: String,
     pub mode: String,
 }
 
@@ -16,7 +15,6 @@ impl From<SetDefaultWrapUpModeArgs> for super::Reducer {
     fn from(args: SetDefaultWrapUpModeArgs) -> Self {
         Self::SetDefaultWrapUpMode {
             path: args.path,
-            host: args.host,
             mode: args.mode,
         }
     }
@@ -37,13 +35,8 @@ pub trait set_default_wrap_up_mode {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`set_default_wrap_up_mode:set_default_wrap_up_mode_then`] to run a callback after the reducer completes.
-    fn set_default_wrap_up_mode(
-        &self,
-        path: String,
-        host: String,
-        mode: String,
-    ) -> __sdk::Result<()> {
-        self.set_default_wrap_up_mode_then(path, host, mode, |_, _| {})
+    fn set_default_wrap_up_mode(&self, path: String, mode: String) -> __sdk::Result<()> {
+        self.set_default_wrap_up_mode_then(path, mode, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `set_default_wrap_up_mode` to run as soon as possible,
@@ -55,7 +48,6 @@ pub trait set_default_wrap_up_mode {
     fn set_default_wrap_up_mode_then(
         &self,
         path: String,
-        host: String,
         mode: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,7 +60,6 @@ impl set_default_wrap_up_mode for super::RemoteReducers {
     fn set_default_wrap_up_mode_then(
         &self,
         path: String,
-        host: String,
         mode: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -76,6 +67,6 @@ impl set_default_wrap_up_mode for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(SetDefaultWrapUpModeArgs { path, host, mode }, callback)
+            .invoke_reducer_with_callback(SetDefaultWrapUpModeArgs { path, mode }, callback)
     }
 }

@@ -1110,7 +1110,7 @@ given {
 --
 -- State model:
 --   - Persisted, like the repo selection and its include/exclude mode: both
---     hide-lists are saved as this host's settings when the overlay closes
+--     hide-lists are saved as settings when the overlay closes
 --     (SaveBoardFilterOnClose; the epic list only after a Space on an epic
 --     row in that visit), and read back at startup. The
 --     whole board filter therefore survives a restart; only the lens does

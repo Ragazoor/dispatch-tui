@@ -3,8 +3,8 @@
 
 use anyhow::Result;
 
-use crate::models::{EpicId, FeedRequest, FeedRequestId};
-use crate::store::{FeedRefreshAnswer, FeedRequestStore};
+use crate::models::{FeedRequest, FeedRequestId};
+use crate::store::FeedRequestStore;
 use crate::sync::ReducerOutcome;
 
 use super::Store;
@@ -24,13 +24,6 @@ fn won_logged(outcome: ReducerOutcome, what: &str, id: FeedRequestId) -> bool {
 impl FeedRequestStore for Store {
     async fn feed_requests(&self) -> Vec<FeedRequest> {
         self.rows.feed_requests()
-    }
-
-    async fn request_feed_refresh(&self, epic: EpicId) -> Result<FeedRefreshAnswer> {
-        Ok(match self.caller.request_feed_refresh(epic).await? {
-            ReducerOutcome::Applied(_) => FeedRefreshAnswer::Requested,
-            ReducerOutcome::Refused(why) => FeedRefreshAnswer::Refused(why),
-        })
     }
 
     async fn claim_feed_request(&self, id: FeedRequestId) -> Result<bool> {

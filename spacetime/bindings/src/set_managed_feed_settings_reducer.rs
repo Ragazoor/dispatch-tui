@@ -9,14 +9,12 @@ use super::setting_write_type::SettingWrite;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SetManagedFeedSettingsArgs {
-    pub host: String,
     pub writes: Vec<SettingWrite>,
 }
 
 impl From<SetManagedFeedSettingsArgs> for super::Reducer {
     fn from(args: SetManagedFeedSettingsArgs) -> Self {
         Self::SetManagedFeedSettings {
-            host: args.host,
             writes: args.writes,
         }
     }
@@ -37,12 +35,8 @@ pub trait set_managed_feed_settings {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`set_managed_feed_settings:set_managed_feed_settings_then`] to run a callback after the reducer completes.
-    fn set_managed_feed_settings(
-        &self,
-        host: String,
-        writes: Vec<SettingWrite>,
-    ) -> __sdk::Result<()> {
-        self.set_managed_feed_settings_then(host, writes, |_, _| {})
+    fn set_managed_feed_settings(&self, writes: Vec<SettingWrite>) -> __sdk::Result<()> {
+        self.set_managed_feed_settings_then(writes, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `set_managed_feed_settings` to run as soon as possible,
@@ -53,7 +47,6 @@ pub trait set_managed_feed_settings {
     ///  and its status can be observed with the `callback`.
     fn set_managed_feed_settings_then(
         &self,
-        host: String,
         writes: Vec<SettingWrite>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -65,7 +58,6 @@ pub trait set_managed_feed_settings {
 impl set_managed_feed_settings for super::RemoteReducers {
     fn set_managed_feed_settings_then(
         &self,
-        host: String,
         writes: Vec<SettingWrite>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -73,6 +65,6 @@ impl set_managed_feed_settings for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(SetManagedFeedSettingsArgs { host, writes }, callback)
+            .invoke_reducer_with_callback(SetManagedFeedSettingsArgs { writes }, callback)
     }
 }

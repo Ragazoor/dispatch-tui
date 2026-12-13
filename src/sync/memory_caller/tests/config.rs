@@ -2,261 +2,220 @@ use super::*;
 
 // -- Repo configuration -----------------------------------------------------
 
-/// A caller owned by "alice", with three hosts she owns, plus one that is
-/// Bob's. Repo-path writes name a host.
-fn repo_path_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
-    let (caller, rows) = caller();
-    let caller = caller
-        .with_sender("alice")
-        .with_registered_host("a", "alice")
-        .with_registered_host("b", "alice")
-        .with_registered_host("bobs", "bob");
-    (caller, rows)
-}
-
-async fn save_path(caller: &MemoryReducerCaller, path: &str, host: &str, github: &str) {
+async fn save_path(caller: &MemoryReducerCaller, path: &str, github: &str) {
     caller
-        .save_repo_path(path.into(), at(TEST_STAMP), host.into(), github.into())
+        .save_repo_path(path.into(), at(TEST_STAMP), github.into())
         .await
         .unwrap()
         .applied()
         .unwrap();
 }
 
-#[tokio::test]
-async fn save_repo_path_upserts_by_path_and_host_not_by_call_count() {
-    let (caller, rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "").await;
-    save_path(&caller, "/repo", "a", "").await;
-    assert_eq!(rows.repo_paths(), vec!["/repo".to_string()]);
+async fn set_verify(caller: &MemoryReducerCaller, path: &str, command: &str) {
+    caller
+        .set_verify_command(path.into(), command.into())
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+}
+
+fn hosts_of(caller: &MemoryReducerCaller, path: &str) -> Vec<String> {
+    caller
+        .lock()
+        .repo_paths
+        .values()
+        .filter(|r| r.path == path)
+        .map(|r| r.host.clone())
+        .collect()
+}
+
+fn verify_command_of_github(caller: &MemoryReducerCaller, github_path: &str) -> Vec<String> {
+    caller
+        .lock()
+        .repo_paths
+        .values()
+        .filter(|r| r.github_path == github_path)
+        .map(|r| r.verify_command.clone())
+        .collect()
 }
 
 #[tokio::test]
-async fn save_repo_path_stamps_the_saving_host_and_adopts_a_row_with_none() {
-    let (caller, rows) = repo_path_caller();
+async fn save_repo_path_upserts_by_path_not_by_call_count() {
+    let (caller, rows) = caller();
+    save_path(&caller, "/repo", "").await;
+    save_path(&caller, "/repo", "").await;
+    assert_eq!(rows.repo_paths(), vec!["/repo".to_string()]);
+    assert_eq!(hosts_of(&caller, "/repo"), [""], "a new row names no host");
+}
+
+/// `core.allium: SavedRepoPath`: a save touches the path's row whatever host
+/// an old row names, and leaves that host on it.
+#[tokio::test]
+async fn save_repo_path_touches_the_paths_row_whatever_host_it_names() {
+    let (caller, rows) = caller();
     caller.seed_repo_path("/legacy", "", "", "");
-    assert!(rows.repo_paths_saved_by("a").is_empty());
+    caller.seed_repo_path("/bobs", "bobs", "", "");
 
-    save_path(&caller, "/legacy", "a", "").await;
-    save_path(&caller, "/fresh", "b", "").await;
+    save_path(&caller, "/legacy", "").await;
+    save_path(&caller, "/bobs", "org/bobs").await;
 
-    assert_eq!(rows.repo_paths_saved_by("a"), vec!["/legacy".to_string()]);
-    assert_eq!(rows.repo_paths_saved_by("b"), vec!["/fresh".to_string()]);
-    assert!(
-        rows.repo_paths_saved_by("").is_empty(),
-        "a row with no host is nobody's"
+    assert_eq!(rows.repo_paths().len(), 2);
+    assert_eq!(hosts_of(&caller, "/legacy"), [""]);
+    assert_eq!(hosts_of(&caller, "/bobs"), ["bobs"]);
+    assert_eq!(
+        rows.repo_github_paths().get("/bobs").map(String::as_str),
+        Some("org/bobs")
     );
 }
 
 #[tokio::test]
 async fn save_repo_path_refuses_an_empty_path() {
-    let (caller, _rows) = repo_path_caller();
+    let (caller, _rows) = caller();
     let outcome = caller
-        .save_repo_path("   ".into(), at(TEST_STAMP), "a".into(), String::new())
+        .save_repo_path("   ".into(), at(TEST_STAMP), String::new())
         .await
         .unwrap();
     assert!(matches!(outcome, ReducerOutcome::Refused(_)));
 }
 
-/// store-split.allium D11: a repo path write naming another person's host is
-/// applied.
 #[tokio::test]
-async fn repo_path_writes_accept_a_host_another_person_owns() {
-    let (caller, rows) = repo_path_caller();
+async fn set_verify_command_acts_through_a_row_another_host_saved() {
+    let (caller, rows) = caller();
     caller.seed_repo_path("/bobs", "bobs", "org/bobs", "make");
-    let save = caller
-        .save_repo_path(
-            "/forged".into(),
-            at(TEST_STAMP),
-            "bobs".into(),
-            String::new(),
-        )
-        .await
-        .unwrap();
-    let verify = caller
-        .set_verify_command("/bobs".into(), "bobs".into(), "cargo test".into())
-        .await
-        .unwrap();
-    assert!(save.won() && verify.won(), "{save:?} {verify:?}");
-    assert!(rows.repo_paths().contains(&"/forged".to_string()));
+    set_verify(&caller, "/bobs", "cargo test").await;
     assert_eq!(
-        rows.verify_command("/bobs", "bobs").unwrap().as_deref(),
+        rows.verify_command("/bobs").unwrap().as_deref(),
         Some("cargo test")
     );
 }
 
 /// `core.allium: VerifyCommandIsPerRepository`: a verify command reaches every
-/// row of the repository, whatever host owns it (R7).
+/// row of the repository, whatever host an old row names.
 #[tokio::test]
 async fn another_hosts_rows_are_in_reach_of_set_and_save() {
-    let (caller, rows) = repo_path_caller();
+    let (caller, rows) = caller();
     caller.seed_repo_path("/bobs/api", "bobs", "org/api", "");
-    save_path(&caller, "/home/a/api", "a", "org/api").await;
-    caller
-        .set_verify_command("/home/a/api".into(), "a".into(), "make ci".into())
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
+    save_path(&caller, "/home/a/api", "org/api").await;
+    set_verify(&caller, "/home/a/api", "make ci").await;
     assert_eq!(
-        rows.verify_command("/bobs/api", "bobs").unwrap().as_deref(),
+        rows.verify_command("/bobs/api").unwrap().as_deref(),
         Some("make ci")
     );
-    // A new row of the caller's takes the repository's command.
+    // A new row takes the repository's command.
     caller.seed_repo_path("/bobs/other", "bobs", "org/other", "make other");
-    save_path(&caller, "/home/a/other", "a", "org/other").await;
+    save_path(&caller, "/home/a/other", "org/other").await;
     assert_eq!(
-        rows.verify_command("/home/a/other", "a")
-            .unwrap()
-            .as_deref(),
+        rows.verify_command("/home/a/other").unwrap().as_deref(),
         Some("make other")
     );
 }
 
 #[tokio::test]
 async fn set_verify_command_refuses_a_multi_line_command() {
-    let (caller, _rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "").await;
+    let (caller, _rows) = caller();
+    save_path(&caller, "/repo", "").await;
     let outcome = caller
-        .set_verify_command("/repo".into(), "a".into(), "a\nb".into())
+        .set_verify_command("/repo".into(), "a\nb".into())
         .await
         .unwrap();
     assert!(matches!(outcome, ReducerOutcome::Refused(_)));
 }
 
 #[tokio::test]
-async fn set_verify_command_refuses_an_unknown_path() {
-    let (caller, _rows) = repo_path_caller();
+async fn set_verify_command_refuses_an_unsaved_path() {
+    let (caller, _rows) = caller();
     let outcome = caller
-        .set_verify_command("/nowhere".into(), "a".into(), "cargo test".into())
+        .set_verify_command("/nowhere".into(), "cargo test".into())
         .await
         .unwrap();
-    assert!(matches!(outcome, ReducerOutcome::Refused(_)));
-}
-
-#[tokio::test]
-async fn set_verify_command_acts_through_the_calling_hosts_row_not_the_first_by_path() {
-    let (caller, rows) = repo_path_caller();
-    // Two machines hold DIFFERENT repositories at one path; b's row comes
-    // second, so a first-by-path lookup would pick a's.
-    save_path(&caller, "/code/x", "a", "org/one").await;
-    save_path(&caller, "/code/x", "b", "org/two").await;
-    caller
-        .set_verify_command("/code/x".into(), "b".into(), "make two".into())
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    assert_eq!(
-        rows.verify_command("/code/x", "b").unwrap().as_deref(),
-        Some("make two")
-    );
-    assert_eq!(
-        rows.verify_command("/code/x", "a").unwrap(),
-        None,
-        "another repository at the same path keeps its own command"
+    assert!(
+        matches!(outcome, ReducerOutcome::Refused(ref m) if m == "no repo path /nowhere"),
+        "{outcome:?}"
     );
 }
 
+/// A store restored from an old dump can hold two rows of one path, even of
+/// different repositories: a write acts through the lowest-id one.
 #[tokio::test]
-async fn set_verify_command_refuses_a_path_only_another_host_has() {
-    let (caller, rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "").await;
-    let outcome = caller
-        .set_verify_command("/repo".into(), "b".into(), "x".into())
-        .await
-        .unwrap();
-    assert!(matches!(outcome, ReducerOutcome::Refused(_)), "{outcome:?}");
-    assert_eq!(rows.verify_command("/repo", "a").unwrap(), None);
+async fn set_verify_command_acts_through_the_lowest_id_row_of_the_path() {
+    let (caller, rows) = caller();
+    caller.seed_repo_path("/code/x", "a", "org/one", "");
+    caller.seed_repo_path("/code/x", "b", "org/two", "");
+    set_verify(&caller, "/code/x", "make one").await;
+    assert_eq!(
+        rows.verify_command("/code/x").unwrap().as_deref(),
+        Some("make one")
+    );
+    assert_eq!(verify_command_of_github(&caller, "org/one"), ["make one"]);
+    assert_eq!(
+        verify_command_of_github(&caller, "org/two"),
+        [""],
+        "the other repository keeps its own command"
+    );
 }
 
 #[tokio::test]
 async fn delete_repo_path_removes_every_row_for_that_path() {
-    let (caller, rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "").await;
+    let (caller, rows) = caller();
+    save_path(&caller, "/repo", "").await;
+    caller.seed_repo_path("/repo", "bobs", "", "");
+    caller.seed_repo_path("/kept", "bobs", "", "");
     caller
-        .delete_repo_path("/repo".into(), "a".into())
+        .delete_repo_path("/repo".into())
         .await
+        .unwrap()
+        .applied()
         .unwrap();
+    assert_eq!(rows.repo_paths(), vec!["/kept".to_string()]);
+    assert!(hosts_of(&caller, "/repo").is_empty());
+}
+
+#[tokio::test]
+async fn delete_repo_path_removes_a_row_another_host_saved_and_an_unowned_one() {
+    let (caller, rows) = caller();
+    caller.seed_repo_path("/bobs", "bobs", "", "");
+    caller.seed_repo_path("/legacy", "", "", "");
+    for path in ["/bobs", "/legacy"] {
+        caller
+            .delete_repo_path(path.into())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+    }
     assert!(rows.repo_paths().is_empty());
 }
 
 #[tokio::test]
-async fn delete_repo_path_refuses_a_path_only_another_host_has_and_removes_an_unowned_one() {
-    let (caller, rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "").await;
-    caller.seed_repo_path("/legacy", "", "", "");
-    let refused = caller
-        .delete_repo_path("/repo".into(), "b".into())
-        .await
-        .unwrap();
-    assert!(
-        matches!(refused, ReducerOutcome::Refused(ref m) if m.contains('a')),
-        "{refused:?}"
-    );
-    caller
-        .delete_repo_path("/legacy".into(), "b".into())
-        .await
-        .unwrap();
+async fn two_rows_of_one_path_are_listed_once() {
+    let (caller, rows) = caller();
+    for host in ["a", "b"] {
+        caller.seed_repo_path("/repo", host, "org/repo", "");
+    }
     assert_eq!(rows.repo_paths(), vec!["/repo".to_string()]);
 }
 
 #[tokio::test]
-async fn two_hosts_each_own_a_row_of_one_path_and_the_picker_lists_it_once() {
-    let (caller, rows) = repo_path_caller();
-    for host in ["a", "b"] {
-        save_path(&caller, "/repo", host, "org/repo").await;
-    }
-    assert_eq!(rows.repo_paths_saved_by("a"), vec!["/repo".to_string()]);
-    assert_eq!(rows.repo_paths_saved_by("b"), vec!["/repo".to_string()]);
-    assert_eq!(rows.repo_paths(), vec!["/repo".to_string()], "listed once");
-}
-
-#[tokio::test]
 async fn the_verify_command_and_base_branches_follow_the_github_path() {
-    let (caller, rows) = repo_path_caller();
-    save_path(&caller, "/home/a/api", "a", "org/api").await;
-    save_path(&caller, "/home/b/api", "b", "org/api").await;
-    caller
-        .set_verify_command("/home/a/api".into(), "a".into(), "make ci".into())
-        .await
-        .unwrap();
+    let (caller, rows) = caller();
+    save_path(&caller, "/home/a/api", "org/api").await;
+    save_path(&caller, "/home/b/api", "org/api").await;
+    set_verify(&caller, "/home/a/api", "make ci").await;
     caller
         .record_base_branch("/home/a/api".into(), "dev".into(), at(TEST_STAMP))
         .await
         .unwrap();
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
+        rows.verify_command("/home/b/api").unwrap().as_deref(),
         Some("make ci")
     );
     assert!(
         rows.base_branches()
             .contains(&("/home/b/api".to_string(), "dev".to_string())),
-        "the other host's path sees the branch: {:?}",
+        "the other clone's path sees the branch: {:?}",
         rows.base_branches()
     );
-}
-
-#[tokio::test]
-async fn adopt_repo_path_stamps_only_an_unowned_row() {
-    let (caller, rows) = repo_path_caller();
-    caller.seed_repo_path("/legacy", "", "", "");
-    save_path(&caller, "/owned", "a", "").await;
-    caller
-        .adopt_repo_path("/legacy".into(), "b".into())
-        .await
-        .unwrap();
-    caller
-        .adopt_repo_path("/owned".into(), "b".into())
-        .await
-        .unwrap();
-    caller
-        .adopt_repo_path("/missing".into(), "b".into())
-        .await
-        .unwrap();
-    assert_eq!(rows.repo_paths_saved_by("b"), vec!["/legacy".to_string()]);
-    assert_eq!(rows.repo_paths_saved_by("a"), vec!["/owned".to_string()]);
-    assert_eq!(rows.repo_paths().len(), 2);
 }
 
 #[tokio::test]
@@ -406,114 +365,145 @@ async fn a_usage_event_is_stamped_with_its_recorder_and_served_only_to_them() {
 
 // -- Settings -----------------------------------------------------------------
 
-/// A caller that owns `host-a`, so it may write that host's settings (D11).
-fn owning_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
-    let (caller, rows) = caller();
-    let caller = caller
-        .with_sender("alice")
-        .with_registered_host("host-a", "alice");
-    (caller, rows)
+/// Put a `settings` row in the store as an old one stands: id `"{host}/{key}"`,
+/// naming its host, which no reducer writes now.
+fn seed_old_setting(caller: &MemoryReducerCaller, host: &str, key: &str, value: &str) {
+    let row = module::Setting {
+        id: format!("{host}/{key}"),
+        host: host.into(),
+        key: key.into(),
+        value: value.into(),
+    };
+    caller.lock().settings.insert(row.id.clone(), row.clone());
+    caller.rows.upsert_setting(&row.mirror());
 }
 
-/// store-split.allium D11: a setting write naming a host the sender does not
-/// own is applied.
-#[tokio::test]
-async fn setting_writes_accept_a_host_the_sender_does_not_own() {
-    let (caller, _rows) = owning_caller();
-    let caller = caller
-        .with_registered_host("bobs", "bob")
-        .with_registered_host("unowned", "");
-    for host in ["bobs", "unowned"] {
-        let save = caller
-            .save_setting(host.into(), "theme".into(), "x".into())
-            .await
-            .unwrap();
-        let clear = caller
-            .clear_setting(host.into(), "theme".into())
-            .await
-            .unwrap();
-        assert!(save.won() && clear.won(), "{host} must be answered");
-    }
-}
-
-#[tokio::test]
-async fn save_setting_upserts_by_host_and_key() {
-    let (caller, rows) = owning_caller();
+fn setting_rows_of(caller: &MemoryReducerCaller, key: &str) -> Vec<(String, String, String)> {
     caller
-        .save_setting("host-a".into(), "theme".into(), "dark".into())
+        .lock()
+        .settings
+        .values()
+        .filter(|s| s.key == key)
+        .map(|s| (s.id.clone(), s.host.clone(), s.value.clone()))
+        .collect()
+}
+
+#[tokio::test]
+async fn save_setting_upserts_by_key() {
+    let (caller, rows) = caller();
+    caller
+        .save_setting("theme".into(), "dark".into())
         .await
         .unwrap();
     assert_eq!(rows.setting("theme").as_deref(), Some("dark"));
 
     caller
-        .save_setting("host-a".into(), "theme".into(), "light".into())
+        .save_setting("theme".into(), "light".into())
         .await
         .unwrap();
+    assert_eq!(rows.setting("theme").as_deref(), Some("light"));
+    assert_eq!(
+        setting_rows_of(&caller, "theme"),
+        [("/theme".to_string(), String::new(), "light".to_string())]
+    );
+}
+
+/// `settings.allium: SettingsAreStoredByKey`: a save finds an old row by its
+/// key and keeps its id and host.
+#[tokio::test]
+async fn save_setting_updates_an_old_host_scoped_row_in_place() {
+    let (caller, rows) = caller();
+    seed_old_setting(&caller, "host-a", "theme", "dark");
+    caller
+        .save_setting("theme".into(), "light".into())
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+    assert_eq!(
+        setting_rows_of(&caller, "theme"),
+        [(
+            "host-a/theme".to_string(),
+            "host-a".to_string(),
+            "light".to_string()
+        )]
+    );
+    assert_eq!(rows.setting("theme").as_deref(), Some("light"));
+}
+
+/// `core.allium: SettingIsUniquePerKey`: a save keeps the key's lowest-id row
+/// and deletes the rest.
+#[tokio::test]
+async fn save_setting_collapses_two_rows_of_one_key() {
+    let (caller, rows) = caller();
+    seed_old_setting(&caller, "host-b", "theme", "b");
+    seed_old_setting(&caller, "host-a", "theme", "a");
+    caller
+        .save_setting("theme".into(), "light".into())
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+    assert_eq!(
+        setting_rows_of(&caller, "theme"),
+        [(
+            "host-a/theme".to_string(),
+            "host-a".to_string(),
+            "light".to_string()
+        )]
+    );
     assert_eq!(rows.setting("theme").as_deref(), Some("light"));
 }
 
 #[tokio::test]
 async fn save_setting_refuses_the_identity_keys() {
-    let (caller, rows) = owning_caller();
+    let (caller, rows) = caller();
     for key in [
         "host_id",
         "host_label",
         "user_identity",
         "user_identity_token",
     ] {
-        let outcome = caller
-            .save_setting("host-a".into(), key.into(), "x".into())
-            .await
-            .unwrap();
+        let outcome = caller.save_setting(key.into(), "x".into()).await.unwrap();
         assert!(!outcome.won(), "{key} must be refused");
         assert_eq!(rows.setting(key), None);
     }
 }
 
 #[tokio::test]
-async fn save_setting_refuses_an_empty_host() {
+async fn clear_setting_removes_a_saved_key() {
     let (caller, rows) = caller();
-    let outcome = caller
-        .save_setting(String::new(), "theme".into(), "dark".into())
+    caller
+        .save_setting("theme".into(), "dark".into())
         .await
         .unwrap();
-    assert!(!outcome.won());
+    let outcome = caller.clear_setting("theme".into()).await.unwrap();
+    assert!(outcome.won());
     assert!(rows.setting("theme").is_none());
 }
 
 #[tokio::test]
-async fn clear_setting_removes_a_saved_key() {
-    let (caller, rows) = owning_caller();
+async fn clear_setting_removes_every_row_of_the_key() {
+    let (caller, rows) = caller();
+    seed_old_setting(&caller, "host-a", "theme", "a");
+    seed_old_setting(&caller, "host-b", "theme", "b");
+    seed_old_setting(&caller, "host-a", "other", "kept");
     caller
-        .save_setting("host-a".into(), "theme".into(), "dark".into())
+        .clear_setting("theme".into())
         .await
+        .unwrap()
+        .applied()
         .unwrap();
-    let outcome = caller
-        .clear_setting("host-a".into(), "theme".into())
-        .await
-        .unwrap();
-    assert!(outcome.won());
+    assert!(setting_rows_of(&caller, "theme").is_empty());
     assert!(rows.setting("theme").is_none());
+    assert_eq!(rows.setting("other").as_deref(), Some("kept"));
 }
 
 #[tokio::test]
 async fn clear_setting_on_a_never_set_key_is_a_no_op() {
-    let (caller, _rows) = owning_caller();
-    let outcome = caller
-        .clear_setting("host-a".into(), "never-set".into())
-        .await
-        .unwrap();
+    let (caller, _rows) = caller();
+    let outcome = caller.clear_setting("never-set".into()).await.unwrap();
     assert!(outcome.won());
-}
-
-/// A caller owning every host the verify-command tests below save from.
-fn many_hosts_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
-    let (caller, rows) = caller();
-    let mut caller = caller.with_sender("alice");
-    for host in ["a", "b", "c", "h1", "h2", "h3", "h5", "h6"] {
-        caller = caller.with_registered_host(host, "alice");
-    }
-    (caller, rows)
 }
 
 /// `core.allium: VerifyCommandIsPerRepository`: a row that first learns its
@@ -521,49 +511,19 @@ fn many_hosts_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
 /// its own and splitting the repository in two.
 #[tokio::test]
 async fn a_row_that_learns_its_github_path_takes_the_repositorys_verify_command() {
-    let (caller, rows) = many_hosts_caller();
-    caller
-        .save_repo_path(
-            "/home/a/api".into(),
-            at(TEST_STAMP),
-            "a".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/home/a/api".into(), "a".into(), "make ci".into())
-        .await
-        .unwrap();
-    // b's clone is saved before its origin is known, with a command of its own.
-    caller
-        .save_repo_path(
-            "/home/b/api".into(),
-            at(TEST_STAMP),
-            "b".into(),
-            String::new(),
-        )
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/home/b/api".into(), "b".into(), "cargo test".into())
-        .await
-        .unwrap();
-    caller
-        .save_repo_path(
-            "/home/b/api".into(),
-            at(TEST_STAMP),
-            "b".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
+    let (caller, rows) = caller();
+    save_path(&caller, "/home/a/api", "org/api").await;
+    set_verify(&caller, "/home/a/api", "make ci").await;
+    // The second clone is saved before its origin is known, with a command of its own.
+    save_path(&caller, "/home/b/api", "").await;
+    set_verify(&caller, "/home/b/api", "cargo test").await;
+    save_path(&caller, "/home/b/api", "org/api").await;
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
+        rows.verify_command("/home/b/api").unwrap().as_deref(),
         Some("make ci")
     );
     assert_eq!(
-        rows.verify_command("/home/a/api", "a").unwrap().as_deref(),
+        rows.verify_command("/home/a/api").unwrap().as_deref(),
         Some("make ci")
     );
 }
@@ -572,80 +532,18 @@ async fn a_row_that_learns_its_github_path_takes_the_repositorys_verify_command(
 /// rows have none gives it to them, so the rows still agree.
 #[tokio::test]
 async fn a_row_that_brings_a_command_to_a_repository_without_one_shares_it() {
-    let (caller, rows) = many_hosts_caller();
-    caller
-        .save_repo_path(
-            "/home/a/api".into(),
-            at(TEST_STAMP),
-            "a".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
-    caller
-        .save_repo_path(
-            "/home/b/api".into(),
-            at(TEST_STAMP),
-            "b".into(),
-            String::new(),
-        )
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/home/b/api".into(), "b".into(), "cargo test".into())
-        .await
-        .unwrap();
-    caller
-        .save_repo_path(
-            "/home/b/api".into(),
-            at(TEST_STAMP),
-            "b".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
+    let (caller, rows) = caller();
+    save_path(&caller, "/home/a/api", "org/api").await;
+    save_path(&caller, "/home/b/api", "").await;
+    set_verify(&caller, "/home/b/api", "cargo test").await;
+    save_path(&caller, "/home/b/api", "org/api").await;
     assert_eq!(
-        rows.verify_command("/home/a/api", "a").unwrap().as_deref(),
+        rows.verify_command("/home/a/api").unwrap().as_deref(),
         Some("cargo test")
     );
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
+        rows.verify_command("/home/b/api").unwrap().as_deref(),
         Some("cargo test")
-    );
-}
-
-/// Setting a command through a path reaches every row of the repository,
-/// even when the first row of that path has no GitHub path of its own.
-#[tokio::test]
-async fn a_verify_command_set_through_a_path_reaches_the_whole_repository() {
-    let (caller, rows) = many_hosts_caller();
-    for (host, github) in [("c", ""), ("a", "org/api")] {
-        caller
-            .save_repo_path(
-                "/home/a/api".into(),
-                at(TEST_STAMP),
-                host.into(),
-                github.into(),
-            )
-            .await
-            .unwrap();
-    }
-    caller
-        .save_repo_path(
-            "/home/b/api".into(),
-            at(TEST_STAMP),
-            "b".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/home/a/api".into(), "a".into(), "make ci".into())
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
-        Some("make ci")
     );
 }
 
@@ -653,135 +551,39 @@ async fn a_verify_command_set_through_a_path_reaches_the_whole_repository() {
 /// re-save: only learning a GitHub path joins a repository.
 #[tokio::test]
 async fn a_plain_resave_keeps_the_rows_own_command() {
-    let (caller, rows) = many_hosts_caller();
-    caller
-        .save_repo_path(
-            "/home/a/api".into(),
-            at(TEST_STAMP),
-            "a".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/home/a/api".into(), "a".into(), "make ci".into())
-        .await
-        .unwrap();
-    caller
-        .save_repo_path(
-            "/home/a/api".into(),
-            at(TEST_STAMP),
-            "a".into(),
-            "org/api".into(),
-        )
-        .await
-        .unwrap();
+    let (caller, rows) = caller();
+    save_path(&caller, "/home/a/api", "org/api").await;
+    set_verify(&caller, "/home/a/api", "make ci").await;
+    save_path(&caller, "/home/a/api", "org/api").await;
     assert_eq!(
-        rows.verify_command("/home/a/api", "a").unwrap().as_deref(),
+        rows.verify_command("/home/a/api").unwrap().as_deref(),
         Some("make ci")
     );
 }
 
-/// A new row of a known repository takes that repository's command, not the
-/// command of an unrelated-looking row that merely shares its local path.
+/// A new row of a known repository takes that repository's command.
 #[tokio::test]
-async fn a_new_row_prefers_its_github_siblings_command() {
-    let (caller, rows) = many_hosts_caller();
-    // A: path P on host 1, origin unknown, command x.
-    caller
-        .save_repo_path("/p".into(), at(TEST_STAMP), "h1".into(), String::new())
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/p".into(), "h1".into(), "x".into())
-        .await
-        .unwrap();
-    // B: path Q on host 3, repository G, command y.
-    caller
-        .save_repo_path("/q".into(), at(TEST_STAMP), "h3".into(), "org/g".into())
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/q".into(), "h3".into(), "y".into())
-        .await
-        .unwrap();
-    // C: path P on host 2, repository G.
-    caller
-        .save_repo_path("/p".into(), at(TEST_STAMP), "h2".into(), "org/g".into())
-        .await
-        .unwrap();
-    let t = caller.lock();
-    let of_g: Vec<String> = t
-        .repo_paths
-        .values()
-        .filter(|r| r.github_path == "org/g")
-        .map(|r| r.verify_command.clone())
-        .collect();
-    assert_eq!(of_g, ["y", "y"], "both rows of org/g agree");
-    drop(t);
-    assert_eq!(
-        rows.verify_command("/q", "h3").unwrap().as_deref(),
-        Some("y")
-    );
+async fn a_new_row_takes_its_github_siblings_command() {
+    let (caller, rows) = caller();
+    save_path(&caller, "/q", "org/g").await;
+    set_verify(&caller, "/q", "y").await;
+    save_path(&caller, "/p", "org/g").await;
+    assert_eq!(verify_command_of_github(&caller, "org/g"), ["y", "y"]);
+    assert_eq!(rows.verify_command("/p").unwrap().as_deref(), Some("y"));
 }
 
 /// `core.allium: SavedRepoPath.github_path`: a row with no GitHub path is a
-/// repository of its own, so a new row of a repository at the same path takes
-/// nothing from it, and the repository's rows still agree.
-#[tokio::test]
-async fn a_new_row_takes_nothing_from_a_row_at_its_path_without_a_github_path() {
-    let (caller, _rows) = many_hosts_caller();
-    caller
-        .save_repo_path("/p".into(), at(TEST_STAMP), "h1".into(), String::new())
-        .await
-        .unwrap();
-    caller
-        .set_verify_command("/p".into(), "h1".into(), "x".into())
-        .await
-        .unwrap();
-    caller
-        .save_repo_path("/q".into(), at(TEST_STAMP), "h3".into(), "org/g".into())
-        .await
-        .unwrap();
-    caller
-        .save_repo_path("/p".into(), at(TEST_STAMP), "h2".into(), "org/g".into())
-        .await
-        .unwrap();
-    let t = caller.lock();
-    let of_g: Vec<String> = t
-        .repo_paths
-        .values()
-        .filter(|r| r.github_path == "org/g")
-        .map(|r| r.verify_command.clone())
-        .collect();
-    assert_eq!(of_g, ["", ""]);
-}
-
-/// A command set through a row with no GitHub path stays on that row: it
-/// reaches neither another host's row of the path nor that row's repository.
+/// repository of its own: a command set through it stays on it.
 #[tokio::test]
 async fn a_command_set_through_a_row_without_a_github_path_stays_on_it() {
-    let (caller, rows) = many_hosts_caller();
-    for (path, host, github) in [
-        ("/x", "h1", "org/a"),
-        ("/y", "h2", "org/a"),
-        ("/x", "h3", ""),
-    ] {
-        caller
-            .save_repo_path(path.into(), at(TEST_STAMP), host.into(), github.into())
-            .await
-            .unwrap();
+    let (caller, rows) = caller();
+    for (path, github) in [("/x", "org/a"), ("/y", "org/a"), ("/z", "")] {
+        save_path(&caller, path, github).await;
     }
-    caller
-        .set_verify_command("/x".into(), "h3".into(), "c".into())
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.verify_command("/x", "h3").unwrap().as_deref(),
-        Some("c")
-    );
-    assert_eq!(rows.verify_command("/x", "h1").unwrap(), None);
-    assert_eq!(rows.verify_command("/y", "h2").unwrap(), None);
+    set_verify(&caller, "/z", "c").await;
+    assert_eq!(rows.verify_command("/z").unwrap().as_deref(), Some("c"));
+    assert_eq!(rows.verify_command("/x").unwrap(), None);
+    assert_eq!(rows.verify_command("/y").unwrap(), None);
 }
 
 /// `core.allium: SavedRepoPath.default_wrap_up_mode` reaches every row of the
@@ -789,11 +591,11 @@ async fn a_command_set_through_a_row_without_a_github_path_stays_on_it() {
 /// stamps it on a create that names no mode.
 #[tokio::test]
 async fn a_default_wrap_up_mode_reaches_the_repository_and_new_tasks() {
-    let (caller, rows) = repo_path_caller();
+    let (caller, rows) = caller();
     caller.seed_repo_path("/bobs/api", "bobs", "org/api", "");
-    save_path(&caller, "/repo", "a", "org/api").await;
+    save_path(&caller, "/repo", "org/api").await;
     caller
-        .set_default_wrap_up_mode("/repo".into(), "a".into(), "rebase".into())
+        .set_default_wrap_up_mode("/repo".into(), "rebase".into())
         .await
         .unwrap()
         .applied()
@@ -821,11 +623,24 @@ async fn a_default_wrap_up_mode_reaches_the_repository_and_new_tasks() {
 
 #[tokio::test]
 async fn set_default_wrap_up_mode_refuses_a_mode_outside_the_enum() {
-    let (caller, _rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "").await;
+    let (caller, _rows) = caller();
+    save_path(&caller, "/repo", "").await;
     let outcome = caller
-        .set_default_wrap_up_mode("/repo".into(), "a".into(), "merge".into())
+        .set_default_wrap_up_mode("/repo".into(), "merge".into())
         .await
         .unwrap();
     assert!(matches!(outcome, ReducerOutcome::Refused(_)));
+}
+
+#[tokio::test]
+async fn set_default_wrap_up_mode_refuses_an_unsaved_path() {
+    let (caller, _rows) = caller();
+    let outcome = caller
+        .set_default_wrap_up_mode("/nowhere".into(), "rebase".into())
+        .await
+        .unwrap();
+    assert!(
+        matches!(outcome, ReducerOutcome::Refused(ref m) if m == "no repo path /nowhere"),
+        "{outcome:?}"
+    );
 }

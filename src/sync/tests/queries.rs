@@ -15,7 +15,6 @@ const OTHER: &str = "ffee0011223344556677889900aabbcc";
 
 /// A well-formed host id: `uuid::Uuid::new_v4().to_string()`'s shape.
 const HOST: &str = "c200e1f4-bcae-4a1b-9f0e-7d2a3c5b8e60";
-const OTHER_HOST: &str = "ffee0011-2233-4455-6677-889900aabbcc";
 
 fn queries() -> Vec<String> {
     subscription_queries(&SubscriptionRequest::new(ID, HOST)).unwrap()
@@ -95,7 +94,6 @@ fn every_source_the_board_reads_is_asked_for() {
         "covered_epics",
         "own_packages",
         "visible_work_package_links",
-        "visible_poll_owners",
         "own_unseen_tasks",
         "own_bookmarks",
         "visible_host_orchestrations",
@@ -196,31 +194,17 @@ fn the_ask_is_never_empty() {
     assert!(!queries().is_empty());
 }
 
-/// **Test 1 of task #4913**: a setting written by one host is not visible to
-/// another host's board.
-///
-/// The view serves the settings of every host this person owns, so the ask
-/// narrows to this host's own id: a store honouring the request never sends
-/// another machine's settings here.
+/// Every setting is asked for: a setting is found by its key, whatever host
+/// its row names (settings.allium: SettingsAreStoredByKey).
 #[test]
-fn settings_are_scoped_to_this_hosts_own_id() {
+fn every_setting_is_asked_for() {
     let queries = queries();
 
     let asked: Vec<&String> = queries
         .iter()
         .filter(|q| q.contains("FROM own_settings"))
         .collect();
-    assert_eq!(asked.len(), 1, "expected exactly one ask for settings");
-    assert!(
-        asked[0].contains(&format!("host = '{HOST}'")),
-        "settings must be filtered to this host's own id: {}",
-        asked[0]
-    );
-    assert!(
-        !asked[0].contains(OTHER_HOST),
-        "settings' ask must never name another host: {}",
-        asked[0]
-    );
+    assert_eq!(asked, vec!["SELECT * FROM own_settings"]);
 }
 
 /// The repo lists are asked for unfiltered, and that is the decision rather

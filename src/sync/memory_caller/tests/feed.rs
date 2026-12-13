@@ -3,16 +3,9 @@ use crate::models::EpicOrigin;
 
 // -- Feed ingestion -----------------------------------------------------------
 
-/// A caller that owns the host `laptop` an ingest names (`ingest_feed` takes
-/// the host that runs it, and the caller must act for it).
 async fn feed_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = caller();
-    let caller = caller.with_sender("alice");
-    caller
-        .register_host("laptop".into(), "l".into(), "alice".into())
-        .await
-        .unwrap();
-    (caller, rows)
+    (caller.with_sender("alice"), rows)
 }
 
 pub(super) fn feed_item(external_id: &str) -> bindings::FeedIngestItem {
@@ -47,7 +40,6 @@ async fn ingest_feed_inserts_updates_and_removes_stale_items() {
             vec![feed_item("a"), feed_item("b")],
             false,
             "tester".into(),
-            "laptop".into(),
         )
         .await
         .unwrap();
@@ -59,13 +51,7 @@ async fn ingest_feed_inserts_updates_and_removes_stale_items() {
     // raw row delete, not a guarded `delete_task`, so it removes "b"
     // regardless of status.
     caller
-        .ingest_feed(
-            epic_id,
-            vec![feed_item("a")],
-            false,
-            "tester".into(),
-            "laptop".into(),
-        )
+        .ingest_feed(epic_id, vec![feed_item("a")], false, "tester".into())
         .await
         .unwrap();
     let remaining = rows.tasks_for_epic(epic_id);
@@ -78,12 +64,11 @@ async fn ingest_feed_inserts_updates_and_removes_stale_items() {
 #[tokio::test]
 async fn ingest_feed_skips_an_unchanged_item_and_writes_a_changed_one() {
     let (caller, rows, clock) = super::dispatch_requests::caller_with_clock();
-    let host = super::dispatch_requests::HOST.to_string();
     let epic_id = caller.create_epic(blank_epic()).await.unwrap();
     let mut item = feed_item("a");
     item.item.description = "a long PR body".into();
     let ingest = |items: Vec<bindings::FeedIngestItem>| {
-        caller.ingest_feed(epic_id, items, false, "tester".into(), host.clone())
+        caller.ingest_feed(epic_id, items, false, "tester".into())
     };
 
     assert!(ingest(vec![item.clone()]).await.unwrap().won());
@@ -112,13 +97,7 @@ async fn ingest_feed_skips_an_unchanged_item_and_writes_a_changed_one() {
 async fn ingest_feed_refuses_an_unknown_epic() {
     let (caller, _rows) = feed_caller().await;
     let outcome = caller
-        .ingest_feed(
-            EpicId(999),
-            vec![feed_item("a")],
-            false,
-            "tester".into(),
-            "laptop".into(),
-        )
+        .ingest_feed(EpicId(999), vec![feed_item("a")], false, "tester".into())
         .await
         .unwrap();
     assert!(!outcome.won());
@@ -146,7 +125,7 @@ async fn grouped_ingest_creates_repo_group_sub_epics_that_flat_ingest_flattens()
     let items = || vec![feed_item_at("a", "https://github.com/org/alpha/pull/1")];
 
     caller
-        .ingest_feed(epic_id, items(), false, "tester".into(), "laptop".into())
+        .ingest_feed(epic_id, items(), false, "tester".into())
         .await
         .unwrap();
     let subs = rows.epics_with_parent(Some(epic_id));
@@ -164,7 +143,7 @@ async fn grouped_ingest_creates_repo_group_sub_epics_that_flat_ingest_flattens()
         .await
         .unwrap();
     caller
-        .ingest_feed(epic_id, items(), false, "tester".into(), "laptop".into())
+        .ingest_feed(epic_id, items(), false, "tester".into())
         .await
         .unwrap();
 
@@ -181,10 +160,6 @@ async fn grouped_ingest_creates_repo_group_sub_epics_that_flat_ingest_flattens()
 async fn ingest_feed_stamps_the_caller_not_the_claimed_creator() {
     let (caller, _rows) = caller();
     let caller = caller.with_sender("alice").with_identity_rules();
-    caller
-        .register_host("laptop".into(), "l".into(), "alice".into())
-        .await
-        .unwrap();
     let epic_id = caller
         .create_epic(bindings::Epic {
             created_by: "alice".into(),
@@ -194,13 +169,7 @@ async fn ingest_feed_stamps_the_caller_not_the_claimed_creator() {
         .unwrap();
 
     caller
-        .ingest_feed(
-            epic_id,
-            vec![feed_item("a")],
-            false,
-            "forged".into(),
-            "laptop".into(),
-        )
+        .ingest_feed(epic_id, vec![feed_item("a")], false, "forged".into())
         .await
         .unwrap()
         .applied()

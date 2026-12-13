@@ -1286,54 +1286,19 @@ rule FeedTick {
                     else:
                         core/config.default_feed_interval
                 if elapsed_since_last_run(epic) >= interval:
-                    -- Host scoping: Epic carries no `host` field the way a
-                    -- dispatched Task does (a feed epic is never
-                    -- worktree-backed), so core/PollOwner is the ONLY answer
-                    -- to "who runs this epic's feed?" — not a narrower case
-                    -- of it, unlike PollPrStatus's host-less tasks. An
-                    -- unclaimed epic is claimed here, permanently, by
-                    -- whichever host's tick reaches it first; a claimed epic
-                    -- is polled only by its owner. See "Host scoping" below.
-                    let poll_owner = core/PollOwner{scope: epic, scope_id: epic.id}
-                    if not exists poll_owner:
-                        -- CLAIM, THEN RUN. The claim goes through
-                        -- ClaimPollOwner (the claim_poll_owner reducer). The
-                        -- cycle runs only once the claim is answered and
-                        -- the owner read back is this host; see "Claim
-                        -- then run" below.
-                        PollOwnerClaimed(
-                            scope: epic,
-                            scope_id: epic.id,
-                            host: core/local_host()
-                        )
-                        if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
-                            FeedCycleRequested(epic: epic)
-                    else if poll_owner.host = core/local_host():
-                        FeedCycleRequested(epic: epic)
-                    -- else: another host owns this epic's feed. This tick
-                    -- does no exec and emits no FeedCycleRequested for it —
-                    -- until the poll claim moves
-                    -- (OverrideFeedOwner below) — but last_run IS bumped
-                    -- regardless of which arm above ran, same as it already
-                    -- is for a dropped SerialisedFeedCycle request. Without
-                    -- that, a non-owning host would re-read core/PollOwner
-                    -- on every feed poll tick instead of only at this
-                    -- epic's own feed interval; the ownership answer changes
-                    -- rarely enough that the extra latency to notice a
-                    -- reassignment costs nothing real.
+                    -- One board polls every eligible feed epic, with no claim
+                    -- (core.allium: PollOwner is a dead table).
+                    FeedCycleRequested(epic: epic)
 
-    -- FEED REQUESTS ARE SERVED ON EVERY TICK. Beside the
-    -- interval walk above, each tick picks up the open feed requests, whatever
-    -- host they name (store-split.allium: FeedRequest), that this process has not
-    -- already taken up, whatever the epic's interval and last_run say: a
-    -- refresh because a person pressed "r" and is waiting, a teardown row an older board left open (no rule writes new
-    -- ones).
-    -- An open row includes a running one a board that died mid-serve left
-    -- behind, so the first ticks after a start catch up everything left open
-    -- while this board was down. See ServeFeedRefreshRequest and
-    -- ServeFeedTeardownRequest.
+    -- OLD TEARDOWN ROWS ARE SERVED ON EVERY TICK. Beside the interval walk
+    -- above, each tick picks up the open teardown requests, whatever host they
+    -- name (store-split.allium: FeedRequest), that this process has not
+    -- already taken up: rows an older board left open (no rule writes new
+    -- ones). An open row includes a running one a board that died mid-serve
+    -- left behind. An old refresh row is not served: it is left in the table.
+    -- See ServeFeedTeardownRequest.
     ensures:
-        for request in split/FeedRequests where is_open:
+        for request in split/FeedRequests where is_open and kind = teardown:
             if not served_by_this_process(request):
                 FeedRequestPickedUp(request: request)
 
@@ -1380,106 +1345,12 @@ rule FeedTick {
         -- (Refresh invalidates), and
         -- src/feed/tests.rs::tick_re_queries_after_epic_changed_invalidation.
         --
-        -- == Host scoping ==
+        -- == One board ==
         --
-        -- Exactly one host per epic runs its command, so two cycles never
-        -- race on one epic. ONLY THE POLL OWNER RECONCILES AN EPIC: a manual
-        -- "r" on a host that is not the owner becomes a refresh request the
-        -- owner serves (ManualFeedTrigger, ServeFeedRefreshRequest), because
-        -- two hosts reconciling one epic could let an older emission delete
-        -- what the other just wrote (SerialisedFeedCycle).
-        --
-        -- == Claim then run ==
-        --
-        -- When no PollOwner row exists, the tick spawns ONE background task
-        -- for the epic that awaits claim_poll_owner and only then runs the
-        -- cycle. If the claim is refused or fails in transport, or the owner
-        -- read back afterwards is another host (a second host of the same
-        -- person won the claim first), the task stands down: no exec, no
-        -- sync, so two hosts that both saw no owner never both run a cycle.
-        -- The tick itself
-        -- never awaits the claim: the event loop stays responsive, as for the
-        -- command (below). A manual "r" on a host with no owner claims first
-        -- the same way (ManualFeedTrigger).
-        --
-        -- The feed SCRIPT still executes locally, on whichever host owns
-        -- the claim — nothing here changes where or how the subprocess
-        -- runs, only which single host is allowed to be the one running it.
-        -- A script needing THIS machine's gh credentials is unaffected by
-        -- who else is subscribed to the epic; it is affected by whether
-        -- THIS machine is the owner.
-}
-
-rule OverrideFeedOwner {
-    when: epics/FeedOwnerTakeoverDue(epic, current_owner)
-
-    -- An epic edit changed feed_command to a non-empty value while another
-    -- host holds the epic's poll claim (epics.allium: EditEpic). The board
-    -- takes the claim over without asking. The store does the reassignment
-    -- (OverridePollOwner).
-    ensures:
-        PollOwnerOverridden(scope: epic, scope_id: epic.id, host: core/local_host())
-
-    -- The board reports the answer on the status line: "Feed-poll ownership
-    -- for epic <title> reassigned to this host." when the store accepts, and
-    -- the store's refusal as an error otherwise.
-
-    @guidance
-        -- Implementation: src/runtime/epics.rs::exec_override_feed_owner.
-        -- The only way a feed epic's poll ownership moves, since FeedTick's
-        -- own claim only ever fills an ABSENT row. There is no key and no
-        -- MCP tool for it.
-        --
-        -- No `requires` on epic.status: every feed epic runs cycles whatever
-        -- its status, so there is no status in which ownership is moot.
-}
-
-rule ClaimPollOwner {
-    when: PollOwnerClaimed(scope, scope_id, host)
-
-    -- A scope that does not exist is refused ("does not exist");
-    -- scope_exists(scope, scope_id) is a black box: the epic or task the
-    -- pair names is a row.
-    requires: scope_exists(scope, scope_id)
-
-    -- A scope that already has an owner keeps it: the claim is a no-op.
-    ensures:
-        if not exists core/PollOwner{scope: scope, scope_id: scope_id}:
-            core/PollOwner.created(
-                scope: scope,
-                scope_id: scope_id,
-                host: host,
-                claimed_at: now
-            )
-
-    @guidance
-        -- claim_poll_owner. Its callers are pr-workflow.allium's
-        -- PollPrStatus, FeedTick and ManualFeedTrigger.
-}
-
-rule OverridePollOwner {
-    when: PollOwnerOverridden(scope, scope_id, host)
-
-    -- The same existence check as ClaimPollOwner.
-    requires: scope_exists(scope, scope_id)
-
-    -- Unconditional: an existing row moves to the host, and a scope with no
-    -- row gets one.
-    let owner = core/PollOwner{scope: scope, scope_id: scope_id}
-    ensures:
-        if exists owner:
-            owner.host = host
-            owner.claimed_at = now
-        else:
-            core/PollOwner.created(
-                scope: scope,
-                scope_id: scope_id,
-                host: host,
-                claimed_at: now
-            )
-
-    @guidance
-        -- override_poll_owner. Its caller is OverrideFeedOwner.
+        -- Dispatch has one board (ADR 0007), so it runs every feed epic's
+        -- command itself, with no poll claim: no PollOwner row is created,
+        -- read or moved. Two cycles of one epic never race, because this
+        -- board's cycles are serialised (SerialisedFeedCycle).
 }
 
 -- == Serialisation ==
@@ -1516,10 +1387,9 @@ rule SerialisedFeedCycle {
     -- A FEED CYCLE is the whole sequence a feed request performs for one epic:
     -- exec the feed command, parse its stdout, apply the two degraded-emission
     -- guards, post the emission (IngestFeedEmission), and tear down the worktrees of any task the sync
-    -- removed. Exactly THREE surfaces request one, all on
-    -- the epic's poll owner: FeedTick (per eligible epic, above),
-    -- ManualFeedRefresh (the "r" key, when this host is the owner or claims
-    -- it) and ServeFeedRefreshRequest (an "r" pressed on another host). The
+    -- removed. Exactly TWO surfaces request one, both on
+    -- the one board: FeedTick (per eligible epic, above) and
+    -- ManualFeedRefresh (the "r" key). The
     -- verify-feed CLI execs a feed command but performs no sync and shares no
     -- process with the TUI, so it is outside this rule.
     --
@@ -1552,20 +1422,10 @@ rule SerialisedFeedCycle {
     --
     -- == One cycle per epic ==
     --
-    -- The claim registry is per PROCESS. ONLY THE EPIC'S POLL OWNER
-    -- RECONCILES IT, so the per-process claim is enough: every cycle for an
-    -- epic runs in one process.
-    --   - FeedTick runs a cycle only on the owner, and claims an unowned epic
-    --     BEFORE running it (claim then run, under FeedTick).
-    --   - A manual "r" on the owner runs the cycle there. On a host with
-    --     no owner it claims first, the same way. On any other host it runs
-    --     nothing locally: it writes a refresh request
-    --     (store-split.allium: RequestFeedRefresh), and the status line says
-    --     the owner will refresh (ManualFeedTrigger).
-    --   - The owner serves that request on its next poll tick, through this
-    --     same per-process claim (ServeFeedRefreshRequest), so a request
-    --     arriving while the owner's own cycle runs is dropped like any
-    --     other, and the row is reported done.
+    -- The claim registry is per PROCESS. Dispatch has one board (ADR 0007),
+    -- so the per-process claim is enough: every cycle for an epic runs in
+    -- that board's process, whether FeedTick or a manual "r"
+    -- (ManualFeedTrigger) requested it.
     --
     -- == Scope: this closes the feed-vs-feed race ONLY ==
     --
@@ -1717,23 +1577,14 @@ rule RunFeedCommand {
 -- == Where ingestion runs ==
 
 rule IngestFeedEmission {
-    when: FeedEmissionPosted(epic, items, additive, host)
+    when: FeedEmissionPosted(epic, items, additive)
 
     requires: epic.feed_command != null
-    -- IngestRefusesAHostThatLostTheClaim: when the epic's poll is claimed, it
-    -- is claimed by this host. A cycle that began before its
-    -- host's claim was overridden must not reconcile over the new owner's, so
-    -- ingest_feed refuses and writes nothing. An epic with no claim row at all
-    -- is accepted: the board claims before it runs, but a seed or a CLI import
-    -- has nothing to claim. The claim is read on the epic the call names; a
-    -- reviews parent's role sub-epics are reconciled through it, under its
-    -- claim.
-    requires: not exists core/PollOwner{scope: epic, scope_id: epic.id}
-        or core/PollOwner{scope: epic, scope_id: epic.id}.host = host
+    -- The call names no host, and no poll claim is read (core.allium:
+    -- PollOwner is a dead table).
 
     -- THE SPLIT (store-split.allium S1, S2). The TUI process keeps what needs
-    -- the operator's machine: it claims the poll-owner row (FeedTick), runs
-    -- the feed script (it needs the operator's gh credentials), parses the
+    -- the operator's machine: it runs the feed script (it needs the operator's gh credentials), parses the
     -- output, classifies the emission as trusted or degraded
     -- (DegradedEmptyEmission, DegradedNonEmptyEmission), resolves each item's
     -- repo_path and base_branch from local clones, and posts the parsed items
@@ -1778,7 +1629,7 @@ rule IngestFeedEmission {
     -- because the module does not say which of them it wrote to
     -- (src/store/mod.rs::FeedIngestOutcome). A failed run sends none.
     ensures:
-        FeedIngested(epic: epic, items: items, additive: additive, host: host)
+        FeedIngested(epic: epic, items: items, additive: additive)
 
     @guidance
         -- WHO DECIDES. UpsertFeedTasks, GroupedFeedUpsert, FlatFeedReconcile
@@ -1801,7 +1652,7 @@ rule IngestFeedEmission {
 -- == Upsert semantics ==
 
 rule UpsertFeedTasks {
-    when: UpsertFeedItems(epic, items, held, additive, host)
+    when: UpsertFeedItems(epic, items, held, additive)
 
     -- held is the external_ids of items the cycle filtered out but whose
     -- task must not be treated as left (ExcludeFromReviews:
@@ -1824,10 +1675,8 @@ rule UpsertFeedTasks {
     --      well-formed GitHub URLs (https://github.com/org/repo/...)
     --      or None for empty, non-GitHub, or malformed URLs.
     --   2. resolve_repo_path("org/repo", known_paths) matches that
-    --      pair against the repo paths THIS HOST registered
-    --      (db.list_repo_paths_saved_by_this_host) — never another
-    --      host's clones, whose paths do not exist here and would block
-    --      dispatch. A path matches by directory name, narrowed by the
+    --      pair against every saved repo path (core.allium:
+    --      SavedRepoPath). A path matches by directory name, narrowed by the
     --      clone's origin remote: a clone whose remote is positively a
     --      different owner/repo is rejected (orgA/api is not orgB/api), a
     --      remote equal to org/repo wins, and a clone with no origin or a
@@ -1843,7 +1692,7 @@ rule UpsertFeedTasks {
     --      empty-string sentinel "". An empty repo_path is a valid
     --      stored state but blocks dispatch (dispatch.allium: ProvisioningNeedsARepoPath).
     --
-    -- If db.list_repo_paths_saved_by_this_host fails the runner logs a warning and treats
+    -- If reading the saved repo paths fails the runner logs a warning and treats
     -- known_paths as empty, so every item resolves to "".
     --
     -- == Per-item upsert ==
@@ -1953,7 +1802,7 @@ rule UpsertFeedTasks {
     -- them apart, nor does it need to.
 
     ensures:
-        let known_paths = list_repo_paths_saved_by_this_host() ?? {}
+        let known_paths = list_saved_repo_paths() ?? {}
         for item in items:
             let github_repo = extract_github_repo(item.url)
             let resolved =
@@ -2082,15 +1931,12 @@ rule UpsertFeedTasks {
                     else if not (task.status in {running, review} and task.external_id in held):
                         -- A held running or review task gets nothing
                         -- (ApprovedReviewStaysOpen).
-                        FeedTaskLeftFeed(task: task, ingest_host: host)
+                        FeedTaskLeftFeed(task: task)
 
     @guidance
         -- created_by = caller() records whose feed run actually produced a
-        -- task, independent of PollOwner
-        -- (core.allium)/FeedTick's ownership claim above — a feed script
-        -- still executes locally on whatever host runs it (it needs that
-        -- machine's gh credentials), and this is what makes the row say so
-        -- afterward. This rule does not touch Epic.created_by.
+        -- task — a feed script executes locally (it needs the operator's gh
+        -- credentials), and this is what makes the row say so afterward. This rule does not touch Epic.created_by.
         --
         -- Status preservation is intentional: once a user starts working
         -- on a feed-derived task (moves it to running, opens a PR, etc.),
@@ -2141,7 +1987,7 @@ rule UpsertFeedTasks {
         -- so a removed row that owned neither a worktree nor a tmux window is
         -- reported too; its teardown runs no command. A candidate that
         -- survives the call (raced by a concurrent non-feed write; only the
-        -- poll owner reconciles an epic, so no other host's cycle races it) is
+        -- one board reconciles an epic, so no other cycle races it) is
         -- silently
         -- dropped rather than reported, which can under-report a removal —
         -- an orphaned worktree this cycle misses, caught by whichever later
@@ -2152,7 +1998,7 @@ rule UpsertFeedTasks {
 }
 
 rule KeepWorkedOnFeedTask {
-    when: FeedTaskLeftFeed(task, ingest_host)
+    when: FeedTaskLeftFeed(task)
 
     -- A trusted, mirroring cycle found a worked-on feed task's item absent
     -- (UpsertFeedTasks, RoleRoutedFeedSync). The item closed upstream, or
@@ -2213,7 +2059,6 @@ rule KeepWorkedOnFeedTask {
     requires: not task.left_feed
 
     let window = task.current_window
-    let teardown_host = if task.host != null: task.host else: ingest_host
     let finishing = task.status in {running, review}
 
     ensures:
@@ -2223,7 +2068,7 @@ rule KeepWorkedOnFeedTask {
             task.sub_status = default_sub_status(done)
             task.completed_at = now
             task.updated_at = now
-            if window != null and teardown_host != null:
+            if window != null:
                 current_agent(task).tmux_window = null
                 -- As for any close row: an open session request on the
                 -- task fails first (split/OneOpenSessionRequestPerTask).
@@ -2235,7 +2080,7 @@ rule KeepWorkedOnFeedTask {
                     task: task,
                     kind: close,
                     action: done,
-                    host: teardown_host,
+                    host: "",
                     requested_by: caller(),
                     state: requested,
                     requested_at: now,
@@ -2266,7 +2111,7 @@ rule KeepWorkedOnFeedTask {
 }
 
 rule GroupedFeedUpsert {
-    when: FeedIngested(epic, items, additive, host)
+    when: FeedIngested(epic, items, additive)
 
     requires: epic.group_by_repo = true
     requires: epic.feed_role != reviews_parent
@@ -2347,7 +2192,7 @@ rule GroupedFeedUpsert {
         -- to a later group.
         for name in repo_names(admitted):
             UpsertFeedItems(core/Epic{parent: epic, title: name},
-                            admitted where repo_name(url) = name, {}, additive, host)
+                            admitted where repo_name(url) = name, {}, additive)
         -- Reconcile sub-epics absent from this emission. A sub-epic
         -- whose title no current item maps to has its feed tasks cleared
         -- (manual tasks survive, per UpsertFeedTasks). When items is empty,
@@ -2355,8 +2200,8 @@ rule GroupedFeedUpsert {
         if not additive:
             for sub_epic in epic.sub_epics:
                 if not admitted.any(item => repo_name(item.url) = sub_epic.title):
-                    UpsertFeedItems(sub_epic, {}, {}, additive, host)
-            UpsertFeedItems(epic, {}, {}, additive, host)
+                    UpsertFeedItems(sub_epic, {}, {}, additive)
+            UpsertFeedItems(epic, {}, {}, additive)
 
     @guidance
         -- `admitted`'s retired-without-task filter only narrows the group whose repo has NO EXISTING sub-epic yet — the
@@ -2407,7 +2252,7 @@ rule GroupedFeedUpsert {
 -- == Flat reconcile (un-grouped feed epic) ==
 
 rule FlatFeedReconcile {
-    when: FeedIngested(epic, items, additive, host)
+    when: FeedIngested(epic, items, additive)
 
     requires: epic.group_by_repo = false
     requires: epic.feed_role != reviews_parent
@@ -2464,7 +2309,7 @@ rule FlatFeedReconcile {
             -- sub.subtasks.count is the post-move count: true only when the
             -- sub-epic had no nested sub-epics and all its tasks just moved out.
             if sub.subtasks.count = 0 and sub.sub_epics.count = 0: DeleteEpic(sub)
-        UpsertFeedItems(epic, items, {}, additive, host)
+        UpsertFeedItems(epic, items, {}, additive)
 
     @guidance
         -- Implementation: spacetime/module/src/feed_ingest.rs::ingest_flat
@@ -2493,7 +2338,7 @@ rule FlatFeedReconcile {
 -- == Role-routed reconcile (PR-review feed) ==
 
 rule RoleRoutedFeedSync {
-    when: FeedIngested(epic, items, additive, host)
+    when: FeedIngested(epic, items, additive)
 
     requires: epic.feed_role = reviews_parent
 
@@ -2712,7 +2557,7 @@ rule RoleRoutedFeedSync {
         -- per-epic stale pass runs too. A task moved this cycle is in its
         -- new target's items, so that pass never acts on it.
         for target in routed_targets(epic, kept):
-            UpsertFeedItems(target, routed_to(epic, kept, target), held, additive, host)
+            UpsertFeedItems(target, routed_to(epic, kept, target), held, additive)
 
         -- Subtree-scoped stale pass with the union of all emitted ids: acts on
         -- merged/closed PRs and on buckets absent from this emission,
@@ -2749,7 +2594,7 @@ rule RoleRoutedFeedSync {
                         tasks/TaskRowDeleted(task: task)
                         -- and performs tasks.allium's TaskTeardown on it
                     else if not (task.status in {running, review} and task.external_id in held):
-                        FeedTaskLeftFeed(task: task, ingest_host: host)
+                        FeedTaskLeftFeed(task: task)
 
         -- Parent sweep: the reviews_parent epic must hold NO feed task directly
         -- (NoFlatFeedTasksOnReviewsParent). Present parent-stranded tasks were
@@ -2923,7 +2768,7 @@ rule RoleRoutedFeedSync {
 -- == New PRs in My Reviews and Team Reviews are signalled ==
 
 rule NewReviewRequestIsSignalled {
-    when: FeedIngested(epic, items, additive, host)
+    when: FeedIngested(epic, items, additive)
 
     requires: epic.feed_role = reviews_parent
 
@@ -2985,7 +2830,7 @@ rule NewReviewRequestIsSignalled {
 -- == Review tasks run on a model chosen by their role ==
 
 rule ReviewTaskModelIsSetByRole {
-    when: FeedIngested(epic, items, additive, host)
+    when: FeedIngested(epic, items, additive)
 
     requires: epic.feed_role = reviews_parent
 
@@ -3249,8 +3094,7 @@ rule TrustedEmission {
     requires: not epic.feed_append_only and stderr = ""
 
     ensures:
-        FeedEmissionPosted(epic: epic, items: items, additive: false,
-                           host: core/local_host())
+        FeedEmissionPosted(epic: epic, items: items, additive: false)
 
     @guidance
         -- Implementation: src/feed/cycle.rs::FeedCycle::classify_emission picks
@@ -3439,8 +3283,7 @@ rule DegradedNonEmptyEmission {
         -- Nothing absent from a tainted emission is removed, whatever its
         -- status and whether or not it carries agent state: additive: true
         -- carries that.
-        FeedEmissionPosted(epic: epic, items: items, additive: true,
-                           host: core/local_host())
+        FeedEmissionPosted(epic: epic, items: items, additive: true)
 
     @guidance
         -- Implementation: src/feed/exec.rs::degraded_partial_emission, the
@@ -3645,8 +3488,7 @@ rule AppendOnlyFeed {
         -- Absence from an append-only feed's emission is not evidence of
         -- anything, so nothing is removed, whatever its status and whether or
         -- not it carries agent state: additive: true carries that.
-        FeedEmissionPosted(epic: epic, items: items, additive: true,
-                           host: core/local_host())
+        FeedEmissionPosted(epic: epic, items: items, additive: true)
 
     @guidance
         -- Implementation: the flag is read alongside the two degraded
@@ -3714,11 +3556,11 @@ rule AppendOnlyFeed {
 -- stale.
 --
 -- retired_without_task's subtree walk runs inside the module's ingest_feed,
--- over every row the store holds, not over the poll owner's subscribed view
+-- over every row the store holds, not over the board's subscribed view
 -- (IngestFeedEmission).
 
 rule DropClosedRetiredFeedItems {
-    when: FeedIngested(epic, items, additive, host)
+    when: FeedIngested(epic, items, additive)
 
     -- Only a trusted, mirroring cycle is evidence that an item closed.
     requires: not additive
@@ -3815,32 +3657,13 @@ rule ManualFeedTrigger {
     --
     -- What the operator sees for each outcome is FeedRefreshStatusLine's.
     --
-    -- WHERE IT RUNS. Only the epic's poll owner reconciles it
-    -- (SerialisedFeedCycle, one cycle per epic):
-    --   - this host is the poll owner: the cycle runs here, as below;
-    --   - no poll owner yet: this host claims first and runs the cycle only
-    --     once the claim is answered and the owner read back is this host,
-    --     as FeedTick's claim then run does;
-    --   - another host is (or won the claim and became) the owner: nothing
-    --     runs here. The board asks the owner instead
-    --     (store-split.allium: RequestFeedRefresh), which serves the request
-    --     on its next poll tick (ServeFeedRefreshRequest). An accepted ask
-    --     shows the poll-owner line; a refused one shows the failure line with the module's
-    --     reason.
+    -- WHERE IT RUNS. Always on this board, through the same per-process
+    -- single-flight guard as FeedTick (SerialisedFeedCycle, one cycle per
+    -- epic). It never asks another host and reads no poll claim.
     requires: epic.feed_command != null
 
     ensures:
-        -- The claim goes through ClaimPollOwner, as FeedTick's does.
-        if not exists core/PollOwner{scope: epic, scope_id: epic.id}:
-            PollOwnerClaimed(
-                scope: epic,
-                scope_id: epic.id,
-                host: core/local_host()
-            )
-        if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
-            FeedCycleRequested(epic: epic)
-        else:
-            split/FeedRefreshRequested(epic: epic)
+        FeedCycleRequested(epic: epic)
 
     @guidance
         -- Implementation: src/runtime/epics.rs::exec_trigger_epic_feed, which is
@@ -3848,9 +3671,7 @@ rule ManualFeedTrigger {
         -- it, and maps the outcome onto the status lines above. The
         -- dropped arm is a distinct FeedMessage variant (AlreadyRefreshing),
         -- not a Failed with a special string, so the status bar cannot blame the
-        -- user's feed command for a serialisation decision. The poll-owner arm
-        -- is likewise its own variant (OwnerWillRefresh), not a
-        -- Refreshed with a zero count.
+        -- user's feed command for a serialisation decision.
         -- Keybinding: src/tui/input/normal.rs::run_normal, action refresh_feed.
         -- The keypress gate ("is this a feed epic at all?") is still answered
         -- from the TUI's loaded board in
@@ -3881,60 +3702,6 @@ rule ManualFeedTrigger {
 }
 
 -- == Serving feed requests ==
-
-rule ServeFeedRefreshRequest {
-    when: FeedRequestPickedUp(request)
-
-    requires: request.kind = refresh
-
-    let epic = request.epic
-
-    ensures:
-        -- Claimed first; nothing runs unless the claim is accepted.
-        split/FeedRequestDelivered(request: request)
-        if not exists epic:
-            split/FeedRequestFailed(request: request,
-                                    reason: "epic no longer exists")
-        else if poll_owner(epic) != null and poll_owner(epic) != core/local_host():
-            split/FeedRequestFailed(request: request,
-                                    reason: "this host no longer owns the poll")
-        else:
-            -- ONE cycle, through the same per-process claim as every other
-            -- cycle for the epic (SerialisedFeedCycle). An epic whose
-            -- feed_command was cleared reaches the cycle and fails there
-            -- (FeedCommandFailure bucket 5), which fails the row.
-            FeedCycleRequested(epic: epic)
-
-    @guidance
-        -- Driven by FeedTick, which picks the row up on the owner's next poll
-        -- tick whatever the epic's interval. The poll ownership is
-        -- RE-CHECKED here, against the store as it is now: a request written for a host that has
-        -- since lost the poll (OverrideFeedOwner) is failed,
-        -- not run, so two hosts never reconcile one epic. A request written
-        -- while nobody holds the poll runs here; the next FeedTick claims it.
-        -- As for ManualFeedTrigger, the epic's last_run is NOT updated: the
-        -- next automatic poll fires at its normal time.
-        -- Implementation: src/feed/mod.rs::FeedRunner::spawn_refresh_request.
-        --
-        -- THE OUTCOME, reported by reducer call once the cycle ends
-        -- (store-split.allium: HostReportsFeedRequestDone,
-        -- HostReportsFeedRequestFailed):
-        --   - the cycle synced (trusted or additive): done;
-        --   - the cycle was DROPPED because one for the epic was already in
-        --     flight: done, since that cycle reconciles the epic just as
-        --     well, and the asker wanted the epic refreshed, not a second
-        --     exec;
-        --   - the cycle failed (FeedCommandFailure, DegradedEmptyEmission):
-        --     failed, with the cycle's error as the reason.
-        -- The serving board shows no status line: the asking board already
-        -- showed its own, and the owner's cycle presents like an auto-poll
-        -- (silent on failure, FeedCommandFailure). The cycle's own
-        -- notification refreshes every board that sees the epic.
-        --
-        -- The cycle tears down every removed task before it notifies
-        -- (RoleRoutedFeedSync's teardown fan-out), exactly as an auto-poll
-        -- cycle does.
-}
 
 rule ServeFeedTeardownRequest {
     when: FeedRequestPickedUp(request)
@@ -4020,16 +3787,6 @@ invariant DefaultFeedIntervalClearsTheFloor {
 -- Surfaces
 ------------------------------------------------------------
 
--- The module's poll-owner reducers (claim_poll_owner, override_poll_owner),
--- which any store client may call.
-surface PollOwnerReducers {
-    facing _: core/StoreClient
-
-    provides:
-        PollOwnerClaimed(scope, scope_id, host)
-        PollOwnerOverridden(scope, scope_id, host)
-}
-
 -- The board keys this spec owns. The "r" key reaches ManualFeedTrigger; it
 -- does not listen to keybindings.allium's KeyActionRun.
 surface FeedBoardKeys {
@@ -4067,20 +3824,10 @@ surface FeedRefreshStatusLine {
         --     stderr text): "Feed for '<title>' failed: <error>"
         --   - When SerialisedFeedCycle DROPS the request: "Feed for '<title>'
         --     is already refreshing…"
-        --   - When ANOTHER HOST owns the poll and accepted the ask: "Feed for
-        --     '<title>': the poll owner (<host>) will refresh it". A refused
-        --     ask shows the
-        --     failure line with the module's reason.
         --   - When the epic was deleted between the keypress and the cycle's
         --     read: the failure line, "Feed for '<title>' failed: epic no
         --     longer exists", as for the cycle's own bucket 5. It is not
         --     blamed on the host.
-
-    @guarantee OwnerLineIsNeitherSuccessNorFailure
-        -- Nothing ran here, and the line promises only that the owner has
-        -- been asked. If the owner is offline the refresh waits for it, and a
-        -- request it has not picked up within store-split.allium's
-        -- config.stale_refresh_request_window is pruned.
 
     @guarantee DroppedLineIsNeitherSuccessNorFailure
         -- A cycle for this epic was already in flight, so this request ran
@@ -4101,7 +3848,6 @@ surface FeedRefreshStatusLine {
     @guidance
         -- Implementation: src/runtime/epics.rs::exec_trigger_epic_feed maps the
         -- src/feed/cycle.rs::FeedCycle outcome onto these lines. The dropped
-        -- arm is its own FeedMessage variant (AlreadyRefreshing) and the
-        -- poll-owner arm another (OwnerWillRefresh), so neither can be shown
-        -- as a failure or as a zero-count success.
+        -- arm is its own FeedMessage variant (AlreadyRefreshing), so it cannot be
+        -- shown as a failure or as a zero-count success.
 }

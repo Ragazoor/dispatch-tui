@@ -84,9 +84,6 @@ pub(in crate::sync) fn subscription_queries(
         // the links of every package the caller holds are served.
         "SELECT * FROM own_packages".to_string(),
         "SELECT * FROM visible_work_package_links".to_string(),
-        // Poll ownership claims follow their scope: a claim on an epic or
-        // task the caller does not hold (follow or own) is not served.
-        "SELECT * FROM visible_poll_owners".to_string(),
         // This person's own unseen marks (sync.allium: own_unseen). Never
         // another person's.
         "SELECT * FROM own_unseen_tasks".to_string(),
@@ -112,10 +109,8 @@ pub(in crate::sync) fn subscription_queries(
         "SELECT * FROM visible_task_changes".to_string(),
         "SELECT * FROM visible_epic_notes".to_string(),
         "SELECT * FROM visible_waiting_items".to_string(),
-        // Settings (`docs/specs/settings.allium`). The view serves the
-        // settings of every host this person owns; a setting is this
-        // machine's own, so the ask narrows it by host.
-        format!("SELECT * FROM own_settings WHERE host = '{host}'"),
+        // Settings (`docs/specs/settings.allium`), every row.
+        "SELECT * FROM own_settings".to_string(),
         // The knowledge base (`docs/specs/learnings.allium`): the learnings
         // the caller may see, and the retrievals of the tasks they hold.
         "SELECT * FROM visible_learnings".to_string(),

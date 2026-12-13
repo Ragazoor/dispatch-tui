@@ -471,11 +471,11 @@ async fn start_services_after_connect(
     // store's.
     spawn_embedding_backfill(database.clone(), emb_svc);
 
-    // Re-save this host's repo paths that never learned their GitHub path, once
-    // per start and off the command drain (`core.allium: SavedRepoPath`).
+    // Re-save the repo paths that never learned their GitHub path, once per
+    // start and off the command drain (`core.allium: SavedRepoPath`).
     let resave = database.clone();
     tokio::spawn(async move {
-        resave.stamp_github_paths_of_this_host().await;
+        resave.stamp_github_paths().await;
     });
 
     // Serve agents now that their reads have something to answer from.
@@ -976,11 +976,6 @@ struct TuiRuntime {
     /// revision guard refresh — and `database` answers everything else. Both
     /// read the same subscription rows; see `crate::store::board_reads`.
     board_reads: Arc<dyn crate::store::BoardReads>,
-    /// This machine's own `Host.id` — minted locally on first run, immutable
-    /// afterwards (`host.allium: MintHostIdentity`). Needed by
-    /// `exec_check_status_if_owned`/the feed-tick ownership check to compare
-    /// against `core/PollOwner.host`, the same value the `Store` claims as.
-    host_id: String,
     /// Write-capable handle reserved for the feed subsystem (the manual
     /// `exec_trigger_epic_feed` path), which upserts tasks and recalculates epic
     /// status itself — exactly like `FeedRunner`. This is the one sanctioned
@@ -1271,7 +1266,7 @@ impl TuiRuntime {
         // (`ConnectionIndicator`).
 
         let (runtime, msg_rx) =
-            Self::build_runtime(&runner, services, &parts, &host_id, feed_notify_tx, &inputs);
+            Self::build_runtime(&runner, services, &parts, feed_notify_tx, &inputs);
 
         // store-split.allium: HostRestartFailsInterrupted, then the D5
         // catch-up — on this first connection only, before the row pump can
@@ -1327,23 +1322,17 @@ impl TuiRuntime {
         runner: &Arc<dyn ProcessRunner>,
         services: crate::service::Services,
         parts: &StoreParts,
-        host_id: &str,
         feed_notify_tx: mpsc::UnboundedSender<crate::board_event::BoardEvent>,
         inputs: &BootstrapInputs<'_>,
     ) -> (TuiRuntime, mpsc::UnboundedReceiver<Message>) {
         let database = &parts.database;
         let (msg_tx, msg_rx) = mpsc::unbounded_channel::<Message>();
-        // Hoisted above `FeedRunner::new` so both it and the runtime's own
-        // `board_reads` field share one handle — `FeedTick`'s host-scoping
-        // (feeds.allium: FeedTick) needs to read `core/PollOwner`, which is
-        // exactly what this seam answers.
         let board_reads: Arc<dyn crate::store::BoardReads> = parts.database.clone();
         let feed_runner = crate::feed::FeedRunner::new(
             database.clone(),
             feed_notify_tx,
             runner.clone(),
             board_reads.clone(),
-            host_id.to_string(),
         );
         let feed_invalidate_tx = Some(feed_runner.epic_invalidate_tx());
         let feed_sync_guard = feed_runner.sync_guard();
@@ -1369,7 +1358,6 @@ impl TuiRuntime {
             feed_sync_guard,
             feed_db: database.clone(),
             board_reads,
-            host_id: host_id.to_string(),
             database: database.clone(),
             msg_tx,
             runner: runner.clone(),

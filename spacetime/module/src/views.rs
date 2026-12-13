@@ -12,7 +12,7 @@
 //!
 //! Every read is a point read on a btree index, but for the full reads
 //! (`EVERY_KEY`): `visible_learnings`, `visible_agents`, the three request
-//! views, the two board orchestrator views, and `own_tasks` through
+//! views, the two board orchestrator views, `own_settings`, and `own_tasks` through
 //! [`hosted_tasks_of`]. A view handle has no `.iter()`, and a range read counts
 //! as a full scan, so it re-runs the view on every write to that table
 //! (`docs/plans/2026-10-28-per-caller-views-spike.md`). A full read needs a
@@ -90,7 +90,8 @@ pub trait StoreReads {
     /// Every learning: `visible_learnings` serves them all.
     fn all_learnings(&self) -> Vec<Learning>;
     fn hosts_owned_by(&self, owner: &str) -> Vec<Host>;
-    fn settings_of(&self, host: &str) -> Vec<Setting>;
+    /// Every setting: `own_settings` serves them all.
+    fn all_settings(&self) -> Vec<Setting>;
     fn usage_events_recorded_by(&self, who: &str) -> Vec<UsageEvent>;
     fn archived_task(&self, id: i64) -> Option<ArchivedTask>;
     /// Every record: the archive listing reads the whole table.
@@ -289,12 +290,8 @@ macro_rules! impl_store_reads {
             fn hosts_owned_by(&self, owner: &str) -> Vec<Host> {
                 self.db.hosts().owner().filter(&owner.to_string()).collect()
             }
-            fn settings_of(&self, host: &str) -> Vec<Setting> {
-                self.db
-                    .settings()
-                    .host()
-                    .filter(&host.to_string())
-                    .collect()
+            fn all_settings(&self) -> Vec<Setting> {
+                self.db.settings().host().filter(EVERY_KEY).collect()
             }
             fn usage_events_recorded_by(&self, who: &str) -> Vec<UsageEvent> {
                 self.db
@@ -560,14 +557,10 @@ pub fn learnings_visible_to(r: &impl StoreReads) -> Vec<Learning> {
     r.all_learnings()
 }
 
-/// `own_settings`: the settings of the hosts the caller owns (D9).
-pub fn settings_visible_to(r: &impl StoreReads, who: &str) -> Vec<Setting> {
-    dedup_by(
-        r.hosts_owned_by(who)
-            .iter()
-            .flat_map(|h| r.settings_of(&h.id)),
-        |s| s.id.clone(),
-    )
+/// `own_settings`: every setting (`settings.allium: SettingsAreStoredByKey`).
+/// The table is a handful of rows, so a full read is the accepted cost.
+pub fn settings_visible_to(r: &impl StoreReads) -> Vec<Setting> {
+    r.all_settings()
 }
 
 /// What `own_usage_summary` asks of the caller's events.
@@ -863,5 +856,5 @@ fn visible_learnings(ctx: &ViewContext) -> Vec<Learning> {
 
 #[spacetimedb::view(accessor = own_settings, public)]
 fn own_settings(ctx: &ViewContext) -> Vec<Setting> {
-    settings_visible_to(ctx, &sender(ctx))
+    settings_visible_to(ctx)
 }

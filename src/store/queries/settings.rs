@@ -30,11 +30,8 @@ impl super::super::SettingsStore for Store {
 
     async fn set_setting_string(&self, key: &str, value: &str) -> Result<()> {
         refuse_identity_key(key)?;
-        // Scoped by this board's own host id, not an argument —
-        // `docs/specs/settings.allium` for why the scope is host rather than
-        // owner.
         self.caller
-            .save_setting(self.host.clone(), key.to_string(), value.to_string())
+            .save_setting(key.to_string(), value.to_string())
             .await?
             .applied()
     }
@@ -91,7 +88,7 @@ impl super::super::SettingsStore for Store {
             return Ok(());
         }
         self.caller
-            .set_managed_feed_settings(self.host.clone(), writes)
+            .set_managed_feed_settings(writes)
             .await?
             .applied()
     }
@@ -107,20 +104,8 @@ impl super::super::RepoConfigRead for Store {
         self.rows.repo_paths()
     }
 
-    async fn list_repo_paths_saved_by_this_host(&self) -> Vec<String> {
-        self.rows.repo_paths_saved_by(&self.host)
-    }
-
-    async fn list_repo_paths_saved_by_other_hosts(&self) -> Vec<String> {
-        self.rows.repo_paths_saved_by_others(&self.host)
-    }
-
-    async fn list_unowned_repo_paths(&self) -> Vec<String> {
-        self.rows.repo_paths_unowned()
-    }
-
     async fn get_verify_command(&self, path: &str) -> anyhow::Result<Option<String>> {
-        self.rows.verify_command(path, &self.host)
+        self.rows.verify_command(path)
     }
 
     async fn list_repo_wrap_up_defaults(
@@ -156,14 +141,14 @@ async fn github_path_of(path: &str, runner: &Arc<dyn ProcessRunner>) -> Result<O
 }
 
 impl Store {
-    /// `core.allium: SavedRepoPath` (re-save at startup): re-save this host's
-    /// rows that have no GitHub path, so legacy rows learn theirs from the
-    /// clone's `origin` and join their repository instead of falling back to
-    /// path equality. A row whose clone has no GitHub origin is left alone.
+    /// `core.allium: SavedRepoPath` (re-save at startup): re-save the rows
+    /// that have no GitHub path, so legacy rows learn theirs from the clone's
+    /// `origin` and join their repository instead of falling back to path
+    /// equality. A row whose clone has no GitHub origin is left alone.
     /// Returns how many rows it re-saved.
-    pub async fn stamp_github_paths_of_this_host(&self) -> usize {
+    pub async fn stamp_github_paths(&self) -> usize {
         let mut stamped = 0;
-        for path in self.rows.repo_paths_saved_by_without_github(&self.host) {
+        for path in self.rows.repo_paths_without_github() {
             let github_path = match github_path_of(&path, &self.runner).await {
                 Ok(Some(github_path)) => github_path,
                 Ok(None) => continue,
@@ -174,7 +159,7 @@ impl Store {
             };
             let saved = self
                 .caller
-                .save_repo_path(path, self.clock.now(), self.host.clone(), github_path)
+                .save_repo_path(path, self.clock.now(), github_path)
                 .await
                 .and_then(|outcome| outcome.applied());
             match saved {
@@ -201,26 +186,14 @@ impl super::super::RepoConfigStore for Store {
             .await?
             .unwrap_or_default();
         self.caller
-            .save_repo_path(
-                path.to_string(),
-                self.clock.now(),
-                self.host.clone(),
-                github_path,
-            )
-            .await?
-            .applied()
-    }
-
-    async fn adopt_repo_path(&self, path: &str) -> Result<()> {
-        self.caller
-            .adopt_repo_path(path.to_string(), self.host.clone())
+            .save_repo_path(path.to_string(), self.clock.now(), github_path)
             .await?
             .applied()
     }
 
     async fn delete_repo_path(&self, path: &str) -> Result<()> {
         self.caller
-            .delete_repo_path(path.to_string(), self.host.clone())
+            .delete_repo_path(path.to_string())
             .await?
             .applied()
     }
@@ -229,11 +202,7 @@ impl super::super::RepoConfigStore for Store {
         // `""` clears it. The module's absent sentinel, not a command that
         // happens to be empty — see its header.
         self.caller
-            .set_verify_command(
-                path.to_string(),
-                self.host.clone(),
-                normalised_verify_command(command),
-            )
+            .set_verify_command(path.to_string(), normalised_verify_command(command))
             .await?
             .applied()
     }
@@ -246,7 +215,6 @@ impl super::super::RepoConfigStore for Store {
         self.caller
             .set_default_wrap_up_mode(
                 path.to_string(),
-                self.host.clone(),
                 mode.map(|m| m.as_str().to_string()).unwrap_or_default(),
             )
             .await?

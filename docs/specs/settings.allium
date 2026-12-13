@@ -6,13 +6,13 @@
 --        SavedRepoPath and SavedRepoBranch, which it follows structurally;
 --        this file owns the board's requests to change it.
 -- Includes: SaveSetting, ClearSetting, SetManagedFeedSettings — the board's
---           requests, each for this install's own Host; SettingWrites, the
---           surface every feature that keeps a preference reaches them
---           through; WHERE settings live (the shared store, per host —
---           SettingsAreStoredPerHost).
+--           requests, each naming a key alone; SettingWrites, the surface
+--           every feature that keeps a preference reaches them through;
+--           WHERE settings live (the shared store, by key —
+--           SettingsAreStoredByKey).
 -- Excludes: the store's judgement and write of the row (store-split.allium:
---           SaveSettingForHost, ClearSettingForHost,
---           SetManagedFeedSettingsForHost). host_id, host_label, the stored
+--           SaveSettingByKey, ClearSettingByKey,
+--           SetManagedFeedSettingsByKey). host_id, host_label, the stored
 --           UserIdentity and its credential (see host.allium): none of these
 --           is a Setting. host_id and host_label are fields of core/Host
 --           itself, and naming either in a Setting row would be a second
@@ -21,19 +21,19 @@
 --           still: it is what PROVES that identity and never appears in a
 --           shared table at all. All four live in the host file (host.allium:
 --           IdentityLivesInHostFile), and the store refuses a setting write
---           that names one (store-split.allium: SaveSettingForHost), whoever
+--           that names one (store-split.allium: SaveSettingByKey), whoever
 --           sends it. Also excluded: which rows a board is sent and how they
---           get there (see sync.allium: SubscribeToThisHostsSettings) — this
---           file says whose a setting is, not how that fact is transported.
+--           get there (see sync.allium: SubscribeToSettings) — this
+--           file says what a setting is, not how that fact is transported.
 --
--- WHY HOST, NOT UserIdentity. A setting describes one machine: a feed command
--- names a script path on that machine's disk, a fold or a filter is one
--- board's view. Keyed by the person, the same person's two machines would
--- share those values and overwrite each other's. Keyed by host id, no two
--- machines share a row, since no two hosts share an id (core.allium:
--- Host.id). Writing still needs a connection (store-split.allium:
--- SaveSettingForHost), so an install that has never connected has no stored
--- settings and runs on the defaults.
+-- WHY KEY ALONE. Dispatch assumes one database, one user and one machine
+-- (docs/adr/0007), so a setting is found by its key and nothing else. A
+-- setting still describes this install (a feed command names a script path
+-- on this disk, a fold or a filter is this board's view), and since only one
+-- install uses the store, the key is enough. A new host.json or data
+-- directory therefore keeps every setting. Writing still needs a connection
+-- (store-split.allium: SaveSettingByKey), so an install that has never
+-- connected has no stored settings and runs on the defaults.
 
 use "./core.allium" as core
 
@@ -62,15 +62,13 @@ config {
 }
 
 -- `review_command()` (used by dispatch-prompt.allium: RenderPrReviewRunbook)
--- is the review command in effect on this host: this host's saved
+-- is the review command in effect: the saved
 -- `review_command` Setting, trimmed, when present and not blank, else
 -- config.default_review_command.
 --
--- The review command is an ordinary per-host Setting row under
+-- The review command is an ordinary Setting row under
 -- config.review_command_key, written through SaveSetting; its only emitter is
--- mcp-task-tools.allium: SetReviewCommandViaMcp. It follows
--- SettingsAreStoredPerHost: one machine's `/review-pr` never reaches
--- another's board. A blank value is the same as no row, so clearing it saves
+-- mcp-task-tools.allium: SetReviewCommandViaMcp. A blank value is the same as no row, so clearing it saves
 -- a blank rather than deleting the row: no board path emits ClearSetting.
 -- A read of the setting that fails is not an absent row: the launch that
 -- needed it is refused with the read's error (dispatch.allium:
@@ -89,15 +87,13 @@ config {
 rule SaveSetting {
     when: SaveSetting(key, value)
 
-    ensures: SettingSaved(host: core/local_host(), key: key, value: value)
+    ensures: SettingSaved(key: key, value: value)
 
     @guidance
-        -- The board asks the store to set this host's `key` to `value`. The
-        -- store judges and writes it (store-split.allium: SaveSettingForHost):
-        -- an upsert on (host, key), so a second save of the same key on the
-        -- same host replaces the value rather than adding a row, and a save
-        -- from a different host is a different row. The board never names
-        -- another host: every request here is for core/local_host(). The board
+        -- The board asks the store to set `key` to `value`. The store
+        -- judges and writes it (store-split.allium: SaveSettingByKey): an
+        -- upsert on the key, so a second save of the same key replaces the
+        -- value rather than adding a row. The request names no host. The board
         -- refuses the identity keys (config.identity_setting_keys) itself
         -- before it asks (src/store/queries/settings.rs::refuse_identity_key),
         -- and the store refuses them again.
@@ -106,7 +102,7 @@ rule SaveSetting {
 rule ClearSetting {
     when: ClearSetting(key)
 
-    ensures: SettingCleared(host: core/local_host(), key: key)
+    ensures: SettingCleared(key: key)
 
     @guidance
         -- No board path emits this: managed-feed clears go through
@@ -114,22 +110,22 @@ rule ClearSetting {
         -- preference that needs one. Clearing a key that was never set is a
         -- no-op rather than a refusal: a caller is restoring a default, and
         -- finding it already in effect is not a mistake worth reporting. The
-        -- store judges the request and deletes the row if there is one
-        -- (store-split.allium: ClearSettingForHost).
+        -- store judges the request and deletes every row of the key
+        -- (store-split.allium: ClearSettingByKey).
 }
 
 rule SetManagedFeedSettings {
     -- Each write names a key and a value; a null value clears the key.
     when: SetManagedFeedSettings(writes)
 
-    ensures: ManagedFeedSettingsWritten(host: core/local_host(), writes: writes)
+    ensures: ManagedFeedSettingsWritten(writes: writes)
 
     @guidance
         -- The managed-feed settings are written as ONE change, because a
         -- command and its interval are coupled: a failure between two
         -- SaveSetting requests would leave a feed with a command and the
         -- wrong cadence. The store judges every write before any lands
-        -- (store-split.allium: SetManagedFeedSettingsForHost). The board
+        -- (store-split.allium: SetManagedFeedSettingsByKey). The board
         -- checks the feed-interval floor (epics.allium:
         -- ManagedFeedConfigViaMcp) before it asks.
 }
@@ -153,31 +149,28 @@ surface SettingWrites {
         ClearSetting(key)    -- no emitter (ClearSetting)
         SetManagedFeedSettings(writes)
 
-    @guarantee SettingsAreStoredPerHost
+    @guarantee SettingsAreStoredByKey
         -- Every setting — the repo filter and its mode, notifications,
         -- collapsed sections and epic folds, the hidden epics and packages,
         -- the managed-feed commands and intervals, learning reflection
         -- (core.allium: config.learning_reflection_enabled, set by
         -- cli.allium: SetLearningReflectionViaCli), and any key added later —
-        -- is a core/Setting row in the SHARED STORE, keyed by (this host's
-        -- id, key). It is written through the store (the rules above, routed
-        -- by sync.allium: BoardWritesThroughTheStore), read back from this
-        -- host's settings subscription (sync.allium:
-        -- SubscribeToThisHostsSettings), and kept nowhere else: not in the
+        -- is a core/Setting row in the SHARED STORE, found by its key alone.
+        -- It is written through the store (the rules above, routed by
+        -- sync.allium: BoardWritesThroughTheStore), read back from the
+        -- board's settings subscription (sync.allium:
+        -- SubscribeToSettings), and kept nowhere else: not in the
         -- host file, which holds identity only, and not in any local
         -- database, since dispatch has none (storage.allium: NoSqlite). There
         -- is no local fallback for a store that is down: a setting write then
         -- fails like every other shared write (sync.allium:
-        -- AWriteWithNoConnectionIsRefused). A host with no rows in the store
-        -- starts from the defaults; a leftover local database is never read
+        -- AWriteWithNoConnectionIsRefused). A store with no rows starts
+        -- from the defaults; a leftover local database is never read
         -- (storage.allium: CodeNeverTouchesLegacyDatabase).
         --
-        -- PER HOST, NOT PER STORE. Two machines on one store each see only
-        -- their own rows, because the host id is part of the key and the
-        -- subscription asks for this host's rows alone. One machine's repo
-        -- filter, or a feed command naming a script path on its own disk,
-        -- never reaches a colleague's board — nor the same person's other
-        -- machine. core/Setting's SettingIsUniquePerHostAndKey is the
-        -- expression form of the key; this guarantee is the claim about
-        -- where the rows are.
+        -- ONE INSTALL. Dispatch has one machine, so the key is the whole
+        -- address: settings survive a new host.json or data directory, since
+        -- no host id is part of the lookup. core/Setting's
+        -- SettingIsUniquePerKey is the expression form of the key; this
+        -- guarantee is the claim about where the rows are.
 }

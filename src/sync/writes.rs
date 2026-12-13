@@ -32,8 +32,7 @@ use chrono::{DateTime, Utc};
 
 use crate::models::{
     DispatchRequestId, EpicId, FeedRequestId, LearningId, LearningVerdict, NotificationWrite,
-    PollScopeId, RetrievalSource, SessionRequestId, SubStatus, TaskId, WorkPackageId,
-    WorkPackageItem,
+    RetrievalSource, SessionRequestId, SubStatus, TaskId, WorkPackageId, WorkPackageItem,
 };
 use crate::spacetime::bindings;
 
@@ -430,35 +429,20 @@ pub trait ReducerCaller: Send + Sync {
         epic_ids: Vec<EpicId>,
     ) -> Result<ReducerOutcome>;
 
-    /// Record `path` for `host` — the install saving it, which alone may later
-    /// judge the path gone — with the repository's `github_path` (`""` when
-    /// unknown). One row per `(path, host)` (`core.allium: SavedRepoPath`).
+    /// Record `path` with the repository's `github_path` (`""` when unknown).
+    /// One row per path (`core.allium: SavedRepoPath`).
     async fn save_repo_path(
         &self,
         path: String,
         last_used: DateTime<Utc>,
-        host: String,
         github_path: String,
     ) -> Result<ReducerOutcome>;
-    /// Stamp `host` on the row for `path` only if no host owns it yet.
-    async fn adopt_repo_path(&self, path: String, host: String) -> Result<ReducerOutcome>;
-    /// Remove `host`'s row for `path`, or an unowned one; refused when only
-    /// another host has the path.
-    async fn delete_repo_path(&self, path: String, host: String) -> Result<ReducerOutcome>;
-    async fn set_verify_command(
-        &self,
-        path: String,
-        host: String,
-        command: String,
-    ) -> Result<ReducerOutcome>;
-    /// Set (`""` clears) the default wrap-up mode of `host`'s row of
-    /// `path`'s repository (`core.allium: SavedRepoPath.default_wrap_up_mode`).
-    async fn set_default_wrap_up_mode(
-        &self,
-        path: String,
-        host: String,
-        mode: String,
-    ) -> Result<ReducerOutcome>;
+    /// Remove every row of `path`.
+    async fn delete_repo_path(&self, path: String) -> Result<ReducerOutcome>;
+    async fn set_verify_command(&self, path: String, command: String) -> Result<ReducerOutcome>;
+    /// Set (`""` clears) the default wrap-up mode of `path`'s repository
+    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`).
+    async fn set_default_wrap_up_mode(&self, path: String, mode: String) -> Result<ReducerOutcome>;
     async fn record_base_branch(
         &self,
         repo_path: String,
@@ -479,22 +463,13 @@ pub trait ReducerCaller: Send + Sync {
 
     // -- Settings (Phase 9) ---------------------------------------------------
     //
-    // `host` is this connection's own host id, supplied by the `Store`
-    // rather than by its caller — see `Store.host`'s doc comment. No id read-back needed for any of these: the primary key
-    // is derived from `(host, key)`, which the caller already
-    // knows before the call, the same trick `subscribe_to_epic` above uses.
-    async fn save_setting(
-        &self,
-        host: String,
-        key: String,
-        value: String,
-    ) -> Result<ReducerOutcome>;
-    async fn clear_setting(&self, host: String, key: String) -> Result<ReducerOutcome>;
+    // Found by key (`settings.allium: SettingsAreStoredByKey`).
+    async fn save_setting(&self, key: String, value: String) -> Result<ReducerOutcome>;
+    async fn clear_setting(&self, key: String) -> Result<ReducerOutcome>;
     /// The managed-feed settings as one change: each write sets its key, or
     /// clears it when its value is `None`. All land or none does.
     async fn set_managed_feed_settings(
         &self,
-        host: String,
         writes: Vec<bindings::SettingWrite>,
     ) -> Result<ReducerOutcome>;
 
@@ -667,13 +642,8 @@ pub trait ReducerCaller: Send + Sync {
         items: Vec<bindings::FeedIngestItem>,
         additive: bool,
         created_by: String,
-        host: String,
     ) -> Result<ReducerOutcome>;
 
-    /// `RequestFeedRefresh`: a board that is not the epic's poll owner asks
-    /// for one feed cycle. Refused when the epic is gone or has no feed
-    /// command.
-    async fn request_feed_refresh(&self, epic: EpicId) -> Result<ReducerOutcome>;
     /// `HostClaimsFeedRequest`.
     async fn claim_feed_request(&self, id: FeedRequestId) -> Result<ReducerOutcome>;
     /// `HostReportsFeedRequestDone`.
@@ -732,14 +702,6 @@ pub trait ReducerCaller: Send + Sync {
         &self,
         id: WorkPackageId,
         item: WorkPackageItem,
-    ) -> Result<ReducerOutcome>;
-
-    // -- Poll ownership (Phase 7) -----------------------------------------------
-    async fn claim_poll_owner(&self, target: PollScopeId, host: String) -> Result<ReducerOutcome>;
-    async fn override_poll_owner(
-        &self,
-        target: PollScopeId,
-        host: String,
     ) -> Result<ReducerOutcome>;
 
     // -- Stragglers ------------------------------------------------------------

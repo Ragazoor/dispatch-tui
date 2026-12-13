@@ -1690,8 +1690,7 @@ rule ConnectToTheNamedStoreOnceTheHostIsNamed {
         --
         -- THE FIRST CONNECTION IS PART OF STARTING, and it finishes before the
         -- board draws — sync.allium: OpenBoardConnection. It comes after the
-        -- host identity because the subscription is scoped by host id
-        -- (settings are this host's), and before BoardDrawn because
+        -- host identity, and before BoardDrawn because
         -- everything the board reads while it starts — repo paths, settings,
         -- the managed feed epics it provisions — is a
         -- shared row, and a board that read them before the store answered

@@ -71,38 +71,9 @@ async fn dispatch_pr_check_status_reports_the_state_gh_returned() {
     }
 }
 
-/// `CheckStatusIfOwned`, the host-less path (`pr-workflow.allium:
-/// PollPrStatus`, "Host scoping"): on a single-machine test harness (no
-/// shared store attached) `BoardReads::poll_owner` always answers unclaimed
-/// and `PollOwnershipStore::claim_poll_owner` is a harmless no-op, so the
-/// claim-then-proceed path must still reach the same `gh` check and report
-/// the same result `CheckStatus` does — the ownership check must never
-/// silently swallow a poll on an install with nothing to contend it against.
-#[tokio::test]
-async fn dispatch_pr_check_status_if_owned_polls_when_unclaimed() {
-    let mut h = harness(MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"OPEN\nAPPROVED\n"),
-    ]))
-    .await;
-
-    h.dispatch(Command::Pr(PrCommand::CheckStatusIfOwned {
-        id: TaskId(1),
-        url: "https://github.com/org/repo/pull/42".into(),
-    }))
-    .await;
-
-    match h.next_msg().await {
-        Message::Pr(crate::tui::messages::PrMessage::ReviewState(id)) => {
-            assert_eq!(id, TaskId(1));
-        }
-        other => panic!("expected a PR review state, got {other:?}"),
-    }
-}
-
 /// A task dispatched since the store stopped writing a host reaches the board
-/// with none, and a PR in review on it is still polled: the tick routes it
-/// through the ownership check, which claims the unclaimed poll and runs `gh`
-/// (`pr-workflow.allium: PollPrStatus`).
+/// with none, and a PR in review on it is still polled: the tick sends it
+/// through `CheckStatus`, which runs `gh` (`pr-workflow.allium: PollPrStatus`).
 #[tokio::test]
 async fn a_newly_dispatched_pr_task_with_no_host_is_polled() {
     use crate::store::{DispatchRequestStore, RequestDispatchAnswer};
@@ -167,7 +138,7 @@ async fn a_newly_dispatched_pr_task_with_no_host_is_polled() {
         .find(|c| matches!(c, Command::Pr(_)))
         .expect("the tick polls the PR");
     assert!(
-        matches!(poll, Command::Pr(PrCommand::CheckStatusIfOwned { id, .. }) if id == task),
+        matches!(poll, Command::Pr(PrCommand::CheckStatus { id, .. }) if id == task),
         "got {poll:?}"
     );
     h.dispatch(poll).await;

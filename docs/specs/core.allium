@@ -1240,8 +1240,8 @@ entity Epic {
 }
 
 entity SavedRepoPath {
-    path: String             -- filesystem path; one row per (path, host), so two machines that both have
-                             -- the same path each own a row and each one's feeds resolve it
+    path: String             -- filesystem path; one row per path. A store from before may hold several rows of one
+                             -- path (one per old host); every read and save takes the lowest-id row of the path
     last_used: Timestamp     -- updated on each use; drives recency ordering
     verify_command: String?  -- single-line shell command agents run before a rebase or pr wrap-up (a done wrap-up runs none; mcp-task-tools.allium: AgentsRunTheVerifyCommand), e.g. "cargo test"
                              -- Belongs to the REPOSITORY, not to the row (VerifyCommandIsPerRepository).
@@ -1249,19 +1249,16 @@ entity SavedRepoPath {
                              -- used row that has one in its group, once, on connect. That pass groups rows by
                              -- github_path, else by path, and does not bridge the two
                              -- (spacetime/module/src/config.rs::unify_repo_verify_commands). A save stamps github_path
-                             -- and creates the saving host's own row; `repo set-verify` saves a missing own row.
+                             -- and creates the path's row when there is none; `repo set-verify` saves a missing row.
     default_wrap_up_mode: WrapUpMode?  -- the wrap_up_mode a task created in this repository starts with when its
                              -- creator gives none (tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault); null means
                              -- no default. Belongs to the REPOSITORY, like verify_command: a set or clear through
-                             -- the caller's row of the path reaches every row of that row's repository
+                             -- the lowest-id row of the path reaches every row of that row's repository
                              -- (spacetime/module/src/config.rs::rows_of_the_repository_of), and a read takes the value
-                             -- of the lowest-id row with one among the rows of the repository at a path, any host's
+                             -- of the lowest-id row with one among the rows of the repository at a path
                              -- (spacetime/module/src/config.rs::repository_default_wrap_up_mode), so a row saved after
-                             -- the set needs no copy of it. Unlike the verify lookup, the read does not prefer this
-                             -- host's row: the store stamps it on a create, where no host is asking, so two machines
-                             -- that hold different repositories at one path share one default.
-                             -- Same authority as set-verify-command.
-    github_path: String?     -- the repository's GitHub path ("org/repo"), read by the saving host from its clone's
+                             -- the set needs no copy of it.
+    github_path: String?     -- the repository's GitHub path ("org/repo"), read by the board from the clone's
                              -- origin remote; null when the clone has no origin or a non-GitHub one, or git
                              -- says the path is no repository (it does not exist or is not a git directory).
                              -- When git cannot answer (it cannot start, times out, refuses a clone it will
@@ -1269,36 +1266,20 @@ entity SavedRepoPath {
                              -- is refused with that error
                              -- and writes nothing: a failed read is not "no GitHub path". A re-save that
                              -- reads none keeps the github_path the row already holds. Rows with the same
-                             -- non-null github_path are one repository on several machines, so they share
+                             -- non-null github_path are one repository in several clones, so they share
                              -- verify_command and base-branch history (SavedRepoBranch) even though their paths
                              -- differ. A row without one is a repository of its own: it shares its verify
-                             -- command with no other row, not even a row of the same path on another host,
-                             -- which may hold a different repository there.
-    host: Host?              -- the install that owns this row; null when no host is recorded.
-                             -- A path is a place on ONE machine's disk, so only that host can say it is gone:
-                             -- prune-repo-paths (cli.allium: PruneRepoPathsViaCli) touches only its own host's rows.
-                             -- A save by a host takes the row it owns, else adopts a null-host row of the path,
-                             -- else inserts its own. Only the adopt-repo-path rule stamps a null host deliberately.
-                             -- A delete names the calling host and removes that host's row or a null-host row;
-                             -- a path only ANOTHER host has is refused with the owning host named (the TUI shows
-                             -- it), and a path nobody has is not an error (a stale view).
-                             -- Reads that act on this machine's clones use this host's rows only: the feeds
-                             -- resolve repositories against them, and the verify lookup reads this host's row,
-                             -- else an unowned one, never another host's. The repo picker and `repo list` show
-                             -- every host's rows.
-                             -- Authority: save, adopt, delete and set-verify-command each name a host and are
-                             -- refused unless the caller owns that host (the same check as a setting write), so
-                             -- no one can forge, delete or re-command another person's row. Setting a verify
-                             -- command acts through the CALLING host's row of the path (its own, else an
-                             -- unowned one), never another host's row of the same path; it then reaches that
-                             -- row's repository (same github_path). Whoever owns a row of a repository may
-                             -- set the command every row of it shares, whatever host owns those rows
-                             -- (VerifyCommandIsPerRepository). A set, a save's sibling fill and a save's join
-                             -- reach every row with the same github_path.
-                             -- At startup the board re-saves this host's rows that have no github_path, so such
-                             -- a row learns its repository from the clone's origin
-                             -- (src/store/queries/settings.rs::stamp_github_paths_of_this_host); a clone with no
-                             -- GitHub origin is skipped, and one whose origin git cannot read is logged and skipped.
+                             -- command with no other row.
+    host: Host?              -- kept column: new rows write "", never compared (ADR 0007); older rows keep the
+                             -- host that saved them. A save takes the lowest-id row of the path whatever its
+                             -- host, else inserts one. A delete names only the path and removes every row of it;
+                             -- a path with no row is not an error (a stale view). The feeds, the repo picker
+                             -- and `repo list` read every row; the verify lookup reads the lowest-id row of
+                             -- the path.
+                             -- At startup the board re-saves every row that has no github_path, so such a row
+                             -- learns its repository from the clone's origin
+                             -- (src/store/queries/settings.rs::stamp_github_paths); a clone with no GitHub origin
+                             -- is skipped, and one whose origin git cannot read is logged and skipped.
 
     invariant VerifyCommandSingleLine {
         verify_command = null or is_single_line(verify_command)  -- black box: no "\n" or "\r"; short-circuits, so it is only evaluated when verify_command != null
@@ -1332,10 +1313,11 @@ entity SavedRepoBranch {
 
 -- Setting is a general-purpose named value: a feed's command, its poll
 -- interval, which board sections are collapsed, and so on. Every row is in the
--- shared store, keyed by host. Why host and not UserIdentity, and which values
--- stay out of this table, is settings.allium's header (SettingsAreStoredPerHost).
+-- shared store, found by its key alone. Why the key alone, and which values
+-- stay out of this table, is settings.allium's header (SettingsAreStoredByKey).
+-- A new row's id is "/{key}"; an older row keeps its "{host}/{key}" id.
 entity Setting {
-    host: Host
+    host: Host          -- kept column: new rows write "", never compared (ADR 0007)
     key: String
     value: String
 }
@@ -1427,42 +1409,21 @@ entity LearningVerdict {
     verdict: VerdictKind
 }
 
--- PollOwner names the single host allowed to run recurring background
--- polling for a scope that has no natural owner of its own: a feed epic
--- (Epic carries no `host` field at all — see pr-workflow.allium:
--- PollPrStatus and feeds.allium: FeedTick for why each needs one) or a
--- review task whose PR arrived with no worktree (a feed-created review task
--- never has a worktree).
---
--- Unlike PrPollState (pr-workflow.allium), this IS persisted and shared: it
--- must be comparable across hosts for "am I the owner?" to have one answer
--- everywhere, not one answer per process.
---
--- A row is claimed once and, deliberately, never expires and never
--- renews. This is not an oversight: the people sharing a board are collaborators, not unreliable
--- infrastructure a watchdog needs to route around, so a claim stays valid
--- for as long as it is useful. Only an epic-scope row can be moved: an epic
--- edit that sets a new feed command takes it over (feeds.allium:
--- OverrideFeedOwner). A task-scope row has no override. A task WITH a worktree never gets a row
--- here: `task.host` already answers "who owns this?" unambiguously and for
--- free, and duplicating that answer in a second table is a second place for
--- it to disagree.
+-- PollOwner is a dead table. It once named the single host allowed to poll a
+-- feed epic or a host-less review task. Dispatch now has one board (ADR 0007),
+-- which polls every eligible feed epic and every PR task with no claim
+-- (feeds.allium: FeedTick, pr-workflow.allium: PollPrStatus). Nothing writes a
+-- row and nothing on the board reads one; the store's visible_poll_owners view
+-- still exists, but no board subscribes to it. Older rows stay: snapshot and
+-- restore still carry the table, and the one-time leftovers clean-up deletes
+-- the claims it names (orchestrators.allium).
 entity PollOwner {
     scope: task | epic     -- which kind of scope_id this row names
     scope_id: Integer      -- the Task or Epic id, per `scope`. No foreign
                             -- key: the id is stored rather than referencing
                             -- Task or Epic directly.
     host: Host
-    claimed_at: Timestamp  -- audit only; no rule reads this to decide anything
-
-    @guidance
-        -- Claiming (first host to see an eligible scope with no row) and
-        -- overriding (an epic edit that moves an existing epic-scope row) are
-        -- specified where they are consumed, not here: PollPrStatus in
-        -- pr-workflow.allium for the task scope, FeedTick and
-        -- OverrideFeedOwner in feeds.allium for the epic scope.
-        -- This file owns the shape of the row, not the write rules, matching
-        -- this file's own excluded scope ("Excludes: Rules").
+    claimed_at: Timestamp  -- audit only
 }
 
 -- A feed item the human deleted from the board, remembered so the feed does
@@ -2018,11 +1979,10 @@ invariant TaskChangesKeepTheNewest {
 }
 
 -- Rows of one repository share its verify command: rows with the same
--- non-null github_path are one repository on several machines, whatever host
--- owns them. A row with no github_path is a repository of its own. The store
--- holds it: setting a command through a path sets it on the calling host's
--- row of that path and every row of that row's repository
--- (spacetime/module/src/config.rs::repository_acted_through), and a row
+-- non-null github_path are one repository in several clones. A row with no
+-- github_path is a repository of its own. The store holds it: setting a
+-- command through a path sets it on the lowest-id row of that path and every
+-- row of that row's repository, and a row
 -- that learns its github_path takes its repository's command, or gives its
 -- own to a repository whose rows have none
 -- (spacetime/module/src/config.rs::resaved_verify_command).
@@ -2039,10 +1999,14 @@ invariant UniqueBranchPerRepo {
             a != b implies (a.repo_path != b.repo_path or a.branch != b.branch)
 }
 
-invariant SettingIsUniquePerHostAndKey {
+-- One row per key. A dump restored from before may hold two rows of one key
+-- (one per old host) until the next save of that key collapses them: the save
+-- updates the lowest-id row and deletes the others, and every read takes the
+-- lowest-id row meanwhile.
+invariant SettingIsUniquePerKey {
     for a in Settings:
         for b in Settings:
-            a != b implies (a.host != b.host or a.key != b.key)
+            a != b implies a.key != b.key
 }
 
 invariant OneVerdictPerTaskAndLearning {
@@ -2051,12 +2015,11 @@ invariant OneVerdictPerTaskAndLearning {
             a != b implies (a.task != b.task or a.learning != b.learning)
 }
 
--- At most one owner per (scope, scope_id) pair.
+-- At most one row per (scope, scope_id) pair. Nothing writes the table any
+-- more; the store's unique index still holds this for the rows it keeps.
 invariant UniquePollOwnerPerScope {
     for a in PollOwners:
-        for b in PollOwners:
-            a != b and a.scope = b.scope
-                implies a.scope_id != b.scope_id
+        PollOwner{scope: a.scope, scope_id: a.scope_id} = a
 }
 
 -- At most one record per (feed_epic, external_id). A second delete of the

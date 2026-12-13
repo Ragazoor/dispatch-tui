@@ -386,15 +386,13 @@ pub struct RepoPath {
     pub last_used: String,
     #[default("")]
     pub verify_command: String,
-    /// The host that last saved this path (`core.allium: SavedRepoPath.host`),
-    /// `""` on a row saved before the stamp existed. A path names a place on
-    /// one machine's disk, so only that host may judge it gone. Appended last
-    /// so the store can automigrate the table.
+    /// Kept column: old rows hold the host that saved them, new rows `""`.
+    /// Written, never compared (`core.allium: SavedRepoPath`).
     #[default("")]
     pub host: String,
     /// The repository's GitHub path (`org/repo`, read from the saving host's
     /// `origin` remote), `""` when unknown. Rows that share a non-empty value
-    /// are one repository on several machines and share a verify command and
+    /// are one repository (several clones) and share a verify command and
     /// base-branch history (`core.allium: SavedRepoPath.github_path`).
     #[default("")]
     pub github_path: String,
@@ -416,15 +414,11 @@ pub struct RepoBaseBranch {
     pub last_used: String,
 }
 
-/// A named value scoped to one machine (`docs/specs/settings.allium`).
+/// A named value, found by its key (`docs/specs/settings.allium`).
 ///
-/// `id` is derived (`"{host}/{key}"`), the same trick `Subscription` below
-/// uses — the uniqueness that matters is over the pair, and a single-column
-/// primary key over the derived pair is how a store that indexes one column at
-/// a time expresses it. No `#[auto_inc]` anywhere on this table: the pair is
-/// known to the caller before the call, so there is no id to burn on restore
-/// and no reducer-return-value gap to design around (contrast `Epic`
-/// above).
+/// `id` is `"{host}/{key}"` on a row saved before rules version 107 and
+/// `"/{key}"` on a newer one (`config.rs::new_setting_id`); nothing reads a
+/// setting by id. No `#[auto_inc]`, so a restore burns no id.
 ///
 /// host_id, host_label, the stored UserIdentity and its credential are NOT
 /// rows here despite having been stored the same way before this table
@@ -434,6 +428,8 @@ pub struct RepoBaseBranch {
 pub struct Setting {
     #[primary_key]
     pub id: String,
+    /// Kept column: old rows hold a host id, new rows `""`. Written, never
+    /// compared. Indexed: `own_settings` reads every row through this index.
     #[index(btree)]
     pub host: String,
     pub key: String,
@@ -629,24 +625,12 @@ pub struct Host {
     pub owner: String,
 }
 
-/// The single host allowed to run recurring background polling for a scope
-/// with no natural owner of its own — a feed epic (`Epic` carries no `host`
-/// column) or a host-less review task (`Task.host = ""`).
-/// `core.allium: PollOwner`.
-///
-/// Permanent by design: no expiry column, no renewal reducer. `claim_*_owner`
-/// fills an ABSENT row; `override_*_owner` unconditionally reassigns an
-/// EXISTING one — see both below. Both are find-or-create by
-/// `(scope, scope_id)`, race-free by construction the same way
-/// every find-or-create here is: reducers run one at a time, so the lookup
-/// each does IS the whole safety argument.
-///
-/// New in this migration, so it starts at the end of the column order like
-/// every other addition here — but unlike `Task`/`Epic`, this table has no
-/// SQLite counterpart at all, appended or otherwise: it only ever gains rows
-/// once a shared store exists for two hosts to contend a claim over, so a
-/// fresh local dump legitimately has nothing to contribute
-/// (`src/spacetime/dump.rs::Source::Empty`).
+/// DEAD TABLE, kept because it holds rows: until rules version 107 it named
+/// the one host allowed to poll a feed epic or a host-less task's PR
+/// (`core.allium: PollOwner`). No reducer writes it now but `seed_poll_owners`
+/// (a restore of an old snapshot) and the one-time second-machine cleanup
+/// (`leftovers.rs`), which deletes from it. The board neither reads nor
+/// subscribes to it.
 #[spacetimedb::table(accessor = poll_owners)]
 #[derive(Clone, Debug)]
 pub struct PollOwner {
@@ -654,16 +638,12 @@ pub struct PollOwner {
     #[auto_inc]
     pub id: i64,
     /// `"task"` or `"epic"` — see `POLL_SCOPE_TASK`/`POLL_SCOPE_EPIC`.
-    /// Caller-supplied, but validated at the reducer boundary by
-    /// `require_poll_scope` before any row is touched, so a typo'd scope is
-    /// rejected rather than silently creating an orphaned row no consuming
-    /// rule ever looks for.
     pub scope: String,
     /// The Task or Epic id this row names, per `scope`. No foreign key,
     /// stored as a bare id.
     #[index(btree)]
     pub scope_id: i64,
-    /// The owning `Host.id`.
+    /// Kept column: the host id the claim named. Never compared.
     pub host: String,
     pub claimed_at: String,
 }

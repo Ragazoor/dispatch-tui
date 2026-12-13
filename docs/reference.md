@@ -268,13 +268,12 @@ dispatch verify-feed '<command>'                 # run a feed command and valida
 
 # Per-repo settings
 dispatch repo set-verify <path> <command>        # set the repo's verify command
-dispatch repo clear-verify <path>                # clear it; refuses a path this machine never saved
+dispatch repo clear-verify <path>                # clear it; refuses a path that is not saved
 dispatch repo set-wrap-up <path> <rebase|pr|done>   # default wrap-up mode for new tasks in the repo
-dispatch repo clear-wrap-up <path>               # clear it; refuses a path this machine never saved
+dispatch repo clear-wrap-up <path>               # clear it; refuses a path that is not saved
 dispatch repo list                               # known repo paths + their verify commands and wrap-up defaults
-dispatch prune-repo-paths                        # forget repo paths that no longer exist; judges only rows this host saved
-dispatch learning-reflection <on|off>            # this host's learning_record nudge on PR-finalising task_update
-                                                 # (plus unowned legacy rows: adopts if present here, leaves them if missing)
+dispatch prune-repo-paths                        # forget every saved repo path that no longer exists on this disk
+dispatch learning-reflection <on|off>            # the learning_record nudge on PR-finalising task_update
 
 # Shared store (see "SpacetimeDB" below)
 dispatch spacetime dump-server [--out <file>]    # snapshot a server's shared tables
@@ -722,7 +721,7 @@ writes there and never stops it. Spec: `docs/specs/spacetime-seed.allium`
   are written as read.
 - **`archived` rows are dropped** (task #16386), with the rows that only
   describe them: subagent records and watches on a dropped task, subscriptions
-  and poll claims on a dropped epic. A live task inside an archived epic is
+  and old poll claims on a dropped epic. A live task inside an archived epic is
   kept with no epic and you as owner. The report lists those ids.
 - **An id conflict is refused**, before anything is written: a task, epic or
   learning whose id the target gives to a different row (a different

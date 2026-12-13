@@ -48,37 +48,6 @@ impl TuiRuntime {
         }
     }
 
-    /// `feeds.allium: OverrideFeedOwner`, run by an epic edit that changes the
-    /// feed command while another host holds the claim. Not an epic field mutation, so this goes straight through
-    /// `database` (`PollOwnershipStore`) rather than `epic_svc` — there is no
-    /// epic recalculation obligation to own.
-    pub(super) async fn exec_override_feed_owner(&self, app: &mut App, id: models::EpicId) {
-        let title = app
-            .epics()
-            .iter()
-            .find(|e| e.id == id)
-            .map_or_else(|| "the epic".to_string(), |e| e.title.clone());
-        match self
-            .database
-            .override_poll_owner(models::PollScopeId::Epic(id))
-            .await
-        {
-            Ok(()) => {
-                app.update(Message::System(
-                    crate::tui::messages::SystemMessage::StatusInfo(format!(
-                        "Feed-poll ownership for epic {} reassigned to this host.",
-                        title
-                    )),
-                ));
-            }
-            Err(e) => {
-                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    Self::db_error("overriding feed poll owner", e),
-                )));
-            }
-        }
-    }
-
     pub(super) async fn exec_persist_epic(
         &self,
         app: &mut App,
@@ -249,8 +218,6 @@ impl TuiRuntime {
         };
         let tx = self.msg_tx.clone();
         let board_reads = self.board_reads.clone();
-        let host_id = self.host_id.clone();
-        let db = self.feed_db.clone();
 
         tokio::spawn(async move {
             use crate::tui::messages::FeedMessage;
@@ -271,46 +238,6 @@ impl TuiRuntime {
                     return;
                 }
             };
-            // Only the epic's poll owner reconciles it (feeds.allium:
-            // SerialisedFeedCycle, scope across hosts). A host with no owner yet
-            // claims the epic first and runs once it owns it; a host that is not
-            // the owner asks the owner, whose next tick serves the request.
-            let owner = board_reads
-                .poll_owner(models::PollScopeId::Epic(epic_id))
-                .await;
-            let owner = match crate::models::decide_poll_action(owner.as_deref(), &host_id) {
-                crate::models::PollAction::Proceed => Some(host_id.clone()),
-                crate::models::PollAction::ClaimAndProceed => {
-                    if crate::feed::claim_epic_poll(&*db, &*board_reads, &host_id, epic_id).await {
-                        Some(host_id.clone())
-                    } else {
-                        board_reads
-                            .poll_owner(models::PollScopeId::Epic(epic_id))
-                            .await
-                    }
-                }
-                crate::models::PollAction::Skip => owner,
-            };
-            if owner.as_deref() != Some(host_id.as_str()) {
-                let message = match db.request_feed_refresh(epic_id).await {
-                    Ok(crate::store::FeedRefreshAnswer::Requested) => {
-                        FeedMessage::OwnerWillRefresh {
-                            epic_title,
-                            owner_host: owner.unwrap_or_default(),
-                        }
-                    }
-                    Ok(crate::store::FeedRefreshAnswer::Refused(error)) => {
-                        FeedMessage::Failed { epic_title, error }
-                    }
-                    Err(err) => FeedMessage::Failed {
-                        epic_title,
-                        error: format!("{err:#}"),
-                    },
-                };
-                notify(&tx, Message::Feed(message));
-                return;
-            }
-
             // The cycle has already torn down every removed task's worktree by
             // the time it returns, so "N task(s) synced" means reconciled AND
             // cleaned up (feeds.allium: RoleRoutedFeedSync).

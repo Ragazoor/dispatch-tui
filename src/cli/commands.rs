@@ -32,44 +32,29 @@ pub async fn set_verify(
     if command.trim().is_empty() {
         anyhow::bail!("verify command is empty; use `repo clear-verify` to remove it");
     }
-    save_own_row(database, &path).await?;
+    save_if_unsaved(database, &path).await?;
     database.set_verify_command(&path, Some(command)).await?;
     writeln!(out, "verify_command set for {path}")?;
     Ok(())
 }
 
-/// Saves this host's row of `path` when it has none (`cli.allium`:
-/// `SetVerifyCommandViaCli`): the store's repository settings act through the
-/// caller's own row. The save adopts an unowned row of the path, or else adds
-/// one beside any row only another host saved; a row this host already has is
-/// not re-saved.
-async fn save_own_row(database: &Store, path: &str) -> Result<()> {
-    if !database
-        .list_repo_paths_saved_by_this_host()
-        .await
-        .iter()
-        .any(|p| p == path)
-    {
+async fn is_saved(database: &Store, path: &str) -> bool {
+    database.list_repo_paths().await.iter().any(|p| p == path)
+}
+
+/// Saves `path` when it has no row (`cli.allium`: `SetVerifyCommandViaCli`):
+/// the store's repository settings act through a row of the path.
+async fn save_if_unsaved(database: &Store, path: &str) -> Result<()> {
+    if !is_saved(database, path).await {
         database.save_repo_path(path).await?;
     }
     Ok(())
 }
 
-/// Refuses a path this host has no row of to act through, its own or an
-/// unowned one (`cli.allium`: `ClearVerifyRefusesAPathThisHostNeverSaved`).
-async fn require_actable_row(database: &Store, path: &str) -> Result<()> {
-    let actable = database
-        .list_repo_paths_saved_by_this_host()
-        .await
-        .iter()
-        .any(|p| p == path)
-        || database
-            .list_unowned_repo_paths()
-            .await
-            .iter()
-            .any(|p| p == path);
-    if !actable {
-        anyhow::bail!("this machine has not saved {path}");
+/// `cli.allium`: `ClearVerifyRefusesAnUnsavedPath`.
+async fn require_saved(database: &Store, path: &str) -> Result<()> {
+    if !is_saved(database, path).await {
+        anyhow::bail!("no repo path {path}");
     }
     Ok(())
 }
@@ -83,7 +68,7 @@ pub async fn set_wrap_up(
     out: &mut dyn Write,
 ) -> Result<()> {
     let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
-    save_own_row(database, &path).await?;
+    save_if_unsaved(database, &path).await?;
     database.set_default_wrap_up_mode(&path, Some(mode)).await?;
     writeln!(out, "default wrap-up mode {mode} set for {path}")?;
     Ok(())
@@ -97,14 +82,14 @@ pub async fn clear_wrap_up(
     out: &mut dyn Write,
 ) -> Result<()> {
     let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
-    require_actable_row(database, &path).await?;
+    require_saved(database, &path).await?;
     database.set_default_wrap_up_mode(&path, None).await?;
     writeln!(out, "default wrap-up mode cleared for {path}")?;
     Ok(())
 }
 
-/// `dispatch repo clear-verify <path>`. A path this machine never saved is
-/// refused (`cli.allium`: `ClearVerifyRefusesAPathThisHostNeverSaved`).
+/// `dispatch repo clear-verify <path>`. An unsaved path is refused
+/// (`cli.allium`: `ClearVerifyRefusesAnUnsavedPath`).
 pub async fn clear_verify(
     database: &Store,
     home: Option<&str>,
@@ -112,7 +97,7 @@ pub async fn clear_verify(
     out: &mut dyn Write,
 ) -> Result<()> {
     let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
-    require_actable_row(database, &path).await?;
+    require_saved(database, &path).await?;
     database.set_verify_command(&path, None).await?;
     writeln!(out, "verify_command cleared for {path}")?;
     Ok(())
@@ -165,41 +150,24 @@ fn path_on_disk(path: &str) -> std::io::Result<bool> {
     Path::new(path).try_exists()
 }
 
-/// `dispatch prune-repo-paths` — forget every repo path THIS host saved that no
-/// longer exists on its disk.
-///
-/// The table is shared, but a path is a place on one machine: a row another
-/// host saved says nothing about this disk and is left alone, verify command
-/// and all. A row saved before rows carried a host belongs to no one: this
-/// host adopts it when the path exists here and leaves it alone when it does
-/// not. `kept` counts the paths still saved afterwards, across the whole
-/// store, each once (`cli.allium`: `PruneRepoPathsViaCli`).
+/// `dispatch prune-repo-paths` — forget every saved repo path that no longer
+/// exists on this disk, whatever host its row names. `kept` counts the paths
+/// still saved afterwards, each once (`cli.allium`: `PruneRepoPathsViaCli`).
 pub async fn prune_repo_paths(database: &Store, out: &mut dyn Write) -> Result<()> {
-    let total = database.list_repo_paths().await.len();
-    let saved_elsewhere = database.list_repo_paths_saved_by_other_hosts().await;
+    let paths = database.list_repo_paths().await;
     let mut removed = 0;
-    let mut gone = 0;
-    for p in &database.list_repo_paths_saved_by_this_host().await {
+    for p in &paths {
         if matches!(path_on_disk(p), Ok(false)) {
             database.delete_repo_path(p).await?;
             writeln!(out, "removed: {p}")?;
             removed += 1;
-            if !saved_elsewhere.contains(p) {
-                gone += 1;
-            }
         }
     }
-    // Rows saved before hosts were stamped belong to no one. Present on this
-    // disk, this host adopts the row (keeping its verify command). Missing
-    // here, the row is left alone: the path says nothing about the host that
-    // will adopt it.
-    for p in &database.list_unowned_repo_paths().await {
-        if matches!(path_on_disk(p), Ok(true)) {
-            database.adopt_repo_path(p).await?;
-            writeln!(out, "adopted: {p}")?;
-        }
-    }
-    writeln!(out, "{removed} path(s) removed, {} kept.", total - gone)?;
+    writeln!(
+        out,
+        "{removed} path(s) removed, {} kept.",
+        paths.len() - removed
+    )?;
     Ok(())
 }
 

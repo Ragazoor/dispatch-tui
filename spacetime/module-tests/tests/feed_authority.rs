@@ -1,6 +1,5 @@
-//! Feed command authority and poll claims (`feeds.allium:
-//! FeedCommandAuthority`; `feeds.allium:
-//! ClaimPollOwner`, `OverridePollOwner`), run against the in-memory store. Twins of the in-memory caller's
+//! Feed command authority (`feeds.allium: FeedCommandAuthority`), run against
+//! the in-memory store. Twins of the in-memory caller's
 //! `src/sync/memory_caller/tests/feed_authority.rs`.
 
 use crate::common::*;
@@ -46,25 +45,16 @@ fn feed_epic(store: &Store) -> i64 {
     )
 }
 
-fn claim(store: &Store, who: &str, scope: &str, id: i64, host: &str) -> Result<(), String> {
-    store.call(who, |ctx| {
-        claim_poll_owner(ctx, scope.into(), id, host.into())
-    })
-}
-
-fn override_to(store: &Store, who: &str, scope: &str, id: i64, host: &str) -> Result<(), String> {
-    store.call(who, |ctx| {
-        override_poll_owner(ctx, scope.into(), id, host.into())
-    })
-}
-
-/// A claim row as an older release, or a host that claimed before the rule,
-/// would have left it: written straight to the table.
+/// A claim row as an older module left it: no reducer writes one.
 fn legacy_claim(store: &Store, epic: i64, host: &str) {
+    legacy_claim_of(store, "epic", epic, host);
+}
+
+fn legacy_claim_of(store: &Store, scope: &str, scope_id: i64, host: &str) {
     store.db().poll_owners().insert(PollOwner {
         id: 0,
-        scope: "epic".into(),
-        scope_id: epic,
+        scope: scope.into(),
+        scope_id,
         host: host.into(),
         claimed_at: String::new(),
     });
@@ -104,13 +94,7 @@ fn a_new_epic_with_a_command_records_its_creator_as_the_setter() {
         },
     );
     assert_eq!(store.epic(id).feed_command_set_by, identity_of("carol"));
-    let plain = make_epic(
-        &store,
-        "carol",
-        Epic {
-            ..blank_epic()
-        },
-    );
+    let plain = make_epic(&store, "carol", Epic { ..blank_epic() });
     assert_eq!(store.epic(plain).feed_command_set_by, "");
 }
 
@@ -161,47 +145,6 @@ fn keeping_the_command_keeps_the_setter_and_the_claims() {
     assert_eq!(claim_hosts(&store), ["h-bob"]);
 }
 
-// -- M2: a claim needs an existing scope ---------------------------------------
-
-/// R2: no sight check; any host may claim another person's task.
-#[test]
-fn a_claim_on_another_persons_task_is_allowed() {
-    let store = world();
-    let task = store.create("alice", user_task("t", "alice"));
-    claim(&store, "carol", "task", task, "h-carol").expect("an existing scope suffices");
-}
-
-#[test]
-fn a_claim_on_a_scope_that_does_not_exist_is_refused() {
-    let store = world();
-    assert!(claim(&store, "alice", "epic", 99, "h-alice").is_err());
-    assert!(claim(&store, "alice", "task", 99, "h-alice").is_err());
-}
-
-/// store-split.allium D11: no claim compares the host's owner with the
-/// command's setter.
-#[test]
-fn a_host_whose_owner_did_not_set_the_command_may_claim_the_feed() {
-    let store = world();
-    let epic = feed_epic(&store);
-    claim(&store, "carol", "epic", epic, "h-carol").expect("any host may claim");
-    override_to(&store, "bob", "epic", epic, "h-bob").expect("any host may take over");
-    assert_eq!(claim_hosts(&store), ["h-bob"]);
-}
-
-#[test]
-fn an_epic_without_a_command_can_be_claimed_by_any_host() {
-    let store = world();
-    let epic = make_epic(
-        &store,
-        "alice",
-        Epic {
-            ..blank_epic()
-        },
-    );
-    claim(&store, "carol", "epic", epic, "h-carol").expect("no command, nothing to run");
-}
-
 // -- a move takes a task out of nobody's reach (remove-workspaces R2) --------
 
 /// A task that moves to another epic, or is detached onto a board, keeps the
@@ -221,7 +164,7 @@ fn a_task_move_or_detach_keeps_its_claim_and_bookmarks() {
         },
     );
     let task = store.create("alice", epic_task("t", one, "backlog"));
-    claim(&store, "bob", "task", task, "h-bob").expect("bob claims");
+    legacy_claim_of(&store, "task", task, "h-bob");
     for who in ["alice", "bob"] {
         store.db().bookmarks().insert(Bookmark {
             id: bookmark_id(&identity_of(who), task),

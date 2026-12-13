@@ -190,7 +190,7 @@ contract DispatchRequestServing {
         -- WrapUpRebase) reads its task the same way.
         --
         -- The host's later reads for the same row wait the same way: the
-        -- launch's inputs (the epic's context and this host's review
+        -- launch's inputs (the epic's context and the review
         -- command), the task a refused dispatched report is judged against
         -- (ARefusedReportTearsDown), and the task whose PR a teardown closes
         -- (store-split.allium's exit and close). None of them takes a miss
@@ -782,13 +782,11 @@ config {
 rule RecordRepoPath {
     when: RepoPathUsed(path)
 
-    -- One row per (path, host) (core/SavedRepoPath): the save takes this
-    -- host's own row of the path, else adopts a row of the path that no host
-    -- owns, else inserts a row for this host.
+    -- One row per path (core/SavedRepoPath): the save takes the lowest-id
+    -- row of the path whatever its host, else inserts one with host "".
     ensures: core/SavedRepoPath.created_or_updated(
         path: path,
-        last_used: now,
-        host: core/local_host()
+        last_used: now
     )
 
     @guidance
@@ -825,7 +823,7 @@ rule RecordBaseBranch {
         -- keyed by (repo_path, branch), and the cap applies to one path's
         -- rows. BaseBranchPicker offers a path the branches of every path
         -- that shares its github_path (core/SavedRepoPath), so a repository
-        -- with clones on two machines can offer up to twice the cap.
+        -- with two clones can offer up to twice the cap.
         --
         -- == Recording scope ==
         -- BaseBranchUsed comes from exactly one entry point: confirming the
@@ -1626,7 +1624,7 @@ rule RetryFresh {
 --   - BaseBranchPicker's prefill keeps what it shows and puts the error in
 --     the status bar
 
--- ALaunchWhoseReadsFailIsRefused: a dispatch reads this host's review command
+-- ALaunchWhoseReadsFailIsRefused: a dispatch reads the review command
 -- (settings.allium) before it provisions anything. A read that fails refuses
 -- the launch with the read's error. An absent review command is not a failed
 -- read: it is settings.allium's config.default_review_command. A launch never
@@ -2065,8 +2063,9 @@ surface RepoHistoryWrites {
 surface RepoPathPicker {
     facing user: core/Operator
 
-    -- Each path once: rows of one path on several hosts (core/SavedRepoPath)
-    -- are listed at the place of the path's most recent row.
+    -- Each path once: several rows of one path (a store from before,
+    -- core/SavedRepoPath) are listed at the place of the path's most recent
+    -- row.
     let saved = core/SavedRepoPaths where not (exists o in core/SavedRepoPaths where o.path = path and o.last_used > last_used)
     let query = ""
     let cursor = 0

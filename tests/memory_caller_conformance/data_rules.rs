@@ -990,80 +990,57 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .save_repo_path(
                     "/home/a/api".into(),
                     ts("2026-01-05 00:00:00.000"),
-                    "host-a".into(),
                     "org/api".into(),
                 )
                 .await
                 .unwrap();
             caller
-                .set_verify_command("/home/a/api".into(), "host-a".into(), "make ci".into())
+                .set_verify_command("/home/a/api".into(), "make ci".into())
                 .await
                 .unwrap();
             caller
                 .save_repo_path(
                     "/home/b/api".into(),
                     ts("2026-01-05 00:00:00.000"),
-                    "host-b".into(),
                     String::new(),
                 )
                 .await
                 .unwrap();
             caller
-                .set_verify_command("/home/b/api".into(), "host-b".into(), "cargo test".into())
+                .set_verify_command("/home/b/api".into(), "cargo test".into())
                 .await
                 .unwrap();
             caller
                 .save_repo_path(
                     "/home/b/api".into(),
                     ts("2026-01-05 00:00:00.000"),
-                    "host-b".into(),
                     "org/api".into(),
                 )
                 .await
                 .unwrap();
         }
-        wait_for!(
-            rows_real
-                .verify_command("/home/b/api", "host-b")
-                .unwrap()
-                .as_deref()
-                == Some("make ci")
-        );
+        wait_for!(rows_real.verify_command("/home/b/api").unwrap().as_deref() == Some("make ci"));
         assert_eq!(
-            rows_mem
-                .verify_command("/home/b/api", "host-b")
-                .unwrap()
-                .as_deref(),
+            rows_mem.verify_command("/home/b/api").unwrap().as_deref(),
             Some("make ci")
         );
 
         // -- a row with no GitHub path is its own repository (SavedRepoPath) --
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            for (host, github) in [("host-a", ""), ("host-b", "org/z")] {
+            for (path, github) in [("/home/y/api", ""), ("/home/z/api", "org/z")] {
                 caller
-                    .save_repo_path(
-                        "/home/z/api".into(),
-                        ts("2026-01-05 00:00:00.000"),
-                        host.into(),
-                        github.into(),
-                    )
+                    .save_repo_path(path.into(), ts("2026-01-05 00:00:00.000"), github.into())
                     .await
                     .unwrap();
             }
             caller
-                .set_verify_command("/home/z/api".into(), "host-b".into(), "make z".into())
+                .set_verify_command("/home/z/api".into(), "make z".into())
                 .await
                 .unwrap();
         }
-        wait_for!(
-            rows_real
-                .verify_command("/home/z/api", "host-b")
-                .unwrap()
-                .as_deref()
-                == Some("make z")
-        );
+        wait_for!(rows_real.verify_command("/home/z/api").unwrap().as_deref() == Some("make z"));
         for rows in [&rows_real, &rows_mem] {
-            assert_eq!(rows.verify_command("/home/z/api", "host-a").unwrap(), None);
+            assert_eq!(rows.verify_command("/home/y/api").unwrap(), None);
         }
 
         // -- an epic's own patch never re-derives it (RecalculateEpicStatus) ----

@@ -29,9 +29,7 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
         .max()
         .expect("the request");
     store
-        .call("alice", |ctx| {
-            claim_dispatch_request(ctx, req)
-        })
+        .call("alice", |ctx| claim_dispatch_request(ctx, req))
         .expect("claim");
     store
         .call("alice", |ctx| {
@@ -50,9 +48,7 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
 }
 
 fn wrap_up(store: &Store, task_id: i64, action: &str) -> Result<(), String> {
-    store.call("alice", |ctx| {
-        request_wrap_up(ctx, task_id, action.into())
-    })
+    store.call("alice", |ctx| request_wrap_up(ctx, task_id, action.into()))
 }
 
 fn session_rows(store: &Store, task_id: i64, kind: &str) -> Vec<SessionRequest> {
@@ -70,14 +66,10 @@ fn finished_rebase_wrap_up(store: &Store, task_id: i64) -> i64 {
     wrap_up(store, task_id, "rebase").expect("request_wrap_up");
     let row = session_rows(store, task_id, SESSION_KIND_WRAP_UP).remove(0);
     store
-        .call("alice", |ctx| {
-            claim_session_request(ctx, row.id)
-        })
+        .call("alice", |ctx| claim_session_request(ctx, row.id))
         .expect("claim");
     store
-        .call("alice", |ctx| {
-            report_session_request_done(ctx, row.id)
-        })
+        .call("alice", |ctx| report_session_request_done(ctx, row.id))
         .expect("report done");
     row.id
 }
@@ -216,7 +208,13 @@ fn closing_a_task_starts_no_next_subtask() {
             )
         })
         .expect("create_epic");
-    let epic = store.db().epics().iter().map(|e| e.id).max().expect("an epic");
+    let epic = store
+        .db()
+        .epics()
+        .iter()
+        .map(|e| e.id)
+        .max()
+        .expect("an epic");
     let first = store.create("alice", epic_task("first", epic, "backlog"));
     let second = store.create("alice", epic_task("second", epic, "backlog"));
     dispatch_to_running(&store, first);
@@ -236,7 +234,11 @@ fn closing_a_task_starts_no_next_subtask() {
         .expect("request_exit_session");
 
     assert_eq!(store.task(first).status, "done");
-    assert!(store.db().dispatch_requests().iter().all(|r| r.task_id != second));
+    assert!(store
+        .db()
+        .dispatch_requests()
+        .iter()
+        .all(|r| r.task_id != second));
     assert_eq!(store.task(second).status, "backlog");
     assert_eq!(
         only_row(&store, first, SESSION_KIND_EXIT_SESSION).chained_task,
@@ -293,14 +295,10 @@ fn the_session_backstop_leaves_a_request_that_already_finished() {
         .expect("the backstop timer row");
     let row = session_rows(&store, id, SESSION_KIND_WRAP_UP).remove(0);
     store
-        .call("alice", |ctx| {
-            claim_session_request(ctx, row.id)
-        })
+        .call("alice", |ctx| claim_session_request(ctx, row.id))
         .expect("claim");
     store
-        .call("alice", |ctx| {
-            report_session_request_done(ctx, row.id)
-        })
+        .call("alice", |ctx| report_session_request_done(ctx, row.id))
         .expect("done");
 
     store
@@ -333,17 +331,10 @@ fn claim(store: &Store, row: i64) -> Result<(), String> {
 }
 
 fn report_done(store: &Store, row: i64) -> Result<(), String> {
-    store.call("alice", |ctx| {
-        report_session_request_done(ctx, row)
-    })
+    store.call("alice", |ctx| report_session_request_done(ctx, row))
 }
 
-fn report_failed(
-    store: &Store,
-    row: i64,
-    reason: &str,
-    conflict: bool,
-) -> Result<(), String> {
+fn report_failed(store: &Store, row: i64, reason: &str, conflict: bool) -> Result<(), String> {
     store.call("alice", |ctx| {
         report_session_request_failed(ctx, row, reason.into(), conflict)
     })
@@ -472,18 +463,14 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
     cases.extend(tagged.iter().map(|id| (*id, "retag")));
     for (task, why) in cases {
         let refused = store
-            .call("alice", |ctx| {
-                request_wrap_up(ctx, task, "rebase".into())
-            })
+            .call("alice", |ctx| request_wrap_up(ctx, task, "rebase".into()))
             .expect_err("a refusal");
         assert!(
             refused.contains(why),
             "task {task} must say {why:?}: {refused}"
         );
     }
-    let unknown = store.call("alice", |ctx| {
-        request_wrap_up(ctx, running, "merge".into())
-    });
+    let unknown = store.call("alice", |ctx| request_wrap_up(ctx, running, "merge".into()));
     assert!(unknown.is_err());
     assert_eq!(store.db().session_requests().iter().count(), 0);
     assert_eq!(timer_count(&store), 0);
@@ -905,9 +892,7 @@ fn a_restart_fails_every_running_session_request_whatever_its_host() {
 
     store.register_host_for(HOST_B, "alice");
     store
-        .call("alice", |ctx| {
-            fail_interrupted_session_requests(ctx)
-        })
+        .call("alice", |ctx| fail_interrupted_session_requests(ctx))
         .expect("sweep");
 
     let swept = only_row(&store, ids[0], SESSION_KIND_WRAP_UP);
@@ -1008,14 +993,7 @@ fn a_feed_ingest_that_keeps_a_stale_task_fails_its_open_session_request() {
     };
     let ingest = |items: Vec<FeedIngestItem>| {
         store.call("alice", |ctx| {
-            ingest_feed(
-                ctx,
-                epic,
-                items,
-                false,
-                "test-creator".into(),
-                HOST_A.into(),
-            )
+            ingest_feed(ctx, epic, items, false, "test-creator".into())
         })
     };
     ingest(vec![item]).expect("first ingest");
@@ -1031,7 +1009,12 @@ fn a_feed_ingest_that_keeps_a_stale_task_fails_its_open_session_request() {
 
     ingest(vec![]).expect("second ingest");
 
-    let kept = store.db().tasks().id().find(task).expect("kept, not deleted");
+    let kept = store
+        .db()
+        .tasks()
+        .id()
+        .find(task)
+        .expect("kept, not deleted");
     assert_eq!(kept.status, "done");
     let wrap_ups = session_rows(&store, task, SESSION_KIND_WRAP_UP);
     assert_eq!(wrap_ups.len(), 1);
@@ -1039,6 +1022,9 @@ fn a_feed_ingest_that_keeps_a_stale_task_fails_its_open_session_request() {
     assert_eq!(wrap_ups[0].reason, "task closed");
     let closes = session_rows(&store, task, SESSION_KIND_CLOSE);
     assert_eq!(closes.len(), 1, "{closes:?}");
-    assert!(!closes[0].tmux_window.is_empty(), "the close names the window");
+    assert!(
+        !closes[0].tmux_window.is_empty(),
+        "the close names the window"
+    );
     assert_eq!(timer_count(&store), 1, "only the close row's backstop");
 }

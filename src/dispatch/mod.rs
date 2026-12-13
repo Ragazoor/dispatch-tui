@@ -332,8 +332,7 @@ pub fn pr_head_branch(pr_url: &str, runner: &dyn ProcessRunner) -> Option<String
 /// For each item, attempts `extract_github_repo(url)` → `resolve_repo_path(...)`.
 /// Items whose URL cannot be resolved get an empty-string sentinel (`""`).
 ///
-/// `known_paths` must be THIS host's clones (`list_repo_paths_saved_by_this_host`),
-/// since the result is stamped on a task this host dispatches from. A clone's
+/// `known_paths` are the saved repo paths (`list_repo_paths`). A clone's
 /// `origin` remote is read at most once per path per call, and only for a path
 /// whose directory name matches a repo some item names.
 pub fn resolve_feed_item_repo_paths(

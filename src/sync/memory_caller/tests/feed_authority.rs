@@ -268,87 +268,8 @@ fn another_persons_root_is_not_reused_or_rewritten() {
         .any(|e| e.feed_role == module::ROLE_REVIEWS_PARENT && e.created_by == "carol"));
 }
 
-// -- M2: a claim needs an existing scope, and a feed epic its setter ----------
-
 fn blank_bindings_epic() -> bindings::Epic {
     module::blank_epic().mirror()
-}
-
-async fn claim_for(
-    caller: &mut MemoryReducerCaller,
-    who: &str,
-    target: PollScopeId,
-    host: &str,
-) -> ReducerOutcome {
-    act_as(caller, who);
-    caller.claim_poll_owner(target, host.into()).await.unwrap()
-}
-
-async fn override_for(
-    caller: &mut MemoryReducerCaller,
-    who: &str,
-    target: PollScopeId,
-    host: &str,
-) -> ReducerOutcome {
-    act_as(caller, who);
-    caller
-        .override_poll_owner(target, host.into())
-        .await
-        .unwrap()
-}
-
-/// R2: no sight check; an existing scope suffices.
-#[tokio::test]
-async fn a_claim_on_another_persons_task_is_allowed() {
-    let mut caller = scenario();
-    caller.lock().tasks.insert(
-        1,
-        module::Task {
-            id: 1,
-            owner: "bob".into(),
-            ..module::blank_task()
-        },
-    );
-    let out = claim_for(
-        &mut caller,
-        "carol",
-        PollScopeId::Task(TaskId(1)),
-        "h-carol",
-    )
-    .await;
-    assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
-}
-
-/// store-split.allium D11: carol's host may claim and override a command bob
-/// wrote.
-#[tokio::test]
-async fn a_host_whose_owner_did_not_set_the_command_may_claim_the_feed() {
-    let mut caller = scenario();
-    let out = claim_for(
-        &mut caller,
-        "carol",
-        PollScopeId::Epic(EpicId(1)),
-        "h-carol",
-    )
-    .await;
-    assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
-    let out = override_for(&mut caller, "carol", PollScopeId::Epic(EpicId(1)), "h-me").await;
-    assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
-    assert_eq!(claim_hosts(&caller), ["h-me"]);
-}
-
-#[tokio::test]
-async fn an_epic_without_a_command_can_be_claimed_by_any_host() {
-    let mut caller = scenario();
-    caller.lock().epics.get_mut(&1).unwrap().feed_command = String::new();
-    let out = claim_for(
-        &mut caller,
-        "carol",
-        PollScopeId::Epic(EpicId(1)),
-        "h-carol",
-    )
-    .await;
-    assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
 }
 
 /// `core.allium: UniqueFeedRolePerParent`: provisioning finds a role sub-epic
@@ -423,7 +344,7 @@ async fn a_task_move_or_detach_keeps_its_claim_and_bookmarks() {
         t.poll_owners.insert(
             3,
             module::PollOwner {
-                scope: POLL_SCOPE_TASK.into(),
+                scope: "task".into(),
                 scope_id: 10,
                 ..claim(3, 0, "h-bob")
             },

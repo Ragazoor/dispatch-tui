@@ -182,8 +182,8 @@ impl StoreReads for Tables {
     fn hosts_owned_by(&self, owner: &str) -> Vec<module::Host> {
         keep(self.hosts.values().cloned(), |h| h.owner == owner)
     }
-    fn settings_of(&self, host: &str) -> Vec<module::Setting> {
-        keep(self.settings.values().cloned(), |s| s.host == host)
+    fn all_settings(&self) -> Vec<module::Setting> {
+        self.settings.values().cloned().collect()
     }
     fn usage_events_recorded_by(&self, who: &str) -> Vec<module::UsageEvent> {
         keep(self.usage_events.values().cloned(), |e| {
@@ -304,7 +304,7 @@ impl MemoryReducerCaller {
                 .into_iter()
                 .map(|s| s.id)
                 .collect(),
-            "own_settings" => module::settings_visible_to(t, who)
+            "own_settings" => module::settings_visible_to(t)
                 .into_iter()
                 .map(|s| s.id)
                 .collect(),

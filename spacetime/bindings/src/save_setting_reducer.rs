@@ -7,7 +7,6 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SaveSettingArgs {
-    pub host: String,
     pub key: String,
     pub value: String,
 }
@@ -15,7 +14,6 @@ pub(super) struct SaveSettingArgs {
 impl From<SaveSettingArgs> for super::Reducer {
     fn from(args: SaveSettingArgs) -> Self {
         Self::SaveSetting {
-            host: args.host,
             key: args.key,
             value: args.value,
         }
@@ -37,8 +35,8 @@ pub trait save_setting {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`save_setting:save_setting_then`] to run a callback after the reducer completes.
-    fn save_setting(&self, host: String, key: String, value: String) -> __sdk::Result<()> {
-        self.save_setting_then(host, key, value, |_, _| {})
+    fn save_setting(&self, key: String, value: String) -> __sdk::Result<()> {
+        self.save_setting_then(key, value, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `save_setting` to run as soon as possible,
@@ -49,7 +47,6 @@ pub trait save_setting {
     ///  and its status can be observed with the `callback`.
     fn save_setting_then(
         &self,
-        host: String,
         key: String,
         value: String,
 
@@ -62,7 +59,6 @@ pub trait save_setting {
 impl save_setting for super::RemoteReducers {
     fn save_setting_then(
         &self,
-        host: String,
         key: String,
         value: String,
 
@@ -71,6 +67,6 @@ impl save_setting for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(SaveSettingArgs { host, key, value }, callback)
+            .invoke_reducer_with_callback(SaveSettingArgs { key, value }, callback)
     }
 }

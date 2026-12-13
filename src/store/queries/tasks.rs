@@ -484,25 +484,6 @@ impl TaskCrud for Store {
     }
 }
 
-#[async_trait::async_trait]
-impl super::super::PollOwnershipStore for Store {
-    /// `core.allium: PollOwner`. Fills an absent row; claims as this host.
-    async fn claim_poll_owner(&self, target: crate::models::PollScopeId) -> Result<()> {
-        self.caller
-            .claim_poll_owner(target, self.host.clone())
-            .await?
-            .applied()
-    }
-
-    /// Unconditionally reassigns an existing row to this host.
-    async fn override_poll_owner(&self, target: crate::models::PollScopeId) -> Result<()> {
-        self.caller
-            .override_poll_owner(target, self.host.clone())
-            .await?
-            .applied()
-    }
-}
-
 /// Whether the store applied a window-gone write. A refusal a stale board
 /// copy earns is silent; any other leaves a warning, since the task would
 /// stay on a dead window with nothing else saying why

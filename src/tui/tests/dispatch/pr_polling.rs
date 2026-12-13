@@ -253,10 +253,7 @@ fn pr_polling_emits_check_for_review_tasks() {
     let mut app = App::new(vec![task]);
 
     let cmds = app.update(Message::System(SystemMessage::Tick));
-    // Host-less (no worktree — `make_task` leaves `host: None`), so this
-    // routes through the ownership-checked command
-    // (pr-workflow.allium: PollPrStatus, "Host scoping").
-    assert!(cmds.iter().any(|c| matches!(c, Command::Pr(PrCommand::CheckStatusIfOwned { ref url, .. }) if url == "https://github.com/org/repo/pull/42")));
+    assert!(cmds.iter().any(|c| matches!(c, Command::Pr(PrCommand::CheckStatus { ref url, .. }) if url == "https://github.com/org/repo/pull/42")));
 }
 
 #[test]
@@ -283,9 +280,7 @@ fn pr_polling_only_targets_pr_typed_urls() {
     let polled_ids: Vec<TaskId> = cmds
         .iter()
         .filter_map(|c| match c {
-            // Host-less (no worktree), so this is `CheckStatusIfOwned` — see
-            // `pr_polling_emits_check_for_review_tasks`.
-            Command::Pr(PrCommand::CheckStatusIfOwned { id, .. }) => Some(*id),
+            Command::Pr(PrCommand::CheckStatus { id, .. }) => Some(*id),
             _ => None,
         })
         .collect();
@@ -331,16 +326,10 @@ fn review_task_with_pr(id: i64) -> crate::models::Task {
     task
 }
 
-/// `review_task_with_pr` is host-less, so a poll surfaces as
-/// `CheckStatusIfOwned`, not `CheckStatus` — matched here too so this helper
-/// still answers "was this task polled at all" regardless of which command
-/// carries it.
 fn polled_ids(cmds: &[Command]) -> Vec<TaskId> {
     cmds.iter()
         .filter_map(|c| match c {
-            Command::Pr(
-                PrCommand::CheckStatus { id, .. } | PrCommand::CheckStatusIfOwned { id, .. },
-            ) => Some(*id),
+            Command::Pr(PrCommand::CheckStatus { id, .. }) => Some(*id),
             _ => None,
         })
         .collect()

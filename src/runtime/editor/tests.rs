@@ -233,30 +233,12 @@ fn editor_runtime(
     runner: Arc<dyn ProcessRunner>,
     msg_tx: tokio::sync::mpsc::UnboundedSender<crate::tui::Message>,
 ) -> TuiRuntime {
-    editor_runtime_on_host(db, runner, msg_tx, "test-host")
-}
-
-/// [`editor_runtime`], with this board's host id overridable — needed by
-/// tests that drive `core/PollOwner`-dependent behaviour (`epics.allium:
-/// EditEpic`'s take-over prompt). The in-memory store claims as `test-host`,
-/// so a runtime on any other host sees that claim as a foreign owner.
-pub(super) fn editor_runtime_on_host(
-    db: Arc<Store>,
-    runner: Arc<dyn ProcessRunner>,
-    msg_tx: tokio::sync::mpsc::UnboundedSender<crate::tui::Message>,
-    host_id: &str,
-) -> TuiRuntime {
     let board_reads: Arc<dyn crate::store::BoardReads> = db.clone();
     let db: Arc<dyn crate::store::TaskStore> = db;
     let (feed_tx, _) = unbounded_channel();
     let feed_board_reads = board_reads.clone();
-    let feed_runner = crate::feed::FeedRunner::new(
-        db.clone(),
-        feed_tx,
-        runner.clone(),
-        feed_board_reads,
-        "test-host".into(),
-    );
+    let feed_runner =
+        crate::feed::FeedRunner::new(db.clone(), feed_tx, runner.clone(), feed_board_reads);
     let feed_sync_guard = feed_runner.sync_guard();
     TuiRuntime {
         task_svc: Arc::new(crate::service::TaskService::new(
@@ -276,7 +258,6 @@ pub(super) fn editor_runtime_on_host(
         learning_svc: Arc::new(crate::service::MockLearningService),
         feed_db: db.clone(),
         board_reads,
-        host_id: host_id.to_string(),
         database: db,
         msg_tx,
         runner,
