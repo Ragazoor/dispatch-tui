@@ -840,6 +840,9 @@ entity WaitingItem {
     is_open: resolved_at = null
     is_own_item: epic = null
     is_answered: answered_at != null
+    -- A rule change waiting for the operator's yes (orchestrator-rules.allium:
+    -- ProposeTheChange): an option labelled "Write it".
+    is_rule_proposal: options.any(o => o.label = "Write it")
     -- Open and not yet answered: the operator still owes it an answer. An
     -- answered item waits for its orchestrator, which relays the answer and
     -- resolves it, so it is open but no longer waits for the operator.
@@ -875,11 +878,19 @@ invariant ABoardAnswerCitesItsRule {
         (item.answered_by = board_orchestrator) = (item.answer_rule != null)
 }
 
--- B4, B25: the board orchestrator never answers its own item, by a rule or
--- in its dialog, so it cannot approve its own ask.
+-- B4, B25: the board orchestrator never answers its own item by a rule, so
+-- it cannot approve its own ask. The operator answers it on the board or,
+-- except a rule proposal, in the board orchestrator's dialog.
 invariant OwnItemsAreTheOperatorsToAnswer {
     for item in WaitingItems:
-        item.is_own_item and item.is_answered implies item.answered_by = operator
+        item.is_own_item and item.is_answered implies item.answered_by != board_orchestrator
+}
+
+-- WriteNeedsTheOperatorsAnswer (orchestrator-rules.allium): a rule proposal
+-- is answered on the board, never recorded from a dialog.
+invariant RuleProposalsAreAnsweredOnTheBoard {
+    for item in WaitingItems:
+        item.is_rule_proposal and item.is_answered implies item.answered_by != operator_in_board_chat
 }
 
 entity Task {

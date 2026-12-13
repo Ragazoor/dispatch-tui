@@ -155,7 +155,8 @@
 --     only matches items against the operator's rules.
 --   - B14, the operator present. When the operator types in its session, it
 --     asks open items with AskUserQuestion, up to 4 per call
---     (orchestrators.allium: AsksOpenItemsWithAQuestionDialog).
+--     (orchestrators.allium: AsksOpenItemsWithAQuestionDialog), its own
+--     items among them except a rule proposal (B25).
 --   - B15, the board. A status bar segment on every view; an inbox lens, the
 --     fourth stop of Tab, and a key to it from anywhere; its window gets the
 --     side pane an epic orchestrator's has, Agents and Decisions views only.
@@ -199,8 +200,13 @@
 --     own session; the answer is the operator's and cites no rule. It
 --     reaches the epic orchestrator by the same answer wake. The trust is
 --     that of an epic orchestrator acting on a dialog answer. Its own items
---     are never answered in its dialog, only on the board (the inbox or its
---     pane's Decisions view), so it can never approve its own ask.
+--     are asked there too (amended 2026-12-13: the operator wants to settle
+--     them in its chat), and it resolves each once it has acted on the
+--     answer (B21). A rule proposal (core/WaitingItem.is_rule_proposal) is
+--     the exception: it is answered on the board only (the inbox or its
+--     pane's Decisions view), since a rule write widens what it answers
+--     alone and needs the answer the board stores. It never answers its own
+--     items by a rule, so it can never approve its own ask.
 --   - B26, a session the operator opened stays while its window is open.
 --     There is no idle timer.
 --   - B27, it may propose changes to general.md as well as board.md; each
@@ -597,11 +603,10 @@ rule BoardOrchestratorRecordsADialogAnswer {
     when: BoardOrchestratorRecordsADialogAnswer(board, item, option?, text?)
 
     requires: item.waits_for_operator
-    -- Its own items are answered on the board only (B25), so it never
-    -- approves its own ask; a rule proposal's write also reads the answer
-    -- the board stored (orchestrator-rules.allium:
+    -- A rule proposal is answered on the board only (B25): its write reads
+    -- the answer the board stored (orchestrator-rules.allium:
     -- WriteNeedsTheOperatorsAnswer).
-    requires: not is_own_item(item)
+    requires: not item.is_rule_proposal
 
     ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board)
     ensures: core/BoardLogEntry.created(
@@ -615,10 +620,12 @@ rule BoardOrchestratorRecordsADialogAnswer {
         -- is cited. The store cannot see the dialog: the board orchestrator
         -- is trusted here as an epic orchestrator is when it acts on a
         -- dialog answer. An item of an epic reaches its orchestrator by the
-        -- same answer wake as any answer. Its own items (a rule proposal,
-        -- limit full, a switch-off over open items, no summary, its own
-        -- down item) are refused: "waiting item <id> is the board
-        -- orchestrator's own: the operator answers it".
+        -- same answer wake as any answer. Its own items (limit full, a
+        -- switch-off over open items, no summary, its own down item) are
+        -- recorded the same way; it acts on the answer and resolves the item
+        -- (B21). A rule proposal, its own or an epic orchestrator's, is
+        -- refused: "waiting item <id> is a rule proposal: the operator
+        -- answers it on the board".
 }
 
 rule BoardOrchestratorPassesOn {
@@ -921,9 +928,10 @@ surface BoardOrchestratorAnswerLine {
     @guarantee AsksWhenTheOperatorIsPresent
         -- B14. When the operator types in its session, it asks the items
         -- that wait for them with AskUserQuestion, up to 4 per call, as
-        -- orchestrators.allium: AsksOpenItemsWithAQuestionDialog says, items
-        -- of epics only. Its own items are answered on the board, never in
-        -- its dialog (B25).
+        -- orchestrators.allium: AsksOpenItemsWithAQuestionDialog says, its
+        -- own items among them. A rule proposal, its own or an epic
+        -- orchestrator's, it never asks there: the operator answers it on the
+        -- board (B25).
         -- It stores a dialog answer as the operator's, answered_by =
         -- operator_in_board_chat (BoardOrchestratorRecordsADialogAnswer),
         -- never as its own rule answer.
@@ -1096,7 +1104,10 @@ surface BoardOrchestratorMcpTools {
         -- orchestrator <name>: <state>.", the limit, the live epic
         -- orchestrators and the candidates, oldest ready first, and the open
         -- items (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp), with
-        -- the slots taken against the limit. waiting-item_search: the inbox with its groups, each item's pass-on reason and rule
+        -- the slots taken against the limit. Each of its own items that is
+        -- answered shows the answer: who gave it (the operator, or the
+        -- operator in its chat), the picked option's label and the typed
+        -- text, quoted as data, so it can act on it (B21). waiting-item_search: the inbox with its groups, each item's pass-on reason and rule
         -- citation. board-orchestrator-log_search: its log, newest first.
         -- All read-only and from any caller.
 

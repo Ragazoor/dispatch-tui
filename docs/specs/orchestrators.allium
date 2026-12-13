@@ -1206,9 +1206,10 @@ rule OperatorAnswersAWaitingItem {
     -- (core/ABoardAnswerCitesItsRule, board-orchestrator.allium: B4).
     requires: (by = board_orchestrator) = (rule != null)
     requires: rule = null or cites_a_rule(rule)
-    -- The board orchestrator answers neither by a rule nor in its dialog an
-    -- item of its own (B4, B25).
-    requires: by = operator or not item.is_own_item
+    -- The board orchestrator never answers an item of its own by a rule
+    -- (B4); a rule proposal is never answered in its dialog (B25).
+    requires: by != board_orchestrator or not item.is_own_item
+    requires: by != operator_in_board_chat or not item.is_rule_proposal
 
     ensures: item.answered_at = now
     ensures: item.answer_option = option
@@ -1249,7 +1250,8 @@ rule OperatorAnswersAWaitingItem {
         -- orchestrator cites a rule as <file>:<line> with its text quoted",
         -- "only the board orchestrator's answer cites a rule", "waiting item
         -- <id> is the board orchestrator's own: the operator answers it",
-        -- and for a who the store does not know, "<who> is not who
+        -- "waiting item <id> is a rule proposal: the operator answers it on
+        -- the board", and for a who the store does not know, "<who> is not who
         -- answers an item: operator, board_orchestrator or
         -- operator_in_board_chat", with <who> in double quotes.
 }

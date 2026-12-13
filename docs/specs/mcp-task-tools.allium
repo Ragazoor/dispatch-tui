@@ -1004,7 +1004,10 @@ rule CreateTaskViaMcp {
     -- and answers for the board: "Board orchestrator <name>: <state>.", the
     -- state live, down when its restart is spent, resting otherwise; the epic
     -- orchestrators with their epic and state; and the open items, each
-    -- with its id, epic (or "own"), task, whether it is answered, and its about quoted as data, then the candidates
+    -- with its id, epic (or "own"), task, whether it is answered, and its about quoted as data;
+    -- an own item that is answered also shows its answer, "answered by the
+    -- operator" or "answered by the operator in your chat", then the picked
+    -- option's label and the typed text, each quoted as data. Then the candidates
     -- (board-orchestrator.allium: is_candidate) by epic, oldest ready first,
     -- with the slots taken against the limit as "N of M slots taken"
     -- (slots_taken, config.board_max_orchestrators). Before the row exists it
@@ -1945,7 +1948,9 @@ rule AnswerWaitingItemViaMcp {
         -- the rule it cites (answered_by = board_orchestrator), or, with
         -- in_dialog true, the operator's answer given in its AskUserQuestion
         -- dialog (answered_by = operator_in_board_chat), which cites no
-        -- rule: exactly one of rule_cited and in_dialog true is required,
+        -- rule, on its own items too except a rule proposal ("waiting item
+        -- <id> is a rule proposal: the operator answers it on the board"):
+        -- exactly one of rule_cited and in_dialog true is required,
         -- "the board orchestrator answers by a rule (rule_cited) or records
         -- the operator's dialog answer (in_dialog true)". The reply says who
         -- the answer is stored as. An

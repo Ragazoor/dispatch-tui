@@ -1866,14 +1866,14 @@ surface BoardOrchestratorSessionPrompt {
         --     config.board_triage_wait (TriageWaitRunsOut);
         --   its own items (BoardOrchestratorRaisesItsOwnItem,
         --     BoardOrchestratorResolvesItsOwnItem): it raises one with
-        --     board-orchestrator-item_create, never answers one, and resolves
-        --     each with waiting-item_resolve once it has acted on the
-        --     operator's answer;
+        --     board-orchestrator-item_create, never answers one by a rule,
+        --     reads the operator's answer with board-orchestrator_read, and
+        --     resolves each with waiting-item_resolve once it has acted on it;
         --   the operator present (AsksWhenTheOperatorIsPresent): when the
-        --     operator types in its session, it asks the items of epics that
-        --     wait for them with AskUserQuestion, up to 4 a call, and records
-        --     each answer with waiting-item_answer and in_dialog true; its own
-        --     items, rule proposals among them, are never asked there, as the
+        --     operator types in its session, it asks the items that wait for
+        --     them, its own among them, with AskUserQuestion, up to 4 a call,
+        --     and records each answer with waiting-item_answer and in_dialog
+        --     true; its own rule proposals are never asked there, as the
         --     operator answers them on the board; an epic orchestrator's rule
         --     proposal (an item with a "Write it" option) it neither answers
         --     nor asks in the dialog, but passes on, since only the operator's
