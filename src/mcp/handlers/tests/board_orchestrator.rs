@@ -819,7 +819,7 @@ async fn the_board_orchestrator_records_and_reads_a_dialog_answer_to_its_own_ite
     let t = text_of(&tool_as(&state, "board-orchestrator_read", json!({}), board.clone()).await);
     assert!(
         t.contains(&format!(
-            "- #{own} own, answered by the operator in your chat: \"limit full\"; picked option 2 \"no\"; typed \"after the release\""
+            "- #{own} own, answered by the operator in your chat: \"limit full\"; option 2 (no), \"after the release\""
         )),
         "{t}"
     );
@@ -868,7 +868,7 @@ async fn the_read_shows_the_operators_answer_to_its_own_item() {
     );
     assert!(
         t.contains(&format!(
-            "- #{own} own, answered by the operator: \"limit full\"; picked option 1 \"yes\"\n"
+            "- #{own} own, answered by the operator: \"limit full\"; option 1 (yes)\n"
         )),
         "{t}"
     );
@@ -882,7 +882,7 @@ async fn the_board_orchestrator_does_not_record_a_dialog_answer_to_a_rule_propos
     let name = board_orchestrator(&state).await;
     let options = vec![
         crate::models::ItemOption {
-            label: "Write it".into(),
+            label: dispatch_spacetime_module::WRITE_IT.into(),
             leads_to: "the rule is written".into(),
             recommended: true,
         },

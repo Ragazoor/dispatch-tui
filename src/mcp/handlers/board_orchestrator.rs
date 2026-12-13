@@ -91,7 +91,13 @@ pub(super) async fn handle_read(
             .unwrap_or_default();
         let (answered, answer) = match (&i.answer, i.is_own_item()) {
             (None, _) => ("waiting", String::new()),
-            (Some(a), true) => (answered_by(a.by), own_answer(i, a)),
+            (Some(a), true) => (
+                answered_by(a.by),
+                format!(
+                    "; {}",
+                    crate::models::answer_words(&i.options, a.option, a.text.as_deref())
+                ),
+            ),
             (Some(_), false) => ("answered", String::new()),
         };
         out.push(format!(
@@ -127,27 +133,10 @@ pub(super) async fn handle_read(
 
 fn answered_by(by: crate::models::AnsweredBy) -> &'static str {
     match by {
+        crate::models::AnsweredBy::Operator => "answered by the operator",
         crate::models::AnsweredBy::OperatorInBoardChat => "answered by the operator in your chat",
-        _ => "answered by the operator",
+        crate::models::AnsweredBy::BoardOrchestrator => "answered by you",
     }
-}
-
-/// The operator's answer to one of its own items, quoted as data, so it can
-/// act on it (`board-orchestrator.allium: B21`).
-fn own_answer(item: &crate::models::WaitingItem, answer: &crate::models::ItemAnswer) -> String {
-    let mut out = String::new();
-    if let Some(n) = answer.option {
-        let label = item
-            .options
-            .get((n as usize).wrapping_sub(1))
-            .map(|o| format!(" {:?}", o.label))
-            .unwrap_or_default();
-        out.push_str(&format!("; picked option {n}{label}"));
-    }
-    if let Some(text) = answer.text.as_deref().filter(|t| !t.is_empty()) {
-        out.push_str(&format!("; typed {text:?}"));
-    }
-    out
 }
 
 /// `board-orchestrator.allium: slots_taken`, as the status bar counts it:

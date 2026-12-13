@@ -485,12 +485,7 @@ pub fn check_answer_waiting_item(
             "waiting item {id} is the board orchestrator's own: the operator answers it"
         ));
     }
-    let is_rule_proposal = item
-        .options
-        .iter()
-        .flatten()
-        .any(|o| o.label == WRITE_IT);
-    if by == ANSWERED_BY_OPERATOR_IN_BOARD_CHAT && is_rule_proposal {
+    if by == ANSWERED_BY_OPERATOR_IN_BOARD_CHAT && is_rule_proposal(&item) {
         return Err(format!(
             "waiting item {id} is a rule proposal: the operator answers it on the board"
         ));
@@ -502,6 +497,11 @@ pub fn check_answer_waiting_item(
         answer_rule: rule.to_string(),
         ..item
     })
+}
+
+/// `core.allium: WaitingItem.is_rule_proposal`.
+pub fn is_rule_proposal(item: &WaitingItem) -> bool {
+    item.options.iter().flatten().any(|o| o.label == WRITE_IT)
 }
 
 /// `cites_a_rule`: `<file>:<line> "<text>"`, the file a rules file, the

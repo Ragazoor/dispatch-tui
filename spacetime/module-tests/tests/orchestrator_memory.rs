@@ -1181,7 +1181,7 @@ fn the_board_orchestrator_records_a_dialog_answer_to_its_own_item() {
 fn a_rule_proposal_takes_no_dialog_answer() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
-    let proposal = || vec![option("Write it", true), option("Do not", false)];
+    let proposal = || vec![option(WRITE_IT, true), option("Do not", false)];
     let own = own_item_with(&store, proposal());
     raise_with(&store, &o.name, task, proposal()).expect("raise");
     let of_epic = items(&store, epic)[0].id;
