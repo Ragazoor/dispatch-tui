@@ -244,29 +244,27 @@ fn the_repo_lists_are_shared_by_design() {
     }
 }
 
-/// `sync.allium: SubscribeToThisHostsDispatchRequests` and
-/// `SubscribeToThisHostsSessionRequests`. The views serve every request on a
-/// held task, and a request is provisioned only by the machine that made it,
-/// so each ask narrows to THIS machine, in every state: a row leaving a
+/// `sync.allium: SubscribeToDispatchRequests`, `SubscribeToSessionRequests`
+/// and `SubscribeToFeedRequests`. One board serves the store, so each ask
+/// takes every row whatever host it names, in every state: a row leaving a
 /// state-filtered query would arrive as a delete and its outcome would be lost.
 #[test]
-fn requests_are_asked_for_by_this_hosts_own_id_in_every_state() {
+fn requests_are_asked_for_whatever_their_host_in_every_state() {
     let queries = queries();
 
-    for view in ["visible_dispatch_requests", "visible_session_requests"] {
+    for view in [
+        "visible_dispatch_requests",
+        "visible_session_requests",
+        "visible_feed_requests",
+    ] {
         let asked: Vec<&String> = queries
             .iter()
             .filter(|q| q.contains(&format!("FROM {view}")))
             .collect();
         assert_eq!(asked.len(), 1, "expected one ask for {view}: {queries:?}");
         assert!(
-            asked[0].contains(&format!("host = '{HOST}'")),
-            "{view} must be filtered to this host's own id: {}",
-            asked[0]
-        );
-        assert!(
-            !asked[0].contains(OTHER_HOST) && !asked[0].contains("state"),
-            "the ask names only this host and filters on no state: {}",
+            !asked[0].contains("WHERE"),
+            "{view} is asked for whatever host or state a row names: {}",
             asked[0]
         );
     }

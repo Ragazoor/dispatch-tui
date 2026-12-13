@@ -67,9 +67,8 @@ pub async fn read_whole<T>(
 /// Read-only by construction: the supertraits are the read halves of the
 /// task, epic, work-package, repo-config and request domains, so a
 /// `dyn BoardReads` reaches no mutation. The dispatch requests are drawn too:
-/// this host's rows drive `dispatch.allium: DispatchingFeedback`. The session
-/// requests are read for the host reactor, which serves this host's rows from
-/// the same reload.
+/// they drive `dispatch.allium: DispatchingFeedback`. The session requests are
+/// read for the host reactor, which serves them from the same reload.
 #[async_trait]
 pub trait BoardReads:
     TaskRead

@@ -69,8 +69,8 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let mem = MemoryReducerCaller::new(rows_mem.clone(), clock)
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
-        // "host-a" is this board's host: the subscription delivers its
-        // dispatch requests (sync.allium: SubscribeToThisHostsDispatchRequests).
+        // The subscription delivers every dispatch request, whatever host
+        // it names (sync.allium: SubscribeToDispatchRequests).
         connector
             .subscribe(&SubscriptionRequest::new(
                 accepted.identity.clone(),
@@ -516,12 +516,13 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         mem.claim_dispatch_request(pairs[0].1, "host-a".into())
             .await
             .unwrap();
-        real.fail_interrupted_dispatch_requests("host-a".into())
+        // A row naming another host fails too (`SubscribeToDispatchRequests`).
+        real.fail_interrupted_dispatch_requests("host-b".into())
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.fail_interrupted_dispatch_requests("host-a".into())
+        mem.fail_interrupted_dispatch_requests("host-b".into())
             .await
             .unwrap()
             .applied()

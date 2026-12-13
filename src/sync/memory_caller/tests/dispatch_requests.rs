@@ -580,10 +580,10 @@ async fn the_backstop_leaves_a_finished_row_alone() {
 
 // -- HostRestartFailsInterrupted ----------------------------------------------
 
-/// Only THIS host's PROVISIONING rows fail ("host restarted"); a requested row
-/// is left for catch-up, and another host's rows are untouched.
+/// Every PROVISIONING row fails ("host restarted"), whatever host it names; a
+/// requested row is left for catch-up.
 #[tokio::test]
-async fn fail_interrupted_fails_only_this_hosts_provisioning_rows() {
+async fn fail_interrupted_fails_every_provisioning_row() {
     let (caller, rows) = caller();
     let (interrupted_task, interrupted) = provisioning_request(&caller).await;
     let waiting_task = caller
@@ -622,8 +622,8 @@ async fn fail_interrupted_fails_only_this_hosts_provisioning_rows() {
     );
     assert_eq!(
         rows.dispatch_request(other).unwrap().unwrap().state,
-        DispatchRequestState::Provisioning,
-        "another host's row is not this restart's to fail"
+        DispatchRequestState::Failed,
+        "a row naming another host is this restart's to fail"
     );
 }
 

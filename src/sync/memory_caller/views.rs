@@ -64,14 +64,17 @@ impl StoreReads for Tables {
     fn agents_on_host(&self, host: &str) -> Vec<module::Agent> {
         keep(self.agents.values().cloned(), |a| a.host == host)
     }
-    fn dispatch_requests_on_host(&self, host: &str) -> Vec<module::DispatchRequest> {
-        keep(self.dispatch_requests.values().cloned(), |d| d.host == host)
+    fn all_agents(&self) -> Vec<module::Agent> {
+        self.agents.values().cloned().collect()
     }
-    fn feed_requests_on_host(&self, host: &str) -> Vec<module::FeedRequest> {
-        keep(self.feed_requests.values().cloned(), |f| f.host == host)
+    fn all_dispatch_requests(&self) -> Vec<module::DispatchRequest> {
+        self.dispatch_requests.values().cloned().collect()
     }
-    fn session_requests_on_host(&self, host: &str) -> Vec<module::SessionRequest> {
-        keep(self.session_requests.values().cloned(), |s| s.host == host)
+    fn all_feed_requests(&self) -> Vec<module::FeedRequest> {
+        self.feed_requests.values().cloned().collect()
+    }
+    fn all_session_requests(&self) -> Vec<module::SessionRequest> {
+        self.session_requests.values().cloned().collect()
     }
     fn session_requests_of(&self, task_id: i64) -> Vec<module::SessionRequest> {
         keep(self.session_requests.values().cloned(), |s| {
@@ -233,15 +236,12 @@ impl MemoryReducerCaller {
                 .iter()
                 .map(|e| e.id)
                 .collect()),
-            "visible_agents" => ids(module::agents_of_held(t, who)
+            "visible_agents" => ids(module::agents_of_held(t).iter().map(|e| e.id).collect()),
+            "visible_dispatch_requests" => ids(module::dispatch_requests_of_held(t)
                 .iter()
                 .map(|e| e.id)
                 .collect()),
-            "visible_dispatch_requests" => ids(module::dispatch_requests_of_held(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_session_requests" => ids(module::session_requests_of_held(t, who)
+            "visible_session_requests" => ids(module::session_requests_of_held(t)
                 .iter()
                 .map(|e| e.id)
                 .collect()),

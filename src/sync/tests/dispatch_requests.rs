@@ -1,6 +1,6 @@
 //! Dispatch request rows reach the board's reads (`store-split.allium: DispatchRequest`).
 //!
-//! `docs/specs/sync.allium: SubscribeToThisHostsDispatchRequests` delivers the
+//! `docs/specs/sync.allium: SubscribeToDispatchRequests` delivers the
 //! rows; these pin that a delivered row decodes into the domain value the
 //! board reads, sentinels included (an absent optional column is `""` in the
 //! module, `None` on the board), and that an undecodable one is dropped rather

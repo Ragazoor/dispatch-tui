@@ -1,6 +1,6 @@
 //! Session request rows reach the board's reads (`store-split.allium: SessionRequest`).
 //!
-//! `docs/specs/sync.allium: SubscribeToThisHostsSessionRequests` delivers the
+//! `docs/specs/sync.allium: SubscribeToSessionRequests` delivers the
 //! rows; these pin that a delivered row decodes into the domain value the
 //! board reads, sentinels included (an absent optional column is `""` or `0`
 //! in the module, `None` on the board), and that an undecodable one is dropped

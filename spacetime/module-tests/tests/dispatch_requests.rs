@@ -642,7 +642,7 @@ fn a_dispatched_report_after_the_row_failed_is_refused() {
 }
 
 #[test]
-fn a_restart_fails_only_this_hosts_provisioning_requests() {
+fn a_restart_fails_every_provisioning_request_whatever_its_host() {
     let store = Store::new();
     store.register_host_for(HOST_A, "alice");
     store.register_host_for(HOST_B, "alice");
@@ -665,7 +665,8 @@ fn a_restart_fails_only_this_hosts_provisioning_requests() {
     assert_eq!(store.task(ids[0]).status, "backlog");
     assert_eq!(timer_count(&store, first), 0);
     assert_eq!(request_for(&store, ids[1]).state, DISPATCH_REQUESTED);
-    assert_eq!(request_for(&store, ids[2]).state, DISPATCH_PROVISIONING);
+    assert_eq!(request_for(&store, ids[2]).state, DISPATCH_FAILED);
+    assert_eq!(timer_count(&store, third), 0);
 }
 
 #[test]

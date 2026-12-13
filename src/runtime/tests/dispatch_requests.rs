@@ -11,7 +11,7 @@
 // host (`HostClaimsDispatch` -> `ProvisionDispatch`), and at startup it first
 // fails the rows a previous board left `provisioning`
 // (`HostRestartFailsInterrupted`) and then catches up on `requested` ones
-// (D5). `reload_board` hands this host's rows to the App, which drives
+// (D5). `reload_board` hands the rows to the App, which drives
 // DispatchingFeedback from them.
 use super::*;
 use crate::models::{DispatchMode, DispatchOrigin, DispatchRequestId, DispatchRequestState};
@@ -399,11 +399,11 @@ async fn quick_dispatch_creates_then_requests_a_quick_row() {
 
 // -- The host reactor -----------------------------------------------------------
 
-/// `HostClaimsDispatch` -> `ProvisionDispatch`: a `requested` row naming this
-/// host is claimed, provisioned and reported dispatched; one naming another
-/// host is left alone.
+/// `HostClaimsDispatch` -> `ProvisionDispatch`: a `requested` row is
+/// claimed, provisioned and reported dispatched, and one naming another host
+/// is claimed too (`sync.allium: SubscribeToDispatchRequests`).
 #[tokio::test]
-async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
+async fn the_host_serves_requested_rows_whatever_their_host() {
     let r = rig(DispatchScript::dispatch().shared_runner()).await;
     let (mine, _repo) = r.provisionable_task().await;
     let theirs = create_task_returning(
@@ -454,14 +454,14 @@ async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
         stored.worktree.is_some(),
         "the module recorded the worktree"
     );
-    assert_eq!(
+    assert_ne!(
         r.db.dispatch_request(their_req)
             .await
             .unwrap()
             .unwrap()
             .state,
         DispatchRequestState::Requested,
-        "another host's row is not this board's to claim"
+        "a row naming another host is this board's to claim"
     );
 }
 

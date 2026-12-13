@@ -242,23 +242,23 @@ struct Rows {
     /// The raw rows behind `work_package_links`: `retire_work_package_link`
     /// compares these, because the decoded link drops `created_at` and `id`.
     raw_work_package_links: BTreeMap<String, bindings::WorkPackageLink>,
-    /// `store-split.allium: DispatchRequest`. Arrive scoped to THIS host by the subscription's
-    /// `WHERE host = …` (`sync.allium: SubscribeToThisHostsDispatchRequests`),
-    /// in every state, so nothing here filters by host or state.
+    /// `store-split.allium: DispatchRequest`. Arrive whatever host they name
+    /// (`sync.allium: SubscribeToDispatchRequests`), in every state, so
+    /// nothing here filters by host or state.
     dispatch_requests: BTreeMap<i64, DispatchRequest>,
     /// The raw rows behind `dispatch_requests`, for `retire_dispatch_request`.
     raw_dispatch_requests: BTreeMap<i64, bindings::DispatchRequest>,
     /// `request id -> task id` of each dispatch request listed as unreadable,
     /// so a task's latest request is not answered by an older readable one.
     unreadable_dispatch_tasks: BTreeMap<i64, i64>,
-    /// `store-split.allium: SessionRequest`. Arrive scoped to THIS host by the subscription's
-    /// `WHERE host = …` (`sync.allium: SubscribeToThisHostsSessionRequests`),
-    /// in every state, so nothing here filters by host or state.
+    /// `store-split.allium: SessionRequest`. Arrive whatever host they name
+    /// (`sync.allium: SubscribeToSessionRequests`), in every state, so
+    /// nothing here filters by host or state.
     session_requests: BTreeMap<i64, SessionRequest>,
     /// The raw rows behind `session_requests`, for `retire_session_request`.
     raw_session_requests: BTreeMap<i64, bindings::SessionRequest>,
-    /// Arrive scoped to THIS host by the subscription's `WHERE host = …`
-    /// (`sync.allium: SubscribeToThisHostsFeedRequests`), in every state.
+    /// Arrive whatever host they name (`sync.allium: SubscribeToFeedRequests`),
+    /// in every state.
     feed_requests: BTreeMap<i64, FeedRequest>,
     /// The raw rows behind `feed_requests`, for `retire_feed_request`.
     raw_feed_requests: BTreeMap<i64, bindings::FeedRequest>,

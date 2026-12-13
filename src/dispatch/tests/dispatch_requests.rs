@@ -67,10 +67,11 @@ fn the_deadline_stop_reports_deadline_passed() {
     assert_eq!(DEADLINE_PASSED, "deadline passed");
 }
 
-/// Only `requested` rows naming this host are this board's to provision.
+/// Every `requested` row is this board's to provision, whatever host it
+/// names (`sync.allium: SubscribeToDispatchRequests`).
 #[test]
-fn only_this_hosts_requested_rows_are_served() {
-    let mut observer = DispatchRequestObserver::new(HOST);
+fn requested_rows_are_served_whatever_their_host() {
+    let mut observer = DispatchRequestObserver::default();
     let rows = vec![
         row(
             1,
@@ -112,7 +113,7 @@ fn only_this_hosts_requested_rows_are_served() {
     let to_serve = observer.observe(&rows);
 
     let ids: Vec<_> = to_serve.iter().map(|r| r.id).collect();
-    assert_eq!(ids, vec![DispatchRequestId(1)]);
+    assert_eq!(ids, vec![DispatchRequestId(1), DispatchRequestId(2)]);
 }
 
 /// A redelivered row (every row change re-reads the whole board) is handed
@@ -120,7 +121,7 @@ fn only_this_hosts_requested_rows_are_served() {
 /// from asking twice.
 #[test]
 fn a_requested_row_is_served_once() {
-    let mut observer = DispatchRequestObserver::new(HOST);
+    let mut observer = DispatchRequestObserver::default();
     let rows = vec![row(
         1,
         10,
@@ -137,7 +138,7 @@ fn a_requested_row_is_served_once() {
 /// the first observation, like a live insert — whatever origin wrote it.
 #[test]
 fn requested_rows_in_the_initial_rows_are_served() {
-    let mut observer = DispatchRequestObserver::new(HOST);
+    let mut observer = DispatchRequestObserver::default();
     let rows = vec![
         row(
             5,

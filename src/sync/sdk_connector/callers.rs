@@ -1680,8 +1680,8 @@ impl ReducerCaller for SdkReducerCaller {
     /// The request's id is read back off the transaction: the open row this
     /// call just wrote for `task` on `requester`'s host. At most one can be
     /// open per task (`OneOpenDispatchRequestPerTask`), so the match is
-    /// exact; the subscription delivers it because a board only ever requests
-    /// as its own host (`sync.allium: SubscribeToThisHostsDispatchRequests`).
+    /// exact; the subscription delivers every request
+    /// (`sync.allium: SubscribeToDispatchRequests`).
     async fn request_dispatch(
         &self,
         task: TaskId,
@@ -1782,8 +1782,8 @@ impl ReducerCaller for SdkReducerCaller {
     /// wrap_up row this call just wrote for `task` on `host`. A task has at
     /// most one OPEN session request (`OneOpenSessionRequestPerTask`) and a
     /// finished one is older, so the highest id is this call's; the
-    /// subscription delivers it because a board only ever requests as its own
-    /// host (`sync.allium: SubscribeToThisHostsSessionRequests`).
+    /// subscription delivers every request
+    /// (`sync.allium: SubscribeToSessionRequests`).
     async fn request_wrap_up(
         &self,
         task: TaskId,

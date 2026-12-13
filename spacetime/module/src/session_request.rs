@@ -393,8 +393,7 @@ pub fn expire_session_request_row(row: SessionRequest, now: &str) -> Option<Sess
         .then(|| failed_session_request_row(row, SESSION_REASON_TIMED_OUT, now))
 }
 
-/// `HostRestartFailsInterruptedSessionRequests`'s selection, over rows already
-/// read by the restarting host's index: the running ones.
+/// `HostRestartFailsInterruptedSessionRequests`'s selection: the running rows.
 pub fn interrupted_session_requests(
     rows: impl IntoIterator<Item = SessionRequest>,
 ) -> Vec<SessionRequest> {
@@ -983,11 +982,12 @@ pub(crate) fn request_close_teardown(
     Ok(())
 }
 
-/// `HostRestartFailsInterruptedSessionRequests`: a starting board fails its own
-/// host's running rows ("host restarted").
+/// `HostRestartFailsInterruptedSessionRequests`: a starting board fails every
+/// running row ("host restarted"), whatever host it names.
 #[spacetimedb::reducer]
 pub fn fail_interrupted_session_requests(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    for row in interrupted_session_requests(ctx.db.session_requests().host().filter(&host)) {
+    require_named_host(&host)?;
+    for row in interrupted_session_requests(ctx.db.session_requests().iter()) {
         fail_session_request(ctx, row, SESSION_REASON_HOST_RESTARTED);
     }
     Ok(())

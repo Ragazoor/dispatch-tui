@@ -1308,10 +1308,10 @@ pub(super) async fn make_runtime(
         self_pane: None,
         background_tasks: std::sync::Mutex::new(Vec::new()),
         dispatch_observer: Arc::new(std::sync::Mutex::new(
-            crate::dispatch::DispatchRequestObserver::new("test-host"),
+            crate::dispatch::DispatchRequestObserver::default(),
         )),
         session_observer: Arc::new(std::sync::Mutex::new(
-            crate::dispatch::SessionRequestObserver::new("test-host"),
+            crate::dispatch::SessionRequestObserver::default(),
         )),
     }
 }

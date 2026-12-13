@@ -1392,10 +1392,10 @@ impl TuiRuntime {
             self_pane: tmux::self_pane_id(),
             background_tasks: std::sync::Mutex::new(Vec::new()),
             dispatch_observer: Arc::new(std::sync::Mutex::new(
-                crate::dispatch::DispatchRequestObserver::new(host_id),
+                crate::dispatch::DispatchRequestObserver::default(),
             )),
             session_observer: Arc::new(std::sync::Mutex::new(
-                crate::dispatch::SessionRequestObserver::new(host_id),
+                crate::dispatch::SessionRequestObserver::default(),
             )),
         };
         (runtime, msg_rx)

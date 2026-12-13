@@ -4,8 +4,8 @@
 //! dispatch one task, from the moment a client asks until its host reports or
 //! the module's backstop fails it, kept afterwards as history. The module owns
 //! the row; the board reads it through its subscription
-//! (`sync.allium: SubscribeToThisHostsDispatchRequests`), which delivers only
-//! the rows naming this machine.
+//! (`sync.allium: SubscribeToDispatchRequests`), which delivers every
+//! row, whatever host it names.
 
 use std::time::Duration;
 

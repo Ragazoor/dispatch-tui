@@ -4,8 +4,8 @@
 //! exit_session or close request for one task, from the moment the module accepts it
 //! until it is done or failed, kept afterwards as history. The module owns the
 //! row; the board reads it through its subscription
-//! (`sync.allium: SubscribeToThisHostsSessionRequests`), which delivers only the
-//! rows naming this machine. A done wrap_up row's id IS the exit token (W3).
+//! (`sync.allium: SubscribeToSessionRequests`), which delivers every row,
+//! whatever host it names. A done wrap_up row's id IS the exit token (W3).
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

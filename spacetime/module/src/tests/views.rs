@@ -82,14 +82,17 @@ impl StoreReads for Store {
     fn agents_on_host(&self, host: &str) -> Vec<Agent> {
         keep(&self.agents, |a| a.host == host)
     }
-    fn dispatch_requests_on_host(&self, host: &str) -> Vec<DispatchRequest> {
-        keep(&self.dispatch_requests, |d| d.host == host)
+    fn all_agents(&self) -> Vec<Agent> {
+        self.agents.clone()
     }
-    fn session_requests_on_host(&self, host: &str) -> Vec<SessionRequest> {
-        keep(&self.session_requests, |s| s.host == host)
+    fn all_dispatch_requests(&self) -> Vec<DispatchRequest> {
+        self.dispatch_requests.clone()
     }
-    fn feed_requests_on_host(&self, host: &str) -> Vec<FeedRequest> {
-        keep(&self.feed_requests, |f| f.host == host)
+    fn all_session_requests(&self) -> Vec<SessionRequest> {
+        self.session_requests.clone()
+    }
+    fn all_feed_requests(&self) -> Vec<FeedRequest> {
+        self.feed_requests.clone()
     }
     fn unseen_of(&self, who: &str) -> Vec<UnseenTask> {
         keep(&self.unseen, |u| u.subscriber == who)
@@ -336,49 +339,20 @@ fn every_link_of_a_held_package_is_served() {
     assert_eq!(bob, [2, 3, 10, 11]);
 }
 
+/// ADR 0007: one board serves the store, so every agent and every request row
+/// is served, whatever host it names and whoever holds its task
+/// (`sync.allium: SubscribeToDispatchRequests`, `SubscribeToSessionRequests`,
+/// `SubscribeToFeedRequests`).
 #[test]
-fn rows_about_a_task_are_served_only_for_tasks_the_caller_holds() {
-    let mut store = tree();
-    store.tasks = vec![task(10, 2, "bob", ""), task(11, 6, "carol", "")];
-    store.agents = vec![
-        Agent {
-            id: 1,
-            task_id: 10,
-            ..blank_agent()
-        },
-        Agent {
-            id: 2,
-            task_id: 11,
-            ..blank_agent()
-        },
-    ];
-    // Ann covers task 10; bob made it; nobody but carol holds task 11.
-    assert_eq!(ids(&agents_of_held(&store, "ann"), |a| a.id), [1]);
-    assert_eq!(ids(&agents_of_held(&store, "bob"), |a| a.id), [1]);
-    assert_eq!(ids(&agents_of_held(&store, "carol"), |a| a.id), [2]);
-}
-
-/// Y3: a request row follows the HOST, not whether the caller holds the task.
-/// A caller who dispatched a task and then stopped holding it (an unfollowed
-/// epic) still gets the requests and agents on their own hosts, and nobody
-/// else's.
-#[test]
-fn request_and_agent_rows_follow_the_callers_hosts_not_the_held_task() {
+fn request_and_agent_rows_are_served_whatever_their_host() {
     let mut store = tree();
     // Task 10 sits in bob's epic 6, which ann neither made nor follows.
-    store.tasks = vec![task(10, 6, "bob", "")];
-    store.hosts = vec![
-        Host {
-            id: "ann-laptop".into(),
-            owner: "ann".into(),
-            label: String::new(),
-        },
-        Host {
-            id: "bob-laptop".into(),
-            owner: "bob".into(),
-            label: String::new(),
-        },
-    ];
+    store.tasks = vec![task(10, 6, "bob", ""), task(11, 6, "carol", "")];
+    store.hosts = vec![Host {
+        id: "ann-laptop".into(),
+        owner: "ann".into(),
+        label: String::new(),
+    }];
     store.dispatch_requests = vec![
         DispatchRequest {
             id: 1,
@@ -389,80 +363,76 @@ fn request_and_agent_rows_follow_the_callers_hosts_not_the_held_task() {
         DispatchRequest {
             id: 2,
             task_id: 10,
-            host: "bob-laptop".into(),
+            host: "gone-laptop".into(),
             ..blank_dispatch_request()
         },
     ];
     store.session_requests = vec![SessionRequest {
         id: 1,
-        task_id: 10,
-        host: "ann-laptop".into(),
+        task_id: 11,
+        host: String::new(),
         ..blank_session_request()
     }];
-    store.agents = vec![Agent {
-        id: 1,
-        task_id: 10,
-        host: "ann-laptop".into(),
-        ..blank_agent()
-    }];
-    assert_eq!(
-        ids(&dispatch_requests_of_held(&store, "ann"), |d| d.id),
-        [1]
-    );
-    assert_eq!(ids(&session_requests_of_held(&store, "ann"), |s| s.id), [1]);
-    // A feed request is about no held task: only its host's owner sees it.
     store.feed_requests = vec![FeedRequest {
         id: 1,
-        host: "ann-laptop".into(),
+        host: "gone-laptop".into(),
         ..blank_feed_request()
     }];
-    assert_eq!(ids(&feed_requests_of_owner(&store, "ann"), |f| f.id), [1]);
-    assert!(feed_requests_of_owner(&store, "bob").is_empty());
-    assert_eq!(ids(&agents_of_held(&store, "ann"), |a| a.id), [1]);
-    // Bob holds the task, so he sees every request about it.
-    assert_eq!(
-        ids(&dispatch_requests_of_held(&store, "bob"), |d| d.id),
-        [1, 2]
-    );
+    store.agents = vec![
+        Agent {
+            id: 1,
+            task_id: 10,
+            host: "gone-laptop".into(),
+            ..blank_agent()
+        },
+        Agent {
+            id: 2,
+            task_id: 11,
+            host: String::new(),
+            ..blank_agent()
+        },
+    ];
+    for who in ["ann", "bob", "dave"] {
+        assert_eq!(
+            ids(&dispatch_requests_of_held(&store), |d| d.id),
+            [1, 2]
+        );
+        assert_eq!(ids(&session_requests_of_held(&store), |s| s.id), [1]);
+        assert_eq!(ids(&feed_requests_of_owner(&store), |f| f.id), [1]);
+        assert_eq!(ids(&agents_of_held(&store), |a| a.id), [1, 2]);
+    }
 }
 
-/// M12: a task that has a current agent, or an open request, on a host the
-/// caller owns is held by the caller, though no follow covers it. Otherwise
-/// the host's reactor gets a wrap-up request for a task `get_task` cannot
+/// M12: a task that has a current agent, or an open request, is held by the
+/// caller, though no follow covers it and whatever host the row names.
+/// Otherwise the reactor gets a wrap-up request for a task `get_task` cannot
 /// answer, and the task's subagent rows vanish from the agent tree.
 #[test]
-fn a_task_running_on_the_callers_host_is_held_without_a_follow() {
+fn a_running_task_is_held_without_a_follow_whatever_its_host() {
     let mut store = tree();
     store.subscriptions.retain(|s| s.subscriber != "ann");
     // Task 10 is in an epic ann no longer follows.
     store.tasks = vec![task(10, 2, "bob", ""), task(11, 2, "bob", "")];
-    store.hosts = vec![Host {
-        id: "ann-laptop".into(),
-        owner: "ann".into(),
-        label: String::new(),
-    }];
     assert!(held_tasks_of(&store, "ann").is_empty());
 
     store.agents = vec![Agent {
         id: 1,
         task_id: 10,
-        host: "ann-laptop".into(),
+        host: "gone-laptop".into(),
         state: AGENT_CURRENT.into(),
         ..blank_agent()
     }];
     assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [10]);
-    // Bob's host is not ann's: the task is not ann's to hold on that account.
-    store.agents[0].host = "bob-laptop".into();
-    assert!(held_tasks_of(&store, "ann").is_empty());
+    store.agents[0].host = String::new();
+    assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [10]);
 
     // An ended agent holds nothing; an open request does; a finished one not.
-    store.agents[0].host = "ann-laptop".into();
     store.agents[0].state = AGENT_ENDED.into();
     assert!(held_tasks_of(&store, "ann").is_empty());
     store.dispatch_requests = vec![DispatchRequest {
         id: 1,
         task_id: 10,
-        host: "ann-laptop".into(),
+        host: "gone-laptop".into(),
         state: DISPATCH_PROVISIONING.into(),
         ..blank_dispatch_request()
     }];
@@ -472,15 +442,11 @@ fn a_task_running_on_the_callers_host_is_held_without_a_follow() {
     store.session_requests = vec![SessionRequest {
         id: 1,
         task_id: 11,
-        host: "ann-laptop".into(),
+        host: "gone-laptop".into(),
         state: SESSION_RUNNING.into(),
         ..blank_session_request()
     }];
     assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [11]);
-    // The rows about the held task follow.
-    store.agents[0].state = AGENT_CURRENT.into();
-    store.agents[0].task_id = 11;
-    assert_eq!(ids(&agents_of_held(&store, "ann"), |a| a.id), [1]);
 }
 
 #[test]

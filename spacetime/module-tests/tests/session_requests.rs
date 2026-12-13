@@ -892,7 +892,7 @@ fn a_phoenix_task_respawns_with_a_done_close_but_not_a_pr_close() {
 }
 
 #[test]
-fn a_restart_fails_only_this_hosts_running_session_requests() {
+fn a_restart_fails_every_running_session_request_whatever_its_host() {
     let store = Store::new();
     store.register_host_for(HOST_A, "alice");
     let ids: Vec<i64> = (0..2)
@@ -906,9 +906,10 @@ fn a_restart_fails_only_this_hosts_running_session_requests() {
     let first = only_row(&store, ids[0], SESSION_KIND_WRAP_UP).id;
     claim(&store, first, HOST_A).expect("claim");
 
+    store.register_host_for(HOST_B, "alice");
     store
         .call("alice", |ctx| {
-            fail_interrupted_session_requests(ctx, HOST_A.into())
+            fail_interrupted_session_requests(ctx, HOST_B.into())
         })
         .expect("sweep");
 
@@ -916,17 +917,6 @@ fn a_restart_fails_only_this_hosts_running_session_requests() {
     assert_eq!(swept.state, SESSION_FAILED);
     assert_eq!(swept.reason, "host restarted");
     assert_eq!(timers_for(&store, first), 0);
-    assert_eq!(
-        only_row(&store, ids[1], SESSION_KIND_WRAP_UP).state,
-        SESSION_REQUESTED
-    );
-
-    store.register_host_for(HOST_B, "alice");
-    store
-        .call("alice", |ctx| {
-            fail_interrupted_session_requests(ctx, HOST_B.into())
-        })
-        .expect("sweep of another host");
     assert_eq!(
         only_row(&store, ids[1], SESSION_KIND_WRAP_UP).state,
         SESSION_REQUESTED

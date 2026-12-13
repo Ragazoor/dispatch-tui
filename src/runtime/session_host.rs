@@ -3,8 +3,8 @@
 //! Spec: `docs/specs/store-split.allium` — `HostClaimsSessionRequest`,
 //! `HostRestartFailsInterruptedSessionRequests` and W8 — and
 //! `docs/specs/pr-workflow.allium`: `WrapUpRebase`, `ExitSessionTeardown`,
-//! `KillWindowOfFailedExitSession`. The rows naming this host arrive through
-//! the subscription (`sync.allium: SubscribeToThisHostsSessionRequests`); the
+//! `KillWindowOfFailedExitSession`. The rows, whatever host they name, arrive through
+//! the subscription (`sync.allium: SubscribeToSessionRequests`); the
 //! reactor hands each `requested` one, once, to
 //! [`TaskServiceApi::serve_session_request`](crate::service::TaskServiceApi::serve_session_request)
 //! — the one place the board rebases for a wrap-up or tears a closed session's
@@ -28,7 +28,7 @@ pub(super) struct SessionHost {
 }
 
 impl SessionHost {
-    /// Serve every `requested` row naming this host that has not been served
+    /// Serve every `requested` row that has not been served
     /// yet, each on its own task, and kill the windows of the exit_session rows
     /// seen failing. The handles are for tests; production drops them.
     #[cfg(test)]
@@ -128,8 +128,8 @@ impl TuiRuntime {
         }
     }
 
-    /// `HostClaimsSessionRequest` for every `requested` row naming this host
-    /// that has not been served yet, and `KillWindowOfFailedExitSession` for
+    /// `HostClaimsSessionRequest` for every `requested` row that has not been
+    /// served yet, and `KillWindowOfFailedExitSession` for
     /// every exit_session row seen failing.
     #[cfg(test)]
     pub(super) async fn serve_session_requests(&self) -> Vec<tokio::task::JoinHandle<()>> {

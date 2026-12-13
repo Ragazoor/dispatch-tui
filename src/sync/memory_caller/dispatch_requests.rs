@@ -378,13 +378,10 @@ impl MemoryReducerCaller {
     }
 
     fn fail_interrupted_dispatch_requests_body(&self, host: &str) -> Result<Vec<i64>, String> {
+        module::require_named_host(host)?;
         let mut tables = self.lock();
-        let rows: Vec<module::DispatchRequest> = tables
-            .dispatch_requests
-            .values()
-            .filter(|r| r.host == host)
-            .cloned()
-            .collect();
+        let rows: Vec<module::DispatchRequest> =
+            tables.dispatch_requests.values().cloned().collect();
         for row in module::interrupted_dispatch_requests(rows) {
             self.fail_dispatch_request(&mut tables, row, module::DISPATCH_REASON_HOST_RESTARTED)?;
         }

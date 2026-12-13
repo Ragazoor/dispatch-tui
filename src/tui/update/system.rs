@@ -320,8 +320,8 @@ impl App {
         let baseline = !self.dispatch_requests.baselined;
         self.dispatch_requests.baselined = true;
 
-        // The subscription delivers only this host's rows
-        // (`sync.allium: SubscribeToThisHostsDispatchRequests`).
+        // The subscription delivers every row, whatever host it names
+        // (`sync.allium: SubscribeToDispatchRequests`).
         let mut open = std::collections::HashMap::new();
         let mut newly_failed = Vec::new();
         for row in rows {

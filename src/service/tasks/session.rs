@@ -160,9 +160,7 @@ impl TaskService {
     /// row: a rebase (`WrapUpRebase`) or a window teardown
     /// (`ExitSessionTeardown`), under the ROW's deadline ([`DeadlineRunner`]).
     ///
-    /// Never `Err`: every outcome is a [`ServedSession`]. Only this host's rows
-    /// reach here ([`dispatch::SessionRequestObserver`] hands out no other, and
-    /// the module refuses a claim from any other host).
+    /// Never `Err`: every outcome is a [`ServedSession`].
     pub async fn serve_session_request(&self, request: SessionRequest) -> ServedSession {
         let id = request.id;
         match self.db.claim_session_request(id).await {

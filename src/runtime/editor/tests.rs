@@ -290,12 +290,12 @@ pub(super) fn editor_runtime_on_host(
         split_restores: std::sync::Mutex::new(Vec::new()),
         self_pane: None,
         background_tasks: std::sync::Mutex::new(Vec::new()),
-        dispatch_observer: Arc::new(Mutex::new(crate::dispatch::DispatchRequestObserver::new(
-            host_id,
-        ))),
-        session_observer: Arc::new(Mutex::new(crate::dispatch::SessionRequestObserver::new(
-            host_id,
-        ))),
+        dispatch_observer: Arc::new(Mutex::new(
+            crate::dispatch::DispatchRequestObserver::default(),
+        )),
+        session_observer: Arc::new(Mutex::new(
+            crate::dispatch::SessionRequestObserver::default(),
+        )),
     }
 }
 

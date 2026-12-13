@@ -563,8 +563,15 @@ use super::*;
 /// refused. A board on the old rules leaves a removed task another host
 /// holds to a teardown row nobody writes.
 ///
+/// Bumped: the views serve every agent and every dispatch, session and feed
+/// request, whatever host it names, and a task with a current agent or an
+/// open request on any host is served (`hosted_tasks_of`, `views.rs`); the
+/// restart sweeps fail every interrupted row, not only the caller's host's
+/// (`store-split.allium: HostRestartFailsInterrupted`). A board on the old
+/// rules still asks for and serves only its own host's requests.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 101;
+pub const RULES_VERSION: i64 = 102;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

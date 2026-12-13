@@ -137,7 +137,7 @@ fn with_clean_status(
 
 /// This board's host reactor, as the runtime runs it (`store-split.allium`:
 /// `HostClaimsDispatch`, `HostClaimsSessionRequest`): serve every `requested`
-/// dispatch and session row naming this host, once, as the rows arrive. The
+/// dispatch and session row, once, as the rows arrive. The
 /// tools only WRITE requests (`store-split.allium` D6, W2) — `task_dispatch`,
 /// `wrap_up(rebase)`, the `exit_session` teardown — so a test that
 /// wants an agent launched, a branch rebased or a window killed runs this beside
@@ -146,8 +146,8 @@ fn spawn_host(state: &Arc<McpState>) -> tokio::task::JoinHandle<()> {
     let state = state.clone();
     tokio::spawn(async move {
         let mut changes = state.db.dispatch_request_changes();
-        let mut dispatches = crate::dispatch::DispatchRequestObserver::new(state.db.host_id());
-        let mut sessions = crate::dispatch::SessionRequestObserver::new(state.db.host_id());
+        let mut dispatches = crate::dispatch::DispatchRequestObserver::default();
+        let mut sessions = crate::dispatch::SessionRequestObserver::default();
         loop {
             let rows = state.db.dispatch_requests().await;
             for row in dispatches.observe(&rows) {

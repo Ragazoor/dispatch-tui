@@ -123,16 +123,14 @@ pub(in crate::sync) fn subscription_queries(
         // Usage telemetry is NOT subscribed: a view over it would re-run on
         // every recorded event. `query_usage` asks the store on demand
         // (`own_usage_summary`).
-        // Dispatch and session requests (`store-split.allium: DispatchRequest`, `SessionRequest`). Scoped by HOST
-        // as well: the view serves every request on a held task, and a request
-        // is provisioned only by the machine that made it. Unfiltered by state
-        // on purpose: a row leaving a state-filtered query would arrive as a
-        // delete, and its outcome would be lost.
-        format!("SELECT * FROM visible_dispatch_requests WHERE host = '{host}'"),
-        format!("SELECT * FROM visible_session_requests WHERE host = '{host}'"),
-        // Feed requests (refresh and teardown): the rows on this host. The
-        // view serves every host this person owns; the ask narrows it.
-        format!("SELECT * FROM visible_feed_requests WHERE host = '{host}'"),
+        // Dispatch, session and feed requests (`store-split.allium:
+        // DispatchRequest`, `SessionRequest`, `FeedRequest`): every row,
+        // whatever host it names, since one board serves the store. Unfiltered
+        // by state on purpose: a row leaving a state-filtered query would
+        // arrive as a delete, and its outcome would be lost.
+        "SELECT * FROM visible_dispatch_requests".to_string(),
+        "SELECT * FROM visible_session_requests".to_string(),
+        "SELECT * FROM visible_feed_requests".to_string(),
         // Agents (agents A1): the rows of the tasks the caller holds.
         "SELECT * FROM visible_agents".to_string(),
     ])

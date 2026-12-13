@@ -61,7 +61,7 @@ pub const MOVED_TO_DONE: &str = "task moved to done";
 
 /// Which delivered rows this board serves (`HostClaimsDispatch`'s trigger).
 ///
-/// The `requested` rows naming this host, each handed out once however often
+/// The `requested` rows, whatever host they name, each handed out once however often
 /// the row pump redelivers the whole set — a live insert and the initial rows
 /// a starting board receives alike (D5). The module refuses a second claim
 /// anyway; this keeps the board from asking twice.
@@ -72,25 +72,16 @@ pub const MOVED_TO_DONE: &str = "task moved to done";
 /// against — is [`released`](Self::release), and the next reload hands it
 /// out again. That retry ends when the row stops being `requested`: claimed,
 /// or failed by the module's backstop at its deadline.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct DispatchRequestObserver {
-    host: String,
     served: HashSet<DispatchRequestId>,
 }
 
 impl DispatchRequestObserver {
-    pub fn new(host: impl Into<String>) -> Self {
-        Self {
-            host: host.into(),
-            served: HashSet::new(),
-        }
-    }
-
-    /// The rows in `rows` to serve now: requested, this host's, and not
-    /// handed out before.
+    /// The rows in `rows` to serve now: requested and not handed out before.
     pub fn observe(&mut self, rows: &[DispatchRequest]) -> Vec<DispatchRequest> {
         rows.iter()
-            .filter(|r| r.host == self.host && r.state == DispatchRequestState::Requested)
+            .filter(|r| r.state == DispatchRequestState::Requested)
             .filter(|r| self.served.insert(r.id))
             .cloned()
             .collect()
@@ -240,27 +231,17 @@ pub struct SessionWork {
 /// a row that arrives already failed is history, as `store-split.allium` D12
 /// says, and a board that was not running when it failed does not go killing
 /// windows for it.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct SessionRequestObserver {
-    host: String,
     served: HashSet<SessionRequestId>,
-    /// exit_session rows of this host seen requested or running, and not yet
-    /// torn down.
+    /// exit_session rows seen requested or running, and not yet torn down.
     open_exits: HashSet<SessionRequestId>,
 }
 
 impl SessionRequestObserver {
-    pub fn new(host: impl Into<String>) -> Self {
-        Self {
-            host: host.into(),
-            served: HashSet::new(),
-            open_exits: HashSet::new(),
-        }
-    }
-
     fn remember_open_exits(&mut self, rows: &[SessionRequest]) {
         for r in rows {
-            if r.host == self.host && r.kind.is_teardown() && r.is_open() {
+            if r.kind.is_teardown() && r.is_open() {
                 self.open_exits.insert(r.id);
             }
         }
@@ -279,8 +260,7 @@ impl SessionRequestObserver {
         let tear_down = rows
             .iter()
             .filter(|r| {
-                r.host == self.host
-                    && r.kind.is_teardown()
+                r.kind.is_teardown()
                     && r.state == SessionRequestState::Failed
                     && r.tmux_window.is_some()
                     && self.open_exits.remove(&r.id)
@@ -289,11 +269,7 @@ impl SessionRequestObserver {
             .collect();
         let serve = rows
             .iter()
-            .filter(|r| {
-                r.host == self.host
-                    && r.state == SessionRequestState::Requested
-                    && r.has_host_work()
-            })
+            .filter(|r| r.state == SessionRequestState::Requested && r.has_host_work())
             .filter(|r| self.served.insert(r.id))
             .cloned()
             .collect();

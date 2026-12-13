@@ -87,12 +87,12 @@ fn the_session_timeouts_are_one_hundred_twenty_and_thirty_seconds() {
     );
 }
 
-/// Only `requested` rows naming this host with host work are this board's to
-/// serve: not another host's, not running or finished ones, and not a wrap_up
-/// written already done.
+/// Every `requested` row with host work is this board's to serve, whatever
+/// host it names (`sync.allium: SubscribeToSessionRequests`): not running or
+/// finished ones, and not a wrap_up written already done.
 #[test]
-fn only_this_hosts_requested_rows_with_host_work_are_served() {
-    let mut observer = SessionRequestObserver::new(HOST);
+fn requested_rows_with_host_work_are_served_whatever_their_host() {
+    let mut observer = SessionRequestObserver::default();
     let rows = vec![
         wrap_up(1, HOST, WrapUpMode::Rebase, SessionRequestState::Requested),
         exit(2, HOST, SessionRequestState::Requested),
@@ -109,15 +109,15 @@ fn only_this_hosts_requested_rows_with_host_work_are_served() {
 
     let work = observer.observe(&rows);
 
-    assert_eq!(ids(&work.serve), vec![1, 2]);
+    assert_eq!(ids(&work.serve), vec![1, 2, 3]);
     assert!(work.tear_down.is_empty());
 }
 
-/// A close row is a teardown like an exit_session: this host's requested one is
-/// served, another host's is not.
+/// A close row is a teardown like an exit_session: a requested one is served,
+/// whatever host it names.
 #[test]
 fn a_close_row_is_served_like_an_exit_session_row() {
-    let mut observer = SessionRequestObserver::new(HOST);
+    let mut observer = SessionRequestObserver::default();
     let rows = vec![
         close(1, HOST, SessionRequestState::Requested),
         close(2, OTHER_HOST, SessionRequestState::Requested),
@@ -126,7 +126,7 @@ fn a_close_row_is_served_like_an_exit_session_row() {
 
     let work = observer.observe(&rows);
 
-    assert_eq!(ids(&work.serve), vec![1]);
+    assert_eq!(ids(&work.serve), vec![1, 2]);
     assert!(work.tear_down.is_empty());
 }
 
@@ -135,7 +135,7 @@ fn a_close_row_is_served_like_an_exit_session_row() {
 /// again.
 #[test]
 fn a_row_is_handed_out_once_unless_released() {
-    let mut observer = SessionRequestObserver::new(HOST);
+    let mut observer = SessionRequestObserver::default();
     let rows = vec![wrap_up(
         1,
         HOST,
@@ -155,14 +155,14 @@ fn a_row_is_handed_out_once_unless_released() {
 /// already failed.
 #[test]
 fn a_close_row_seen_to_fail_is_torn_down_once() {
-    let mut observer = SessionRequestObserver::new(HOST);
+    let mut observer = SessionRequestObserver::default();
     observer.observe(&[close(1, HOST, SessionRequestState::Running)]);
 
     let failed = [close(1, HOST, SessionRequestState::Failed)];
     assert_eq!(ids(&observer.observe(&failed).tear_down), vec![1]);
     assert!(observer.observe(&failed).tear_down.is_empty());
 
-    let mut late = SessionRequestObserver::new(HOST);
+    let mut late = SessionRequestObserver::default();
     assert!(
         late.observe(&[close(2, HOST, SessionRequestState::Failed)])
             .tear_down
@@ -175,7 +175,7 @@ fn a_close_row_seen_to_fail_is_torn_down_once() {
 /// close already cleared it from the task. Once.
 #[test]
 fn an_exit_session_row_seen_to_fail_is_torn_down_once() {
-    let mut observer = SessionRequestObserver::new(HOST);
+    let mut observer = SessionRequestObserver::default();
     observer.observe(&[exit(1, HOST, SessionRequestState::Running)]);
 
     let failed = [exit(1, HOST, SessionRequestState::Failed)];
@@ -189,7 +189,7 @@ fn an_exit_session_row_seen_to_fail_is_torn_down_once() {
 /// re-opened, so the next observation hands it out again.
 #[test]
 fn a_reopened_tear_down_is_handed_out_again() {
-    let mut observer = SessionRequestObserver::new(HOST);
+    let mut observer = SessionRequestObserver::default();
     observer.observe(&[exit(1, HOST, SessionRequestState::Running)]);
 
     let failed = [exit(1, HOST, SessionRequestState::Failed)];
@@ -202,11 +202,11 @@ fn a_reopened_tear_down_is_handed_out_again() {
 }
 
 /// A row first seen already failed is history — this board was not running
-/// when it failed — and a row that is not an exit_session, has no window, or
-/// names another host is never torn down.
+/// when it failed — and a row that is not an exit_session or has no window is
+/// never torn down. The host a row names does not matter.
 #[test]
-fn only_a_seen_open_exit_session_row_of_this_host_with_a_window_is_torn_down() {
-    let mut observer = SessionRequestObserver::new(HOST);
+fn only_a_seen_open_exit_session_row_with_a_window_is_torn_down() {
+    let mut observer = SessionRequestObserver::default();
     observer.observe(&[
         wrap_up(2, HOST, WrapUpMode::Rebase, SessionRequestState::Running),
         exit(3, OTHER_HOST, SessionRequestState::Running),
@@ -226,7 +226,7 @@ fn only_a_seen_open_exit_session_row_of_this_host_with_a_window_is_torn_down() {
         },
     ]);
 
-    assert!(work.tear_down.is_empty(), "{:?}", ids(&work.tear_down));
+    assert_eq!(ids(&work.tear_down), vec![3]);
 }
 
 /// Startup: the rows a previous board left open are noted WITHOUT being
@@ -235,7 +235,7 @@ fn only_a_seen_open_exit_session_row_of_this_host_with_a_window_is_torn_down() {
 /// (`HostRestartFailsInterruptedSessionRequests` runs first).
 #[test]
 fn startup_notes_open_rows_without_serving_them() {
-    let mut observer = SessionRequestObserver::new(HOST);
+    let mut observer = SessionRequestObserver::default();
     let before_sweep = [
         exit(1, HOST, SessionRequestState::Running),
         wrap_up(2, HOST, WrapUpMode::Rebase, SessionRequestState::Requested),

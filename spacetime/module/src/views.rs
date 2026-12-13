@@ -39,11 +39,12 @@ pub trait StoreReads {
     fn agents_of(&self, task_id: i64) -> Vec<Agent>;
     fn dispatch_requests_of(&self, task_id: i64) -> Vec<DispatchRequest>;
     fn session_requests_of(&self, task_id: i64) -> Vec<SessionRequest>;
-    /// Rows on one machine, whatever task they are about.
+    /// The agents on one machine, whatever task they are about.
     fn agents_on_host(&self, host: &str) -> Vec<Agent>;
-    fn dispatch_requests_on_host(&self, host: &str) -> Vec<DispatchRequest>;
-    fn session_requests_on_host(&self, host: &str) -> Vec<SessionRequest>;
-    fn feed_requests_on_host(&self, host: &str) -> Vec<FeedRequest>;
+    fn all_agents(&self) -> Vec<Agent>;
+    fn all_dispatch_requests(&self) -> Vec<DispatchRequest>;
+    fn all_session_requests(&self) -> Vec<SessionRequest>;
+    fn all_feed_requests(&self) -> Vec<FeedRequest>;
     fn unseen_of(&self, subscriber: &str) -> Vec<UnseenTask>;
     fn bookmarks_of(&self, subscriber: &str) -> Vec<Bookmark>;
     /// `host`'s switch of the epic (`orchestrators.allium: orchestration_of`).
@@ -159,25 +160,46 @@ macro_rules! impl_store_reads {
             fn agents_on_host(&self, host: &str) -> Vec<Agent> {
                 self.db.agents().host().filter(&host.to_string()).collect()
             }
-            fn dispatch_requests_on_host(&self, host: &str) -> Vec<DispatchRequest> {
+            // A view handle has no `.iter()`; an unbounded range over a
+            // live index reads every row.
+            fn all_agents(&self) -> Vec<Agent> {
+                self.db
+                    .agents()
+                    .host()
+                    .filter((
+                        std::ops::Bound::<&str>::Unbounded,
+                        std::ops::Bound::<&str>::Unbounded,
+                    ))
+                    .collect()
+            }
+            fn all_dispatch_requests(&self) -> Vec<DispatchRequest> {
                 self.db
                     .dispatch_requests()
                     .host()
-                    .filter(&host.to_string())
+                    .filter((
+                        std::ops::Bound::<&str>::Unbounded,
+                        std::ops::Bound::<&str>::Unbounded,
+                    ))
                     .collect()
             }
-            fn session_requests_on_host(&self, host: &str) -> Vec<SessionRequest> {
+            fn all_session_requests(&self) -> Vec<SessionRequest> {
                 self.db
                     .session_requests()
                     .host()
-                    .filter(&host.to_string())
+                    .filter((
+                        std::ops::Bound::<&str>::Unbounded,
+                        std::ops::Bound::<&str>::Unbounded,
+                    ))
                     .collect()
             }
-            fn feed_requests_on_host(&self, host: &str) -> Vec<FeedRequest> {
+            fn all_feed_requests(&self) -> Vec<FeedRequest> {
                 self.db
                     .feed_requests()
                     .host()
-                    .filter(&host.to_string())
+                    .filter((
+                        std::ops::Bound::<&str>::Unbounded,
+                        std::ops::Bound::<&str>::Unbounded,
+                    ))
                     .collect()
             }
             fn unseen_of(&self, subscriber: &str) -> Vec<UnseenTask> {
@@ -359,13 +381,13 @@ pub fn own_epics_of(r: &impl StoreReads, who: &str) -> Vec<Epic> {
 }
 
 /// `own_tasks`: what the caller created, the epic-less tasks they own, and
-/// the tasks run on their hosts ([`hosted_tasks_of`]).
+/// the tasks that run ([`hosted_tasks_of`]).
 pub fn own_tasks_of(r: &impl StoreReads, who: &str) -> Vec<Task> {
     dedup_by(
         r.tasks_created_by(who)
             .into_iter()
             .chain(r.tasks_owned_by(who))
-            .chain(hosted_tasks_of(r, who)),
+            .chain(hosted_tasks_of(r)),
         |t| t.id,
     )
 }
@@ -439,27 +461,27 @@ pub fn held_tasks_of(r: &impl StoreReads, who: &str) -> Vec<Task> {
     )
 }
 
-/// The tasks with a current agent, or an open dispatch or session request, on
-/// a host `who` owns.
+/// The tasks with a current agent, or an open dispatch or session request,
+/// whatever host the row names.
 ///
-/// A host's reactor serves the requests and agents of its machine, and acts on
-/// the task they name. A caller who dispatched a teammate's task from an epic
-/// and then unfollowed it holds no follow over the task, so without this arm
-/// `get_task` answers None while the agent runs: the wrap-up's rebase fails as
-/// "task deleted" and the agent's subagent rows leave the tree.
-pub fn hosted_tasks_of(r: &impl StoreReads, who: &str) -> Vec<Task> {
-    let task_ids: Vec<i64> = rows_on_owned_hosts(r, who, |h| r.agents_on_host(h))
+/// The board serves the requests and agents of every task, and acts on the
+/// task they name. A task in an epic nobody follows still needs `get_task` to
+/// answer while its agent runs: otherwise the wrap-up's rebase fails as "task
+/// deleted" and the agent's subagent rows leave the tree.
+pub fn hosted_tasks_of(r: &impl StoreReads) -> Vec<Task> {
+    let task_ids: Vec<i64> = r
+        .all_agents()
         .into_iter()
         .filter(|a| a.state == AGENT_CURRENT)
         .map(|a| a.task_id)
         .chain(
-            rows_on_owned_hosts(r, who, |h| r.dispatch_requests_on_host(h))
+            r.all_dispatch_requests()
                 .into_iter()
                 .filter(|d| dispatch_request_is_open(&d.state))
                 .map(|d| d.task_id),
         )
         .chain(
-            rows_on_owned_hosts(r, who, |h| r.session_requests_on_host(h))
+            r.all_session_requests()
                 .into_iter()
                 .filter(|s| session_request_is_open(&s.state))
                 .map(|s| s.task_id),
@@ -481,61 +503,24 @@ fn rows_about_held_tasks<T, K: Ord>(
     )
 }
 
-/// Rows on the machines `who` owns, whatever task they are about.
-///
-/// A request, and the agent it starts, belongs to the machine that serves it.
-/// Serving it by the held task alone loses it the moment the caller stops
-/// holding the task (an unfollowed epic): the reactor never sees a wrap-up it
-/// must act on, and the requester's read-back never finds its own row.
-fn rows_on_owned_hosts<T>(
-    r: &impl StoreReads,
-    who: &str,
-    rows_on: impl Fn(&str) -> Vec<T>,
-) -> Vec<T> {
-    r.hosts_owned_by(who)
-        .iter()
-        .flat_map(|h| rows_on(&h.id))
-        .collect()
+/// Every agent: one board serves the store, so none is withheld by host.
+pub fn agents_of_held(r: &impl StoreReads) -> Vec<Agent> {
+    r.all_agents()
 }
 
-pub fn agents_of_held(r: &impl StoreReads, who: &str) -> Vec<Agent> {
-    dedup_by(
-        rows_about_held_tasks(r, who, |t| r.agents_of(t), |a| a.id)
-            .into_iter()
-            .chain(rows_on_owned_hosts(r, who, |h| r.agents_on_host(h))),
-        |a| a.id,
-    )
+/// Every dispatch request, whatever host it names.
+pub fn dispatch_requests_of_held(r: &impl StoreReads) -> Vec<DispatchRequest> {
+    r.all_dispatch_requests()
 }
 
-pub fn dispatch_requests_of_held(r: &impl StoreReads, who: &str) -> Vec<DispatchRequest> {
-    dedup_by(
-        rows_about_held_tasks(r, who, |t| r.dispatch_requests_of(t), |d| d.id)
-            .into_iter()
-            .chain(rows_on_owned_hosts(r, who, |h| {
-                r.dispatch_requests_on_host(h)
-            })),
-        |d| d.id,
-    )
+/// Every session request, whatever host it names.
+pub fn session_requests_of_held(r: &impl StoreReads) -> Vec<SessionRequest> {
+    r.all_session_requests()
 }
 
-pub fn session_requests_of_held(r: &impl StoreReads, who: &str) -> Vec<SessionRequest> {
-    dedup_by(
-        rows_about_held_tasks(r, who, |t| r.session_requests_of(t), |s| s.id)
-            .into_iter()
-            .chain(rows_on_owned_hosts(r, who, |h| {
-                r.session_requests_on_host(h)
-            })),
-        |s| s.id,
-    )
-}
-
-/// Feed requests are about no held task (a teardown's task is deleted), so a
-/// caller sees only the rows on the hosts it owns.
-pub fn feed_requests_of_owner(r: &impl StoreReads, who: &str) -> Vec<FeedRequest> {
-    dedup_by(
-        rows_on_owned_hosts(r, who, |h| r.feed_requests_on_host(h)),
-        |f| f.id,
-    )
+/// Every feed request, whatever host it names.
+pub fn feed_requests_of_owner(r: &impl StoreReads) -> Vec<FeedRequest> {
+    r.all_feed_requests()
 }
 
 pub fn subagents_of_held(r: &impl StoreReads, who: &str) -> Vec<TaskSubagent> {
@@ -845,22 +830,22 @@ fn visible_task_changes(ctx: &ViewContext) -> Vec<TaskChange> {
 
 #[spacetimedb::view(accessor = visible_agents, public)]
 fn visible_agents(ctx: &ViewContext) -> Vec<Agent> {
-    agents_of_held(ctx, &sender(ctx))
+    agents_of_held(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_dispatch_requests, public)]
 fn visible_dispatch_requests(ctx: &ViewContext) -> Vec<DispatchRequest> {
-    dispatch_requests_of_held(ctx, &sender(ctx))
+    dispatch_requests_of_held(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_session_requests, public)]
 fn visible_session_requests(ctx: &ViewContext) -> Vec<SessionRequest> {
-    session_requests_of_held(ctx, &sender(ctx))
+    session_requests_of_held(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_feed_requests, public)]
 fn visible_feed_requests(ctx: &ViewContext) -> Vec<FeedRequest> {
-    feed_requests_of_owner(ctx, &sender(ctx))
+    feed_requests_of_owner(ctx)
 }
 
 #[spacetimedb::view(accessor = own_subscriptions, public)]

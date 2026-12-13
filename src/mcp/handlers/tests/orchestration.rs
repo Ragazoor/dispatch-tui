@@ -705,11 +705,12 @@ async fn the_epics_read_shows_only_this_machines_orchestrator_and_notes() {
     let read = epic_detail(&state, e).await;
     assert!(read.contains("our fact"), "{read}");
     assert!(read.contains(&ours), "{read}");
+    let their_line = format!("Orchestrator {theirs} ");
     for theirs_only in [
         "their fact",
         "their question",
         "their answer",
-        theirs.as_str(),
+        their_line.as_str(),
     ] {
         assert!(!read.contains(theirs_only), "{theirs_only}: {read}");
     }

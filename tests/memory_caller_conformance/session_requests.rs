@@ -37,8 +37,8 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         let mem = MemoryReducerCaller::new(rows_mem.clone(), clock)
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
-        // sync.allium: SubscribeToThisHostsSessionRequests, and this host's
-        // dispatch requests.
+        // sync.allium: SubscribeToSessionRequests and
+        // SubscribeToDispatchRequests.
         connector
             .subscribe(&SubscriptionRequest::new(
                 accepted.identity.clone(),
@@ -566,12 +566,13 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         mem.claim_session_request(m_run, "host-a".into())
             .await
             .unwrap();
-        real.fail_interrupted_session_requests("host-a".into())
+        // A row naming another host fails too (`SubscribeToSessionRequests`).
+        real.fail_interrupted_session_requests("host-b".into())
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.fail_interrupted_session_requests("host-a".into())
+        mem.fail_interrupted_session_requests("host-b".into())
             .await
             .unwrap()
             .applied()

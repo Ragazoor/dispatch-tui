@@ -504,8 +504,7 @@ pub fn task_after_failed_request(
     (row, left_no_worktree)
 }
 
-/// `HostRestartFailsInterrupted`'s selection, over rows already read by the
-/// restarting host's index: the provisioning ones.
+/// `HostRestartFailsInterrupted`'s selection: the provisioning rows.
 pub fn interrupted_dispatch_requests(
     rows: impl IntoIterator<Item = DispatchRequest>,
 ) -> Vec<DispatchRequest> {
@@ -774,14 +773,16 @@ pub fn report_dispatch_failed(
     fail_dispatch_request(ctx, row, &reason)
 }
 
-/// `HostRestartFailsInterrupted`: a starting board fails its own host's
-/// provisioning rows ("host restarted"), releasing their claims at once.
+/// `HostRestartFailsInterrupted`: a starting board fails every provisioning
+/// row ("host restarted"), whatever host it names, releasing their claims at
+/// once.
 #[spacetimedb::reducer]
 pub fn fail_interrupted_dispatch_requests(
     ctx: &ReducerContext,
     host: String,
 ) -> Result<(), String> {
-    for row in interrupted_dispatch_requests(ctx.db.dispatch_requests().host().filter(&host)) {
+    require_named_host(&host)?;
+    for row in interrupted_dispatch_requests(ctx.db.dispatch_requests().iter()) {
         fail_dispatch_request(ctx, row, DISPATCH_REASON_HOST_RESTARTED)?;
     }
     Ok(())

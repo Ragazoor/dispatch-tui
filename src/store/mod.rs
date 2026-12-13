@@ -438,8 +438,8 @@ pub enum RequestDispatchAnswer {
     Refused(String),
 }
 
-/// Reading this host's dispatch request rows — the ones its subscription
-/// holds (`sync.allium: SubscribeToThisHostsDispatchRequests`), in every
+/// Reading the dispatch request rows — the ones the subscription
+/// holds, whatever host they name (`sync.allium: SubscribeToDispatchRequests`), in every
 /// state. On [`TaskReadStore`] so a read-only handle can follow a request's
 /// outcome; the writes are on [`DispatchRequestStore`], behind the mutation
 /// boundary.
@@ -538,8 +538,8 @@ pub enum SessionRequestAnswer {
     Refused(String),
 }
 
-/// Reading this host's session request rows — the ones its subscription holds
-/// (`sync.allium: SubscribeToThisHostsSessionRequests`), in every state. On
+/// Reading the session request rows — the ones the subscription holds,
+/// whatever host they name (`sync.allium: SubscribeToSessionRequests`), in every state. On
 /// [`TaskReadStore`] so a read-only handle can follow a request's outcome; the
 /// writes are on [`SessionRequestStore`].
 #[async_trait::async_trait]

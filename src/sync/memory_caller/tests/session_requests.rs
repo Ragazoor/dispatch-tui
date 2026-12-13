@@ -891,10 +891,10 @@ async fn the_backstop_fails_an_open_row_and_leaves_the_task() {
 
 // -- HostRestartFailsInterruptedSessionRequests ---------------------------------------
 
-/// A starting board fails its OWN host's running rows "host restarted", and
-/// leaves requested rows and other hosts' rows alone.
+/// A starting board fails every running row "host restarted", whatever host
+/// it names, and leaves requested rows alone.
 #[tokio::test]
-async fn a_restart_fails_only_this_hosts_running_rows() {
+async fn a_restart_fails_every_running_row() {
     let (caller, rows) = caller();
     let running_task = dispatched_task(&caller).await;
     let running = applied_id(wrap_up(&caller, running_task, "rebase").await);
@@ -906,7 +906,7 @@ async fn a_restart_fails_only_this_hosts_running_rows() {
     let waiting = applied_id(wrap_up(&caller, waiting_task, "rebase").await);
 
     assert!(caller
-        .fail_interrupted_session_requests(HOST.into())
+        .fail_interrupted_session_requests(OTHER_HOST.into())
         .await
         .unwrap()
         .won());
@@ -914,15 +914,6 @@ async fn a_restart_fails_only_this_hosts_running_rows() {
     let row = rows.session_request(running).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("host restarted"));
-    assert_eq!(
-        rows.session_request(waiting).unwrap().unwrap().state,
-        SessionRequestState::Requested
-    );
-    assert!(caller
-        .fail_interrupted_session_requests(OTHER_HOST.into())
-        .await
-        .unwrap()
-        .won());
     assert_eq!(
         rows.session_request(waiting).unwrap().unwrap().state,
         SessionRequestState::Requested

@@ -5,8 +5,8 @@
 //! one feed cycle, a `teardown` asks the host that dispatched a removed feed
 //! task to release its worktree and window. The module owns the row; the board
 //! reads it through its subscription
-//! (`sync.allium: SubscribeToThisHostsFeedRequests`), which delivers only the
-//! rows naming this machine.
+//! (`sync.allium: SubscribeToFeedRequests`), which delivers every row,
+//! whatever host it names.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

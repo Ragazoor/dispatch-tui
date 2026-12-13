@@ -2,8 +2,8 @@
 //!
 //! Spec: `docs/specs/store-split.allium` — `HostClaimsDispatch`,
 //! `HostRestartFailsInterrupted` and D5 — and `docs/specs/dispatch.allium:
-//! ProvisionDispatch`. The rows naming this host arrive through the
-//! subscription (`sync.allium: SubscribeToThisHostsDispatchRequests`); the
+//! ProvisionDispatch`. The rows, whatever host they name, arrive through the
+//! subscription (`sync.allium: SubscribeToDispatchRequests`); the
 //! reactor hands each `requested` one, once, to
 //! [`TaskServiceApi::serve_dispatch_request`](crate::service::TaskServiceApi::serve_dispatch_request)
 //! — the one place the board provisions a dispatch — and tells the App what
@@ -27,7 +27,7 @@ pub(super) struct DispatchHost {
 }
 
 impl DispatchHost {
-    /// Serve every `requested` row naming this host that has not been served
+    /// Serve every `requested` row that has not been served
     /// yet, each on its own task. The handles are for tests; production drops
     /// them.
     pub(super) async fn serve(&self) -> Vec<tokio::task::JoinHandle<()>> {
@@ -108,8 +108,8 @@ impl TuiRuntime {
         }
     }
 
-    /// `HostClaimsDispatch` for every `requested` row naming this host that
-    /// has not been served yet.
+    /// `HostClaimsDispatch` for every `requested` row that has not been
+    /// served yet.
     pub(super) async fn serve_dispatch_requests(&self) -> Vec<tokio::task::JoinHandle<()>> {
         self.dispatch_host().serve().await
     }
