@@ -303,25 +303,6 @@ impl MemoryReducerCaller {
         }
     }
 
-    /// Mirrors the module's `resolve_items_on_finish`.
-    pub(super) fn resolve_items_on_finish(
-        &self,
-        tables: &mut Tables,
-        prior: &module::Task,
-        next: &module::Task,
-    ) {
-        if module::finishes(&prior.status, &next.status) {
-            let open = module::open_items_of_task(&*tables, next.id);
-            self.resolve_all(tables, open);
-        }
-    }
-
-    /// Mirrors the module's `resolve_items_of_deleted_task`.
-    pub(super) fn resolve_items_of_deleted_task(&self, tables: &mut Tables, task_id: i64) {
-        let open = module::open_items_of_task(&*tables, task_id);
-        self.resolve_all(tables, open);
-    }
-
     /// Mirrors the module's `resolve_items_of_epic`.
     pub(super) fn resolve_items_of_epic(&self, tables: &mut Tables, epic_id: i64) {
         let open = module::open_items_of_epic(&*tables, epic_id);

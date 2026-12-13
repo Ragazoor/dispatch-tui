@@ -82,7 +82,6 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
     if let Some(prior) = prior.as_ref() {
         end_marks_on_finish(ctx, prior, &row);
         drop_ready_mark_on_leaving_backlog(ctx, prior, &row);
-        resolve_items_on_finish(ctx, prior, &row);
         log_entering_review(ctx, prior, &row)?;
     }
     if prior.is_some() {
@@ -729,7 +728,6 @@ pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) -> Re
     clear_task_marks(ctx, task_id);
     delete_ready_mark(ctx, task_id);
     delete_task_changes(ctx, task_id);
-    resolve_items_of_deleted_task(ctx, task_id);
     // agents.allium: AgentsGoWithTheirTask. That frees their names (A4).
     delete_agents_of(&mut AgentTables(ctx), task_id);
     delete_work_package_links_to(ctx, WORK_PACKAGE_ITEM_TASK, task_id);

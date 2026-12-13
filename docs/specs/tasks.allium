@@ -2092,6 +2092,11 @@ rule DeleteTask {
         -- The done-status precondition is what keeps 'x' a two-step gesture
         -- on live work: a task is completed first (ConfirmDone), then deleted.
         --
+        -- Neither step closes the task's waiting items: an item of the
+        -- epic's orchestrator stays open until the orchestrator resolves it
+        -- (orchestrators.allium: TaskEndLeavesItsItemsOpen,
+        -- DeletedTaskLeavesItsItemsOpen).
+        --
         -- ENFORCED THREE TIMES. The board checks it first, over its own
         -- subscription view (DeleteKeyRouting on the Board surface), so the
         -- gesture responds at once and says why. That view can be stale: a

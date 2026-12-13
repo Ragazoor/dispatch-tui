@@ -281,9 +281,10 @@ config {
 -- has_open_work(epic): some task in the epic's subtree is not done.
 -- has_open_item(epic): some core/WaitingItem of the epic is open, answered
 -- or not: an answered item still needs the
--- session that relays the answer and resolves it. FinishedTaskResolvesItsItems closes a task's items when
--- the task is done, so once no work is open only epic-wide items (task null)
--- can still be open, the orchestrator-down item among them.
+-- session that relays the answer and resolves it. An item outlives its task
+-- (TaskEndLeavesItsItemsOpen), so an epic with no open work can still hold open
+-- items of its done or deleted tasks as well as epic-wide ones (task null),
+-- the orchestrator-down item among them.
 -- needs_session(epic): has_open_work(epic) or has_open_item(epic). The session stays for an open item so the
 -- operator can answer it in the orchestrator's window. An ongoing epic whose
 -- tasks ran out keeps it through the next-step item the store raises
@@ -1383,30 +1384,56 @@ rule WaitingItemResolved {
         -- (OperatorAnswersAWaitingItem) or in the orchestrator's session.
         -- That tool takes any caller and does not check for an answer
         -- (mcp-task-tools.allium: ResolveWaitingItemViaMcp). And the store
-        -- resolves it when its task is done or deleted. The board has no way
+        -- resolves every open item of an epic when its switch goes off
+        -- (SwitchOrchestratorOff). Its task's end resolves nothing
+        -- (TaskEndLeavesItsItemsOpen). The board has no way
         -- to resolve an item (OrchestratorInEpicView: ResolvingIsNotAKey). Nothing resolves it on a timer: an item raised at night is
         -- still there in the morning.
 }
 
-rule FinishedTaskResolvesItsItems {
+-- A task's end leaves its items as they are. Its move to done, by hand,
+-- by a wrap-up or by the orchestrator's close (OrchestratorClosesATask),
+-- and the delete of its row resolve none of them: an item stays open until
+-- the orchestrator resolves it (WaitingItemResolved) or the epic's switch
+-- goes off (SwitchOrchestratorOff). A question the operator has not
+-- answered yet still waits for them, on the board, in the board
+-- orchestrator's inbox and in its pass-on and notification
+-- (board-orchestrator.allium: BoardOrchestratorPassesOn, TriageWaitRunsOut),
+-- none of which reads the task's status. Decided with the operator, through
+-- the epic's orchestrator, after an item closed unanswered when its task
+-- finished and the question had to be raised again.
+rule TaskEndLeavesItsItemsOpen {
     when: task: core/Task.status transitions_to done
 
     ensures:
         for item in core/WaitingItems where task = task and is_open:
-            item.resolved_at = now
+            item.is_open
+
+    @guidance
+        -- The orchestrator is woken by the move (agent-health.allium:
+        -- OrchestratorWakeEvents) and resolves the task's items that no
+        -- longer apply, a trouble or review-wait item about the finished
+        -- agent, and keeps its questions open (OrchestratorPrompt's
+        -- ResolvesWhatATasksEndMadeMoot). The open item keeps the epic's
+        -- session wanted (has_open_item), so a finished epic with one waits
+        -- for the answer before its summary ask.
 }
 
-rule DeletedTaskResolvesItsItems {
+rule DeletedTaskLeavesItsItemsOpen {
     when: TaskRowDeleted(task)
 
     ensures:
         for item in core/WaitingItems where task = task and is_open:
-            item.resolved_at = now
+            item.is_open
 
     @guidance
         -- Every delete of a task row: a person's delete (tasks.allium:
-        -- DeleteTask), a feed's reconcile, an epic's delete. The item keeps
-        -- naming the task id, so the epic's history still reads.
+        -- DeleteTask), which needs a done task, a feed's reconcile and a
+        -- batch delete. The item keeps naming the task id, shown as #id
+        -- once the task and its agent are gone, and ends as an item of a
+        -- finished task does (ActsOnTheOperatorsAnswer). An epic's delete
+        -- removes its items with the rest of its memory
+        -- (DeletingAnEpicRemovesItsOrchestratorMemory).
 }
 
 -- == Notes ==
@@ -1814,7 +1841,12 @@ surface OrchestratorAnswerLine {
         -- names a task, it relays the answer, the chosen option's label and
         -- what it leads to and any typed text, to the task agent and records
         -- it with orchestrator-answer_record; for an item about the epic as a
-        -- whole it acts on the answer itself, within NeverDoesTheWork. Then it
+        -- whole it acts on the answer itself, within NeverDoesTheWork. For an
+        -- item of a task that is done or deleted, which has no agent to
+        -- relay to (TaskEndLeavesItsItemsOpen), it acts on the answer itself,
+        -- within NeverDoesTheWork: it files a follow-up task in the epic that
+        -- carries the answer, or passes the answer to a running sibling task
+        -- it fits, and records it with orchestrator-answer_record. Then it
         -- resolves the item with waiting-item_resolve. It acts on the answer
         -- the operator gave, and asks again with a new item when the answer
         -- leaves the question open.
@@ -1885,6 +1917,15 @@ surface OrchestratorPrompt {
         -- It carries the operator's rules for orchestrators, read when the
         -- session starts (orchestrator-rules.allium:
         -- OrchestratorRulesLoading).
+
+    @guarantee ResolvesWhatATasksEndMadeMoot
+        -- That a task's end resolves none of its items
+        -- (TaskEndLeavesItsItemsOpen): when a task goes done or is deleted,
+        -- it resolves that task's items that no longer apply, a trouble or
+        -- review-wait item about the finished agent, and keeps the
+        -- questions open; and that it acts on an answer to an item of a
+        -- finished task itself, with a follow-up task or a running sibling
+        -- (ActsOnTheOperatorsAnswer), then resolves it.
 
     @guarantee ToldToCurateWhenDone
         -- O17, O18. The prompt carries the one sentence that tells a note
@@ -2130,7 +2171,7 @@ surface OrchestratorInEpicView {
         -- (OperatorAnswersAWaitingItem), and from then on it no longer waits
         -- for the operator, so the header leaves it out. It closes when the
         -- orchestrator resolves it after acting on the answer, or when the
-        -- store resolves it (FinishedTaskResolvesItsItems).
+        -- switch goes off; never when its task ends (TaskEndLeavesItsItemsOpen).
 
     @guarantee SwitchingOffIsNotAKey
         -- The epic's edit form has an orchestrator section: on or off, the

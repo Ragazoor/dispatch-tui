@@ -700,8 +700,8 @@ fn memory_of(rows: &SharedRows, epic: EpicId) -> Memory {
 /// `orchestrators.allium`: an orchestrated epic's memory (its log, notes and
 /// waiting items) and the rules that write and end it, on both sides alike:
 /// the orchestrator's start and its entry, answers, items and their resolve,
-/// notes, the summary, the session entries, the down item, a finished task
-/// resolving its items, switch-off resolving the rest, and the epic's delete
+/// notes, the summary, the session entries, the down item, a finished or
+/// deleted task leaving its items open, switch-off resolving them, and the epic's delete
 /// removing it all.
 #[test]
 fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
@@ -1234,26 +1234,38 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule))
             .expect("the board orchestrator answers under a rule");
 
-        // A finished task resolves its items; switch-off resolves the rest.
+        // A task's end, done or deleted, leaves its items open; switch-off
+        // resolves them.
+        let (kept_second, _) =
+            each!(raise_waiting_item(second.0, about, tried, rec)).expect("raise on second");
+        let (kept_first, _) =
+            each!(raise_waiting_item(first.0, about, tried, rec)).expect("raise on first");
         let done_patch = bindings::TaskPatch {
             status: Some("done".into()),
             ..blank_task_patch()
         };
         both!(patch_task(second, done_patch, "operator".to_string())).expect("second done");
+        both!(patch_task(first, done_patch, "operator".to_string())).expect("first done");
+        both!(delete_task(first)).expect("delete first");
 
         let expected = memory_of(&rows_mem, epic);
-        assert_eq!(expected.0.len(), 14, "{:?}", expected.0);
+        assert_eq!(expected.0.len(), 16, "{:?}", expected.0);
         assert_eq!(expected.1.len(), 1, "{:?}", expected.1);
-        assert_eq!(expected.2.len(), 3, "{:?}", expected.2);
+        assert_eq!(expected.2.len(), 5, "{:?}", expected.2);
+        for (task, id) in [(second, kept_second[0]), (first, kept_first[0])] {
+            let open = rows_mem
+                .waiting_items()
+                .into_iter()
+                .any(|i| i.id == id && i.task_id == task.0 && i.resolved_at.is_empty());
+            assert!(open, "item {id} of task {task:?} stays open");
+        }
         wait_for!(memory_of(&rows_real, epic) == expected);
 
         both!(switch_orchestrator_off(epic)).expect("off");
         assert!(memory_of(&rows_mem, epic).2.iter().all(|i| !i.2));
         wait_for!(memory_of(&rows_real, epic) == memory_of(&rows_mem, epic));
 
-        // The memory goes with the epic. Its tasks are finished first.
-        both!(patch_task(first, done_patch, "operator".to_string())).expect("first done");
-        both!(delete_task(first)).expect("delete first");
+        // The memory goes with the epic.
         both!(delete_task(second)).expect("delete second");
         both!(delete_epic(epic)).expect("delete epic");
         let gone = (vec![], vec![], vec![]);

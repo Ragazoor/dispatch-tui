@@ -622,8 +622,14 @@ use super::*;
 /// epic itself and reopens a done one (`epics.allium: UpdateEpicViaMcp`). A
 /// board on the old rules would finish an ongoing epic in its twin.
 ///
+/// Bumped: a task's end resolves none of its waiting items
+/// (`orchestrators.allium: TaskEndLeavesItsItemsOpen`,
+/// `DeletedTaskLeavesItsItemsOpen`): a task write that moves it to done and
+/// every delete of a task row leave its open items open. A board on the old
+/// rules resolves them in its in-memory twin and disagrees with the store.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 108;
+pub const RULES_VERSION: i64 = 109;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

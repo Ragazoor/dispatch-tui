@@ -363,6 +363,32 @@ fn it_resolves_only_its_own_answered_items() {
     assert!(item(&store, epics).resolved_at.is_empty());
 }
 
+/// B2: an item of a task that finished before the operator answered stays in
+/// the inbox: the board orchestrator still passes it on, the triage wait
+/// still notifies, and the operator's answer still lands.
+#[test]
+fn an_item_of_a_finished_task_is_still_passed_on_and_answered() {
+    let store = Store::new();
+    let (_, task, name) = setup(&store, true);
+    let passed = raise(&store, &name, task).id;
+    let untriaged = raise(&store, &name, task).id;
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("done"), "operator".to_string())
+        })
+        .expect("done");
+
+    pass(&store, passed, "no rule covers the game's rules").expect("pass on");
+    triage(&store, untriaged).expect("triage");
+
+    for id in [passed, untriaged] {
+        let row = item(&store, id);
+        assert!(row.resolved_at.is_empty(), "item {id} stays open");
+        assert!(!row.notified_at.is_empty(), "item {id} notified");
+    }
+    answer(&store, passed, ANSWERED_BY_OPERATOR, "").expect("the operator's answer");
+}
+
 /// `TriageWaitRunsOut` (B28): an untriaged item notifies once; a triaged
 /// or notified one is left alone.
 #[test]

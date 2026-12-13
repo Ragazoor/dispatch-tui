@@ -88,7 +88,9 @@
 --     start epics and tasks, as the operator does (amended 2026-12-13 by
 --     the operator; NoEpicNoTask says what it still does not do).
 --   - B2, the inbox. Every open WaitingItem, of every epic, and its own
---     items.
+--     items, whatever the status of the task it names: an item of a done
+--     or deleted task stays open and is triaged, passed on and notified
+--     like any other (orchestrators.allium: TaskEndLeavesItsItemsOpen).
 --   - B3, its own items. A rule proposal, "limit full" and anything else
 --     about its own work is a WaitingItem with no epic. Its own items head
 --     the inbox.

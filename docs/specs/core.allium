@@ -799,8 +799,9 @@ entity EpicNote {
 -- the board orchestrator's own (board-orchestrator.allium, B3). Answered by
 -- the operator, or by the board orchestrator under a cited rule
 -- (OperatorAnswersAWaitingItem); open until resolved (WaitingItemResolved),
--- and resolved by the store when its task is done or deleted and when the
--- switch goes off. Never reopened. A snapshot does not carry it. A board
+-- and resolved by the store when the switch goes off. Its task's end, done
+-- or deleted, leaves it open (orchestrators.allium:
+-- TaskEndLeavesItsItemsOpen). Never reopened. A snapshot does not carry it. A board
 -- reads the items of the epics it holds (sync.allium), and every own item,
 -- which has no epic to hold it, whatever host it names.
 entity WaitingItem {

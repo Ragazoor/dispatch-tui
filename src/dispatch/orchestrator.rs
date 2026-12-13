@@ -362,7 +362,13 @@ pub fn build_orchestrator_prompt(
          an item that names a task, relay the answer to its agent and record it with \
          orchestrator-answer_record; for an item about the epic as a whole, act on it yourself. \
          Then resolve the item with waiting-item_resolve. The operator may also answer you or the \
-         task agent; either way the answer must reach the agent before you resolve the item.\n\
+         task agent; either way the answer must reach the agent before you resolve the item. \
+         A task's end resolves none of its items: when a task goes done or is deleted, resolve its \
+         items that no longer apply, such as a trouble or review-wait item about its agent, and keep \
+         its questions open. For an item of a task that is done or deleted there is no agent to \
+         relay to: act on the answer yourself with a follow-up task that carries it, or pass it to \
+         a running sibling task it fits, record it with orchestrator-answer_record, then resolve the \
+         item.\n\
          When the operator types a message in this session, they are here: ask the epic's open \
          items, rule proposals aside, with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
          with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
@@ -927,6 +933,9 @@ mod tests {
             "options are 2 to 4 choices, each a short label and what it leads to, with exactly one marked recommended, whose leads_to also gives your reason",
             "The operator answers an item on the board with an option, a text of their own or both, and the answer wakes you",
             "For an item that names a task, relay the answer to its agent and record it with orchestrator-answer_record; for an item about the epic as a whole, act on it yourself. Then resolve the item with waiting-item_resolve",
+            // ResolvesWhatATasksEndMadeMoot
+            "A task's end resolves none of its items: when a task goes done or is deleted, resolve its items that no longer apply, such as a trouble or review-wait item about its agent, and keep its questions open",
+            "For an item of a task that is done or deleted there is no agent to relay to: act on the answer yourself with a follow-up task that carries it, or pass it to a running sibling task it fits, record it with orchestrator-answer_record, then resolve the item",
             "the question says what the thing is, why it came up and what it blocks, and each option's description says what it leads to",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");

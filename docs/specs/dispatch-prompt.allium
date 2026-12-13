@@ -1979,7 +1979,13 @@ surface OrchestratorSessionPrompt {
         --     ActsOnTheOperatorsAnswer): relays it to the task agent and
         --     records it with orchestrator-answer_record for an item that
         --     names a task, acts on it itself for an epic-wide one, and then
-        --     resolves the item; and that the
+        --     resolves the item; that a task's end resolves none of its items
+        --     (orchestrators.allium: ResolvesWhatATasksEndMadeMoot), so when a
+        --     task goes done or is deleted it resolves that task's trouble and
+        --     review-wait items and keeps its questions, and that an answer to
+        --     an item of a finished task, with no agent to relay to, it acts
+        --     on itself with a follow-up task carrying the answer or a running
+        --     sibling it fits, records it, then resolves the item; and that the
         --     operator's answer, given to it or to the task agent, must reach
         --     the agent before the item is resolved; and that while the
         --     operator is present in its session (typed a message there; this

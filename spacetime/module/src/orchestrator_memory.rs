@@ -3,8 +3,7 @@
 //! `WaitingItem`; `orchestrators.allium: OrchestratorStartsATask`,
 //! `OrchestratorClosesATask`,
 //! `OrchestratorAnswersAnAgent`, `OrchestratorPassesOnToTheOperator`,
-//! `WaitingItemResolved`, `FinishedTaskResolvesItsItems`,
-//! `DeletedTaskResolvesItsItems`, `OrchestratorRecordsItsSummary`,
+//! `WaitingItemResolved`, `OrchestratorRecordsItsSummary`,
 //! `OrchestratorThatKeepsDyingWaitsForTheOperator`, `WriteEpicNote`,
 //! `ChangeEpicNote`, `RemoveEpicNote`).
 //!
@@ -660,26 +659,12 @@ pub fn check_remove_epic_note(r: &impl StoreReads, name: &str, id: i64) -> Resul
     own_note(r, name, id).map(|_| ())
 }
 
-/// The open items of `task_id` (`FinishedTaskResolvesItsItems`,
-/// `DeletedTaskResolvesItsItems`).
-pub fn open_items_of_task(r: &impl StoreReads, task_id: i64) -> Vec<WaitingItem> {
-    r.items_of_task(task_id)
-        .into_iter()
-        .filter(|i| i.resolved_at.is_empty())
-        .collect()
-}
-
 /// The open items of `epic_id` (`SwitchOrchestratorOff`).
 pub fn open_items_of_epic(r: &impl StoreReads, epic_id: i64) -> Vec<WaitingItem> {
     r.items_of_epic(epic_id)
         .into_iter()
         .filter(|i| i.resolved_at.is_empty())
         .collect()
-}
-
-/// `FinishedTaskResolvesItsItems`'s trigger.
-pub fn finishes(prior_status: &str, status: &str) -> bool {
-    prior_status != DONE && status == DONE
 }
 
 pub(crate) fn insert_log_entry(ctx: &ReducerContext, entry: OrchestratorLogEntry) {
@@ -738,13 +723,6 @@ fn resolve_all(ctx: &ReducerContext, items: Vec<WaitingItem>) {
 }
 
 /// Called by every task write that can move a status.
-pub(crate) fn resolve_items_on_finish(ctx: &ReducerContext, prior: &Task, next: &Task) {
-    if finishes(&prior.status, &next.status) {
-        resolve_all(ctx, open_items_of_task(ctx, next.id));
-    }
-}
-
-/// Called by every task write that can move a status.
 pub(crate) fn log_entering_review(
     ctx: &ReducerContext,
     prior: &Task,
@@ -754,11 +732,6 @@ pub(crate) fn log_entering_review(
         insert_log_entry(ctx, entry);
     }
     Ok(())
-}
-
-/// Called with every delete of a task row.
-pub(crate) fn resolve_items_of_deleted_task(ctx: &ReducerContext, task_id: i64) {
-    resolve_all(ctx, open_items_of_task(ctx, task_id));
 }
 
 /// Called with the switch's delete.

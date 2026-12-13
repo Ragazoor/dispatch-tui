@@ -54,7 +54,6 @@ impl MemoryReducerCaller {
         if let Some(prior) = prior.as_ref() {
             self.end_marks_on_finish(tables, prior, &row);
             self.drop_ready_mark_on_leaving_backlog(tables, prior, &row);
-            self.resolve_items_on_finish(tables, prior, &row);
         }
         for entry in review {
             self.insert_log_entry(tables, entry);

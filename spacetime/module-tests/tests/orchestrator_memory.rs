@@ -2,8 +2,8 @@
 //! for the operator (`core.allium: OrchestratorLogEntry`, `EpicNote`,
 //! `WaitingItem`; `orchestrators.allium: OrchestratorStartsATask`,
 //! `OrchestratorAnswersAnAgent`, `OrchestratorPassesOnToTheOperator`,
-//! `WaitingItemResolved`, `FinishedTaskResolvesItsItems`,
-//! `DeletedTaskResolvesItsItems`, `OrchestratorRecordsItsSummary`,
+//! `WaitingItemResolved`, `TaskEndLeavesItsItemsOpen`,
+//! `DeletedTaskLeavesItsItemsOpen`, `OrchestratorRecordsItsSummary`,
 //! `OrchestratorThatKeepsDyingWaitsForTheOperator`, `WriteEpicNote`,
 //! `ChangeEpicNote`, `RemoveEpicNote`, `SwitchOrchestratorOff`,
 //! `DeletingAnEpicRemovesItsOrchestratorMemory`, the session entries),
@@ -708,35 +708,41 @@ fn resolving_a_resolved_item_is_refused() {
     assert_eq!(items(&store, epic)[0].resolved_at, first);
 }
 
+/// The operator answers an item of a task that has finished, and the
+/// orchestrator resolves it once it has acted on the answer.
 #[test]
-fn a_finished_task_resolves_its_items() {
+fn a_finished_task_leaves_its_items_open() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
 
     done(&store, task);
 
+    assert!(items(&store, epic)[0].resolved_at.is_empty());
+    answer(&store, id, 1, "").expect("an answer after the task finished");
+    store
+        .call("alice", |ctx| resolve_waiting_item(ctx, id))
+        .expect("resolve");
     assert!(!items(&store, epic)[0].resolved_at.is_empty());
 }
 
 #[test]
-fn a_deleted_task_resolves_its_items() {
+fn a_deleted_task_leaves_its_items_open() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
-    let item = items(&store, epic)[0].id;
-    // Resolved by the done move already; reopen the bout with a second task.
-    let second = store.create("alice", epic_task("t2", epic, "backlog"));
-    raise(&store, &o.name, second).expect("raise");
-    done(&store, second);
+    let id = items(&store, epic)[0].id;
+    done(&store, task);
+
     store
-        .call("alice", |ctx| delete_task(ctx, second))
+        .call("alice", |ctx| delete_task(ctx, task))
         .expect("delete");
 
-    assert!(items(&store, epic)
-        .iter()
-        .filter(|i| i.id != item)
-        .all(|i| !i.resolved_at.is_empty()));
+    let item = items(&store, epic).into_iter().find(|i| i.id == id).expect("kept");
+    assert!(item.resolved_at.is_empty());
+    assert_eq!(item.task_id, task);
+    answer(&store, id, 1, "").expect("an answer after the task went");
 }
 
 #[test]
