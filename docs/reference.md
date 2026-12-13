@@ -255,7 +255,7 @@ dispatch caller-headers                          # headersHelper: always emits X
 dispatch agent-tree <task-id>                    # standalone file-tree renderer for one agent
 dispatch agent-diff <task-id>                    # the diff pane below it; split by the tree, not by hand
 dispatch epic-pane <epic-id>                     # the side pane in an orchestrator's window (agents and the epic's open work)
-dispatch board-pane                              # the side pane in the board orchestrator's window (this machine's orchestrators and the inbox)
+dispatch board-pane                              # the side pane in the board orchestrator's window (the epic orchestrators and the inbox)
 dispatch toggle-agent-tree-pane <window>         # bound to a tmux key; not for manual use
 
 # statusLine decorator (wired into ~/.claude/dispatch-statusline.json by
@@ -295,7 +295,7 @@ updating a task.
 
 `DISPATCH_SPACETIME_SERVER` names the SpacetimeDB store the board lives in,
 e.g. `http://team-store:3000`. Every task, epic, setting, learning and usage
-event is a row in that store, and the local database holds only this machine's
+event is a row in that store, and the local database holds only this install's
 identity (task #4916). **Naming none is fine** (task #12296): `dispatch tui`
 then runs dispatch's own store on `127.0.0.1:3000` — needs the `spacetime` CLI
 on `PATH`, and aborts with an install hint without it. A named store is used

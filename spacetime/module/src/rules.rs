@@ -587,8 +587,8 @@ use super::*;
 /// orchestrator, its whole log and every own item. The reducers still take a
 /// host and write it. A board on the old rules looks for its row by its host.
 ///
-/// Bumped: no reducer takes a host (`docs/plans/2026-12-13-remove-multi-machine-plan.md`,
-/// Q2 b). The request, claim, report, task update, PR report, orchestrator and
+/// Bumped: no reducer takes a host (`docs/adr/0007-one-database-one-user-one-machine.md`).
+/// The request, claim, report, task update, PR report, orchestrator and
 /// board orchestrator reducers lose their host, requester or reporter
 /// argument, and every row they write holds host `""`. Nothing writes
 /// `Task.host`: the dispatched report no longer stamps it and a task patch

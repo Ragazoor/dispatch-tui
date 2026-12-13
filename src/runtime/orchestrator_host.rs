@@ -2837,7 +2837,7 @@ mod tests {
 
     /// A saved hide-list this board cannot parse holds the tick: no session
     /// starts, and the board is told why (board-layout.allium: "Hiding stops
-    /// the hidden work on this machine").
+    /// the hidden work").
     #[tokio::test]
     async fn an_unreadable_hide_list_holds_the_tick() {
         use crate::store::SettingsStore;
