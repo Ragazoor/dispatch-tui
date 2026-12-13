@@ -1891,6 +1891,17 @@ surface BoardOrchestratorSessionPrompt {
         --     marked as data;
         --   the epic orchestrators of this machine with their epic and
         --     state;
+        --   the candidates (board-orchestrator.allium: is_candidate), oldest
+        --     ready first, and the slots taken against the limit;
+        --   managing (ManagesWithinItsLimit): it switches on a candidate with
+        --     orchestrator-switch_set while a slot is free, the oldest ready
+        --     first; it switches off a finished epic once its summary is
+        --     recorded, or as part of a restructuring move; an item it gets
+        --     back instead goes to the operator; an epic orchestrator that
+        --     died twice in a row it restarts once more with
+        --     orchestrator_restart, resolves its keeps-dying item with
+        --     waiting-item_resolve after its next turn, and passes the item
+        --     on with waiting-item_pass after a second death;
         --   the newest lines of its log, newest first, with
         --     board-orchestrator-log_search for the rest;
         --   the first turn (FirstTurnChecksTheInbox): look at what happened

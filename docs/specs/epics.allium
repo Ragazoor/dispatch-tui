@@ -1039,6 +1039,11 @@ rule UpdateEpicViaMcp {
         -- change. max_parallel 0 sets the limit back to the default
         -- (core/config.orchestrator_max_parallel) in a settings change and
         -- is refused when switching on; the tool description says so.
+        -- The board orchestrator does not call epic_update: its switch goes
+        -- through orchestrator-switch_set, with its limit, hidden and
+        -- open-item checks (board-orchestrator.allium:
+        -- BoardOrchestratorSwitchesOn; mcp-task-tools.allium:
+        -- BoardOrchestratorToolsOnly refuses it here).
         --
         -- == The reply to a move names the switches it turned off ==
         -- A call that sets parent_epic_id reads, before the move, which

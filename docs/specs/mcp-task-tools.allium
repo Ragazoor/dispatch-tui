@@ -971,9 +971,9 @@ rule CreateTaskViaMcp {
     -- caller reaches a tool that only reads, and the writes named in
     -- board_orchestrator_writes: board-orchestrator_open,
     -- waiting-item_answer, waiting-item_pass, board-orchestrator-item_create,
-    -- waiting-item_resolve, orchestrator-rule_propose and
-    -- orchestrator-rule_write; the switch and the restart join as their
-    -- build steps land. Any other tool refuses it before it runs: "the
+    -- waiting-item_resolve, orchestrator-rule_propose,
+    -- orchestrator-rule_write, orchestrator-switch_set and
+    -- orchestrator_restart. Any other tool refuses it before it runs: "the
     -- board orchestrator does not call <tool>: it edits no task, epic or
     -- file". A caller whose name is not this machine's board orchestrator's
     -- is refused for every tool.
@@ -985,8 +985,9 @@ rule CreateTaskViaMcp {
     -- orchestrators of this machine with their epic and state, and the open
     -- items of this machine, each with its id, epic (or "own"), task, whether
     -- it is answered, and its about quoted as data, then the candidates
-    -- (board-orchestrator.allium: is_candidate) by epic, oldest ready first.
-    -- Before the row exists it
+    -- (board-orchestrator.allium: is_candidate) by epic, oldest ready first,
+    -- with the slots taken against the limit as "N of M slots taken"
+    -- (slots_taken, config.board_max_orchestrators). Before the row exists it
     -- says so and that the board creates it at its next check.
     -- board-orchestrator-log_search reads its log, newest first, with before
     -- and limit as orchestrator-log_search takes them. board-orchestrator_open
@@ -1960,7 +1961,12 @@ rule ResolveWaitingItemViaMcp {
         -- epic's item unanswered. Resolving an
         -- item that is already resolved is refused in the store's words,
         -- "waiting item <id> is already resolved" (orchestrators.allium:
-        -- WaitingItemResolved), and changes nothing.
+        -- WaitingItemResolved), and changes nothing. From the board
+        -- orchestrator it also takes an epic's keeps-dying item once the
+        -- orchestrator it restarted has completed a turn
+        -- (board-orchestrator.allium: BoardOrchestratorResolvesTheDownItem,
+        -- B24); before that turn it is refused, "the orchestrator of
+        -- epic <id> has completed no turn since you restarted it".
 }
 
 rule RestartOrchestratorViaMcp {
@@ -1990,7 +1996,39 @@ rule RestartOrchestratorViaMcp {
         -- refusal says that showing the epic again starts it. While this
         -- machine's saved hide-list cannot be read it is refused with
         -- DispatchTaskViaMcp's unreadable hide-list refusal: the board's
-        -- tick holds, so no session would start.
+        -- tick holds, so no session would start. From the board
+        -- orchestrator it is its restart once more
+        -- (board-orchestrator.allium: BoardOrchestratorRestartsAnOrchestrator,
+        -- B10) and takes only an orchestrator that died twice in a row; the
+        -- reply says it was restarted once more and that the board
+        -- orchestrator resolves the keeps-dying item with
+        -- waiting-item_resolve after the orchestrator's next turn.
+}
+
+rule SetOrchestratorSwitchViaMcp {
+    when: McpOrchestratorSwitchSet(caller, epic, on, reason, restructure?)
+
+    requires: caller = board_orchestrator_session
+
+    ensures:
+        if on:
+            bo/BoardOrchestratorSwitchOn(board_of_caller(caller), epic, reason)
+        else:
+            bo/BoardOrchestratorSwitchOff(board_of_caller(caller), epic, restructure = true, reason)
+
+    @guidance
+        -- orchestrator-switch_set(epic_id, on, reason, restructure?) is the
+        -- board orchestrator's switch of this machine's orchestrator of an
+        -- epic (board-orchestrator.allium: BoardOrchestratorSwitchesOn,
+        -- BoardOrchestratorSwitchesOff); any other caller is refused, "only
+        -- the board orchestrator calls orchestrator-switch_set; the operator
+        -- switches on the epic's edit form or with epic_update". reason is
+        -- required and goes to its log. restructure is for a switch-off only
+        -- and defaults to false. A switch-on reads the hide-list and
+        -- slots_taken before the store's write: a hidden epic or an
+        -- unreadable hide-list is refused, a full limit raises the
+        -- limit-full item. The reply says which happened: switched on or
+        -- off, an item raised (its id), or one already waiting (its id).
 }
 
 rule ReadOrchestratorLogViaMcp {
@@ -2995,6 +3033,7 @@ surface McpTaskTools {
         McpWaitingItemAnswer(caller, item, option?, text?, rule_cited?, in_dialog?)
         McpWaitingItemResolve(caller, item)
         McpOrchestratorRestart(epic)
+        McpOrchestratorSwitchSet(caller, epic, on, reason, restructure?)
         McpEpicNoteCreate(caller_identity, text)
         McpEpicNoteUpdate(caller_identity, note, text?, done?)
         McpEpicNoteDelete(caller_identity, note)

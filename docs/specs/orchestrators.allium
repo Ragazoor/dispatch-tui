@@ -387,6 +387,9 @@ rule SwitchOrchestratorOn {
         -- Switching on starts real agents, so the operator names the epic
         -- and the tasks it may start. An acting orchestrator agent does not
         -- approve that for the operator (OrchestratorAnswerLine: MustPassOn).
+        -- The board orchestrator is the one agent that does, within its
+        -- limit and its candidates (board-orchestrator.allium:
+        -- BoardOrchestratorSwitchesOn, B8).
         -- Another machine's switch of the epic, or of an epic above or below
         -- it, refuses nothing here (O20).
 }
@@ -784,6 +787,13 @@ rule OrchestratorThatKeepsDyingWaitsForTheOperator {
         -- after its one restart, so the orchestrator shows as down until the
         -- operator resolves the item (then it rests, with no summary, as no
         -- session ran) or starts it again with the orchestrator key.
+        --
+        -- The item goes to the board orchestrator first (board-orchestrator.allium,
+        -- B10): it wakes it, and the board orchestrator may restart the
+        -- orchestrator once more (BoardOrchestratorRestartsAnOrchestrator),
+        -- then resolves the item once that session completes a turn
+        -- (BoardOrchestratorResolvesTheDownItem, B24). A death after its
+        -- restart leaves the item for the operator: it passes it on.
 }
 
 rule OperatorRestartsADownOrchestrator {
@@ -793,8 +803,9 @@ rule OperatorRestartsADownOrchestrator {
     requires: not orchestrator.is_live
 
     -- The orchestrator key on a down orchestrator (OrchestratorKey). The
-    -- operator's ask is a fresh budget.
+    -- operator's ask is a fresh budget, the board orchestrator's included.
     ensures: orchestrator.restarted_once = false
+    ensures: orchestrator.board_restarted = false
     ensures: OrchestratorSessionWanted(orchestrator)
 }
 

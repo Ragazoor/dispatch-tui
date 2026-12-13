@@ -1674,8 +1674,10 @@ surface BoardOrchestratorWakes {
         -- OrchestratorThatKeepsDyingWaitsForTheOperator). An epic
         -- of this machine's orchestrators records its closing summary. A
         -- task is marked ready whose epic no switch of this machine covers
-        -- and this machine does not hide. A slot freeing under the limit
-        -- joins with the slot count's build step.
+        -- and this machine does not hide. A slot frees under the limit:
+        -- board-orchestrator.allium's slots_taken drops from the limit or
+        -- above to below it between two ticks, while some epic is a
+        -- candidate here (is_candidate); with no candidate it wakes no one.
 
     @guarantee IdsOnly
         -- The line starts "[dispatch] Board: " and names each event by its

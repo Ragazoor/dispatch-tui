@@ -44,10 +44,9 @@
 -- OperatorOpensTheBoardOrchestrator, the B key included), wanted for work as
 -- B11 says, with its restart-once and its down item (B10, B31); its hooks
 -- and wakes (agent-health.allium: BoardOrchestratorHooks,
--- BoardOrchestratorWakes, a slot freeing aside); its prompt
+-- BoardOrchestratorWakes); its prompt
 -- (dispatch-prompt.allium: BoardOrchestratorSessionPrompt); its reads and
--- its open (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp, the limit
--- aside); its rules files (orchestrator-rules.allium:
+-- its open (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp); its rules files (orchestrator-rules.allium:
 -- WhatTheBoardOrchestratorLoads); its name (agents.allium:
 -- BoardOrchestratorNameIsNoTaskOrEpic). Built on the board
 -- (board-layout.allium: "Inbox", "Status Bar Segment", JumpToInbox;
@@ -65,9 +64,16 @@
 -- (orchestrators.allium: OrchestratorPassesOnToTheOperator), the triage
 -- wait (TriageWaitRunsOut, config.board_triage_wait), and its rule
 -- proposals (orchestrator-rules.allium:
--- BoardOrchestratorProposesRuleChange). Not yet: managing epic
--- orchestrators (B8, B9, B18-B20, B24: the switch, the restart once more,
--- the keeps-dying item's route through it, a slot freeing as a wake) and
+-- BoardOrchestratorProposesRuleChange). Built for managing epic
+-- orchestrators (B8-B10, B18-B20, B24): the switch (BoardOrchestratorSwitchesOn,
+-- BoardOrchestratorSwitchesOff, mcp-task-tools.allium:
+-- SetOrchestratorSwitchViaMcp), its restart once more and the keeps-dying
+-- item's resolve (BoardOrchestratorRestartsAnOrchestrator,
+-- BoardOrchestratorResolvesTheDownItem, core/Orchestrator.board_restarted),
+-- the slot-freed wake (agent-health.allium: BoardOrchestratorWakes), and
+-- the limit and candidates in its read and prompt. The switch reuses the
+-- per-machine switch's owner check (store-split.allium, D11): the board's
+-- own identity makes the write, so it passes for its own machine. Not yet:
 -- its window's side pane (BoardOrchestratorPane). Every other spec still
 -- describes the system as it runs. Each build step moves the facts it
 -- implements into the specs that own them (the list is under "What the
@@ -281,6 +287,22 @@ config {
 -- tasks. Among candidates it takes the epic with the earliest one first.
 -- has_open_item_here(epic, host): some core/WaitingItem of epic raised on
 -- host is open (B9, O20).
+-- epic_label(epic): "epic #<id> (<title>)". An own item has no epic, so its
+-- about text names the epic it is about.
+-- limit_full_about(epic): "limit full: no slot to switch on the
+-- orchestrator of " + epic_label(epic).
+-- open_items_about(epic): epic_label(epic) + " has open items; switching
+-- its orchestrator off would resolve them unanswered".
+-- no_summary_about(epic): epic_label(epic) + " is finished with no closing
+-- summary; switch its orchestrator off without one?".
+-- has_open_own_item(host, about): an own item of host is open with exactly
+-- this about text, so each of these items is raised once per epic while
+-- one is open.
+-- limit_full_options: "Wait for a slot" (recommended): the board
+-- orchestrator switches it on when a slot frees; "Switch it on anyway":
+-- the operator switches it on from the epic's edit form.
+-- switch_off_options: "Leave it on" (recommended); "I will switch it off":
+-- the operator switches it off from the epic's edit form.
 -- board_is_down(host) (B22): no BoardOrchestrator of host, or one that is
 -- not live and whose restart is spent (restarted_once and session_died),
 -- so nothing starts it until the operator opens it.
@@ -690,17 +712,23 @@ rule BoardOrchestratorSwitchesOn {
                 host: board.host, at: now, kind: switched_on,
                 item: null, epic: epic, text: reason
             )
-        else:
+        else if not has_open_own_item(board.host, limit_full_about(epic)):
             BoardItemRaised(
                 host: board.host,
-                about: "limit full: no slot to switch on another orchestrator",
+                about: limit_full_about(epic),
                 tried: reason,
-                options: limit_full_options(board, epic)
+                options: limit_full_options
             )
 
     @guidance
-        -- B8, B18. The switch-on takes its slot in the same write, so the
-        -- next switch-on of a burst sees it. Only this host's registered
+        -- B8, B18. The limit and the hidden check are the board's, made by
+        -- orchestrator-switch_set before the store's switch write, because
+        -- slots_taken reads what only the board knows (orch/wanted,
+        -- orch/needs_session and the hide-list). The store's write keeps
+        -- O4 and "already has an orchestrator". A switch-on takes its slot
+        -- at once, so the next switch-on reads it: there is one board
+        -- orchestrator per machine and it calls one tool at a time, so no
+        -- two switch-ons race for the last slot. Only this host's registered
         -- owner may turn its switch (the host-scoped write check, D11): the
         -- board orchestrator acts for its own host's owner, so its caller
         -- identity passes that check for its own host and is refused for
@@ -715,9 +743,15 @@ rule BoardOrchestratorSwitchesOn {
         -- are the defaults. Which candidate is its judgement within B8:
         -- is_candidate (the ready task's own epic, B19), or the operator's
         -- words, or an approved rule, which may name another epic, and
-        -- the earliest oldest_ready first. A hidden epic is refused in the
-        -- store: "epic <id> is hidden on this machine". The limit-full item
-        -- is raised once while one is open.
+        -- the earliest oldest_ready first. A hidden epic is refused by the
+        -- tool: "epic <id> is hidden on this machine". The limit-full item
+        -- names its epic and is raised once per epic while one is open; the
+        -- tool's reply says it was raised, or that one already waits. Its
+        -- options (limit_full_options) leave the switch to the operator's
+        -- own hand: "Switch it on anyway" means the operator switches it on
+        -- from the epic's edit form, which the limit never refuses (B18).
+        -- The board orchestrator resolves the item once it has acted on the
+        -- answer (B21).
 }
 
 rule BoardOrchestratorSwitchesOff {
@@ -734,19 +768,21 @@ rule BoardOrchestratorSwitchesOff {
 
     ensures:
         if has_open_item_here(epic, board.host):
-            BoardItemRaised(
-                host: board.host,
-                about: "the epic has open items; switching its orchestrator off would resolve them unanswered",
-                tried: reason,
-                options: switch_off_options(board, epic)
-            )
+            if not has_open_own_item(board.host, open_items_about(epic)):
+                BoardItemRaised(
+                    host: board.host,
+                    about: open_items_about(epic),
+                    tried: reason,
+                    options: switch_off_options
+                )
         else if epic.status = done and not summary_recorded(epic):
-            BoardItemRaised(
-                host: board.host,
-                about: "a finished epic has no closing summary; switch its orchestrator off without one?",
-                tried: "no orchestrator session ran to record the summary",
-                options: switch_off_options(board, epic)
-            )
+            if not has_open_own_item(board.host, no_summary_about(epic)):
+                BoardItemRaised(
+                    host: board.host,
+                    about: no_summary_about(epic),
+                    tried: "no orchestrator session ran to record the summary",
+                    options: switch_off_options
+                )
         else:
             orch/OrchestratorSwitchedOff(epic, board.host)
             core/BoardLogEntry.created(
@@ -769,22 +805,30 @@ rule BoardOrchestratorSwitchesOff {
         -- move. B20: without a summary it never switches off on its
         -- own; the operator decides. orchestrator_live_here(epic, host): the
         -- core/Orchestrator of epic on host is live, so its summary may
-        -- still come (orchestrators.allium: BoardWaitsForTheSummary). Each of
-        -- these items is raised once while one is open.
+        -- still come (orchestrators.allium: BoardWaitsForTheSummary); a
+        -- switch-off then is refused, "epic <id>'s orchestrator still runs:
+        -- wait for its closing summary". Each of these items names its epic
+        -- and is raised once per epic while one is open. Their options
+        -- (switch_off_options) leave the switch-off to the operator's own
+        -- hand on the epic's edit form, as only the operator ends an item
+        -- unanswered; the board orchestrator resolves the item once it has
+        -- acted on the answer (B21). The tool's reply says whether it
+        -- switched off, raised an item, or found one already waiting.
 }
 
 rule BoardOrchestratorRestartsAnOrchestrator {
     when: BoardOrchestratorRestartAsked(board, orchestrator)
 
-    requires: orchestrator.host = board.host
     requires: not orchestrator.is_live
     -- The keeps-dying state (orch's OrchestratorThatKeepsDyingWaitsForTheOperator).
     requires: orchestrator.restarted_once and orchestrator.session_died
-    -- B10: one restart of its own per bout.
-    requires: not orchestrator.board_restarted
+    -- B10: one restart of its own per bout. A bout ends when a session it
+    -- restarted completes a turn.
+    requires: not orchestrator.board_restarted or worked_since_board_restart(orchestrator)
 
     ensures: orchestrator.board_restarted = true
     ensures: orchestrator.restarted_once = false
+    ensures: orchestrator.last_turn_at = null
     ensures: orch/OrchestratorSessionWanted(orchestrator)
     ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: restarted,
@@ -794,25 +838,30 @@ rule BoardOrchestratorRestartsAnOrchestrator {
     @guidance
         -- Clearing restarted_once with session_died still set lets exactly
         -- one more start through StartOrchestratorSession, which sets it
-        -- again; a death after that raises the keeps-dying item again, and
-        -- board_restarted makes it the operator's: the board orchestrator
-        -- passes it on. The restart resolves no item; the board
-        -- orchestrator resolves the keeps-dying item once the restarted
-        -- orchestrator completes a turn (BoardOrchestratorResolvesTheDownItem).
-        -- board_restarted is a new core/Orchestrator field, cleared by the
-        -- operator's restart and by the resolve below, not by a turn, so the
-        -- resolve can tell a restart it gave.
+        -- again. The keeps-dying item stays open meanwhile, so a death
+        -- before a turn leaves it waiting, and board_restarted makes it the
+        -- operator's: a second restart is refused, "the board orchestrator
+        -- restarted the orchestrator of epic <id> once already; pass its
+        -- item on", and the board orchestrator passes the item on. The
+        -- restart resolves no item; the board orchestrator resolves the
+        -- keeps-dying item once the restarted orchestrator completes a turn
+        -- (BoardOrchestratorResolvesTheDownItem). board_restarted
+        -- (core/Orchestrator) is cleared by the operator's restart and by
+        -- that resolve, not by a turn, so the resolve can tell a restart it
+        -- gave; a restarted session that worked ends the bout anyway, so an
+        -- item resolved some other way leaves no restart withheld. The
+        -- refusals: "the orchestrator of epic <id> is running" and
+        -- "the orchestrator of epic <id> has not died twice in a row:
+        -- the board restarts it once itself".
 }
 
 rule BoardOrchestratorResolvesTheDownItem {
     when: BoardOrchestratorResolvedDownItem(board, orchestrator, item)
 
-    requires: orchestrator.host = board.host
     requires: orchestrator.board_restarted
     -- The restarted session worked: a turn completed after the restart.
     requires: worked_since_board_restart(orchestrator)
     requires: item.epic = orchestrator.epic
-    requires: item.host = orchestrator.host
     requires: item.task = null
     requires: item.is_open
 
@@ -820,8 +869,9 @@ rule BoardOrchestratorResolvesTheDownItem {
     ensures: orchestrator.board_restarted = false
 
     @guidance
-        -- B24. worked_since_board_restart(o): o.last_turn_at is newer than
-        -- the board orchestrator's newest restarted entry for o's epic. The
+        -- B24. worked_since_board_restart(o): o.last_turn_at is set. The
+        -- board orchestrator's restart clears it, so it holds once o
+        -- completed a turn since that restart, with no clock compared. The
         -- item is the keeps-dying item (orch's
         -- OrchestratorThatKeepsDyingWaitsForTheOperator), the only open
         -- epic-wide item of that machine the board raises.
@@ -1084,8 +1134,8 @@ surface BoardOrchestratorMcpTools {
         -- board-orchestrator_read: this machine's board orchestrator, its
         -- name, state, the limit, the live epic orchestrators and the
         -- candidates, oldest ready first, and the open items of this
-        -- machine (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp). The
-        -- limit joins it with the slot count's build step. waiting-item_search, scoped to this machine:
+        -- machine (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp), with
+        -- the slots taken against the limit. waiting-item_search, scoped to this machine:
         -- the inbox with its groups, each item's pass-on reason and rule
         -- citation. board-orchestrator-log_search: its log, newest first.
         -- All read-only and from any caller.
@@ -1102,26 +1152,6 @@ surface BoardOrchestratorMcpTools {
 
 -- Each of these is true once its build step lands, and moves to its owner
 -- then:
---   - core.allium: Orchestrator gets board_restarted; ChangeActorKind gets
---     board_orchestrator.
---   - orchestrators.allium: SwitchOrchestratorOn's guidance names the board
---     orchestrator as the one agent that approves a switch-on; the
---     keeps-dying item goes to the board orchestrator first (B10), and
---     OperatorRestartsADownOrchestrator clears board_restarted.
---   - mcp-task-tools.allium: RestartOrchestratorViaMcp routes a board
---     orchestrator caller to BoardOrchestratorRestartsAnOrchestrator;
---     ResolveWaitingItemViaMcp also takes the keeps-dying item it may
---     resolve (B24); waiting-item_search takes a machine scope; the switch
---     and restart writes of BoardOrchestratorMcpTools.
---   - epics.allium: UpdateEpicViaMcp's switch refuses the board
---     orchestrator, whose switch goes through orchestrator-switch_set and its
---     limit, hidden and open-item checks.
---   - The per-machine switch's owner check (D11, beside O20): only a host's
---     registered owner turns that host's switch; the board orchestrator's
---     caller identity counts as its own host's owner for that check and is
---     refused for any other host.
---   - agent-health.allium: a slot freeing under the limit joins
---     BoardOrchestratorWakes.
 --   - epic-pane.allium: the board orchestrator's pane, Agents and Decisions
 --     views only; the Decisions view shows answered_by and answer_rule,
 --     and its count is waits_on_operator.
