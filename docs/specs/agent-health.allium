@@ -300,11 +300,7 @@ rule ForgetWindowOfStoppedAgent {
 -- status, or the turn that deferred the Stop is over. split-pane.allium's
 -- DetachTmux raises it together with StopApplied when a Stop is pending, so
 -- a detach applies the Stop rather than voiding it. With no current agent
--- there is nothing to clear (A15). The non-draining clear, the one
--- DetectCrashedAgent and ClearSubagentsOnSessionStart raise, is the write
--- the section header below guards: only the owner of the task's host makes
--- it, and the crash path is that board by being locally owned. DetachTmux's
--- draining clear carries the same check (split-pane.allium: DetachTmux).
+-- there is nothing to clear (A15).
 rule VoidSubagentsAndPendingStop {
     when: SubagentsVoided(task)
     let agent = current_agent(task)
@@ -446,18 +442,8 @@ rule ToggleNotifications {
 -- script `dispatch tui`'s startup configuration check installs (see
 -- startup.allium).
 --
--- An agent's hooks reach the store through its own host's board, so every
--- write a rule in this section makes requires that the caller owns the
--- task's host
--- (`task.host = null or task.host.owner = caller()`): another viewer can
--- neither move a person's task between running and review, nor raise or
--- clear its needs_input, nor count, drain or void its subagents and deferred
--- Stop. A task no host holds has no agent to protect and is answered by any
--- board, as the board's own is_locally_owned reads it. The store refuses a
--- foreign caller's write in every case (spacetime/module/src/agent_state.rs::require_acting_for_task_host),
--- and checks the host before the task's status, so a foreign caller learns
--- nothing of a task's state from the refusal.
--- What the hook command then reports differs. Stop and UserPromptSubmit
+-- When the store refuses a hook's write, what the hook command reports
+-- differs. Stop and UserPromptSubmit
 -- read any refusal as a no-op, the same as a task that is not running, so
 -- the hook exits 0. A store that could not answer (a reducer that trapped)
 -- is not a refusal: Stop reports it as an error, as the others do. The others report it as RejectedEventIsDroppedToo says:
@@ -469,7 +455,6 @@ rule HookPreToolUse {
     let agent = current_agent(task)
 
     requires: task.status = running
-    requires: task.host = null or task.host.owner = caller()
 
     ensures: task.sub_status = default_sub_status(running)
     ensures:
@@ -533,9 +518,6 @@ rule HookStop {
     let agent = current_agent(task)
 
     requires: task.status = running
-    -- Only the owner of the task's host may record its Stop (see the section
-    -- header above).
-    requires: task.host = null or task.host.owner = caller()
 
     ensures:
         if exists agent and (agent.live_subagents > 0 or background.total > 0):
@@ -652,7 +634,7 @@ rule HookStop {
 -- operator something in plain text while such work runs.
 rule ExpireBackgroundWait {
     when: core/Tick()
-    for task in core/Tasks where status = running and is_locally_owned and (host = null or host.owner = caller()):
+    for task in core/Tasks where status = running and is_locally_owned:
         let agent = current_agent(task)
         ensures:
             if exists agent
@@ -684,10 +666,7 @@ rule ExpireBackgroundWait {
         -- no-op. The module owns config.background_wait_cap and the clock it
         -- is counted on: it subtracts the cap from its own transaction time,
         -- and a board sends no time, so nothing a board sends can shorten a
-        -- wait. The caller must also act for the task's
-        -- host (a task no host holds is answered by any board): another
-        -- viewer can neither expire a person's wait nor hold their task
-        -- running by deferring its Stop. The board reads the same
+        -- wait. The board reads the same
         -- constant only to avoid asking about waits that cannot have
         -- expired. Only the host that owns the task asks, as with
         -- DetectCrashedAgent, so two boards never race each other for it.
@@ -718,7 +697,6 @@ rule HookSubagentStart {
     let agent = current_agent(task)
 
     requires: exists agent
-    requires: task.host = null or task.host.owner = caller()
 
     ensures:
         let existing = core/SubagentEntry{agent, agent_id}
@@ -743,7 +721,6 @@ rule HookSubagentStop {
     let agent = current_agent(task)
 
     requires: exists agent
-    requires: task.host = null or task.host.owner = caller()
 
     ensures:
         not exists core/SubagentEntry{agent, agent_id}
@@ -850,7 +827,6 @@ rule SubagentSessionFence {
     let agent = current_agent(task)
 
     requires: exists agent
-    requires: task.host = null or task.host.owner = caller()
 
     ensures:
         for entry in core/SubagentEntries where agent = agent and session_id != incoming_session_id:
@@ -870,7 +846,6 @@ rule SubagentSessionFence {
 rule HookSessionState {
     when: SessionState(task, status)
     requires: task.status = running
-    requires: task.host = null or task.host.owner = caller()
     requires: exists current_agent(task)
 
     ensures:
@@ -910,7 +885,6 @@ rule HookSessionState {
 rule ClearSubagentsOnSessionStart {
     when: SessionStart(task)
 
-    requires: task.host = null or task.host.owner = caller()
 
     ensures:
         SubagentsVoided(task: task)
@@ -950,7 +924,6 @@ rule HookUserPromptSubmit {
     let agent = current_agent(task)
 
     requires: task.status in {running, review}
-    requires: task.host = null or task.host.owner = caller()
 
     ensures: task.status = running
     ensures: task.sub_status = default_sub_status(running)
@@ -1038,7 +1011,6 @@ rule HookNotification {
     -- report to. The predicate rides in the write itself (see below), so a
     -- task that leaves running concurrently simply matches no row.
     requires: task.status = running
-    requires: task.host = null or task.host.owner = caller()
 
     ensures:
         if (kind = null or kind in {permission_prompt, elicitation_dialog, interrupt})

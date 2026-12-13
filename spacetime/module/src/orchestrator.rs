@@ -180,7 +180,6 @@ pub fn orchestrators_of_held(r: &impl StoreReads, who: &str) -> Vec<Orchestrator
 
 #[spacetimedb::reducer]
 pub fn ensure_orchestrator(ctx: &ReducerContext, epic_id: i64, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let seed = ctx.timestamp.to_micros_since_unix_epoch() as u64;
     if let Some(row) = check_ensure_orchestrator(ctx, epic_id, &host, seed)? {
         ctx.db.orchestrators().insert(row);
@@ -197,7 +196,6 @@ pub fn start_orchestrator_session(
     host: String,
     resumed: bool,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let row = check_start_orchestrator_session(ctx, id, &host)?;
     insert_log_entry(ctx, session_entry(&row, start_entry_text(resumed)));
     ctx.db.orchestrators().id().update(Orchestrator {
@@ -214,7 +212,6 @@ pub fn end_orchestrator_session(
     host: String,
     died: bool,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let row = check_end_orchestrator_session(ctx, id, &host, died)?;
     insert_log_entry(ctx, session_entry(&row, end_entry_text(died)));
     ctx.db.orchestrators().id().update(row);
@@ -224,7 +221,6 @@ pub fn end_orchestrator_session(
 #[spacetimedb::reducer]
 pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result<(), String> {
     let row = orchestrator_of_turn(ctx, &name)?;
-    require_acting_for(ctx, &row.host)?;
     let row = check_orchestrator_turn(row)?;
     ctx.db.orchestrators().id().update(Orchestrator {
         last_turn_at: now(ctx),
@@ -235,7 +231,6 @@ pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result
 
 #[spacetimedb::reducer]
 pub fn restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let row = check_restart_orchestrator(ctx, id, &host)?;
     ctx.db.orchestrators().id().update(row);
     Ok(())

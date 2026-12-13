@@ -377,28 +377,3 @@ fn the_shared_switches_move_to_the_machines_that_ran_them() {
     assert_eq!(notes, expected);
 }
 
-#[test]
-fn only_the_hosts_owner_turns_its_switch() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    store.register_host_for(B, "bob");
-
-    assert_eq!(
-        on(&store, epic, B).unwrap_err(),
-        format!("host {B} belongs to {}, so {} may not act for it", identity_of("bob"), identity_of("alice"))
-    );
-    store
-        .call("bob", |ctx| switch_orchestrator_on(ctx, epic, B.to_string(), None, None))
-        .expect("bob's own switch");
-    assert!(off(&store, epic, B).is_err());
-    let change = SwitchChange {
-        kind: "off".into(),
-        start_rule: None,
-        max_parallel: None,
-        host: B.into(),
-    };
-    assert!(store
-        .call("alice", |ctx| edit_epic(ctx, epic, EpicPatch::default(), None, Some(change)))
-        .is_err());
-    assert!(switch(&store, epic, B).is_some());
-}

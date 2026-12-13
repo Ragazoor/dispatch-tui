@@ -403,8 +403,8 @@ fn memory_caller_matches_the_real_reducers() {
         wait_for!(rows_real.repo_paths().is_empty());
         assert!(rows_mem.repo_paths().is_empty());
 
-        // A3/A7: repo-path writes name a host and only its owner may make
-        // them; a verify command is set through the calling host's own row.
+        // A3/A7: repo-path writes name a host, which any caller may name (D11);
+        // a verify command is set through the named host's own row.
         let mut foreign = Vec::new();
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             foreign.push(vec![
@@ -448,10 +448,10 @@ fn memory_caller_matches_the_real_reducers() {
                 .unwrap();
         }
         for (real_out, mem_out) in foreign[0].iter().zip(&foreign[1]) {
-            assert!(
-                matches!(real_out, ReducerOutcome::Refused(_))
-                    && matches!(mem_out, ReducerOutcome::Refused(_)),
-                "a repo-path write for a host the sender does not own is refused: {real_out:?} / {mem_out:?}"
+            assert_eq!(
+                std::mem::discriminant(real_out),
+                std::mem::discriminant(mem_out),
+                "both sides answer a repo-path write alike: {real_out:?} / {mem_out:?}"
             );
         }
         wait_for!(rows_real.verify_command("/code/x", "host-b").unwrap().is_some());
@@ -827,19 +827,13 @@ fn memory_caller_matches_the_real_reducers() {
             rows_mem.setting("reviews_feed_interval_secs")
         );
 
-        // A host this connection does not own is refused the same way, for a
-        // save, a clear and both poll-owner reducers (D11, store-split.allium).
+        // A host this connection does not own is answered the same way, for
+        // a save and a clear (D11, store-split.allium).
         let real_foreign = [
             real.save_setting("not-mine".into(), "theme".into(), "x".into())
                 .await
                 .unwrap(),
             real.clear_setting("not-mine".into(), "theme".into())
-                .await
-                .unwrap(),
-            real.claim_poll_owner(PollScopeId::Epic(EpicId(1)), "not-mine".into())
-                .await
-                .unwrap(),
-            real.override_poll_owner(PollScopeId::Epic(EpicId(1)), "not-mine".into())
                 .await
                 .unwrap(),
         ];
@@ -850,16 +844,10 @@ fn memory_caller_matches_the_real_reducers() {
             mem.clear_setting("not-mine".into(), "theme".into())
                 .await
                 .unwrap(),
-            mem.claim_poll_owner(PollScopeId::Epic(EpicId(1)), "not-mine".into())
-                .await
-                .unwrap(),
-            mem.override_poll_owner(PollScopeId::Epic(EpicId(1)), "not-mine".into())
-                .await
-                .unwrap(),
         ];
         for (real_out, mem_out) in real_foreign.iter().zip(&mem_foreign) {
-            assert!(!real_out.won(), "real must refuse a host it does not own");
-            assert!(!mem_out.won(), "mem must refuse a host it does not own");
+            assert!(real_out.won(), "real answers a host it does not own");
+            assert!(mem_out.won(), "mem answers a host it does not own");
         }
         assert_eq!(rows_real.setting("theme"), rows_mem.setting("theme"));
 
@@ -1643,10 +1631,9 @@ fn memory_caller_matches_the_real_reducers() {
         assert!(!release_real, "a second release is refused");
         assert_eq!(release_real, release_mem, "a second release");
 
-        // Every hook write requires the caller to act for the task's host
-        // (`agent-health.allium`, "Hook-Based Status Transitions"). A host
-        // nobody registered has no owner, so both sides refuse every hook
-        // write to a task it holds, and write nothing.
+        // No hook write compares the caller with the owner of the task's host
+        // (store-split.allium D11): a task a host nobody registered holds is
+        // answered alike on both sides.
         let held = || bindings::Task {
             host: "host-unregistered".into(),
             ..own_task_in_epic(epic_id_real)
@@ -1661,7 +1648,7 @@ fn memory_caller_matches_the_real_reducers() {
             }, "operator".to_string())
             .await
             .unwrap();
-        // Running, so Stop's refusal is the host check and not the status.
+        // Running, so Stop has a turn to end.
         real.patch_task(held_real, run(), "operator".to_string()).await.unwrap().applied().unwrap();
         wait_for!(rows_real
             .task(held_real)
@@ -1669,19 +1656,16 @@ fn memory_caller_matches_the_real_reducers() {
         mem.patch_task(held_mem, run(), "operator".to_string()).await.unwrap().applied().unwrap();
         compare_task(held_real.0);
         let later = ts("2026-01-01 02:00:00.000");
+        let mut answers = Vec::new();
         for (caller, id) in [
             (&real as &dyn ReducerCaller, held_real),
             (&mem as &dyn ReducerCaller, held_mem),
         ] {
-            // Stop reads a refusal as a no-op (`None`), on both sides.
-            assert_eq!(
-                caller
-                    .try_record_stop(id, later, dispatch_tui::models::BackgroundWork::default())
-                    .await
-                    .unwrap(),
-                None
-            );
-            let refused = [
+            let stop = caller
+                .try_record_stop(id, later, dispatch_tui::models::BackgroundWork::default())
+                .await
+                .unwrap();
+            let won: Vec<bool> = [
                 caller.record_pre_tool_use(id, SubStatus::Active, later).await.unwrap(),
                 caller
                     .record_notification(id, NotificationWrite::Raise, later)
@@ -1689,21 +1673,23 @@ fn memory_caller_matches_the_real_reducers() {
                     .unwrap(),
                 caller.record_user_prompt_submit(id, later, later).await.unwrap(),
                 caller.subagent_clear_and_void_pending_stop(id).await.unwrap(),
-            ];
-            // The detach's draining clear refuses too, as an error.
-            assert!(caller.subagent_clear(id).await.is_err());
-            for outcome in &refused {
-                assert!(!outcome.won(), "a hook write on a host nobody owns: {outcome:?}");
-            }
-            assert!(caller
+            ]
+            .iter()
+            .map(ReducerOutcome::won)
+            .collect();
+            caller.subagent_clear(id).await.unwrap();
+            caller
                 .subagent_start(id, "agent-x".into(), "session-x".into(), later)
                 .await
-                .is_err());
-            assert!(caller
+                .unwrap();
+            caller
                 .subagent_stop(id, "agent-x".into(), "session-x".into())
                 .await
-                .is_err());
+                .unwrap();
+            answers.push((stop, won));
         }
+        assert_eq!(answers[0], answers[1], "hook writes on a host nobody owns");
+        wait_for!(rows_real.task(held_real).map(|t| t.live_subagents) == Some(0));
         compare_task(held_real.0);
         // Out of the epic's way before the scenario deletes it.
         real.patch_task(held_real, mark_done(), "operator".to_string()).await.unwrap();

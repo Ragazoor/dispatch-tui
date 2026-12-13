@@ -11,36 +11,9 @@ use crate::spacetime::bindings;
 
 use super::super::encode;
 use super::super::writes::ReducerOutcome;
-use super::{MemoryReducerCaller, Tables, POLL_SCOPE_EPIC};
+use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
-    /// Mirrors the module's `release_poll_claims`: drop every epic-scoped
-    /// claim on an epic in `epics` held by a host whose owner
-    /// `releases(owner)`.
-    pub(super) fn release_poll_claims(
-        &self,
-        tables: &mut Tables,
-        epics: &std::collections::HashSet<i64>,
-        releases: impl Fn(&str) -> bool,
-    ) {
-        let stale: Vec<i64> = tables
-            .poll_owners
-            .values()
-            .filter(|p| p.scope == POLL_SCOPE_EPIC && epics.contains(&p.scope_id))
-            .filter(|p| {
-                tables
-                    .hosts
-                    .get(&p.host)
-                    .is_some_and(|h| releases(&h.owner))
-            })
-            .map(|p| p.id)
-            .collect();
-        for row_id in stale {
-            tables.poll_owners.remove(&row_id);
-            self.rows.remove_poll_owner(row_id);
-        }
-    }
-
     pub(super) fn write_repo_path(&self, tables: &mut Tables, mut row: module::RepoPath) -> i64 {
         let id = Self::assign_id(row.id, &mut tables.next_repo_path_id);
         row.id = id;
@@ -73,9 +46,6 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused("repo path is empty".into()));
         }
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         // The module's single read of the table.
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
         let own = all
@@ -137,9 +107,6 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused("host is empty".into()));
         }
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let owns = tables
             .repo_paths
             .values()
@@ -167,9 +134,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let rows: Vec<module::RepoPath> = tables
             .repo_paths
             .values()
@@ -210,9 +174,6 @@ impl MemoryReducerCaller {
             ));
         }
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
         let repository = match module::repository_acted_through(&all, &path, &host) {
             Ok(rows) => rows,
@@ -241,9 +202,6 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
         let repository = match module::repository_acted_through(&all, &path, &host) {
             Ok(rows) => rows,
@@ -314,10 +272,6 @@ impl MemoryReducerCaller {
                 "cannot subscribe without an identity".into(),
             ));
         }
-        let scope = self.scope();
-        if let Err(why) = Tables::require_own_identity(&scope, &subscriber) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let mut tables = self.lock();
         if !tables.epics.contains_key(&epic_id) {
             return Ok(ReducerOutcome::Refused(format!("no epic {epic_id}")));
@@ -344,10 +298,6 @@ impl MemoryReducerCaller {
         epic_id: EpicId,
     ) -> Result<ReducerOutcome> {
         let epic_id = epic_id.0;
-        let scope = self.scope();
-        if let Err(why) = Tables::require_own_identity(&scope, &subscriber) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let mut tables = self.lock();
         let id = module::subscription_id(&subscriber, epic_id);
         if !tables.subscriptions.contains_key(&id) {
@@ -361,28 +311,10 @@ impl MemoryReducerCaller {
         }
         tables.subscriptions.remove(&id);
         self.rows.remove_subscription(id);
-        // Mirrors the module: release the claims this person no longer covers.
-        let remaining: std::collections::HashSet<i64> = tables
-            .subscriptions
-            .values()
-            .filter(|s| s.subscriber == subscriber)
-            .map(|s| s.epic_id)
-            .collect();
-        let parents: std::collections::HashMap<i64, i64> = tables
-            .epics
-            .values()
-            .map(|e| (e.id, e.parent_epic_id))
-            .collect();
-        let released: std::collections::HashSet<i64> =
-            module::epics_losing_coverage(epic_id, &remaining, &parents)
-                .into_iter()
-                .collect();
-        self.release_poll_claims(&mut tables, &released, |owner| owner == subscriber);
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    /// Mirrors the module's `save_setting`: refuses an empty host and one the
-    /// sender does not own (D11), otherwise
+    /// Mirrors the module's `save_setting`: refuses an empty host, otherwise
     /// upserts on the derived `(host, key)` id.
     pub(super) fn apply_save_setting(
         &self,
@@ -401,9 +333,6 @@ impl MemoryReducerCaller {
             )));
         }
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let id = module::host_scoped_id(&host, &key);
         let row = module::Setting {
             id: id.clone(),
@@ -416,13 +345,10 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    /// Mirrors the module's `clear_setting`: refuses a host the sender does not
-    /// own (D11); deleting an absent key is a no-op, not a refusal (`docs/specs/settings.allium`'s `ClearSetting`).
+    /// Mirrors the module's `clear_setting`: deleting an absent key is a no-op,
+    /// not a refusal (`docs/specs/settings.allium`'s `ClearSetting`).
     pub(super) fn apply_clear_setting(&self, host: String, key: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let id = module::host_scoped_id(&host, &key);
         if tables.settings.remove(&id).is_some() {
             self.rows.remove_setting(id);
@@ -443,9 +369,6 @@ impl MemoryReducerCaller {
             ));
         }
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let writes: Vec<module::SettingWrite> = writes
             .into_iter()
             .map(|w| module::SettingWrite {

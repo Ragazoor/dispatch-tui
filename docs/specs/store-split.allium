@@ -23,7 +23,7 @@
 --           task_update's done-path close and its close row, the feed
 --           request row (a refresh asked of an epic's poll owner, a teardown
 --           asked of the host holding a feed task the stale delete removed)
---           and its lifecycle, the owner check on host-scoped setting writes,
+--           and its lifecycle, the host-scoped setting writes,
 --           the identities every write takes from the caller
 --           (StoreWriteChecks: IdentitiesAreTheCallers), and the details
 --           still undecided.
@@ -51,7 +51,7 @@
 -- Dependencies: sync.allium holds the version gate's rule
 --               (AStoreWithOtherRulesFailsTheAttempt) and the rules version
 --               itself (config.rules_version). settings.allium raises the
---               setting writes this spec owner-checks.
+--               setting writes this spec judges.
 --
 -- Decisions. Other specs cite these ids.
 --
@@ -174,36 +174,12 @@
 --   - D10, snapshots. dispatch_request and its timer table are in-flight
 --     state and are not in any snapshot (spacetime-seed.allium:
 --     SharedTable); a restore loses request history, by decision.
---   - D11, who may act for a host. A request makes its host's board run git,
---     tmux and claude, so a client may name a host — as the requester, the
---     claimer or a reporter — only when that host's registry row exists with
---     an owner and the owner is the caller's own identity (caller(), the
---     store's view of who sent the call). A host with no owner yet is
---     refused. The module records the caller on the row as requested_by, and
---     a host's board serves only rows requested_by its own owner, as a second
---     line behind the module's check (dispatch.allium: ProvisionDispatch).
---     The scheduled backstop is the module's own call and keeps its own
---     check. The owner is a fact these checks can rest on because the host
---     registry's own write enforces core.allium's
---     LocalHostOwnerIsWrittenOnce: a caller may name only itself as a host's
---     owner, and an owned host's owner is never rewritten. A NEW host row
---     must name its owner: host ids are public, so an ownerless row would go
---     to whichever caller registered that id next, and another identity could lock
---     a new machine out of its own host. A legacy ownerless row may be
---     adopted by the first caller naming itself. The board registers only
---     once its identity has settled, and always as that identity
---     (sync.allium: RegisterHostOnConnect). LIMIT, by decision: one person's
---     machines share an owner, so one of their machines can name another of
---     theirs; another identity cannot. Every other reducer that takes a host
---     argument makes the same check, for example poll ownership (feeds.allium:
---     ClaimPollOwner, OverridePollOwner), PR reports (pr-workflow.allium:
---     ReportPrStatus, ReportPrUnreadable), the feed reducers (ingest_feed and
---     the FeedRequest rules below), host-scoped settings (SaveSettingForHost
---     below) and the repo-path and verify-command writes. A task's own host
---     column gets a weaker, related check: a patch or create may not aim it
---     at another person's host, but a host nobody owns is not judged
---     (tasks.allium: PatchTaskNeverAimsAnotherHostsTeardown,
---     CreateTaskNeverAimsAnotherHostsTeardown).
+--   - D11, who may act for a host: any caller. Dispatch assumes one
+--     database, one user and one machine (docs/adr/0007), so no reducer
+--     compares the caller with a host's owner, and a board serves every row
+--     that names its host. The module still records the caller on a row as
+--     requested_by, a stamp nothing compares. The host registry's own write
+--     still keeps core.allium's LocalHostOwnerIsWrittenOnce.
 --   - D12, failures while no board ran. A request whose backstop fired while
 --     its host's board was closed is already failed in the starting board's
 --     baseline, and the starting board does NOT raise it:
@@ -230,7 +206,7 @@
 --     branch (rebase only), the worktree is committed
 --     (WrapUpRefusesUnfinishedWork). A refusal there writes no row and issues
 --     no token. Then it calls request_wrap_up(task, host, action), host being
---     this board's own. The module checks D11, that the task is running or
+--     this board's own. The module checks that the task is running or
 --     review with a worktree on that host, that it is not review-tagged
 --     (mcp-task-tools.allium's ReviewTasksAreNotWrappedUp, the module's by
 --     decision; the tool may keep the same check as an early refusal with
@@ -300,12 +276,8 @@
 --     in-flight state and are not in any snapshot (spacetime-seed.allium:
 --     SharedTable). A restore loses every unconsumed exit token with the
 --     rows; the agent calls session_wrap-up again.
---   - W11, who may act for a host. D11 applies to every reducer that names a
---     host: request_wrap_up (its host argument), request_exit_session (the
---     task's host, which the row names), close_task's row (X1), the claim,
---     both reports and the restart sweep. The row records requested_by, and
---     a board serves only rows requested_by its own owner. The scheduled
---     backstop keeps its own check.
+--   - W11, who may act for a host: any caller, as D11. The row records
+--     requested_by, a stamp nothing compares.
 --   - W12, the gate. Every rule the module enforces for session requests is
 --     covered by the version gate above (sync.allium: config.rules_version).
 --   - W13, what stays on the board. The host-local pre-checks (W2), the
@@ -346,9 +318,8 @@
 --     respawns a phoenix task that enters Done (tasks.allium:
 --     PhoenixRespawn). It issues, checks and consumes NO exit token. It
 --     writes a session request of kind close ONLY when there is host work
---     (a live window or a pr-typed url) and the teardown host is owned by
---     the caller (D11); otherwise the task closes with no row, because a
---     window on a teammate's machine is not ours to kill. The
+--     (a live window or a pr-typed url); otherwise the task closes with no
+--     row. The
 --     host serves a close row exactly as an exit_session teardown (W5).
 --     KillWindowOfFailedExitSession, the teardown timeout and its backstop,
 --     the restart sweep and the task-deletion failure apply to close rows as
@@ -499,9 +470,9 @@ entity DispatchRequest {
     -- that asked for it (D2). Its board's subscription delivers the row
     -- (sync.allium: SubscribeToThisHostsDispatchRequests).
     host: core/Host
-    -- The identity of the client whose call wrote the request (D11),
-    -- written by the module from the call, never by the client. Always
-    -- host.owner when the request was written.
+    -- The identity of the client whose call wrote the request, written by
+    -- the module from the call, never by the client. A stamp nothing
+    -- compares (D11).
     requested_by: core/UserIdentity
     mode: DispatchRequestMode
     origin: DispatchRequestOrigin
@@ -559,9 +530,8 @@ entity SessionRequest {
     -- SubscribeToThisHostsSessionRequests). On a close row: the task's host,
     -- or the closing board's own host when the task has none (X1).
     host: core/Host
-    -- The identity of the client whose call wrote the request (W11, D11),
-    -- written by the module from the call. Always host.owner when the request
-    -- was written.
+    -- The identity of the client whose call wrote the request, written by
+    -- the module from the call. A stamp nothing compares (W11).
     requested_by: core/UserIdentity
     state: SessionRequestState
     requested_at: Timestamp
@@ -667,9 +637,8 @@ entity FeedRequest {
     worktree: core/Worktree? when kind = teardown
     tmux_window: core/TmuxWindow? when kind = teardown
     -- The identity of the client whose call wrote the request, written by the
-    -- module from the call (caller()), never by the client. A board serves
-    -- only rows its own owner requested (feeds.allium:
-    -- ServeFeedRefreshRequest, ServeFeedTeardownRequest).
+    -- module from the call (caller()), never by the client. A stamp nothing
+    -- compares (D11).
     requested_by: core/UserIdentity
     state: FeedRequestState
     requested_at: Timestamp
@@ -784,8 +753,6 @@ rule RequestDispatch {
     -- (GivingUpTheLaunchCancelsTheDispatch), and a second one beside it
     -- would race it.
     requires: not DispatchRequests.any(r => r.task = task and r.is_open)
-    -- D11: only the requester's own owner may name it.
-    requires: requester.owner != null and requester.owner = caller()
     -- epic_chain is history only (DispatchRequestOrigin).
     requires: origin != epic_chain
     -- schedules.allium: FireDueTask, checked by the store's clock. A
@@ -872,8 +839,6 @@ rule HostClaimsDispatch {
 
     requires: request.host = core/local_host()
     requires: request.state = requested
-    -- D11: the claim names this host, so only its owner may send it.
-    requires: request.host.owner != null and request.host.owner = caller()
 
     ensures: request.state = provisioning
     ensures: request.claimed_at = now
@@ -905,8 +870,6 @@ rule HostReportsDispatched {
 
     requires: reporter = request.host
     requires: request.state = provisioning
-    -- D11.
-    requires: reporter.owner != null and reporter.owner = caller()
     -- A dispatched report names the worktree it made; an empty one is refused.
     requires: worktree != ""
     -- D4: a dispatched report is too late once the row's deadline has
@@ -1030,12 +993,10 @@ rule HandMoveReleasesAWindowTheBoardDidNotSee {
     -- keeps a worked-on task, feeds.allium: KeepWorkedOnFeedTask), or null
     -- for a patch_task call, which names none.
     let teardown_host = if task.host != null: task.host else: caller_host()
-    let may_tear_down = teardown_host != null
-        and teardown_host.owner != null and teardown_host.owner = caller()
     let open = SessionRequests where task = task and is_open
 
     ensures:
-        if window != null and may_tear_down:
+        if window != null and teardown_host != null:
             -- Failed before the close row is written, so
             -- OneOpenSessionRequestPerTask holds throughout.
             for request in open:
@@ -1076,9 +1037,8 @@ rule HandMoveReleasesAWindowTheBoardDidNotSee {
         -- windowless one UpdateTaskDoneWritesACloseRow would write: its host
         -- also runs ClosePrOnDone, so the task gets one close row, not two.
         --
-        -- WHEN NO HOST IS KNOWN OR OWNED BY THE CALLER (patch_task from a
-        -- caller that names no host, on a task with none; a teammate's
-        -- machine) there is no row and the window is left, on the task, to
+        -- WHEN NO HOST IS KNOWN (patch_task from a caller that names no host,
+        -- on a task with none) there is no row and the window is left, on the task, to
         -- its own machine: clearing it with no kill would orphan it.
         --
         -- In the same transaction as the status write, after it and before
@@ -1093,8 +1053,6 @@ rule HostRepeatsDispatchedReport {
     requires: request.state = dispatched
     requires: request.worktree = worktree
     requires: request.tmux_window = tmux_window
-    -- D11.
-    requires: reporter.owner != null and reporter.owner = caller()
 
     @guidance
         -- Idempotence of HostReportsDispatched: the same report on a row it
@@ -1112,8 +1070,6 @@ rule HostReportsDispatchFailed {
 
     requires: reporter = request.host
     requires: request.state = provisioning
-    -- D11.
-    requires: reporter.owner != null and reporter.owner = caller()
 
     ensures: request.state = failed
     ensures: request.finished_at = now
@@ -1163,8 +1119,6 @@ rule DispatchRequestTimesOut {
 rule HostRestartFailsInterrupted {
     when: sync/StoreReachedAtStartup(_)
 
-    -- D11: the sweep names this host, so only its owner may run it.
-    requires: core/local_host().owner != null and core/local_host().owner = caller()
 
     for request in DispatchRequests where host = core/local_host() and state = provisioning:
         ensures: DispatchProvisioningFailed(
@@ -1291,8 +1245,6 @@ rule RequestWrapUp {
     -- host, and only that host may ask (the MCP endpoint an agent reaches is
     -- its own machine's board).
     requires: task.host = host
-    -- D11 (W11): only the host's own owner may name it.
-    requires: host.owner != null and host.owner = caller()
     -- W1: at most one open session request per task, of any kind.
     requires: not SessionRequests.any(r => r.task = task and r.is_open)
 
@@ -1350,8 +1302,6 @@ rule HostClaimsSessionRequest {
 
     requires: request.host = core/local_host()
     requires: request.state = requested
-    -- D11 (W11): the claim names this host, so only its owner may send it.
-    requires: request.host.owner != null and request.host.owner = caller()
     -- The host enforces the deadline (W7), so a row past it is not started:
     -- the claim is refused, and the backstop fails the row.
     requires: now < request.deadline
@@ -1394,8 +1344,6 @@ rule HostReportsSessionRequestDone {
 
     requires: reporter = request.host
     requires: request.state = running
-    -- D11 (W11).
-    requires: reporter.owner != null and reporter.owner = caller()
     -- As D4: a rebase reported done after the row's deadline, by the module's
     -- clock, is too late, and issues no token. A teardown (an exit_session
     -- or close row) is not held to it: the close stands whatever the
@@ -1431,8 +1379,6 @@ rule HostRepeatsSessionRequestDone {
     -- Only a row this host claimed and reported; a wrap_up row written done
     -- had no report to repeat.
     requires: request.claimed_at != null
-    -- D11 (W11).
-    requires: reporter.owner != null and reporter.owner = caller()
 
     @guidance
         -- Idempotence of HostReportsSessionRequestDone: accepted with no
@@ -1445,8 +1391,6 @@ rule HostReportsSessionRequestFailed {
 
     requires: reporter = request.host
     requires: request.state = running
-    -- D11 (W11).
-    requires: reporter.owner != null and reporter.owner = caller()
     -- Only a rebase can conflict.
     requires: conflict implies request.kind = wrap_up
 
@@ -1497,9 +1441,6 @@ rule RequestExitSession {
     requires: current_agent(task).tmux_window != null
     -- is_blank(s) is a black box: s holds only whitespace, or nothing.
     requires: action = pr implies (pr_url != null and not is_blank(pr_url))
-    -- D11 (W11): the row names the task's host, whose board tears the window
-    -- down, so only that host's owner may ask.
-    requires: task.host != null and task.host.owner != null and task.host.owner = caller()
     -- W1: at most one open session request per task. A wrap_up rebase row still
     -- running for this task (a second session_wrap-up the agent started) holds it.
     requires: not SessionRequests.any(r => r.task = task and r.is_open)
@@ -1586,8 +1527,6 @@ rule SessionRequestTimesOut {
 rule HostRestartFailsInterruptedSessionRequests {
     when: sync/StoreReachedAtStartup(_)
 
-    -- D11 (W11): the sweep names this host, so only its owner may run it.
-    requires: core/local_host().owner != null and core/local_host().owner = caller()
 
     for request in SessionRequests where host = core/local_host() and state = running:
         ensures: SessionRequestFailed(
@@ -1774,8 +1713,6 @@ rule FeedRequestRowsArePruned {
 rule RequestFeedRefresh {
     when: FeedRefreshRequested(epic, host)
 
-    -- host is the asking board's own host, which the caller must act for.
-    requires: host.owner != null and host.owner = caller()
     requires: epic.feed_command != null
     let owner = core/PollOwner{scope: epic, scope_id: epic.id}
     -- No owner yet: refused ("no poll owner yet"). The asking board then
@@ -1783,9 +1720,6 @@ rule RequestFeedRefresh {
     requires: exists owner
     -- The owner runs its own refresh; it never asks itself.
     requires: owner.host != host
-    -- Only the same person's machine may be asked: a refresh runs that
-    -- person's feed command on that person's host.
-    requires: owner.host.owner != null and owner.host.owner = caller()
 
     let already_requested = FeedRequests.any(r =>
         r.kind = refresh and r.epic = epic and r.host = owner.host
@@ -1810,8 +1744,7 @@ rule RequestFeedRefresh {
         --
         -- IDEMPOTENT while the row waits. A refresh row for the epic on the
         -- owner's host is still requested: nothing is written and the call
-        -- succeeds, so a second "r" (from this host or another of the same
-        -- person's) adds nothing the owner's next cycle would not already
+        -- succeeds, so a second "r" (from this host or another) adds nothing the owner's next cycle would not already
         -- cover (OneRequestedRefreshRequestPerEpic). Once the owner has
         -- claimed that row it read the feed before this ask, so the ask
         -- writes a new row of its own.
@@ -1826,7 +1759,6 @@ rule HostClaimsFeedRequest {
     when: FeedRequestDelivered(request, host)
 
     requires: request.host = host
-    requires: host.owner != null and host.owner = caller()
     -- requested, or running: a running row was left by a board that died
     -- mid-serve, and both kinds of work are idempotent, so it is served
     -- again rather than failed. But only once config.feed_request_reclaim_grace
@@ -1874,7 +1806,6 @@ rule HostReportsFeedRequestDone {
 
     requires: reporter = request.host
     requires: request.state = running
-    requires: reporter.owner != null and reporter.owner = caller()
 
     ensures: request.state = done
     ensures: request.finished_at = now
@@ -1889,7 +1820,6 @@ rule HostReportsFeedRequestFailed {
 
     requires: reporter = request.host
     requires: request.state = running
-    requires: reporter.owner != null and reporter.owner = caller()
 
     ensures: request.state = failed
     ensures: request.finished_at = now
@@ -1911,9 +1841,6 @@ rule StaleDeleteRequestsTeardownOnTheHoldingHost {
     requires: task.host != null
     requires: task.host != ingest_host
     requires: task.worktree != null or current_agent(task).tmux_window != null
-    -- A board serves only rows its own owner requested, so a row for a host
-    -- of ANOTHER person would stay open for ever: none is written.
-    requires: task.host.owner = caller()
 
     ensures: PruneFeedRequestRows(at: now)
     ensures:
@@ -1942,20 +1869,12 @@ rule StaleDeleteRequestsTeardownOnTheHoldingHost {
         -- that board tears it down in the cycle, before notifying
         -- (NoDoubleTeardown). A task with no host was never dispatched and
         -- has nothing to tear down. A task that held neither a worktree nor a
-        -- window owes nothing. A task held by a host of another person than
-        -- the caller gets none either (KNOWN GAP: a task another person
-        -- dispatched under this feed and the setter's ingest then removes
-        -- leaves that person's worktree and window behind).
+        -- window owes nothing.
         --
         -- THE WINDOW is the current agent's, read BEFORE the delete: the task
         -- row's own window column is always blank (agents.allium: the session
         -- facts live on the agent), and the delete removes the agent rows.
         -- A task holding a window but no worktree owes a row too.
-        --
-        -- NOBODY AIMS THE ROW. The snapshot is taken from the task's host,
-        -- repo_path and worktree columns, so PatchTaskNeverAimsAnotherHostsTeardown
-        -- lets a patch change those only from the owner of the host holding
-        -- the task.
         --
         -- Writing the row first sweeps the finished feed_requests rows
         -- (FeedRequestRowsArePruned), as RequestFeedRefresh does.
@@ -1976,8 +1895,7 @@ rule RequestCloseTask {
     -- writing nothing. The
     -- request-shape checks (status the only field; a dispatched agent never
     -- closes its own task) are the tool's, made before this call. No host
-    -- check guards the close itself: D11 governs only whether the teardown
-    -- row is written (X1).
+    -- check guards the close.
 
     let was_running = task.status = running
     let was_already_done = task.status = done
@@ -1991,9 +1909,6 @@ rule RequestCloseTask {
     -- hand).
     let teardown_host = if task.host != null: task.host else: host
     let needs_teardown = window != null or has_pr_url
-    -- D11: a row naming a host makes that host's board act, so only its
-    -- owner may write one.
-    let may_tear_down = teardown_host.owner != null and teardown_host.owner = caller()
     let open = SessionRequests where task = task and is_open
 
     -- A stuck wrap_up row must not block closing (X1). Failed before the close
@@ -2025,7 +1940,7 @@ rule RequestCloseTask {
     ensures: TaskClosed(task: task)
 
     ensures:
-        if needs_teardown and may_tear_down:
+        if needs_teardown:
             SessionRequest.created(
                 task: task,
                 kind: close,
@@ -2058,19 +1973,13 @@ rule RequestCloseTask {
         -- therefore still writes one, and its host's gh pr close meets a PR
         -- already merged or closed, which logs quietly. The module schedules
         -- the row's teardown timer here (W7, config.exit_session_teardown_timeout).
-        -- When the teardown host is not the caller's own (a teammate's
-        -- machine, a host with no owner, or one not registered at all) there
-        -- is no row, and the close is not refused for it: the task closes
-        -- and the window, if any, is left to its own machine.
         --
         -- FAILING AN OPEN ROW. A wrap_up rebase row still running for the task
         -- is failed "task closed"; its host's later report is refused, as for
         -- any failed row. An exit_session or close row still open (an earlier
         -- close whose teardown has not landed) is failed the same way, and
         -- its host kills the window it names (pr-workflow.allium:
-        -- KillWindowOfFailedExitSession). The failure is not D11-checked:
-        -- the row may name a teammate's machine, and it is the close, not a
-        -- request for host work, that fails it. An open DISPATCH request is
+        -- KillWindowOfFailedExitSession). An open DISPATCH request is
         -- failed too (CloseFailsOpenRequests below).
         --
         -- The tool waits for nothing: its reply does not depend on the close
@@ -2106,9 +2015,6 @@ rule CloseFailsOpenRequests {
         -- write into done (GivingUpTheLaunchCancelsTheDispatch). The host
         -- tears down what it made (dispatch.allium: DispatchRequestServing, "A
         -- row that fails under this host").
-        --
-        -- Not D11-checked, as for the session row: the row may name a
-        -- teammate's machine, and it is the close that fails it.
 }
 
 rule UpdateTaskDoneWritesACloseRow {
@@ -2131,16 +2037,15 @@ rule UpdateTaskDoneWritesACloseRow {
     -- ClosePrOnDone): the PR is upstream state, not this task's.
     let has_pr_url = after.url != null and after.url.url_type = pr and after.external_id = null
     let teardown_host = if after.host != null: after.host else: host
-    let may_tear_down = teardown_host.owner != null and teardown_host.owner = caller()
     -- A window still held after the patch is released by
     -- HandMoveReleasesAWindowTheBoardDidNotSee, whose close row stands in
-    -- for this one (same host, same owner check), so the task gets one row.
+    -- for this one (same host), so the task gets one row.
     let holds_window_after_patch = after.current_window != null
 
     let open = SessionRequests where task = task and is_open
 
     ensures:
-        if not was_already_done and patch.status = done and has_pr_url and may_tear_down
+        if not was_already_done and patch.status = done and has_pr_url
             and not holds_window_after_patch:
             -- Failed before the close row is written, so
             -- OneOpenSessionRequestPerTask holds throughout.
@@ -2178,9 +2083,7 @@ rule UpdateTaskDoneWritesACloseRow {
         --
         -- SERVED LIKE ANY CLOSE ROW. The host runs gh pr close best effort
         -- (pr-workflow.allium: ExitSessionTeardown), reading the task when it
-        -- serves the row and closing only if it is still done. D11 applies as
-        -- in RequestCloseTask: a teammate's host, a host with no owner or an
-        -- unregistered one gets no row, and the task still goes Done. An open
+        -- serves the row and closing only if it is still done. An open
         -- session request on the task is failed "task closed" only when the
         -- row is written, unlike RequestCloseTask, which fails it whatever.
         -- patch_task writes no row: it
@@ -2190,16 +2093,9 @@ rule UpdateTaskDoneWritesACloseRow {
 
 -- == Host-scoped setting writes ==
 
--- D11 holds for every reducer that takes a caller-supplied host: the host it
--- names must be registered with an owner equal to caller(). The setting writes
--- are checked here; the other host-checking reducers are listed under D11.
-
 rule SaveSettingForHost {
     when: settings/SettingSaved(host, key, value)
 
-    -- D11: a host's settings are written only by its owner. A setting
-    -- can name a script path the host's board runs (the feed commands).
-    requires: host.owner != null and host.owner = caller()
 
     -- The four identity/credential keys are never settings (settings.allium
     -- Excludes): the store refuses them, not only the board.
@@ -2223,22 +2119,17 @@ rule SaveSettingForHost {
 rule ClearSettingForHost {
     when: settings/SettingCleared(host, key)
 
-    -- D11: as SaveSettingForHost. An unowned or unregistered host is
-    -- refused even when the key was never set.
-    requires: host.owner != null and host.owner = caller()
 
     ensures: not exists core/Setting{host: host, key: key}
 
     @guidance
-        -- clear_setting. A key that was never set is a no-op for an owner,
-        -- not a refusal (settings.allium: ClearSetting).
+        -- clear_setting. A key that was never set is a no-op, not a
+        -- refusal (settings.allium: ClearSetting).
 }
 
 rule SetManagedFeedSettingsForHost {
     when: settings/ManagedFeedSettingsWritten(host, writes)
 
-    -- D11: as SaveSettingForHost.
-    requires: host.owner != null and host.owner = caller()
     -- Every write is judged before any lands: a managed-feed key, named
     -- once, and an interval that is a whole number.
     requires: writes.all(w => w.key in settings/config.managed_feed_setting_keys)
@@ -2383,7 +2274,7 @@ invariant CloseRowsCarryNoToken {
 ------------------------------------------------------------
 
 -- The module's request-row reducers. Any store client may call them; each
--- rule above decides from caller() whether the call stands (D11, W11). The
+-- rule above decides whether the call stands. The
 -- writers are the board's launch paths and the MCP tools
 -- (request_dispatch, request_wrap_up, request_exit_session, close_task,
 -- request_feed_refresh); the reporters are the host whose board the row

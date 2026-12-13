@@ -63,31 +63,9 @@ async fn child_epic(caller: &MemoryReducerCaller, parent: EpicId) -> EpicId {
     caller.create_epic(child).await.unwrap()
 }
 
+/// feeds.allium FeedCommandAuthority: an unfollow releases no claim.
 #[tokio::test]
-async fn unfollow_releases_a_claim_held_by_the_unfollowers_host() {
-    let (caller, rows) = alices_caller();
-    caller
-        .register_host("laptop".into(), "l".into(), "alice".into())
-        .await
-        .unwrap();
-    let epic = caller.create_epic(blank_epic()).await.unwrap();
-    caller
-        .subscribe_to_epic("alice".into(), epic)
-        .await
-        .unwrap();
-    caller
-        .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
-        .await
-        .unwrap();
-    caller
-        .unsubscribe_from_epic("alice".into(), epic)
-        .await
-        .unwrap();
-    assert!(rows.poll_owner(PollScopeId::Epic(epic)).is_none());
-}
-
-#[tokio::test]
-async fn unfollow_releases_claims_across_the_subtree_and_every_owned_host() {
+async fn unfollow_releases_no_claim_across_the_subtree() {
     let (caller, rows) = alices_caller();
     for host in ["laptop", "desktop"] {
         caller
@@ -113,15 +91,14 @@ async fn unfollow_releases_claims_across_the_subtree_and_every_owned_host() {
         .unsubscribe_from_epic("alice".into(), root)
         .await
         .unwrap();
-    assert!(rows.poll_owner(PollScopeId::Epic(root)).is_none());
-    assert!(rows.poll_owner(PollScopeId::Epic(sub)).is_none());
+    assert!(rows.poll_owner(PollScopeId::Epic(root)).is_some());
+    assert!(rows.poll_owner(PollScopeId::Epic(sub)).is_some());
 }
 
 #[tokio::test]
 async fn unfollow_keeps_another_persons_claim() {
     let (caller, rows) = caller();
-    // Bob's machine, registered by Bob, and the claim is Bob's own call: only
-    // a host's owner may claim for it (D11).
+    // Bob's machine, registered by Bob, and the claim is Bob's own call.
     let caller = caller
         .with_sender("bob")
         .with_registered_host("bobs", "bob");
@@ -309,11 +286,10 @@ async fn try_record_stop_flips_immediately_with_no_live_subagents() {
     );
 }
 
-/// Every hook write carries Stop's host check (module twin:
-/// `require_acting_for_task_host`): a viewer who is not the owner of the
-/// task's host is refused, and nothing changes.
+/// store-split.allium D11: no hook write compares the caller with the owner
+/// of the task's host, so a caller who does not own it is answered.
 #[tokio::test]
-async fn every_hook_write_refuses_a_caller_who_does_not_own_the_tasks_host() {
+async fn every_hook_write_answers_a_caller_who_does_not_own_the_tasks_host() {
     let (caller, rows) = caller();
     let bob = caller
         .with_sender("bob")
@@ -372,24 +348,20 @@ async fn every_hook_write_refuses_a_caller_who_does_not_own_the_tasks_host() {
                 .unwrap(),
         ),
     ] {
-        assert!(!outcome.won(), "{reducer} must refuse alice");
+        assert!(outcome.won(), "{reducer} must answer alice");
     }
-    assert!(alice
+    alice
         .subagent_start(id, "agent-b".into(), "session-1".into(), later)
         .await
-        .is_err());
-    assert!(alice
-        .subagent_stop(id, "agent-a".into(), "session-1".into())
+        .unwrap();
+    alice
+        .subagent_stop(id, "agent-b".into(), "session-1".into())
         .await
-        .is_err());
+        .unwrap();
 
     let after = rows.task(id).unwrap();
-    assert!(after.stop_pending, "alice did not void the deferred Stop");
-    assert_eq!(after.live_subagents, 1, "alice neither counted nor drained");
-    assert_eq!(after.status, before.status);
-    assert_eq!(after.sub_status, before.sub_status);
-    assert_eq!(after.last_pre_tool_use_at, before.last_pre_tool_use_at);
-    assert_eq!(after.last_notification_at, before.last_notification_at);
+    assert!(!after.stop_pending, "alice voided the deferred Stop");
+    assert_ne!(after.last_pre_tool_use_at, before.last_pre_tool_use_at);
 }
 
 // -- Agent session state: hooks -----------------------------------------------
@@ -737,10 +709,10 @@ async fn register_host_refuses_an_empty_id() {
     assert!(!outcome.won());
 }
 
-/// `patch_task` that releases a held window carries the detach's host check
-/// (module twin: `check_window_release`): a foreign board cannot null it.
+/// store-split.allium D11: a `patch_task` that releases a held window
+/// compares no caller with the host's owner, so another board may null it.
 #[tokio::test]
-async fn a_foreign_board_cannot_release_the_window_by_patching_the_row() {
+async fn another_board_may_release_the_window_by_patching_the_row() {
     let (caller, rows) = caller();
     let bob = caller
         .with_sender("bob")
@@ -768,13 +740,7 @@ async fn a_foreign_board_cannot_release_the_window_by_patching_the_row() {
         .unwrap()
         .won());
     let alice = bob.as_user("alice");
-    assert!(!alice
-        .patch_task(id, window(""), "operator".to_string())
-        .await
-        .unwrap()
-        .won());
-    assert!(rows.task(id).unwrap().tmux_window.is_some());
-    assert!(bob
+    assert!(alice
         .patch_task(id, window(""), "operator".to_string())
         .await
         .unwrap()

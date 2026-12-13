@@ -25,13 +25,12 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_pr_status(
         &self,
         task: TaskId,
-        host: String,
+        _host: String,
         state: String,
         review_decision: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
             let mut tables = self.lock();
-            self.acting_for(&tables, &host)?;
             module::validate_pr_status_report(&state, &review_decision)?;
             let Some(row) = tables.tasks.get(&task.0).cloned() else {
                 return Ok(());
@@ -72,12 +71,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_report_pr_unreadable(
         &self,
         task: TaskId,
-        host: String,
+        _host: String,
         _reason: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
             let mut tables = self.lock();
-            self.acting_for(&tables, &host)?;
             let Some(row) = tables.tasks.get(&task.0).cloned() else {
                 return Ok(());
             };

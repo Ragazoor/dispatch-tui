@@ -135,10 +135,10 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             async move { create_task_both(real, mem, rows_real, rows_mem, row).await }
         };
 
-        // -- D11: both sides refuse a host the caller does not own ----------------
+        // -- D11: any caller may name a host ----------------------------------
         // host-a is this connection's own; their-host never got a row, because
-        // a NEW host may not be registered ownerless, so nobody may act for it.
-        // (Naming another identity as owner is itself refused:
+        // a NEW host may not be registered ownerless. A request may still name
+        // it. (Naming another identity as owner is refused:
         // `core.allium: LocalHostOwnerIsWrittenOnce`, checked below.)
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
@@ -176,7 +176,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         );
         let theirs = create(mine("")).await;
         wait_for!(rows_real.task(theirs).is_some());
-        both_refuse(
+        let (r_theirs, m_theirs) = (
             real.request_dispatch(
                 theirs,
                 "their-host".into(),
@@ -195,6 +195,10 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             )
             .await
             .unwrap(),
+        );
+        assert!(
+            r_theirs.won() && m_theirs.won(),
+            "{r_theirs:?} / {m_theirs:?}"
         );
 
         // -- RequestDispatch: claim + row, derived mode --------------------------

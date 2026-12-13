@@ -529,56 +529,20 @@ async fn a_claim_that_could_not_be_sent_is_retried_on_the_next_reload() {
     );
 }
 
-/// A board whose identity has not settled serves nothing yet — and forgets
-/// nothing: once it settles, the row it held back is served.
+/// store-split.allium D11: a row naming this host is served whoever requested
+/// it.
 #[tokio::test]
-async fn a_row_held_back_for_an_unsettled_identity_is_served_once_it_settles() {
-    let identity = Arc::new(SettledIdentity::default());
+async fn the_host_serves_a_row_another_identity_requested() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
-    let r = rig_with_identity(runner, identity.clone()).await;
-    seed_requested_row(&r.rows, 77, "test-user");
-
-    assert!(
-        r.rt.serve_dispatch_requests().await.is_empty(),
-        "no settled identity, nothing served"
-    );
-
-    identity.settle("test-user");
-    let served = r.rt.serve_dispatch_requests().await;
-    assert_eq!(
-        served.len(),
-        1,
-        "the held-back row is served once it settles"
-    );
-    for handle in served {
-        handle.await.unwrap();
-    }
-}
-
-/// D11's second line (`dispatch.allium: ProvisionDispatch`): a row naming
-/// this host that its owner did not request is ignored — not claimed, not
-/// provisioned — whatever let it in.
-#[tokio::test]
-async fn the_host_ignores_a_row_its_owner_did_not_request() {
-    let runner = Arc::new(MockProcessRunner::new(vec![]));
-    let r = rig(runner.clone()).await;
+    let r = rig(runner).await;
     seed_requested_row(&r.rows, 99, "beef");
 
     let served = r.rt.serve_dispatch_requests().await;
 
-    assert!(
-        served.is_empty(),
-        "a foreign requester's row must not be served"
-    );
-    assert!(runner.recorded_calls().is_empty());
-    assert_eq!(
-        r.db.dispatch_request(DispatchRequestId(99))
-            .await
-            .unwrap()
-            .unwrap()
-            .state,
-        DispatchRequestState::Requested
-    );
+    assert_eq!(served.len(), 1);
+    for handle in served {
+        handle.await.unwrap();
+    }
 }
 
 /// `HostRestartFailsInterrupted` then D5 catch-up: at startup the board first

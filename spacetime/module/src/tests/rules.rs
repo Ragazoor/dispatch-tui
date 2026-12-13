@@ -365,7 +365,6 @@ fn root_uniqueness_ignores_the_dead_workspace_column() {
 /// the new value re-runs the migration.
 #[test]
 fn migration_gate_versions_never_move() {
-    assert_eq!(FEED_SETTER_CLAIMS_RULES_VERSION, 37);
     assert_eq!(REPO_PATH_VERIFY_RULES_VERSION, 43);
     assert_eq!(SUB_STATUS_FIT_RULES_VERSION, 51);
     assert_eq!(TASK_CHANGES_TRIM_RULES_VERSION, 87);

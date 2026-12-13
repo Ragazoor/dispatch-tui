@@ -314,11 +314,6 @@ impl MemoryReducerCaller {
         tables
             .check_epic_exists("task", row.epic_id)
             .map_err(StoreRefusal)?;
-        // The module's `check_new_task_aim`.
-        module::check_new_task_aim(&row, &self.sender, |host| {
-            tables.hosts.get(host).map(|h| h.owner.clone())
-        })
-        .map_err(StoreRefusal)?;
         // Before routing, which can create a repo sub-epic: the module rolls
         // that back with a refused write, and this double has no rollback.
         Self::validate_task_write(&tables, &row, &self.now()).map_err(StoreRefusal)?;
@@ -388,14 +383,8 @@ impl MemoryReducerCaller {
         if let Err(why) = module::check_task_patch(&row, &patch) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        if let Err(why) = self.check_task_aim(tables, &row, &patch) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let agent = module::current_agent(&self.agent_store(tables), id.0);
         if let Err(why) = module::check_session_patch(agent.is_some(), &patch) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        if let Err(why) = self.check_window_release(tables, &row, agent.as_ref(), &patch) {
             return Ok(ReducerOutcome::Refused(why));
         }
         if let Err(why) =
@@ -530,7 +519,6 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         {
-            let scope = self.scope();
             let mut tables = self.lock();
             let Some(row) = tables.tasks.get(&id.0).cloned() else {
                 return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
@@ -551,7 +539,6 @@ impl MemoryReducerCaller {
             if let Some(bookmarked) = bookmarked {
                 if let Err(why) = Self::check_bookmark_write(
                     &tables,
-                    &scope,
                     &subscriber,
                     id.0,
                     bookmarked,
@@ -588,35 +575,6 @@ impl MemoryReducerCaller {
         Ok(written)
     }
 
-    /// Mirrors the module's `check_task_aim` call in `patch_task_row`.
-    fn check_task_aim(
-        &self,
-        tables: &Tables,
-        row: &module::Task,
-        patch: &module::TaskPatch,
-    ) -> Result<(), String> {
-        module::check_task_aim(row, patch, &self.sender, |host| {
-            tables.hosts.get(host).map(|h| h.owner.clone())
-        })
-    }
-
-    /// Mirrors the module's `check_window_release` call in `patch_task_row`.
-    fn check_window_release(
-        &self,
-        tables: &Tables,
-        row: &module::Task,
-        agent: Option<&module::Agent>,
-        patch: &module::TaskPatch,
-    ) -> Result<(), String> {
-        module::check_window_release(
-            agent.is_some_and(|a| !a.tmux_window.is_empty()),
-            &row.host,
-            tables.hosts.get(&row.host),
-            &self.sender,
-            patch,
-        )
-    }
-
     /// The refusals `apply_patch_task` can make, read off a copy of `row`:
     /// the same checks in the same order, with no write.
     fn check_patch_would_apply(
@@ -628,10 +586,8 @@ impl MemoryReducerCaller {
         actor: &str,
     ) -> Result<module::Task, String> {
         module::check_task_patch(&row, &patch)?;
-        self.check_task_aim(tables, &row, &patch)?;
         let agent = module::current_agent(&self.agent_store(tables), id.0);
         module::check_session_patch(agent.is_some(), &patch)?;
-        self.check_window_release(tables, &row, agent.as_ref(), &patch)?;
         module::check_orchestrator_move(&*tables, actor, &row, patch.status.as_deref())?;
         let prior_status = row.status.clone();
         let schedule = patch.schedule.clone();
@@ -822,15 +778,6 @@ impl MemoryReducerCaller {
             if let Err(why) = self.switch_off_on_reparent(&mut tables, id, child_of) {
                 return Ok(ReducerOutcome::Refused(why));
             }
-        }
-        if command_changed {
-            // Only the setter's own host may run the command now.
-            let setter = self.sender.clone();
-            self.release_poll_claims(
-                &mut tables,
-                &std::collections::HashSet::from([id]),
-                |owner| owner != setter,
-            );
         }
 
         // The parent chain, never the epic itself (the module's

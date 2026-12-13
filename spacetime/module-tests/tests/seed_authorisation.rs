@@ -132,43 +132,12 @@ fn init_records_the_first_publisher_only() {
 // ---- V7: the module stamps who a write is for; it does not take the client's word.
 
 #[test]
-fn a_board_cannot_subscribe_someone_else_to_an_epic() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    store.enrol("bob");
-    let err = store
-        .call("alice", |ctx| {
-            subscribe_to_epic(ctx, identity_of("bob"), epic)
-        })
-        .expect_err("alice may not name bob");
-    assert!(err.contains("own identity"), "{err}");
-    assert!(store.db().subscriptions().iter().next().is_none());
-    store
-        .call("alice", |ctx| {
-            subscribe_to_epic(ctx, identity_of("alice"), epic)
-        })
-        .expect("her own subscription");
-}
-
-#[test]
 fn the_store_itself_may_subscribe_anyone() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     store
         .call_as_scheduler(|ctx| subscribe_to_epic(ctx, identity_of("bob"), epic))
         .expect("operator");
-}
-
-#[test]
-fn a_board_cannot_clear_someone_elses_unseen_marks() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    store.enrol("bob");
-    let task = store.create_signalled("alice", epic_task("t", epic, "backlog"));
-    let err = store
-        .call("alice", |ctx| mark_task_seen(ctx, identity_of("bob"), task))
-        .expect_err("alice may not name bob");
-    assert!(err.contains("own identity"), "{err}");
 }
 
 #[test]

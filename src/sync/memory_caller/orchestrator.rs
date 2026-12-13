@@ -18,9 +18,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let seed = self.clock.now().timestamp_micros() as u64;
         match module::check_ensure_orchestrator(&*tables, epic.0, &host, seed) {
             Ok(Some(row)) => {
@@ -40,9 +37,6 @@ impl MemoryReducerCaller {
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_start_orchestrator_session(&*tables, id, &host) {
             Ok(row) => {
                 self.insert_log_entry(
@@ -67,9 +61,6 @@ impl MemoryReducerCaller {
         died: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_end_orchestrator_session(&*tables, id, &host, died) {
             Ok(row) => {
                 self.insert_log_entry(
@@ -89,9 +80,6 @@ impl MemoryReducerCaller {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        if let Err(why) = self.acting_for(&tables, &row.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let row = match module::check_orchestrator_turn(row) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
@@ -110,9 +98,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_restart_orchestrator(&*tables, id, &host) {
             Ok(row) => {
                 self.write_orchestrator(&mut tables, row);

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 use crate::board_event::BoardEvent;
-use crate::models::{decide_feed_poll_action, host_runs_feed_of, PollAction};
+use crate::models::{decide_poll_action, PollAction};
 use crate::models::{Epic, EpicId, MIN_FEED_INTERVAL_SECS};
 use crate::process::ProcessRunner;
 use crate::store::{RemovedFeedTask, TaskStore};
@@ -266,18 +266,6 @@ pub(crate) async fn claim_epic_poll(
     won
 }
 
-/// `feeds.allium: FeedCommandRunsOnSettersHost`: whether the host `host_id`
-/// may run `epic`'s feed command, for the auto-poll and the manual refresh
-/// alike. True only when the host's owner is the person who set the command.
-pub(crate) async fn host_may_run_feed(
-    board_reads: &dyn crate::store::BoardReads,
-    host_id: &str,
-    epic: &crate::models::Epic,
-) -> bool {
-    let owner = board_reads.host_owner(host_id).await;
-    host_runs_feed_of(owner.as_deref(), epic.feed_setter.as_deref())
-}
-
 impl FeedRunner {
     pub fn new(
         db: Arc<dyn TaskStore>,
@@ -432,12 +420,7 @@ impl FeedRunner {
         if rows.iter().all(|r| !r.state.is_open()) {
             return;
         }
-        let Some(owner) = self.db.own_identity().await else {
-            // Held back, not acted on: the next tick after the identity
-            // settles hands them out.
-            return;
-        };
-        let work = requests::rows_to_serve(rows, &self.host_id, &owner, &self.served_requests);
+        let work = requests::rows_to_serve(rows, &self.host_id, &self.served_requests);
         let (refreshes, teardowns): (Vec<_>, Vec<_>) = work
             .into_iter()
             .partition(|r| r.kind == crate::models::FeedRequestKind::Refresh);
@@ -458,8 +441,8 @@ impl FeedRunner {
         }
     }
 
-    /// Serve one refresh row: claim it, re-check that this host may run the
-    /// epic's command, run the one cycle through the shared guard and report.
+    /// Serve one refresh row: claim it, re-check that this host owns the poll,
+    /// run the one cycle through the shared guard and report.
     /// A cycle already in flight satisfies the request (`Busy` is done).
     fn spawn_refresh_request(&mut self, row: crate::models::FeedRequest) {
         let Some(epic_id) = row.epic_id else {
@@ -488,13 +471,6 @@ impl FeedRunner {
                     return;
                 }
             };
-            if !host_may_run_feed(&*board_reads, &host_id, &epic).await {
-                let reported = db
-                    .report_feed_request_failed(row.id, "this host's owner did not set the command")
-                    .await;
-                report_outcome(&served, row.id, reported);
-                return;
-            }
             // Only the poll owner reconciles: if the poll moved after the
             // request was written, this host stands down.
             let owner = board_reads
@@ -509,7 +485,6 @@ impl FeedRunner {
             }
             let cycle = cycle::FeedCycle {
                 db: Arc::clone(&db),
-                board_reads: Arc::clone(&board_reads),
                 runner,
                 guard,
                 epic_id,
@@ -583,10 +558,7 @@ impl FeedRunner {
             .board_reads
             .poll_owner(crate::models::PollScopeId::Epic(epic.id))
             .await;
-        // `FeedCommandRunsOnSettersHost` comes first: a host whose owner did
-        // not set the command neither claims nor runs it.
-        let runs_here = host_may_run_feed(&*self.board_reads, &self.host_id, epic).await;
-        match decide_feed_poll_action(owner.as_deref(), &self.host_id, runs_here) {
+        match decide_poll_action(owner.as_deref(), &self.host_id) {
             PollAction::Skip => None,
             // The claim is awaited by the spawned job, not here: `tick` must
             // not block on a network round-trip for one epic while others
@@ -610,7 +582,6 @@ impl FeedRunner {
     ) {
         let cycle = cycle::FeedCycle {
             db: self.db.clone(),
-            board_reads: Arc::clone(&self.board_reads),
             runner: self.runner.clone(),
             guard: Arc::clone(&self.guard),
             epic_id,

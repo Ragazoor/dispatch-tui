@@ -129,21 +129,6 @@ fn the_store_itself_may_name_the_owner_of_a_detached_task() {
 }
 
 #[test]
-fn unsubscribe_refuses_a_subscriber_that_is_not_the_caller() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    subscribe(&store, "bob", epic);
-
-    let err = store
-        .call("alice", |ctx| {
-            unsubscribe_from_epic(ctx, identity_of("bob"), epic)
-        })
-        .expect_err("Alice may not unfollow for Bob");
-    assert!(err.contains("caller"), "{err}");
-    assert!(follows(&store, "bob", epic));
-}
-
-#[test]
 fn unsubscribe_removes_the_callers_own_follow() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");

@@ -3,7 +3,7 @@ use super::*;
 // -- Repo configuration -----------------------------------------------------
 
 /// A caller owned by "alice", with three hosts she owns, plus one that is
-/// Bob's. Repo-path writes name a host and act only for its owner.
+/// Bob's. Repo-path writes name a host.
 fn repo_path_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     let (caller, rows) = caller();
     let caller = caller
@@ -58,47 +58,31 @@ async fn save_repo_path_refuses_an_empty_path() {
     assert!(matches!(outcome, ReducerOutcome::Refused(_)));
 }
 
+/// store-split.allium D11: a repo path write naming another person's host is
+/// applied.
 #[tokio::test]
-async fn repo_path_writes_refuse_a_host_the_sender_does_not_own() {
+async fn repo_path_writes_accept_a_host_another_person_owns() {
     let (caller, rows) = repo_path_caller();
-    save_path(&caller, "/repo", "a", "org/repo").await;
     caller.seed_repo_path("/bobs", "bobs", "org/bobs", "make");
-    caller.seed_repo_path("/legacy", "", "", "");
-    let before = rows.repo_paths_saved_by("bobs");
-    for host in ["bobs", "nowhere", ""] {
-        let outcomes = [
-            caller
-                .save_repo_path("/forged".into(), at(TEST_STAMP), host.into(), String::new())
-                .await
-                .unwrap(),
-            caller
-                .adopt_repo_path("/legacy".into(), host.into())
-                .await
-                .unwrap(),
-            caller
-                .delete_repo_path("/bobs".into(), host.into())
-                .await
-                .unwrap(),
-            caller
-                .set_verify_command("/bobs".into(), host.into(), "evil".into())
-                .await
-                .unwrap(),
-        ];
-        for outcome in outcomes {
-            assert!(
-                matches!(outcome, ReducerOutcome::Refused(_)),
-                "host {host:?} must be refused, got {outcome:?}"
-            );
-        }
-    }
-    assert_eq!(rows.repo_paths_saved_by("bobs"), before, "bob's row stays");
+    let save = caller
+        .save_repo_path(
+            "/forged".into(),
+            at(TEST_STAMP),
+            "bobs".into(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    let verify = caller
+        .set_verify_command("/bobs".into(), "bobs".into(), "cargo test".into())
+        .await
+        .unwrap();
+    assert!(save.won() && verify.won(), "{save:?} {verify:?}");
+    assert!(rows.repo_paths().contains(&"/forged".to_string()));
     assert_eq!(
         rows.verify_command("/bobs", "bobs").unwrap().as_deref(),
-        Some("make")
+        Some("cargo test")
     );
-    assert!(rows.repo_paths_saved_by("a").contains(&"/repo".to_string()));
-    assert!(!rows.repo_paths().contains(&"/forged".to_string()));
-    assert!(rows.repo_paths_unowned().contains(&"/legacy".to_string()));
 }
 
 /// `core.allium: VerifyCommandIsPerRepository`: a verify command reaches every
@@ -431,17 +415,15 @@ fn owning_caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
     (caller, rows)
 }
 
+/// store-split.allium D11: a setting write naming a host the sender does not
+/// own is applied.
 #[tokio::test]
-async fn setting_writes_refuse_a_host_the_sender_does_not_own() {
-    let (caller, rows) = owning_caller();
+async fn setting_writes_accept_a_host_the_sender_does_not_own() {
+    let (caller, _rows) = owning_caller();
     let caller = caller
         .with_registered_host("bobs", "bob")
         .with_registered_host("unowned", "");
-    caller
-        .save_setting("host-a".into(), "theme".into(), "dark".into())
-        .await
-        .unwrap();
-    for host in ["bobs", "unowned", "nowhere"] {
+    for host in ["bobs", "unowned"] {
         let save = caller
             .save_setting(host.into(), "theme".into(), "x".into())
             .await
@@ -450,9 +432,8 @@ async fn setting_writes_refuse_a_host_the_sender_does_not_own() {
             .clear_setting(host.into(), "theme".into())
             .await
             .unwrap();
-        assert!(!save.won() && !clear.won(), "{host} must be refused");
+        assert!(save.won() && clear.won(), "{host} must be answered");
     }
-    assert_eq!(rows.setting("theme").as_deref(), Some("dark"));
 }
 
 #[tokio::test]

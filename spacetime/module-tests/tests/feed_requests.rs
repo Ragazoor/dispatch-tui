@@ -167,31 +167,17 @@ fn a_stale_delete_writes_no_row_for_a_task_holding_nothing_or_held_by_no_host() 
     assert!(feed_rows(&store).is_empty());
 }
 
+/// store-split.allium D11: a stale delete writes the teardown row for a host
+/// another person owns.
 #[test]
-fn a_stale_delete_writes_no_row_for_a_host_of_another_person() {
+fn a_stale_delete_writes_a_row_for_a_host_of_another_person() {
     let (store, epic) = world();
     ingest(&store, epic, vec![item("a")], HOST_A);
     hold(&store, "a", "host-bob", "/wt/a", "win-a");
 
     ingest(&store, epic, vec![], HOST_A);
 
-    assert!(feed_rows(&store).is_empty());
-}
-
-#[test]
-fn an_ingest_from_a_host_the_caller_does_not_own_is_refused() {
-    let (store, epic) = world();
-    let refused = store.call("alice", |ctx| {
-        ingest_feed(
-            ctx,
-            epic,
-            vec![],
-            false,
-            "creator".into(),
-            "host-bob".into(),
-        )
-    });
-    assert!(refused.is_err());
+    assert_eq!(feed_rows(&store).len(), 1);
 }
 
 // -- Refresh rows -------------------------------------------------------------
@@ -235,16 +221,6 @@ fn a_refresh_is_refused_while_no_host_owns_the_epic() {
     let (store, epic) = world();
     let why = refresh(&store, "alice", epic, HOST_B).expect_err("no owner");
     assert!(why.contains("no poll owner"), "{why}");
-}
-
-#[test]
-fn a_refresh_may_not_be_asked_of_another_persons_host() {
-    let (store, epic) = world();
-    claim_owner(&store, epic, HOST_A);
-    // bob owns a host and may name it, but the poll owner is alice's.
-    let who = refresh(&store, "bob", epic, "host-bob");
-    assert!(who.is_err());
-    assert!(feed_rows(&store).is_empty());
 }
 
 // -- Claim and report ---------------------------------------------------------
@@ -490,13 +466,14 @@ fn a_feed_task_held_by(host: &str) -> (Store, i64) {
     (store, task)
 }
 
+/// store-split.allium D11: a patch may move a task onto another person's host.
 #[test]
-fn a_patch_may_not_move_a_task_onto_another_persons_host() {
+fn a_patch_may_move_a_task_onto_another_persons_host() {
     let (store, epic) = world();
     ingest(&store, epic, vec![item("a")], HOST_A);
     let task = hold(&store, "a", "", "", "");
 
-    let why = patch_as(
+    patch_as(
         &store,
         "alice",
         task,
@@ -505,45 +482,8 @@ fn a_patch_may_not_move_a_task_onto_another_persons_host() {
             ..TaskPatch::default()
         },
     )
-    .expect_err("host-bob is bob's");
-    assert!(why.contains("host-bob"), "{why}");
-    assert_eq!(store.task(task).host, "");
-}
-
-#[test]
-fn a_patch_may_not_rewrite_the_worktree_of_a_task_another_persons_host_holds() {
-    let (store, task) = a_feed_task_held_by("host-bob");
-
-    let refused = patch_as(
-        &store,
-        "alice",
-        task,
-        TaskPatch {
-            worktree: Some("/home/bob/proj/.worktrees/999-other".into()),
-            ..TaskPatch::default()
-        },
-    );
-
-    assert!(refused.is_err());
-    assert_eq!(store.task(task).worktree, "/wt/a");
-}
-
-#[test]
-fn a_patch_may_not_rewrite_the_repo_of_a_task_another_persons_host_holds() {
-    let (store, task) = a_feed_task_held_by("host-bob");
-
-    let refused = patch_as(
-        &store,
-        "alice",
-        task,
-        TaskPatch {
-            repo_path: Some("/home/bob/other".into()),
-            ..TaskPatch::default()
-        },
-    );
-
-    assert!(refused.is_err());
-    assert_eq!(store.task(task).repo_path, "/repo");
+    .expect("any caller may aim a task");
+    assert_eq!(store.task(task).host, "host-bob");
 }
 
 #[test]

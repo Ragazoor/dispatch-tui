@@ -547,8 +547,15 @@ use super::*;
 /// `SECOND_MACHINE_CLEANUP_RULES_VERSION`). No reducer changes; the bump is
 /// what runs the cleanup.
 ///
+/// Bumped: no reducer compares the caller with a host's owner any more
+/// (`store-split.allium` D11, `docs/adr/0007-one-database-one-user-one-machine.md`):
+/// the acting-for checks, the task-aim checks, the feed-setter rule and its
+/// claim releases, the subscriber and bookmark identity checks, the refresh
+/// and teardown owner arms are gone. A board on the old rules still filters
+/// requests by `requested_by` and refuses feeds it did not set.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 99;
+pub const RULES_VERSION: i64 = 100;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows
@@ -589,12 +596,6 @@ pub const ORPHANED_EPIC_LEARNINGS_RULES_VERSION: i64 = 72;
 /// first connection (`learning.rs: retire_task_scoped_learnings`). Never
 /// moves, like the others here.
 pub const TASK_SCOPE_REMOVED_RULES_VERSION: i64 = 48;
-
-/// The rules version that added the setter-claims sweep: a store stamped with
-/// anything older has its pre-rule feed claims released once, on its first
-/// connection (`config.rs: release_claims_of_non_setter_hosts`). It never
-/// moves: a RULES_VERSION bump leaves it.
-pub const FEED_SETTER_CLAIMS_RULES_VERSION: i64 = 37;
 
 /// The rules version that made every stored task's sub_status fit its status:
 /// a store stamped with anything older has its odd rows reset once, on its
@@ -822,77 +823,6 @@ pub fn check_task_patch(row: &Task, patch: &TaskPatch) -> Result<(), String> {
     if let Some(sub_status) = &patch.sub_status {
         let status = patch.status.as_deref().unwrap_or(&row.status);
         validate_sub_status(status, sub_status)?;
-    }
-    Ok(())
-}
-
-/// `PatchTaskNeverAimsAnotherHostsTeardown`: a patch that CHANGES a task's
-/// `host`, `repo_path` or `worktree`, or names a `tmux_window`, is refused while the host that holds the
-/// task now belongs to another person, and a patch that names a new `host` is
-/// refused when that host belongs to another person. A feed teardown snapshots
-/// exactly these three columns and asks that host to remove the worktree, so
-/// letting anyone who sees the task rewrite them would let them aim another
-/// person's host at a live worktree.
-///
-/// A host nobody registered has no owner, and no teardown request is ever
-/// written for it (the module writes one only for a host the ingesting caller
-/// owns), so it is not a target and is not judged. A value the patch repeats is
-/// no change (the editor sends the repo on every save), and the repo of a task
-/// no host holds stays editable by anyone who sees it. `owner_of` answers a
-/// host id's owning identity, `None` for an unregistered host.
-pub fn check_task_aim(
-    row: &Task,
-    patch: &TaskPatch,
-    caller: &str,
-    owner_of: impl Fn(&str) -> Option<String>,
-) -> Result<(), String> {
-    let changes = |new: &Option<String>, old: &str| new.as_deref().is_some_and(|v| v != old);
-    let host_changes = changes(&patch.host, &row.host);
-    // The window lives on the current agent, not the row, and a teardown kills
-    // the window it names: naming one is a change; clearing one is not.
-    let names_a_window = patch.tmux_window.as_deref().is_some_and(|w| !w.is_empty());
-    if !(host_changes
-        || names_a_window
-        || changes(&patch.repo_path, &row.repo_path)
-        || changes(&patch.worktree, &row.worktree))
-    {
-        return Ok(());
-    }
-    let someone_elses = |host: &str| owner_of(host).is_some_and(|owner| owner != caller);
-    if !row.host.is_empty() && someone_elses(&row.host) {
-        return Err(format!(
-            "task {} is held by host {}, which belongs to another person, so its host, repo and worktree cannot be changed",
-            row.id, row.host
-        ));
-    }
-    if host_changes {
-        let new = patch.host.as_deref().unwrap_or_default();
-        if someone_elses(new) {
-            return Err(format!(
-                "host {new} belongs to another person, so a task cannot be moved onto it"
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// What `create_task` and `create_task_signalled` check of a new row: it may
-/// not name a host that belongs to another person.
-///
-/// A feed teardown asks the host named in the row to remove the worktree named
-/// in it, so a creator who could name another person's host would aim it at a
-/// live worktree (`tasks.allium: CreateTaskNeverAimsAnotherHostsTeardown`).
-/// A host nobody registered has no owner and is not judged.
-pub fn check_new_task_aim(
-    row: &Task,
-    caller: &str,
-    owner_of: impl Fn(&str) -> Option<String>,
-) -> Result<(), String> {
-    if !row.host.is_empty() && owner_of(&row.host).is_some_and(|owner| owner != caller) {
-        return Err(format!(
-            "host {} belongs to another person, so a task cannot be created on it",
-            row.host
-        ));
     }
     Ok(())
 }

@@ -1924,15 +1924,10 @@ impl SharedRows {
         })
     }
 
-    // `hosts` has one reader, `host_owner`: whose machine is this host, for
-    // the feed gate (`feeds.allium: FeedCommandRunsOnSettersHost`).
-    //
-    // `poll_owners` is the exception, added in Phase 7: `PollPrStatus`/
-    // `FeedTick` need "who owns this scope?" on every tick, so this reader
-    // arrives with its own consumer rather than waiting the way `hosts` is.
-
     /// The owner of the host `host_id`, or `None` when the host is unknown or
-    /// has no owner. `core.allium: Host.owner`.
+    /// has no owner. `core.allium: Host.owner`. No board code reads it; the
+    /// registration tests do.
+    #[cfg(test)]
     pub fn host_owner(&self, host_id: &str) -> Option<String> {
         self.read(|rows| rows.hosts.get(host_id).and_then(|h| h.owner.clone()))
     }

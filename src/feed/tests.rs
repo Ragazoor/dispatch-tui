@@ -62,7 +62,6 @@ async fn tick_serves_a_refresh_another_host_asked_for() {
     )
     .await
     .unwrap();
-    db.seed_feed_setter(epic.id, crate::store::MEMORY_USER_ID);
     db.claim_poll_owner(crate::models::PollScopeId::Epic(epic.id))
         .await
         .unwrap();
@@ -110,10 +109,10 @@ async fn tick_background_task_upserts_tasks() {
     assert_eq!(tasks[0].title, "BG");
 }
 
-/// `feeds.allium: FeedCommandRunsOnSettersHost`: a command somebody else set
-/// is neither claimed nor run on this host, though the host sees the epic.
+/// store-split.allium D11: no host compares the command's setter with its
+/// owner, so this host claims and runs a command somebody else set.
 #[tokio::test]
-async fn tick_neither_claims_nor_runs_a_command_another_person_set() {
+async fn tick_claims_and_runs_a_command_another_person_set() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Theirs", "", None).await.unwrap();
     db.patch_epic(
@@ -130,17 +129,14 @@ async fn tick_neither_claims_nor_runs_a_command_another_person_set() {
     runner.tick().await;
     runner.join_spawned_jobs().await;
 
-    assert!(
-        db.list_tasks_for_epic(epic.id).await.is_empty(),
-        "the command ran on a host whose owner did not set it"
-    );
+    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
     let board: Arc<dyn crate::store::BoardReads> = db.clone();
     assert_eq!(
         board
             .poll_owner(crate::models::PollScopeId::Epic(epic.id))
-            .await,
-        None,
-        "this host must not claim a feed it may not run"
+            .await
+            .as_deref(),
+        Some(crate::store::HostStore::host_id(&*db))
     );
 }
 
@@ -593,7 +589,6 @@ async fn an_emission_with_an_unknown_signal_removes_no_card() {
     .unwrap();
     let cycle = || crate::feed::FeedCycle {
         db: db.clone(),
-        board_reads: db.clone(),
         runner: Arc::new(crate::process::RealProcessRunner::default()),
         guard: Arc::new(crate::feed::guard::FeedSyncGuard::default()),
         epic_id: epic.id,
@@ -1587,7 +1582,6 @@ async fn an_item_whose_repo_cannot_be_read_is_withheld_and_keeps_its_card() {
 
     let outcome = crate::feed::FeedCycle {
         db: db.clone(),
-        board_reads: db.clone(),
         runner: Arc::new(BrokenRepoBRunner),
         guard: Arc::new(crate::feed::guard::FeedSyncGuard::default()),
         epic_id: epic.id,
@@ -1678,7 +1672,6 @@ async fn a_stale_saved_path_does_not_stop_the_feed_removing_cards() {
 
     let outcome = crate::feed::FeedCycle {
         db: db.clone(),
-        board_reads: db.clone(),
         runner: Arc::new(StaleRepoBRunner),
         guard: Arc::new(crate::feed::guard::FeedSyncGuard::default()),
         epic_id: epic.id,
@@ -2265,7 +2258,7 @@ fn a_refused_claim_hands_the_request_back() {
     let served = requests::ServedRequests::default();
     let rows = vec![open_row(1, crate::models::FeedRequestState::Running)];
     assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", "me", &served).len(),
+        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
         1
     );
     assert!(!claim_granted(
@@ -2274,7 +2267,7 @@ fn a_refused_claim_hands_the_request_back() {
         Ok(false)
     ));
     assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", "me", &served).len(),
+        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
         1
     );
     assert!(!claim_granted(
@@ -2283,7 +2276,7 @@ fn a_refused_claim_hands_the_request_back() {
         Err(anyhow::anyhow!("no"))
     ));
     assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", "me", &served).len(),
+        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
         1
     );
     assert!(claim_granted(
@@ -2291,7 +2284,7 @@ fn a_refused_claim_hands_the_request_back() {
         crate::models::FeedRequestId(1),
         Ok(true)
     ));
-    assert!(requests::rows_to_serve(rows, "test-host", "me", &served).is_empty());
+    assert!(requests::rows_to_serve(rows, "test-host", &served).is_empty());
 }
 
 /// A row handed out once is not handed out again while it is still open ...
@@ -2301,10 +2294,10 @@ fn a_served_request_is_not_handed_out_twice() {
     let served = requests::ServedRequests::default();
     let rows = vec![open_row(1, Requested)];
     assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", "me", &served).len(),
+        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
         1
     );
-    assert!(requests::rows_to_serve(rows, "test-host", "me", &served).is_empty());
+    assert!(requests::rows_to_serve(rows, "test-host", &served).is_empty());
 }
 
 /// ... but a claim or report that never reached the store hands it back: the
@@ -2315,16 +2308,13 @@ fn a_request_whose_claim_failed_is_handed_out_again() {
     let served = requests::ServedRequests::default();
     let rows = vec![open_row(1, Requested)];
     assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", "me", &served).len(),
+        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
         1
     );
 
     served.forget(FeedRequestId(1));
 
-    assert_eq!(
-        requests::rows_to_serve(rows, "test-host", "me", &served).len(),
-        1
-    );
+    assert_eq!(requests::rows_to_serve(rows, "test-host", &served).len(), 1);
 }
 
 /// The set does not grow for the life of the board: an id whose row is no
@@ -2336,13 +2326,12 @@ fn the_served_set_drops_ids_whose_rows_are_no_longer_open() {
     let _ = requests::rows_to_serve(
         vec![open_row(1, Requested), open_row(2, Requested)],
         "test-host",
-        "me",
         &served,
     );
     assert_eq!(served.len(), 2);
 
     // Row 1 finished, row 2 was pruned.
-    let _ = requests::rows_to_serve(vec![open_row(1, Done)], "test-host", "me", &served);
+    let _ = requests::rows_to_serve(vec![open_row(1, Done)], "test-host", &served);
 
     assert_eq!(served.len(), 0);
 }
@@ -2377,18 +2366,17 @@ async fn a_teardown_whose_serve_panicked_is_handed_back() {
         ..seeded
     };
     let served = requests::ServedRequests::default();
-    let owner = row.requested_by.clone();
     let host = row.host.clone();
     let rows = vec![row.clone()];
     assert_eq!(
-        requests::rows_to_serve(rows.clone(), &host, &owner, &served).len(),
+        requests::rows_to_serve(rows.clone(), &host, &served).len(),
         1
     );
 
     requests::serve_teardowns(db, Arc::new(PanickingRunner), rows.clone(), served.clone()).await;
 
     assert_eq!(
-        requests::rows_to_serve(rows, &host, &owner, &served).len(),
+        requests::rows_to_serve(rows, &host, &served).len(),
         1,
         "a panicked serve must not keep its row marked served"
     );

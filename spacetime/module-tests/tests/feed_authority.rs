@@ -1,5 +1,5 @@
 //! Feed command authority and poll claims (`feeds.allium:
-//! FeedCommandAuthority`, `FeedCommandRunsOnSettersHost`; `feeds.allium:
+//! FeedCommandAuthority`; `feeds.allium:
 //! ClaimPollOwner`, `OverridePollOwner`), run against the in-memory store. Twins of the in-memory caller's
 //! `src/sync/memory_caller/tests/feed_authority.rs`.
 
@@ -114,8 +114,8 @@ fn a_new_epic_with_a_command_records_its_creator_as_the_setter() {
     assert_eq!(store.epic(plain).feed_command_set_by, "");
 }
 
-/// R7: anyone may change a command; the setter record keeps it off every
-/// other machine.
+/// R7: anyone may change a command and becomes its setter, a stamp nothing
+/// compares (store-split.allium D11).
 #[test]
 fn anyone_may_change_the_command_and_becomes_its_setter() {
     let store = world();
@@ -125,21 +125,18 @@ fn anyone_may_change_the_command_and_becomes_its_setter() {
     let row = store.epic(epic);
     assert_eq!(row.feed_command, "other-feed");
     assert_eq!(row.feed_command_set_by, identity_of("carol"));
-    // Alice's host no longer runs the command: her claim goes.
-    assert!(claim_hosts(&store).is_empty());
-    claim(&store, "carol", "epic", epic, "h-carol").expect("the new setter's host may");
+    assert_eq!(claim_hosts(&store), ["h-alice"]);
 }
 
 #[test]
-fn changing_the_command_records_the_setter_and_releases_other_claims() {
+fn changing_the_command_records_the_setter_and_keeps_every_claim() {
     let store = world();
     let epic = feed_epic(&store);
     legacy_claim(&store, epic, "h-alice");
     legacy_claim(&store, epic, "h-bob");
     set_command(&store, "boss", epic, "new-feed").expect("anyone may");
     assert_eq!(store.epic(epic).feed_command_set_by, identity_of("boss"));
-    // boss has no host, so nobody's claim survives.
-    assert!(claim_hosts(&store).is_empty());
+    assert_eq!(claim_hosts(&store), ["h-alice", "h-bob"]);
 }
 
 #[test]
@@ -164,7 +161,7 @@ fn keeping_the_command_keeps_the_setter_and_the_claims() {
     assert_eq!(claim_hosts(&store), ["h-bob"]);
 }
 
-// -- M2: a claim needs an existing scope, and a feed epic its setter ----------
+// -- M2: a claim needs an existing scope ---------------------------------------
 
 /// R2: no sight check; any host may claim another person's task.
 #[test]
@@ -181,15 +178,15 @@ fn a_claim_on_a_scope_that_does_not_exist_is_refused() {
     assert!(claim(&store, "alice", "task", 99, "h-alice").is_err());
 }
 
+/// store-split.allium D11: no claim compares the host's owner with the
+/// command's setter.
 #[test]
-fn a_host_whose_owner_did_not_set_the_command_cannot_claim_the_feed() {
+fn a_host_whose_owner_did_not_set_the_command_may_claim_the_feed() {
     let store = world();
     let epic = feed_epic(&store);
-    assert!(claim(&store, "carol", "epic", epic, "h-carol").is_err());
-    assert!(override_to(&store, "carol", "epic", epic, "h-carol").is_err());
-    assert!(claim_hosts(&store).is_empty());
-    claim(&store, "alice", "epic", epic, "h-alice").expect("the setter's host may");
-    assert_eq!(claim_hosts(&store), ["h-alice"]);
+    claim(&store, "carol", "epic", epic, "h-carol").expect("any host may claim");
+    override_to(&store, "bob", "epic", epic, "h-bob").expect("any host may take over");
+    assert_eq!(claim_hosts(&store), ["h-bob"]);
 }
 
 #[test]
@@ -203,83 +200,6 @@ fn an_epic_without_a_command_can_be_claimed_by_any_host() {
         },
     );
     claim(&store, "carol", "epic", epic, "h-carol").expect("no command, nothing to run");
-}
-
-// -- M9: claims held before the setter rule ------------------------------------
-
-/// Put the store back to the module just before the setter-claims sweep, then
-/// connect: the one moment the sweep runs.
-fn upgrade_from_before_the_sweep(store: &Store) {
-    store
-        .call("root", |ctx| {
-            ctx.db.rules_version().id().update(RulesVersion {
-                id: 1,
-                version: FEED_SETTER_CLAIMS_RULES_VERSION - 1,
-            });
-            Ok(())
-        })
-        .expect("rewind");
-    store
-        .call("alice", |ctx| {
-            stamp_rules_version_on_connect(ctx);
-            Ok(())
-        })
-        .expect("connect");
-}
-
-/// `FeedCommandRunsOnSettersHost`: carol's host claimed alice's shared feed
-/// before the rule. After the upgrade neither host may run it. The one-time
-/// sweep releases the claim of a host whose owner did not set the command, so
-/// the setter's host can claim the feed.
-#[test]
-fn the_upgrade_releases_a_claim_held_by_a_host_that_may_not_run_the_command() {
-    let store = world();
-    let epic = feed_epic(&store);
-    legacy_claim(&store, epic, "h-carol");
-    upgrade_from_before_the_sweep(&store);
-    assert!(claim_hosts(&store).is_empty());
-    claim(&store, "alice", "epic", epic, "h-alice").expect("the setter's host may claim now");
-}
-
-/// The sweep leaves every claim that is workable: the setter's own, one on an
-/// epic with no command, and a task-scoped one. All on one host: the same
-/// upgrade removes other hosts' claims (`orchestrators.allium:
-/// SecondMachinesLeftoversGo`).
-#[test]
-fn the_upgrade_keeps_the_claims_that_are_workable() {
-    let store = world();
-    let feed = feed_epic(&store);
-    legacy_claim(&store, feed, "h-alice");
-    let plain = make_epic(
-        &store,
-        "alice",
-        Epic {
-            title: "plain".into(),
-            ..blank_epic()
-        },
-    );
-    legacy_claim(&store, plain, "h-alice");
-    let task = store.create("alice", epic_task("t", plain, "backlog"));
-    claim(&store, "alice", "task", task, "h-alice").expect("a task claim");
-    upgrade_from_before_the_sweep(&store);
-    assert_eq!(claim_hosts(&store), ["h-alice", "h-alice", "h-alice"]);
-}
-
-/// Once: a store already on the new rules is not swept again by a later
-/// connection.
-#[test]
-fn a_later_connection_does_not_sweep_again() {
-    let store = world();
-    let epic = feed_epic(&store);
-    upgrade_from_before_the_sweep(&store);
-    legacy_claim(&store, epic, "h-carol");
-    store
-        .call("bob", |ctx| {
-            stamp_rules_version_on_connect(ctx);
-            Ok(())
-        })
-        .expect("connect");
-    assert_eq!(claim_hosts(&store), ["h-carol"]);
 }
 
 // -- a move takes a task out of nobody's reach (remove-workspaces R2) --------

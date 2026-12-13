@@ -1,5 +1,5 @@
-//! No public reducer inserts a client-built task without the aim check and the
-//! identity stamp `create_task` runs (`tasks.allium: PhoenixRespawn`,
+//! No public reducer inserts a client-built task without the identity stamp
+//! `create_task` runs (`tasks.allium: PhoenixRespawn`,
 //! `store-split.allium: IdentitiesAreTheCallers`).
 //!
 //! A source scan: a `ReducerContext` cannot be built inside this crate, and the
@@ -127,12 +127,8 @@ fn the_scan_finds_the_create_reducers() {
 }
 
 #[test]
-fn every_reducer_inserting_a_client_task_runs_the_aim_check_and_the_stamp() {
+fn every_reducer_inserting_a_client_task_runs_the_stamp() {
     for (name, body) in client_task_reducers() {
-        assert!(
-            runs_before_the_first_write(&body, "check_new_task_aim("),
-            "reducer `{name}` inserts a client-built task without check_new_task_aim before its first write"
-        );
         assert!(
             runs_before_the_first_write(&body, "stamp_new_task("),
             "reducer `{name}` inserts a client-built task without stamp_new_task before its first write"
@@ -141,10 +137,10 @@ fn every_reducer_inserting_a_client_task_runs_the_aim_check_and_the_stamp() {
 }
 
 #[test]
-fn the_scan_flags_a_reducer_missing_the_checks() {
+fn the_scan_flags_a_reducer_missing_the_stamp() {
     let bad = "(ctx: &ReducerContext, successor: Task) -> Result<(), String> {\n    write_task(ctx, successor)?;\n    Ok(())";
     assert!(inserts_a_client_built_task(bad));
-    assert!(!runs_before_the_first_write(bad, "check_new_task_aim("));
+    assert!(!runs_before_the_first_write(bad, "stamp_new_task("));
 }
 
 #[test]
@@ -169,8 +165,7 @@ fn the_scan_reads_every_spelling_of_a_task_row() {
 
 #[test]
 fn the_scan_flags_a_check_made_after_the_first_write() {
-    let late = "fn f(ctx: &ReducerContext, row: Task) -> Result<(), String> {\n    store_task(ctx, row)?;\n    check_new_task_aim(ctx, &row)?;\n    stamp_new_task(ctx, &row);";
+    let late = "fn f(ctx: &ReducerContext, row: Task) -> Result<(), String> {\n    store_task(ctx, row)?;\n    stamp_new_task(ctx, &row);";
     assert!(inserts_a_client_built_task(late));
-    assert!(!runs_before_the_first_write(late, "check_new_task_aim("));
     assert!(!runs_before_the_first_write(late, "stamp_new_task("));
 }

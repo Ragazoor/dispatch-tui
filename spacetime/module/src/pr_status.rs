@@ -87,11 +87,10 @@ pub fn apply_pr_unreadable(task: Task, now: &str) -> Option<Task> {
 pub fn report_pr_status(
     ctx: &ReducerContext,
     task_id: i64,
-    host: String,
+    _host: String,
     state: String,
     review_decision: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     validate_pr_status_report(&state, &review_decision)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Ok(());
@@ -126,10 +125,9 @@ pub fn report_pr_status(
 pub fn report_pr_unreadable(
     ctx: &ReducerContext,
     task_id: i64,
-    host: String,
+    _host: String,
     _reason: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Ok(());
     };

@@ -78,9 +78,8 @@ pub struct SessionRequest {
     /// The machine holding the task's worktree and window, whose board does
     /// the host work.
     pub host: String,
-    /// The identity whose call wrote the request, stamped by the module
-    /// (`store-split.allium`, D11). A host's board serves only rows its own
-    /// owner requested.
+    /// The identity whose call wrote the request, stamped by the module.
+    /// Nothing compares it (`store-split.allium`, D11).
     pub requested_by: String,
     pub state: SessionRequestState,
     pub requested_at: DateTime<Utc>,

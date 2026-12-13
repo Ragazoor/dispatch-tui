@@ -188,7 +188,6 @@ pub fn ingest_feed(
     created_by: String,
     host: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     // feeds.allium: IngestRefusesAHostThatLostTheClaim. A cycle that began
     // before its host's claim was overridden must not reconcile over the new
     // owner's. No claim row at all is accepted: the first cycle claims first,

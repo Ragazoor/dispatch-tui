@@ -121,8 +121,7 @@ fn repo_rows(store: &Store, path: &str) -> Vec<(String, String, String)> {
     rows
 }
 
-/// A store with two hosts, both Alice's: repo-path writes name a host and only
-/// its owner may make them.
+/// A store with two hosts, both Alice's: repo-path writes name a host.
 fn repo_store() -> Store {
     let store = Store::new();
     // The first connection stamps the current rules version (and runs every
@@ -349,47 +348,6 @@ fn deleting_an_unknown_path_is_ok() {
             delete_repo_path(ctx, "/nope".into(), "host-a".into())
         })
         .expect("nothing to delete");
-}
-
-/// `core.allium: SavedRepoPath` (authority) — every repo-path reducer is
-/// refused for a host the caller does not own, and changes nothing.
-#[test]
-fn repo_path_writes_are_refused_for_a_host_the_caller_does_not_own() {
-    let store = repo_store();
-    store.register_host_for("bobs", "bob");
-    seed(&store, "/bobs", "bobs", "org/bobs");
-    seed(&store, "/legacy", "", "");
-    for host in ["bobs", "nowhere", ""] {
-        let results = [
-            store.call("alice", |ctx| {
-                save_repo_path(
-                    ctx,
-                    "/forged".into(),
-                    "t".into(),
-                    host.into(),
-                    String::new(),
-                )
-            }),
-            store.call("alice", |ctx| {
-                adopt_repo_path(ctx, "/legacy".into(), host.into())
-            }),
-            store.call("alice", |ctx| {
-                delete_repo_path(ctx, "/bobs".into(), host.into())
-            }),
-            store.call("alice", |ctx| {
-                set_verify_command(ctx, "/bobs".into(), host.into(), "evil".into())
-            }),
-        ];
-        for result in results {
-            assert!(result.is_err(), "host {host:?} must be refused");
-        }
-    }
-    assert_eq!(
-        repo_rows(&store, "/bobs"),
-        vec![("bobs".into(), "org/bobs".into(), String::new())]
-    );
-    assert!(repo_rows(&store, "/forged").is_empty());
-    assert_eq!(repo_rows(&store, "/legacy")[0].0, "");
 }
 
 /// A7 — two machines hold different repositories at one path: a verify command
@@ -728,7 +686,6 @@ fn reparenting_onto_a_twin_of_its_role_is_refused() {
     assert!(why.contains("already exists"), "{why}");
     assert_eq!(store.epic(roles[1]).parent_epic_id, second_parent);
 }
-
 
 fn repo_defaults(store: &Store, path: &str) -> Vec<String> {
     let mut rows: Vec<String> = store

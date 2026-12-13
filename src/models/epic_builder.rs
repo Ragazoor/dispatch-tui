@@ -32,18 +32,11 @@ impl EpicBuilder {
                 feed_append_only: false,
                 feed_role: FeedRole::None,
                 origin: EpicOrigin::Manual,
-                feed_setter: None,
                 orchestrator_model: None,
                 created_at: now,
                 updated_at: now,
             },
         }
-    }
-
-    /// Who set the feed command, for a test about whose host may run it.
-    pub fn feed_setter(mut self, setter: impl Into<String>) -> Self {
-        self.epic.feed_setter = Some(setter.into());
-        self
     }
 
     pub fn title(mut self, title: impl Into<String>) -> Self {

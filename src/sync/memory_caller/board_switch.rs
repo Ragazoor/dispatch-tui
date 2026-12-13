@@ -16,9 +16,6 @@ impl MemoryReducerCaller {
         limit_full: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_board_switch_on(&*tables, epic_id, &host, &reason, limit_full) {
             Ok(write) => {
                 self.write_board_switch(&mut tables, write);
@@ -36,9 +33,6 @@ impl MemoryReducerCaller {
         reason: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_board_switch_off(&*tables, epic_id, &host, restructure, &reason) {
             Ok(write) => {
                 self.write_board_switch(&mut tables, write);
@@ -54,9 +48,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_board_restart_orchestrator(&*tables, id, &host) {
             Ok((row, entry)) => {
                 self.write_orchestrator(&mut tables, row);
@@ -73,9 +64,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_board_resolve_down_item(&*tables, id, &host) {
             Ok((item, row)) => {
                 let resolved_at = self.now();

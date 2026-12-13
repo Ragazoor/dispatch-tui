@@ -10,15 +10,6 @@ fn switch_of(rows: &SharedRows, epic: EpicId) -> Option<(String, i64)> {
         .map(|o| (o.start_rule, o.max_parallel))
 }
 
-fn switch_off_on(host: &str) -> bindings::SwitchChange {
-    bindings::SwitchChange {
-        kind: "off".into(),
-        start_rule: None,
-        max_parallel: None,
-        host: host.into(),
-    }
-}
-
 fn mark_of(rows: &SharedRows, task: TaskId) -> Option<(String, String)> {
     rows.ready_mark(task).map(|m| (m.marked_by, m.agent_name))
 }
@@ -1339,9 +1330,8 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             format!("waiting item {} is already resolved", r_item[0])
         );
 
-        // Z7: a caller that does not act for the orchestrator's host is
-        // refused by every host-scoped reducer, alike on both sides, and
-        // writes nothing.
+        // store-split.allium D11: a caller that does not own the
+        // orchestrator's host writes its memory, alike on both sides.
         let rows_other = Arc::new(SharedRows::new());
         let connector2 = Arc::new(SpacetimeSdkConnector::new(
             instance.database(),
@@ -1361,267 +1351,18 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let other_real = SdkReducerCaller::new(connector2, Arc::new(SettledIdentity::default()));
         let other_mem = mem.as_user(accepted2.identity.clone());
         other_mem.register_user_profile();
-        let before = memory_of(&rows_mem, epic);
         let note_id = r_note[0];
-        let a = String::from("host-a");
-        for (what, r, m) in [
-            (
-                "switch on",
-                other_real
-                    .switch_orchestrator_on(epic, a.clone(), None, None)
-                    .await,
-                other_mem
-                    .switch_orchestrator_on(epic, a.clone(), None, None)
-                    .await,
-            ),
-            (
-                "settings",
-                other_real
-                    .change_orchestrator_settings(epic, a.clone(), None, Some(2))
-                    .await,
-                other_mem
-                    .change_orchestrator_settings(epic, a.clone(), None, Some(2))
-                    .await,
-            ),
-            (
-                "switch off",
-                other_real.switch_orchestrator_off(epic, a.clone()).await,
-                other_mem.switch_orchestrator_off(epic, a.clone()).await,
-            ),
-            (
-                "editor switch",
-                other_real
-                    .edit_epic(epic, blank_epic_patch(), None, Some(switch_off_on(&a)))
-                    .await,
-                other_mem
-                    .edit_epic(epic, blank_epic_patch(), None, Some(switch_off_on(&a)))
-                    .await,
-            ),
-            (
-                "start",
-                other_real
-                    .orchestrator_request_dispatch(
-                        second,
-                        a.clone(),
-                        o_real.name.clone(),
-                        "r".into(),
-                    )
-                    .await,
-                other_mem
-                    .orchestrator_request_dispatch(
-                        second,
-                        a.clone(),
-                        o_mem.name.clone(),
-                        "r".into(),
-                    )
-                    .await,
-            ),
-            (
-                "close",
-                other_real
-                    .orchestrator_close_task(second, a.clone(), o_real.name.clone(), "r".into())
-                    .await,
-                other_mem
-                    .orchestrator_close_task(second, a.clone(), o_mem.name.clone(), "r".into())
-                    .await,
-            ),
-            (
-                "answer",
-                other_real
-                    .record_orchestrator_answer(
-                        o_real.name.clone(),
-                        first,
-                        "q".into(),
-                        "a".into(),
-                        "r".into(),
-                    )
-                    .await,
-                other_mem
-                    .record_orchestrator_answer(
-                        o_mem.name.clone(),
-                        first,
-                        "q".into(),
-                        "a".into(),
-                        "r".into(),
-                    )
-                    .await,
-            ),
-            (
-                "trouble",
-                other_real
-                    .record_orchestrator_trouble(
-                        o_real.name.clone(),
-                        second,
-                        "stale".into(),
-                        "pinged".into(),
-                    )
-                    .await,
-                other_mem
-                    .record_orchestrator_trouble(
-                        o_mem.name.clone(),
-                        second,
-                        "stale".into(),
-                        "pinged".into(),
-                    )
-                    .await,
-            ),
-            (
-                "raise",
-                other_real
-                    .raise_waiting_item(
-                        o_real.name.clone(),
-                        second.0,
-                        "x".into(),
-                        "y".into(),
-                        rec.clone(),
-                    )
-                    .await,
-                other_mem
-                    .raise_waiting_item(
-                        o_mem.name.clone(),
-                        second.0,
-                        "x".into(),
-                        "y".into(),
-                        rec.clone(),
-                    )
-                    .await,
-            ),
-            (
-                "down item",
-                other_real.raise_orchestrator_down_item(id, a.clone()).await,
-                other_mem.raise_orchestrator_down_item(id, a.clone()).await,
-            ),
-            (
-                "write note",
-                other_real
-                    .write_epic_note(o_real.name.clone(), "x".into())
-                    .await,
-                other_mem
-                    .write_epic_note(o_mem.name.clone(), "x".into())
-                    .await,
-            ),
-            (
-                "change note",
-                other_real
-                    .change_epic_note(o_real.name.clone(), note_id, Some("y".into()), None)
-                    .await,
-                other_mem
-                    .change_epic_note(o_mem.name.clone(), note_id, Some("y".into()), None)
-                    .await,
-            ),
-            (
-                "remove note",
-                other_real
-                    .remove_epic_note(o_real.name.clone(), note_id)
-                    .await,
-                other_mem
-                    .remove_epic_note(o_mem.name.clone(), note_id)
-                    .await,
-            ),
-            (
-                "session start",
-                other_real
-                    .start_orchestrator_session(id, a.clone(), false)
-                    .await,
-                other_mem
-                    .start_orchestrator_session(id, a.clone(), false)
-                    .await,
-            ),
-            (
-                "session end",
-                other_real
-                    .end_orchestrator_session(id, a.clone(), false)
-                    .await,
-                other_mem
-                    .end_orchestrator_session(id, a.clone(), false)
-                    .await,
-            ),
-            (
-                "restart",
-                other_real.restart_orchestrator(id, a.clone()).await,
-                other_mem.restart_orchestrator(id, a.clone()).await,
-            ),
-            (
-                "ensure",
-                other_real.ensure_orchestrator(epic, a.clone()).await,
-                other_mem.ensure_orchestrator(epic, a.clone()).await,
-            ),
-            (
-                "board switch on",
-                other_real
-                    .board_switch_orchestrator_on(epic.0, a.clone(), "r".into(), false)
-                    .await,
-                other_mem
-                    .board_switch_orchestrator_on(epic.0, a.clone(), "r".into(), false)
-                    .await,
-            ),
-            (
-                "board switch off",
-                other_real
-                    .board_switch_orchestrator_off(epic.0, a.clone(), true, "r".into())
-                    .await,
-                other_mem
-                    .board_switch_orchestrator_off(epic.0, a.clone(), true, "r".into())
-                    .await,
-            ),
-            (
-                "board restart",
-                other_real.board_restart_orchestrator(id, a.clone()).await,
-                other_mem.board_restart_orchestrator(id, a.clone()).await,
-            ),
-            (
-                "board resolve down item",
-                other_real.board_resolve_down_item(id, a.clone()).await,
-                other_mem.board_resolve_down_item(id, a.clone()).await,
-            ),
-            (
-                "turn completed",
-                other_real
-                    .orchestrator_turn_completed(o_real.name.clone())
-                    .await,
-                other_mem
-                    .orchestrator_turn_completed(o_mem.name.clone())
-                    .await,
-            ),
-            (
-                "board orchestrator's answer",
-                other_real
-                    .answer_waiting_item(
-                        wide,
-                        1,
-                        String::new(),
-                        board.clone(),
-                        rule.clone(),
-                        here.clone(),
-                    )
-                    .await,
-                other_mem
-                    .answer_waiting_item(
-                        wide,
-                        1,
-                        String::new(),
-                        board.clone(),
-                        rule.clone(),
-                        here.clone(),
-                    )
-                    .await,
-            ),
-        ] {
-            match (r.unwrap(), m.unwrap()) {
-                (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
-                    assert_eq!(r, m, "{what}: both sides must refuse in the same words");
-                    assert!(
-                        r.contains("may not act for it"),
-                        "{what}: refused by the host check, not an earlier rule: {r}"
-                    );
-                }
-                other => panic!("{what}: a stranger must be refused on both sides: {other:?}"),
-            }
-        }
-        assert_eq!(
-            memory_of(&rows_mem, epic),
-            before,
-            "a stranger writes nothing"
+        let real_change = other_real
+            .change_epic_note(o_real.name.clone(), note_id, Some("y".into()), None)
+            .await
+            .unwrap();
+        let mem_change = other_mem
+            .change_epic_note(o_mem.name.clone(), note_id, Some("y".into()), None)
+            .await
+            .unwrap();
+        assert!(
+            real_change.won() && mem_change.won(),
+            "another identity must be answered on both sides: {real_change:?} / {mem_change:?}"
         );
         both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule, here))
             .expect("the board orchestrator answers under a rule");

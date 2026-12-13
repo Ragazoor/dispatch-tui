@@ -149,25 +149,4 @@ impl Tables {
             ..row
         }
     }
-
-    /// `require_own_identity`: a subscriber is the caller's own identity. Off
-    /// without the identity rules, as every other identity check here is.
-    pub(super) fn require_own_identity(scope: &Scope, subscriber: &str) -> Result<(), String> {
-        if !scope.on || subscriber == scope.who {
-            Ok(())
-        } else {
-            Err("a subscriber must be the caller's own identity".into())
-        }
-    }
-
-    /// The module's `write_bookmark` identity rule: only the person themselves,
-    /// the operator included. This double has no operator, so it is the
-    /// caller or nobody. Off without the identity rules.
-    pub(super) fn require_bookmark_owner(scope: &Scope, subscriber: &str) -> Result<(), String> {
-        if !scope.on || subscriber == scope.who {
-            Ok(())
-        } else {
-            Err("a bookmark is written only by the person it belongs to".into())
-        }
-    }
 }

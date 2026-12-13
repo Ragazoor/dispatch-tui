@@ -338,12 +338,6 @@ pub fn stamp_rules_version_on_connect(ctx: &ReducerContext) {
     // (`agents.allium: BackfillCurrentAgents`). Idempotent, so a store already
     // backfilled loses nothing to a later bump.
     backfill_all_agents(ctx);
-    // Once, for the claims held before the setter rule: only new claims are
-    // gated, so a claim by a host that may not run the command would stall
-    // the feed for good (`feeds.allium: FeedCommandRunsOnSettersHost`).
-    if previous < FEED_SETTER_CLAIMS_RULES_VERSION {
-        release_claims_of_non_setter_hosts(ctx);
-    }
     // Once, for rows linked before one command per repository held
     // (`core.allium: SavedRepoPath.verify_command`).
     if previous < REPO_PATH_VERIFY_RULES_VERSION {

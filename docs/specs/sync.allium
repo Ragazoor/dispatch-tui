@@ -891,7 +891,7 @@ rule RegisterHostOnConnect {
         -- identity never reaches this rule and never registers the host
         -- without an owner. The store refuses a NEW ownerless host anyway
         -- (core/Host's
-        -- LocalHostOwnerIsWrittenOnce; store-split.allium, D11): an ownerless
+        -- LocalHostOwnerIsWrittenOnce): an ownerless
         -- row would be open to whoever registered its public id first.
         --
         -- SENT ONCE THE CONNECTION IS ALL THE WAY UP, not at the instant the

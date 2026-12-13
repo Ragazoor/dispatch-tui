@@ -337,7 +337,6 @@ pub fn board_switch_orchestrator_on(
     reason: String,
     limit_full: bool,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let write = check_board_switch_on(ctx, epic_id, &host, &reason, limit_full)?;
     write_board_switch(ctx, write);
     Ok(())
@@ -351,7 +350,6 @@ pub fn board_switch_orchestrator_off(
     restructure: bool,
     reason: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let write = check_board_switch_off(ctx, epic_id, &host, restructure, &reason)?;
     write_board_switch(ctx, write);
     Ok(())
@@ -359,7 +357,6 @@ pub fn board_switch_orchestrator_off(
 
 #[spacetimedb::reducer]
 pub fn board_restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let (row, entry) = check_board_restart_orchestrator(ctx, id, &host)?;
     ctx.db.orchestrators().id().update(row);
     insert_board_log(ctx, entry);
@@ -368,7 +365,6 @@ pub fn board_restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -
 
 #[spacetimedb::reducer]
 pub fn board_resolve_down_item(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let (item, row) = check_board_resolve_down_item(ctx, id, &host)?;
     ctx.db.waiting_items().id().update(WaitingItem {
         resolved_at: now(ctx),

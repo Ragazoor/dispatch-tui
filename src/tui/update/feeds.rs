@@ -67,18 +67,6 @@ impl App {
         vec![]
     }
 
-    /// The refresh was refused because this host's owner did not set the
-    /// epic's command (feeds.allium: FeedCommandRunsOnSettersHost). Nothing ran.
-    pub(in crate::tui) fn handle_feed_not_authors_host(
-        &mut self,
-        epic_title: String,
-    ) -> Vec<Command> {
-        self.status.set(format!(
-            "Feed for '{epic_title}' runs only on its author's host"
-        ));
-        vec![]
-    }
-
     /// This host is not the epic's poll owner, so it asked the owner to run the
     /// refresh (feeds.allium: SerialisedFeedCycle, scope across hosts). Neither
     /// a success nor a failure; nothing is reloaded, the owner's cycle changes

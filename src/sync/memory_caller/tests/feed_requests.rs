@@ -288,10 +288,10 @@ async fn a_running_request_is_claimed_again_only_after_the_grace_period() {
     claim().await.unwrap().applied().unwrap();
 }
 
-/// Review Q2: a patch may not aim another person's host at a worktree. The
-/// task's host and the host a patch names are judged by who owns them.
+/// store-split.allium D11: a patch may move a task onto another person's host
+/// and rewrite the worktree of a task that host holds.
 #[tokio::test]
-async fn a_patch_may_not_move_a_task_onto_or_rewrite_another_persons_host() {
+async fn a_patch_may_move_a_task_onto_or_rewrite_another_persons_host() {
     let (caller, rows, epic) = world().await;
     let caller = caller.with_registered_host("host-bob", "bob");
     caller
@@ -322,10 +322,7 @@ async fn a_patch_may_not_move_a_task_onto_or_rewrite_another_persons_host() {
         .patch_task(task, patch(Some("host-bob"), None), "operator".to_string())
         .await
         .unwrap();
-    assert!(matches!(onto, ReducerOutcome::Refused(_)), "{onto:?}");
-
-    // Held by bob's host, nobody else rewrites its worktree.
-    caller.lock().tasks.get_mut(&task.0).unwrap().host = "host-bob".into();
+    assert!(matches!(onto, ReducerOutcome::Applied(_)), "{onto:?}");
     let rewrite = caller
         .patch_task(
             task,
@@ -334,20 +331,7 @@ async fn a_patch_may_not_move_a_task_onto_or_rewrite_another_persons_host() {
         )
         .await
         .unwrap();
-    assert!(matches!(rewrite, ReducerOutcome::Refused(_)), "{rewrite:?}");
-
-    // alice's own host is hers to move a task onto.
-    caller.lock().tasks.get_mut(&task.0).unwrap().host = String::new();
-    caller
-        .patch_task(
-            task,
-            patch(Some("laptop"), Some("/wt/a")),
-            "operator".to_string(),
-        )
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
+    assert!(matches!(rewrite, ReducerOutcome::Applied(_)), "{rewrite:?}");
 }
 
 // -- FeedRequestRowsArePruned (store-split.allium) -----------------------------

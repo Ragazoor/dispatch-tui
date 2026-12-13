@@ -120,12 +120,3 @@ pub fn settle_new_package(ctx: &ReducerContext, row: WorkPackage) -> WorkPackage
     }
 }
 
-/// Refuse a `subscriber` the caller is not: a board follows epics and clears
-/// unseen marks as itself. The store itself may act for anyone.
-pub fn require_own_identity(ctx: &ReducerContext, subscriber: &str) -> Result<(), String> {
-    if is_operator(ctx) || subscriber == caller_identity(ctx) {
-        Ok(())
-    } else {
-        Err("a subscriber must be the caller's own identity".into())
-    }
-}

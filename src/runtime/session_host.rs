@@ -19,6 +19,7 @@ use crate::unpoisoned::Unpoisoned;
 /// without going through the event loop.
 #[derive(Clone)]
 pub(super) struct SessionHost {
+    #[cfg(test)]
     database: Arc<dyn store::TaskReadStore>,
     task_svc: Arc<dyn crate::service::TaskServiceApi>,
     /// Shared by every clone, so a row is handed out once whichever wake-up saw
@@ -30,13 +31,6 @@ impl SessionHost {
     /// Serve every `requested` row naming this host that has not been served
     /// yet, each on its own task, and kill the windows of the exit_session rows
     /// seen failing. The handles are for tests; production drops them.
-    ///
-    /// Only rows this host's own owner requested are acted on
-    /// (`pr-workflow.allium: WrapUpRebase`, D11's second line behind the
-    /// module's check): a row naming this host but requested by anyone else is
-    /// ignored and logged. The owner is the identity this board's own connection
-    /// settled as — what the module stamps on this board's requests; a board
-    /// with no settled identity acts on nothing.
     #[cfg(test)]
     pub(super) async fn serve(&self) -> Vec<tokio::task::JoinHandle<()>> {
         let rows = self.database.session_requests().await;
@@ -64,34 +58,9 @@ impl SessionHost {
         if work.serve.is_empty() && work.tear_down.is_empty() {
             return Vec::new();
         }
-        let Some(owner) = self.database.own_identity().await else {
-            tracing::warn!("this board has no settled identity yet; acting on no session requests");
-            // Held back, not acted on: the next reload after the identity
-            // settles hands them out again, tear-downs included.
-            let mut observer = self.observer();
-            for row in &work.serve {
-                observer.release(row.id);
-            }
-            for row in &work.tear_down {
-                observer.reopen(row.id);
-            }
-            return Vec::new();
-        };
-        let ours = |row: &models::SessionRequest| {
-            let ours = row.requested_by == owner;
-            if !ours {
-                tracing::warn!(
-                    request = row.id.0,
-                    task_id = row.task_id.0,
-                    requested_by = %row.requested_by,
-                    "ignoring a session request this host's owner did not make"
-                );
-            }
-            ours
-        };
         let mut handles = Vec::new();
         let mut kills = Vec::new();
-        for row in work.tear_down.into_iter().filter(|r| ours(r)) {
+        for row in work.tear_down {
             let svc = Arc::clone(&self.task_svc);
             kills.push(tokio::spawn(async move {
                 svc.tear_down_failed_exit_window(&row).await;
@@ -103,7 +72,7 @@ impl SessionHost {
             }
         }
         handles.append(&mut kills);
-        for row in work.serve.into_iter().filter(|r| ours(r)) {
+        for row in work.serve {
             let host = self.clone();
             handles.push(tokio::spawn(async move { host.serve_one(row).await }));
         }
@@ -152,6 +121,7 @@ impl SessionHost {
 impl TuiRuntime {
     pub(super) fn session_host(&self) -> SessionHost {
         SessionHost {
+            #[cfg(test)]
             database: Arc::clone(&self.database),
             task_svc: Arc::clone(&self.task_svc),
             observer: Arc::clone(&self.session_observer),

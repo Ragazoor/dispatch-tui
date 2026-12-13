@@ -323,9 +323,6 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
         feed_append_only: row.feed_append_only,
         feed_role,
         origin,
-        feed_setter: text(&row.feed_command_set_by)
-            .or_else(|| text(&row.created_by))
-            .map(str::to_owned),
         orchestrator_model,
         created_at: required_timestamp(T, row.id, "created_at", &row.created_at)?,
         updated_at: required_timestamp(T, row.id, "updated_at", &row.updated_at)?,

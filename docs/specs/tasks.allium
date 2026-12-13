@@ -215,7 +215,7 @@ contract TaskTeardown {
         -- provisioning, and the board writes back only the value it read.
         -- CopyTask, the MCP task_update schema, the feed upsert and the CLI
         -- never set it. A store client that patches task.worktree by hand
-        -- (patch_task accepts it, PatchTaskNeverAimsAnotherHostsTeardown)
+        -- (patch_task accepts it)
         -- could fabricate two rows on one path; that is not a supported
         -- input. Do NOT add a shared-worktree check on any path.
 
@@ -870,9 +870,9 @@ rule ConfirmDone {
 -- store, inside the transaction that closes the predecessor, from the
 -- predecessor's own row and under the closing caller's identity; no client
 -- supplies a successor row. A reducer that took one would insert a task with
--- no aim check and no identity stamp (TaskCreateRequested's checks), so the
--- module refuses to have one: a source test lists every reducer that inserts
--- a client-built task and requires both checks of each.
+-- no identity stamp, so the module refuses to have one: a source test lists
+-- every reducer that inserts a client-built task and requires the stamp of
+-- each.
 --
 -- Two properties fall out of this and neither should be re-derived some other
 -- way. A done -> review -> done round-trip cannot spawn a duplicate, because
@@ -2812,53 +2812,6 @@ rule PatchTaskNeverMovesAnEpic {
         -- no child, so validate_epic_deletable has nothing to refuse there.
 }
 
-rule PatchTaskNeverAimsAnotherHostsTeardown {
-    when: TaskPatchRequested(task, patch)
-
-    -- A feed teardown asks the host named in the task row to remove the
-    -- worktree named in it, in the repo named in it
-    -- (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost). A patch that could set
-    -- those three would let any caller aim another identity's host
-    -- at a live worktree: patch a feed task in somebody's epic to
-    -- host = their-laptop, worktree = a worktree they are working in, and wait
-    -- for the item to leave the feed.
-    -- A host nobody registered has no owner and is never the target of a
-    -- teardown row, so it is not judged.
-    requires: patch.host = null or patch.host = task.host
-        or ((task.host = null or task.host.owner = null or task.host.owner = caller())
-            and (patch.host = "" or patch.host.owner = null
-                 or patch.host.owner = caller()))
-    requires: ((patch.repo_path = null or patch.repo_path = task.repo_path)
-               and (patch.worktree = null or patch.worktree = task.worktree))
-        or task.host = null or task.host.owner = null or task.host.owner = caller()
-
-    ensures: TaskPatchAccepted(task: task, patch: patch)
-
-    @guidance
-        -- patch_task refuses, naming why, and writes nothing. Only a CHANGE is
-        -- judged: a patch that repeats the stored value is no change. A task
-        -- no host holds keeps its repo editable by anyone, and may
-        -- be handed to a host the caller owns or to one nobody registered.
-        -- Writes the module makes itself (the dispatch reports, the close, the
-        -- stale delete) do not go through this check, so provisioning and
-        -- teardown are unaffected.
-}
-
-rule CreateTaskNeverAimsAnotherHostsTeardown {
-    when: TaskCreateRequested(row)
-
-    -- The create twin of PatchTaskNeverAimsAnotherHostsTeardown. A new row
-    -- that names another person's host would be torn down by that host when
-    -- the item leaves its feed, against a worktree the creator chose.
-    requires: row.host = "" or row.host.owner = null or row.host.owner = caller()
-
-    ensures: TaskCreated(row: row)
-
-    @guidance
-        -- task_create and create_task_signalled refuse, naming why, and write
-        -- nothing. A host nobody registered has no owner and is not judged.
-}
-
 rule OrchestratorMoveKeepsAWorkingAgent {
     when: TaskUpdateRequested(task, epic?, patch, host)
 
@@ -3171,7 +3124,6 @@ surface TaskWriteReducers {
         TaskWriteRequested(task, written)
         SubStatusBatchPatched(updates)
         TaskPatchRequested(task, patch)
-        TaskCreateRequested(row)
         TaskInsertRequested(written)
         TaskUpdateRequested(task, epic?, patch, host)
 }

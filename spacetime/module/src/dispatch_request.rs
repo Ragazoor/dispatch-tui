@@ -60,10 +60,9 @@ pub struct DispatchRequest {
     /// when the row is written and stored so the HOST reads the deadline it
     /// enforces off the row rather than from a copy of the config (D4).
     pub deadline: String,
-    /// The identity whose call wrote the request (D11), stamped by the module
-    /// from `ctx.sender()`, never sent by the client. A host's board serves
-    /// only rows its own owner requested. Appended last, with a default, so
-    /// the table migrates in place.
+    /// The identity whose call wrote the request, stamped by the module from
+    /// `ctx.sender()`, never sent by the client. Nothing compares it (D11).
+    /// Appended last, with a default, so the table migrates in place.
     #[default("")]
     pub requested_by: String,
     /// Whether provisioning reused a worktree that already existed rather
@@ -274,7 +273,7 @@ pub fn apply_dispatch_claim(task: Task, now: &str) -> Task {
 /// never rewritten — not to another identity, not to empty. A re-register
 /// with the same owner (a rename) passes.
 ///
-/// A NEW row must name its owner (`store-split.allium`, D11). Host ids are
+/// A NEW row must name its owner. Host ids are
 /// public, so an ownerless row would go to whichever caller registered the id
 /// next with itself as owner — a teammate could take a new machine's host
 /// before its own board did, and lock it out. A legacy row written ownerless
@@ -302,35 +301,6 @@ pub fn validate_host_registration(
                 existing.owner
             ));
         }
-    }
-    Ok(())
-}
-
-/// D11: whether `caller` may act for `host_id` — name it as a request's
-/// requester, claim its rows, report on them, sweep them. Only the host's
-/// registered owner may; a host with no owner yet, or none registered, is
-/// refused for everyone. The scheduled backstop is the module's own call and
-/// does not come through here.
-pub fn validate_host_acting_for(
-    host: Option<&Host>,
-    host_id: &str,
-    caller: &str,
-) -> Result<(), String> {
-    let Some(host) = host else {
-        return Err(format!(
-            "host {host_id} is not registered, so no one may act for it"
-        ));
-    };
-    if host.owner.is_empty() {
-        return Err(format!(
-            "host {host_id} has no owner yet, so no one may act for it"
-        ));
-    }
-    if host.owner != caller {
-        return Err(format!(
-            "host {host_id} belongs to {}, so {caller} may not act for it",
-            host.owner
-        ));
     }
     Ok(())
 }
@@ -557,12 +527,6 @@ pub fn interrupted_dispatch_requests(
 
 // -- Store helpers ------------------------------------------------------------
 
-/// [`validate_host_acting_for`] against the registry.
-pub(crate) fn require_acting_for(ctx: &ReducerContext, host_id: &str) -> Result<(), String> {
-    let host = ctx.db.hosts().id().find(&host_id.to_string());
-    validate_host_acting_for(host.as_ref(), host_id, &caller_identity(ctx))
-}
-
 fn find_request(ctx: &ReducerContext, request_id: i64) -> Result<DispatchRequest, String> {
     ctx.db
         .dispatch_requests()
@@ -690,7 +654,6 @@ pub fn request_dispatch(
         return Err("a dispatch request must name the requesting host".into());
     }
     validate_actor(ctx, &actor)?;
-    require_acting_for(ctx, &requester)?;
     validate_dispatch_origin(&origin)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
@@ -751,7 +714,6 @@ pub fn claim_dispatch_request(
 ) -> Result<(), String> {
     let row = find_request(ctx, request_id)?;
     validate_dispatch_request_claim(&row, &host)?;
-    require_acting_for(ctx, &host)?;
     ctx.db
         .dispatch_requests()
         .id()
@@ -776,10 +738,9 @@ pub fn report_dispatch_provisioned(
 ) -> Result<(), String> {
     let row = find_request(ctx, request_id)?;
     if dispatch_report_is_repeat(&row, &reporter, &worktree, &tmux_window) {
-        return require_acting_for(ctx, &reporter);
+        return Ok(());
     }
     validate_dispatch_report(&row, &reporter)?;
-    require_acting_for(ctx, &reporter)?;
     let stamp = now(ctx);
     validate_dispatched_report_in_time(&row, &stamp)?;
     if worktree.is_empty() {
@@ -820,7 +781,6 @@ pub fn report_dispatch_failed(
 ) -> Result<(), String> {
     let row = find_request(ctx, request_id)?;
     validate_dispatch_report(&row, &reporter)?;
-    require_acting_for(ctx, &reporter)?;
     fail_dispatch_request(ctx, row, &reason)
 }
 
@@ -831,7 +791,6 @@ pub fn fail_interrupted_dispatch_requests(
     ctx: &ReducerContext,
     host: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     for row in interrupted_dispatch_requests(ctx.db.dispatch_requests().host().filter(&host)) {
         fail_dispatch_request(ctx, row, DISPATCH_REASON_HOST_RESTARTED)?;
     }

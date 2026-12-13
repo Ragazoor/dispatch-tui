@@ -257,23 +257,6 @@ fn an_orchestrator_cannot_close_a_task_of_no_epic() {
     assert!(log(&store, epic).is_empty());
 }
 
-#[test]
-fn a_close_is_made_only_by_a_caller_acting_for_its_orchestrators_host() {
-    let store = Store::new();
-    let (epic, task, o) = setup(&store);
-    store.enrol("zed");
-
-    let why = store
-        .call("zed", |ctx| {
-            orchestrator_close_task(ctx, task, HOST.into(), o.name.clone(), "r".into())
-        })
-        .unwrap_err();
-
-    assert!(!why.is_empty());
-    assert_eq!(store.task(task).status, "backlog");
-    assert!(log(&store, epic).is_empty());
-}
-
 fn patch(store: &Store, task: i64, patch: TaskPatch) {
     store
         .call("alice", |ctx| {
@@ -989,20 +972,19 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
     answer(&store, id, 0, "restart it after lunch").expect("a typed answer");
 }
 
+/// store-split.allium D11: a caller that does not own the orchestrator's host
+/// writes its note.
 #[test]
-fn a_note_is_written_only_by_a_caller_acting_for_its_orchestrators_host() {
+fn a_note_is_written_by_a_caller_that_does_not_own_the_host() {
     let store = Store::new();
     let (epic, _, o) = setup(&store);
     store.enrol("zed");
 
-    let why = store
-        .call("zed", |ctx| {
-            write_epic_note(ctx, o.name.clone(), "x".into())
-        })
-        .unwrap_err();
+    store
+        .call("zed", |ctx| write_epic_note(ctx, o.name.clone(), "x".into()))
+        .expect("any caller may write");
 
-    assert!(!why.is_empty());
-    assert!(notes(&store, epic).is_empty());
+    assert_eq!(notes(&store, epic).len(), 1);
 }
 
 #[test]
@@ -1019,7 +1001,6 @@ fn only_an_orchestrator_writes_its_memory() {
         .unwrap_err();
     assert!(why.contains("no orchestrator is named plain-session"), "{why}");
 }
-
 
 /// `OperatorAnswersAWaitingItem`: the operator's answer says who gave it and
 /// cites no rule (`core.allium: AnAnswerSaysWhoGaveIt`).
@@ -1183,26 +1164,6 @@ fn the_board_orchestrators_own_item_is_the_operators_to_answer() {
     answer(&store, id, 1, "").expect("the operator answers it");
     let item = store.db().waiting_items().id().find(id).expect("the item");
     assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR);
-}
-
-/// D11: the board orchestrator answers only for its own machine, so the
-/// store takes its answer only from a caller acting for the item's host.
-#[test]
-fn a_board_orchestrators_answer_is_taken_only_from_a_caller_acting_for_the_items_host() {
-    let store = Store::new();
-    let (epic, task, o) = setup(&store);
-    raise(&store, &o.name, task).expect("raise");
-    let id = items(&store, epic)[0].id;
-    store.enrol("zed");
-
-    for (by, rule) in [
-        (ANSWERED_BY_BOARD_ORCHESTRATOR, RULE),
-        (ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, ""),
-    ] {
-        let why = answer_by(&store, "zed", id, 1, "", by, rule).unwrap_err();
-        assert!(why.contains("may not act for it"), "{why}");
-    }
-    assert!(items(&store, epic)[0].answered_at.is_empty());
 }
 
 /// B2: the board orchestrator answers only its own machine's items, though

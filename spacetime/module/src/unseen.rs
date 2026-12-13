@@ -48,7 +48,6 @@ pub fn mark_task_seen(
     if subscriber.trim().is_empty() {
         return Err("cannot mark seen without an identity".into());
     }
-    require_own_identity(ctx, &subscriber)?;
     if ctx.db.tasks().id().find(task_id).is_none() {
         return Ok(());
     }

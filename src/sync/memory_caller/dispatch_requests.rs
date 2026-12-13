@@ -37,12 +37,6 @@ fn find_request(tables: &Tables, id: i64) -> Result<module::DispatchRequest, Str
 }
 
 impl MemoryReducerCaller {
-    /// Mirrors the module's `require_acting_for` (D11): only `host`'s
-    /// registered owner — this caller's sender — may act for it.
-    pub(super) fn acting_for(&self, tables: &Tables, host: &str) -> Result<(), String> {
-        module::validate_host_acting_for(tables.hosts.get(host), host, &self.sender)
-    }
-
     fn write_dispatch_request(&self, tables: &mut Tables, mut row: module::DispatchRequest) -> i64 {
         let id = Self::assign_id(row.id, &mut tables.next_dispatch_request_id);
         row.id = id;
@@ -230,7 +224,6 @@ impl MemoryReducerCaller {
             return Err("a dispatch request must name the requesting host".into());
         }
         module::validate_actor(&*tables, actor)?;
-        self.acting_for(tables, requester)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
@@ -289,7 +282,6 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
         module::validate_dispatch_request_claim(&row, host)?;
-        self.acting_for(&tables, host)?;
         let now = self.now();
         self.write_dispatch_request(&mut tables, module::claim_dispatch_request_row(row, &now));
         Ok(vec![])
@@ -323,11 +315,9 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
         if module::dispatch_report_is_repeat(&row, reporter, worktree, tmux_window) {
-            self.acting_for(&tables, reporter)?;
             return Ok(vec![]);
         }
         module::validate_dispatch_report(&row, reporter)?;
-        self.acting_for(&tables, reporter)?;
         let stamp = self.now();
         module::validate_dispatched_report_in_time(&row, &stamp)?;
         if worktree.is_empty() {
@@ -375,7 +365,6 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
         module::validate_dispatch_report(&row, reporter)?;
-        self.acting_for(&tables, reporter)?;
         self.fail_dispatch_request(&mut tables, row, reason)?;
         Ok(vec![])
     }
@@ -389,7 +378,6 @@ impl MemoryReducerCaller {
 
     fn fail_interrupted_dispatch_requests_body(&self, host: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
-        self.acting_for(&tables, host)?;
         let rows: Vec<module::DispatchRequest> = tables
             .dispatch_requests
             .values()

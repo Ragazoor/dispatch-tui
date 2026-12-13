@@ -603,8 +603,6 @@ rule ReportPrStatus {
     -- for a repo without branch protection.
     requires: upper(state) in { "OPEN", "MERGED", "CLOSED" }
     requires: upper(review_decision) in { "", "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED" }
-    -- store-split D11: only the host's own owner may speak for it.
-    requires: host.owner != null and host.owner = caller()
 
     -- The task as the report finds it, before this write.
     let in_review_with_pr = task.status = review and task.url.url_type = pr
@@ -659,7 +657,6 @@ rule ReportPrStatus {
 rule ReportPrUnreadable {
     when: PrUnreadableReported(task, host, reason)
 
-    requires: host.owner != null and host.owner = caller()
 
     -- The task as the report finds it, before this write.
     let in_review_with_pr = task.status = review and task.url.url_type = pr
@@ -696,8 +693,6 @@ rule ClosePrOnDone {
 
     requires: request.kind in {exit_session, close}
     requires: request.host = core/local_host()
-    -- D11's second line (store-split.allium, W11).
-    requires: request.requested_by = core/local_host().owner
     -- session_exit with action pr lands the task in review, not done. A
     -- close row is always action done.
     requires: request.action != pr
@@ -783,9 +778,6 @@ rule WrapUpRebase {
     requires: request.kind = wrap_up
     requires: request.action = rebase
     requires: request.host = core/local_host()
-    -- D11's second line (store-split.allium, W11): the board serves only a
-    -- request its own owner made; another is ignored and logged.
-    requires: request.requested_by = core/local_host().owner
 
     let task = request.task
     let branch = task.worktree.branch
@@ -1225,8 +1217,6 @@ rule ExitSessionTeardown {
     -- (HostClaimsSessionRequest). Both kinds are served alike.
     requires: request.kind in {exit_session, close}
     requires: request.host = core/local_host()
-    -- D11's second line (store-split.allium, W11).
-    requires: request.requested_by = core/local_host().owner
 
     -- The outcome of killing the window the row names, bounded by the row's
     -- deadline. A window that is already gone counts as torn down: that is
@@ -1279,7 +1269,6 @@ rule KillWindowOfFailedExitSession {
 
     requires: request.kind in {exit_session, close}
     requires: request.host = core/local_host()
-    requires: request.requested_by = core/local_host().owner
     requires: request.tmux_window != null
 
     -- The window the row names is killed, best effort; tmux_window is the

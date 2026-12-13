@@ -55,27 +55,6 @@ pub(crate) enum FeedCycleOutcome {
     Failed(String),
 }
 
-/// Whether the module wrote a teardown request for a removed task another host
-/// holds, read from that host's owner and the board's own identity
-/// (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost).
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum ForeignTeardown {
-    /// The board's own person owns the holding host: a request was written.
-    Requested,
-    /// Another person owns it: no request was written (KNOWN GAP).
-    AnotherPersonsHost,
-    /// The host's owner or the board's identity is not known yet.
-    Unknown,
-}
-
-pub(crate) fn foreign_teardown(holder_owner: Option<&str>, own: Option<&str>) -> ForeignTeardown {
-    match (holder_owner, own) {
-        (Some(holder), Some(own)) if holder == own => ForeignTeardown::Requested,
-        (Some(_), Some(_)) => ForeignTeardown::AnotherPersonsHost,
-        _ => ForeignTeardown::Unknown,
-    }
-}
-
 /// One feed cycle for one epic.
 ///
 /// `feed_command` and `feed_append_only` are deliberately NOT fields: they are
@@ -85,8 +64,6 @@ pub(crate) fn foreign_teardown(holder_owner: Option<&str>, own: Option<&str>) ->
 /// in this struct.
 pub(crate) struct FeedCycle {
     pub(crate) db: Arc<dyn TaskStore>,
-    /// Host rows, to tell whether a foreign task's teardown request was written.
-    pub(crate) board_reads: Arc<dyn crate::store::BoardReads>,
     pub(crate) runner: Arc<dyn ProcessRunner>,
     pub(crate) guard: Arc<FeedSyncGuard>,
     pub(crate) epic_id: EpicId,
@@ -133,9 +110,6 @@ impl FeedCycle {
         let Some(feed_command) = epic.feed_command.take() else {
             return self.fail("epic has no feed command");
         };
-        if !super::host_may_run_feed(&*self.board_reads, self.db.host_id(), &epic).await {
-            return self.fail("the feed command runs only on its author's host");
-        }
 
         let output = match super::exec_feed_command(
             &feed_command,
@@ -176,31 +150,13 @@ impl FeedCycle {
         // RoleRoutedFeedSync, teardown-vs-notification.
         let (local, foreign) = super::split_removed_by_host(outcome.removed, self.db.host_id());
         for task in &foreign {
-            let host = task.host.as_deref().unwrap_or_default();
-            let holder_owner = self.board_reads.host_owner(host).await;
-            let own = self.db.own_identity().await;
-            match foreign_teardown(holder_owner.as_deref(), own.as_deref()) {
-                // Written in the same transaction as the delete; that host's
-                // feed runner serves it.
-                ForeignTeardown::Requested => tracing::debug!(
-                    task_id = task.id.0,
-                    host,
-                    "feed cleanup: task was dispatched on another host; a teardown request was written for it"
-                ),
-                // KNOWN GAP: nobody tears this task's worktree and window down.
-                ForeignTeardown::AnotherPersonsHost => tracing::warn!(
-                    task_id = task.id.0,
-                    host,
-                    "feed cleanup: task was dispatched on a host of another person; no teardown request was written, so its worktree and window stay on that host"
-                ),
-                ForeignTeardown::Unknown => tracing::warn!(
-                    task_id = task.id.0,
-                    host,
-                    holder_owner_known = holder_owner.is_some(),
-                    own_identity_known = own.is_some(),
-                    "feed cleanup: task was dispatched on another host whose owner or this board's identity is not known yet; a teardown request was written only if this board's person owns that host"
-                ),
-            }
+            // Written in the same transaction as the delete; that host's feed
+            // runner serves it.
+            tracing::debug!(
+                task_id = task.id.0,
+                host = task.host.as_deref().unwrap_or_default(),
+                "feed cleanup: task was dispatched on another host; a teardown request was written for it"
+            );
         }
         super::cleanup_removed_feed_tasks(self.runner.clone(), local).await;
 

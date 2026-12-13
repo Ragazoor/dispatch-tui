@@ -97,7 +97,6 @@ const REVIEW: &str = "review";
 const ACTIVE: &str = "active";
 const AWAITING_REVIEW: &str = "awaiting_review";
 const NEEDS_INPUT: &str = "needs_input";
-const POLL_SCOPE_EPIC: &str = "epic";
 const POLL_SCOPE_TASK: &str = "task";
 
 /// Mirrors the module's own `MAX_EPIC_DEPTH`: a corrupt `parent_epic_id` cycle
@@ -352,9 +351,8 @@ impl MemoryReducerCaller {
         self
     }
 
-    /// Register `id` in the host registry, owned by `owner` — a fixture's
-    /// way to give a host the owner the D11 checks compare its calls
-    /// against (`store-split.allium`). Pair it with [`Self::with_sender`].
+    /// Register `id` in the host registry, owned by `owner`: a fixture for a
+    /// host another person owns. Pair it with [`Self::with_sender`].
     pub fn with_registered_host(self, id: impl Into<String>, owner: impl Into<String>) -> Self {
         let id = id.into();
         let row = module::Host {

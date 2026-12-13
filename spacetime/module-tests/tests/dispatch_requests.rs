@@ -174,23 +174,24 @@ fn a_second_request_for_a_claimed_task_is_refused() {
     assert_eq!(store.db().dispatch_requests().iter().count(), 1);
 }
 
+/// store-split.allium D11: any caller may request on a host.
 #[test]
-fn only_the_hosts_owner_may_request_on_it() {
+fn any_caller_may_request_on_a_host() {
     let store = Store::new();
     let id = host_and_task(&store);
-    let refused = store.call("mallory", |ctx| {
-        request_dispatch(
-            ctx,
-            id,
-            HOST_A.into(),
-            "user".into(),
-            String::new(),
-            "operator".to_string(),
-        )
-    });
-    assert!(refused.is_err());
-    assert_eq!(store.db().dispatch_requests().iter().count(), 0);
-    assert_eq!(store.task(id).status, "backlog");
+    store
+        .call("mallory", |ctx| {
+            request_dispatch(
+                ctx,
+                id,
+                HOST_A.into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+        })
+        .expect("any caller may request");
+    assert_eq!(store.db().dispatch_requests().iter().count(), 1);
 }
 
 #[test]
@@ -845,76 +846,6 @@ fn a_dispatched_report_rolls_up_the_subtasks_epic() {
     let (epic, req) = provisioning_under_a_stale_epic(&store);
     report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").expect("report");
     assert_eq!(store.epic(epic).status, "backlog");
-}
-
-#[test]
-fn a_request_naming_another_persons_host_is_refused() {
-    let store = Store::new();
-    let id = host_and_task(&store);
-    store.register_host_for("their-host", "bob");
-
-    let refused = request_as(&store, "alice", id, "their-host", "user", "").unwrap_err();
-    assert!(refused.contains("their-host"), "{refused}");
-    assert_eq!(store.db().dispatch_requests().iter().count(), 0);
-    assert_eq!(store.task(id).status, "backlog");
-}
-
-#[test]
-fn a_request_naming_an_ownerless_or_unregistered_host_is_refused() {
-    let store = Store::new();
-    let id = host_and_task(&store);
-    let ownerless = store
-        .call("alice", |ctx| {
-            register_host(ctx, "fresh-host".into(), String::new(), String::new())
-        })
-        .unwrap_err();
-    assert!(ownerless.contains("owner"), "{ownerless}");
-    assert!(store
-        .db()
-        .hosts()
-        .id()
-        .find("fresh-host".to_string())
-        .is_none());
-
-    for host in ["fresh-host", "nowhere"] {
-        let refused = request_as(&store, "alice", id, host, "user", "").unwrap_err();
-        assert!(refused.contains("not registered"), "{refused}");
-    }
-    assert_eq!(store.db().dispatch_requests().iter().count(), 0);
-}
-
-#[test]
-fn claims_reports_and_the_sweep_are_refused_for_another_persons_host() {
-    let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    let a = store.create("alice", user_task("a", "alice"));
-    let b = store.create("alice", user_task("b", "alice"));
-    request_as(&store, "alice", a, HOST_A, "user", "").unwrap();
-    request_as(&store, "alice", b, HOST_A, "user", "").unwrap();
-    let requested = request_for(&store, a).id;
-    let provisioning = request_for(&store, b).id;
-    claim(&store, "alice", provisioning, HOST_A).unwrap();
-
-    assert!(claim(&store, "bob", requested, HOST_A).is_err());
-    assert!(report_dispatched(&store, "bob", provisioning, HOST_A, "/wt/2-t").is_err());
-    assert!(report_failed(&store, "bob", provisioning, HOST_A).is_err());
-    assert!(sweep(&store, "bob", HOST_A).is_err());
-
-    assert_eq!(request_for(&store, a).state, DISPATCH_REQUESTED);
-    assert_eq!(request_for(&store, b).state, DISPATCH_PROVISIONING);
-}
-
-#[test]
-fn the_sweep_and_a_claim_are_refused_for_an_ownerless_host() {
-    let store = Store::new();
-    let id = host_and_task(&store);
-    request(&store, id).expect("request");
-    let req = only_request(&store).id;
-
-    let swept = sweep(&store, "alice", "fresh-host").unwrap_err();
-    assert!(swept.contains("not registered"), "{swept}");
-    assert!(claim(&store, "alice", req, "fresh-host").is_err());
-    assert_eq!(only_request(&store).state, DISPATCH_REQUESTED);
 }
 
 #[test]

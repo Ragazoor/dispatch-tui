@@ -63,9 +63,6 @@ impl MemoryReducerCaller {
             Ok(entry) => entry,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        if let Err(why) = self.acting_for(&tables, &entry.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let actor = module::orchestrator_actor(&name);
         let ids = match self.close_task_locked(&mut tables, task.0, &host, &actor) {
             Ok(ids) => ids,
@@ -90,9 +87,6 @@ impl MemoryReducerCaller {
             Ok(entry) => entry,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        if let Err(why) = self.acting_for(&tables, &entry.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         self.insert_log_entry(&mut tables, entry);
         Ok(ReducerOutcome::Applied(vec![]))
     }
@@ -110,9 +104,6 @@ impl MemoryReducerCaller {
                 Ok(entry) => entry,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
             };
-        if let Err(why) = self.acting_for(&tables, &entry.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         self.insert_log_entry(&mut tables, entry);
         Ok(ReducerOutcome::Applied(vec![]))
     }
@@ -127,9 +118,6 @@ impl MemoryReducerCaller {
             Ok(entry) => entry,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        if let Err(why) = self.acting_for(&tables, &entry.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         self.insert_log_entry(&mut tables, entry);
         Ok(ReducerOutcome::Applied(vec![]))
     }
@@ -150,9 +138,6 @@ impl MemoryReducerCaller {
                 Ok(raised) => raised,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
             };
-        if let Err(why) = self.acting_for(&tables, &raised.0.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let id = self.insert_raised(&mut tables, raised);
         Ok(ReducerOutcome::Applied(vec![id]))
     }
@@ -163,9 +148,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_orchestrator_down_item(&*tables, id, &host) {
             Ok(Some(raised)) => {
                 self.insert_raised(&mut tables, raised);
@@ -194,13 +176,7 @@ impl MemoryReducerCaller {
             &answered_by,
             &answer_rule,
             &host,
-        )
-        .and_then(|item| {
-            if module::answer_needs_host_check(&answered_by) {
-                self.acting_for(&tables, &host)?;
-            }
-            Ok(item)
-        });
+        );
         match checked {
             Ok(item) => {
                 if let Some(entry) = module::board_answer_entry(&item) {
@@ -241,9 +217,6 @@ impl MemoryReducerCaller {
             Ok(note) => note,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        if let Err(why) = self.acting_for_orchestrator(&tables, &name) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let id = Self::assign_id(0, &mut tables.next_epic_note_id);
         let note = module::EpicNote {
             id,
@@ -264,9 +237,6 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         match module::check_change_epic_note(&*tables, &name, id, text.as_deref(), done) {
             Ok(note) => {
-                if let Err(why) = self.acting_for_orchestrator(&tables, &name) {
-                    return Ok(ReducerOutcome::Refused(why));
-                }
                 self.write_epic_note_row(&mut tables, note);
                 Ok(ReducerOutcome::Applied(vec![]))
             }
@@ -276,20 +246,12 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_remove_epic_note(&self, name: String, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_remove_epic_note(&*tables, &name, id)
-            .and_then(|()| self.acting_for_orchestrator(&tables, &name))
-        {
+        if let Err(why) = module::check_remove_epic_note(&*tables, &name, id) {
             return Ok(ReducerOutcome::Refused(why));
         }
         tables.epic_notes.remove(&id);
         self.rows.remove_epic_note(id);
         Ok(ReducerOutcome::Applied(vec![]))
-    }
-
-    /// Mirrors the module's `require_acting_for_orchestrator`.
-    fn acting_for_orchestrator(&self, tables: &Tables, name: &str) -> Result<(), String> {
-        let o = module::orchestrator_writing(tables, name)?;
-        self.acting_for(tables, &o.host)
     }
 
     /// Mirrors the module's `insert_log_entry`.

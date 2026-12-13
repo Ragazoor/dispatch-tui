@@ -359,11 +359,7 @@ config {
 -- == The switch ==
 
 -- Each switch rule acts on one machine (O20): host is the machine whose board
--- serves the switch, the operator's key or an MCP call alike. Only the
--- host's registered owner may turn its switch, as for every host-scoped
--- write (store-split.allium, D11): any other caller is refused with
--- "host <host> belongs to <owner>, so <caller> may not act for it" and
--- nothing is written. The epic editor's switch change is held to the same.
+-- serves the switch, the operator's key or an MCP call alike.
 rule SwitchOrchestratorOn {
     when: OrchestratorSwitchedOn(epic, host, start_rule?, max_parallel?)
 
@@ -1288,7 +1284,6 @@ rule OperatorAnswersAWaitingItem {
     -- item of its own, nor one of another machine (B4, B25).
     requires: by = operator or not item.is_own_item
     requires: by = operator or item.host = machine
-    requires: by = operator or acts_for(writer, machine)
 
     ensures: item.answered_at = now
     ensures: item.answer_option = option
@@ -1311,12 +1306,9 @@ rule OperatorAnswersAWaitingItem {
         -- AnswerWaitingItemViaMcp); board_orchestrator and
         -- operator_in_board_chat only from the board orchestrator
         -- (board-orchestrator.allium: BoardOrchestratorAnswersAnItem,
-        -- BoardOrchestratorRecordsADialogAnswer). writer is the board's
-        -- identity in the store; machine is the machine the board
-        -- orchestrator answers for, null on the operator's answer;
-        -- acts_for(writer, machine) is store-split.allium's host check (D11),
-        -- which one owner of two machines passes for both, so the item's
-        -- own machine is checked too. cites_a_rule(rule): it
+        -- BoardOrchestratorRecordsADialogAnswer). machine is the machine the board
+        -- orchestrator answers for, null on the operator's answer.
+        -- cites_a_rule(rule): it
         -- names general.md or board.md, a line number from 1, and a quoted
         -- text that is not blank (orchestrator-rules.allium:
         -- RulesAreCitedByFileAndLine). The store checks only this form; it

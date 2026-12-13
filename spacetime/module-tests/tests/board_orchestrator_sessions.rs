@@ -106,15 +106,6 @@ fn ensuring_creates_one_row_per_host() {
 }
 
 #[test]
-fn ensuring_for_a_host_the_caller_does_not_act_for_is_refused() {
-    let store = registered();
-    store.register_host_for("host-z", "zed");
-
-    assert!(ensure(&store, "host-z").is_err());
-    assert_eq!(store.db().board_orchestrators().iter().count(), 0);
-}
-
-#[test]
 fn no_agent_takes_a_board_orchestrators_name() {
     let store = registered();
     ensure(&store, HOST).unwrap();

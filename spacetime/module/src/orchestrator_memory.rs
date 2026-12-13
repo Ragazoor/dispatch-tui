@@ -480,9 +480,8 @@ pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<Waitin
 /// `OperatorAnswersAWaitingItem`: the item with its answer, `answered_at`
 /// left for the caller. `option` counts from 1; `0` is none. `by` is one
 /// of [`ANSWERERS`]. `host` is the answering machine: an answer by anyone
-/// but the operator is taken only for an item of that machine, and only from
-/// a caller acting for it ([`answer_needs_host_check`]); the operator's
-/// answer leaves it blank.
+/// but the operator is taken only for an item of that machine
+/// ([`answer_needs_host_check`]); the operator's answer leaves it blank.
 pub fn check_answer_waiting_item(
     r: &impl StoreReads,
     id: i64,
@@ -540,8 +539,7 @@ pub fn check_answer_waiting_item(
 }
 
 /// Whether an answer by `by` is taken only for an item of the answering
-/// machine and from a caller acting for it: every answer but the
-/// operator's (D11).
+/// machine: every answer but the operator's.
 pub fn answer_needs_host_check(by: &str) -> bool {
     by != ANSWERED_BY_OPERATOR
 }
@@ -746,7 +744,6 @@ pub fn orchestrator_close_task(
     reason: String,
 ) -> Result<(), String> {
     let entry = check_orchestrator_close(ctx, &name, &host, task_id, &reason)?;
-    require_acting_for(ctx, &entry.host)?;
     close_task(ctx, task_id, host, orchestrator_actor(&name))?;
     insert_log_entry(ctx, entry);
     Ok(())
@@ -762,7 +759,6 @@ pub fn record_orchestrator_answer(
     reason: String,
 ) -> Result<(), String> {
     let entry = check_orchestrator_answer(ctx, &name, task_id, &question, &answer, &reason)?;
-    require_acting_for(ctx, &entry.host)?;
     insert_log_entry(ctx, entry);
     Ok(())
 }
@@ -776,7 +772,6 @@ pub fn record_orchestrator_trouble(
     text: String,
 ) -> Result<(), String> {
     let entry = check_orchestrator_trouble(ctx, &name, task_id, &trouble, &text)?;
-    require_acting_for(ctx, &entry.host)?;
     insert_log_entry(ctx, entry);
     Ok(())
 }
@@ -784,7 +779,6 @@ pub fn record_orchestrator_trouble(
 #[spacetimedb::reducer]
 pub fn record_orchestrator_summary(ctx: &ReducerContext, name: String, text: String) -> Result<(), String> {
     let entry = check_orchestrator_summary(ctx, &name, &text)?;
-    require_acting_for(ctx, &entry.host)?;
     insert_log_entry(ctx, entry);
     Ok(())
 }
@@ -799,14 +793,12 @@ pub fn raise_waiting_item(
     options: Vec<WaitingItemOption>,
 ) -> Result<(), String> {
     let raised = check_raise_waiting_item(ctx, &name, task_id, &about, &tried, &options)?;
-    require_acting_for(ctx, &raised.0.host)?;
     insert_raised(ctx, raised);
     Ok(())
 }
 
 #[spacetimedb::reducer]
 pub fn raise_orchestrator_down_item(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     if let Some(raised) = check_orchestrator_down_item(ctx, id, &host)? {
         insert_raised(ctx, raised);
     }
@@ -832,9 +824,6 @@ pub fn answer_waiting_item(
 ) -> Result<(), String> {
     let item =
         check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule, &host)?;
-    if answer_needs_host_check(&answered_by) {
-        require_acting_for(ctx, &host)?;
-    }
     if let Some(entry) = board_answer_entry(&item) {
         insert_board_log(ctx, entry);
     }
@@ -848,7 +837,6 @@ pub fn answer_waiting_item(
 #[spacetimedb::reducer]
 pub fn write_epic_note(ctx: &ReducerContext, name: String, text: String) -> Result<(), String> {
     let note = check_write_epic_note(ctx, &name, &text)?;
-    require_acting_for_orchestrator(ctx, &name)?;
     ctx.db.epic_notes().insert(EpicNote {
         written_at: now(ctx),
         ..note
@@ -865,7 +853,6 @@ pub fn change_epic_note(
     done: Option<bool>,
 ) -> Result<(), String> {
     let note = check_change_epic_note(ctx, &name, id, text.as_deref(), done)?;
-    require_acting_for_orchestrator(ctx, &name)?;
     ctx.db.epic_notes().id().update(note);
     Ok(())
 }
@@ -873,15 +860,8 @@ pub fn change_epic_note(
 #[spacetimedb::reducer]
 pub fn remove_epic_note(ctx: &ReducerContext, name: String, id: i64) -> Result<(), String> {
     check_remove_epic_note(ctx, &name, id)?;
-    require_acting_for_orchestrator(ctx, &name)?;
     ctx.db.epic_notes().id().delete(id);
     Ok(())
-}
-
-/// The caller acts for the host the orchestrator named `name` runs on.
-fn require_acting_for_orchestrator(ctx: &ReducerContext, name: &str) -> Result<(), String> {
-    let o = orchestrator_writing(ctx, name)?;
-    require_acting_for(ctx, &o.host)
 }
 
 pub fn orchestrator_log_of_held(r: &impl StoreReads, who: &str) -> Vec<OrchestratorLogEntry> {

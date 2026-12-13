@@ -1017,8 +1017,6 @@ impl TaskService {
     /// `SessionStart`, where a Stop deferred by the *previous* turn is stale by
     /// definition and must be voided, not applied. See
     /// `ClearSubagentsOnSessionStart` in `docs/specs/agent-health.allium`.
-    /// Both come from the task's own host's board; the store refuses anyone
-    /// else (`require_acting_for_task_host`).
     ///
     /// `NotFound` for an unknown task, matching `record_subagent_event`: the
     /// hook CLI turns that into a silent skip rather than a failed tool call.

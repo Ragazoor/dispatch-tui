@@ -136,8 +136,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
         assert!(refused.contains("done"), "{refused}");
         assert_eq!(set(task, false).await, None, "removing is never refused");
 
-        // Only the person themselves writes a bookmark (B5): another
-        // subscriber is refused on both sides in the same words.
+        // Another subscriber's bookmark is written on both sides (D11).
         let live = {
             let row = bindings::Task {
                 created_by: identity.clone(),
@@ -166,8 +165,17 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
             .await
             .unwrap();
         match (r, m) {
-            (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => assert_eq!(r, m),
-            other => panic!("a stranger's bookmark must be refused on both sides: {other:?}"),
+            (ReducerOutcome::Applied(_), ReducerOutcome::Applied(_)) => {}
+            other => {
+                panic!("another subscriber's bookmark must be written on both sides: {other:?}")
+            }
+        }
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            assert!(caller
+                .set_bookmark("someone-else".into(), live, false)
+                .await
+                .unwrap()
+                .won());
         }
 
         // `update_task` carries the bookmark: the fields and the mark are one

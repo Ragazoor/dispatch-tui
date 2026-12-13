@@ -6,8 +6,7 @@
 --        tool result names a person.
 -- Includes: UserProfile, the display-name rules and their board and MCP
 --           twins, CreatorIsShownByName.
--- Excludes: UserIdentity and Host (core.allium); who may act for a host
---           (store-split.allium, D11); how a write stamps the caller's
+-- Excludes: UserIdentity and Host (core.allium); how a write stamps the caller's
 --           identity on owner and created_by (store-split.allium:
 --           IdentitiesAreTheCallers); how the board asks for profile rows
 --           (sync.allium: SubscribeToUserProfiles).
@@ -16,8 +15,7 @@
 --
 -- Decisions:
 --   P1. One person uses the store, possibly from several machines (hosts).
---       A profile names an identity; who may act for a host is
---       store-split.allium's D11.
+--       A profile names an identity.
 --       ADR 0007 (docs/adr/0007-one-database-one-user-one-machine.md)
 --       narrows this to one person on one machine; epic 69750 removes the
 --       several-machine model step by step, and this text holds until then.

@@ -150,7 +150,7 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
         );
         assert!(why.contains("owner"), "{why}");
 
-        // -- unsubscribe: another person's subscriber is refused ----------------
+        // -- unsubscribe: a subscriber with no row is refused alike ------------
         let why = refused(
             real.unsubscribe_from_epic("someone-else".into(), EpicId(e))
                 .await
@@ -159,7 +159,7 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
                 .await
                 .unwrap(),
         );
-        assert!(why.contains("caller") || why.contains("identity"), "{why}");
+        assert!(why.contains("not subscribed"), "{why}");
 
         // -- unsubscribe: an epic that does not exist reads as missing ----------
         let why = refused(
@@ -172,16 +172,14 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
         );
         assert!(why.contains("no epic"), "{why}");
 
-        // -- subscribe: another person's subscriber is refused ------------------
-        let why = refused(
-            real.subscribe_to_epic("someone-else".into(), EpicId(e))
+        // -- subscribe: another person's subscriber is written (D11) -----------
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            assert!(caller
+                .subscribe_to_epic("someone-else".into(), EpicId(e))
                 .await
-                .unwrap(),
-            mem.subscribe_to_epic("someone-else".into(), EpicId(e))
-                .await
-                .unwrap(),
-        );
-        assert!(why.contains("caller") || why.contains("identity"), "{why}");
+                .unwrap()
+                .won());
+        }
 
         // -- subscribe: an epic that does not exist reads as missing ------------
         let why = refused(

@@ -32,7 +32,6 @@ async fn reviews_parent_with_sentinel_command(db: &Store, sentinel: &Path) -> Ep
 
 fn cycle(db: Arc<Store>, epic_id: EpicId) -> FeedCycle {
     FeedCycle {
-        board_reads: db.clone(),
         db,
         runner: Arc::new(AlwaysFailRunner),
         guard: Arc::new(FeedSyncGuard::default()),
@@ -77,24 +76,18 @@ async fn a_cycle_whose_epic_is_gone_fails_without_running_the_command() {
     );
 }
 
-/// feeds.allium `FeedCommandFailure` bucket 9: the command the cycle reads was
-/// set by another person, after the caller's own setter check. It must not run
-/// here (`FeedCommandRunsOnSettersHost`).
+/// store-split.allium D11: a cycle runs a command another person set.
 #[tokio::test]
-async fn a_cycle_whose_command_another_person_set_fails_without_running_it() {
+async fn a_cycle_runs_a_command_another_person_set() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let dir = tempfile::tempdir().unwrap();
     let sentinel = dir.path().join("command-ran");
     let epic_id = reviews_parent_with_sentinel_command(&db, &sentinel).await;
     db.seed_feed_setter(epic_id, "someone-else");
 
-    let err = failure(cycle(db, epic_id).run().await);
+    let _ = cycle(db, epic_id).run().await;
 
-    assert!(err.contains("author"), "got: {err}");
-    assert!(
-        !sentinel.exists(),
-        "another person's command must never run here"
-    );
+    assert!(sentinel.exists(), "the command must run");
 }
 
 /// Bucket 5, before the exec: an epic already missing when the cycle claims
@@ -173,7 +166,6 @@ async fn a_hung_command_times_out_and_the_epic_recovers_on_the_next_cycle() {
 
     let guard = Arc::new(FeedSyncGuard::default());
     let hung_cycle = FeedCycle {
-        board_reads: db.clone(),
         db: db.clone(),
         runner: Arc::new(AlwaysFailRunner),
         guard: guard.clone(),
@@ -202,7 +194,6 @@ async fn a_hung_command_times_out_and_the_epic_recovers_on_the_next_cycle() {
         .await
         .unwrap();
     let recovered_cycle = FeedCycle {
-        board_reads: db.clone(),
         db,
         runner: Arc::new(AlwaysFailRunner),
         guard,
@@ -347,19 +338,4 @@ async fn an_append_only_epic_still_reports_a_degraded_emission() {
         ),
         _ => panic!("a non-empty emission must sync even with stderr"),
     }
-}
-
-/// Review Q6: a foreign task's teardown request exists only when the board's
-/// own person owns the holding host. An owner or identity not known yet says
-/// nothing either way, so it is not read as another person's host.
-#[test]
-fn a_teardown_request_was_written_only_for_a_host_the_board_owner_owns() {
-    use ForeignTeardown::*;
-    assert_eq!(foreign_teardown(Some("me"), Some("me")), Requested);
-    assert_eq!(
-        foreign_teardown(Some("you"), Some("me")),
-        AnotherPersonsHost
-    );
-    assert_eq!(foreign_teardown(None, Some("me")), Unknown);
-    assert_eq!(foreign_teardown(Some("me"), None), Unknown);
 }

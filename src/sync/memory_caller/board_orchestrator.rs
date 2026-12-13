@@ -12,9 +12,6 @@ use super::{MemoryReducerCaller, Tables};
 impl MemoryReducerCaller {
     pub(super) fn apply_ensure_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let seed = self.clock.now().timestamp_micros() as u64;
         match module::check_ensure_board_orchestrator(&*tables, &host, seed) {
             Ok(Some(row)) => {
@@ -33,9 +30,6 @@ impl MemoryReducerCaller {
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_start_board_orchestrator_session(&*tables, &host) {
             Ok(row) => {
                 self.insert_board_log(
@@ -59,9 +53,6 @@ impl MemoryReducerCaller {
         died: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_end_board_orchestrator_session(&*tables, &host, died) {
             Ok(row) => {
                 self.insert_board_log(
@@ -77,9 +68,6 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_open_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_open_board_orchestrator(&*tables, &host) {
             Ok(row) => {
                 self.write_board_orchestrator(&mut tables, row);
@@ -98,9 +86,6 @@ impl MemoryReducerCaller {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        if let Err(why) = self.acting_for(&tables, &row.host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let (row, down) = match module::check_board_orchestrator_turn(&*tables, row) {
             Ok(checked) => checked,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
@@ -130,9 +115,6 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_board_orchestrator_down_item(&*tables, &host) {
             Ok(Some((item, entry))) => {
                 let stamp = self.now();
@@ -169,9 +151,6 @@ impl MemoryReducerCaller {
     ) -> Result<ReducerOutcome> {
         let options: Vec<module::WaitingItemOption> = options.into_iter().map(Into::into).collect();
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_raise_board_item(&*tables, &host, &about, &tried, &options) {
             Ok((item, entry)) => {
                 let stamp = self.now();
@@ -201,13 +180,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_pass_on_waiting_item(
         &self,
         id: i64,
-        host: String,
+        _host: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_pass_on_waiting_item(&*tables, id, &reason) {
             Ok((item, entry, notifies)) => {
                 if notifies {
@@ -230,12 +206,9 @@ impl MemoryReducerCaller {
     pub(super) fn apply_board_orchestrator_resolve_item(
         &self,
         id: i64,
-        host: String,
+        _host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_board_resolve_item(&*tables, id) {
             Ok(item) => {
                 let resolved_at = self.now();
@@ -255,12 +228,9 @@ impl MemoryReducerCaller {
     pub(super) fn apply_triage_wait_ran_out(
         &self,
         id: i64,
-        host: String,
+        _host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         match module::check_triage_wait_ran_out(&*tables, id) {
             Ok(Some(item)) => {
                 let notified_at = self.now();

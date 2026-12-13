@@ -962,7 +962,7 @@ rule CreateTaskViaMcp {
     -- X-Caller-Orchestrator naming an orchestrator that task listings print
     -- included. The board trusts every local process alike. What the store
     -- checks (an orchestrator name no row holds, a task outside the
-    -- orchestrator's epic, a host the caller does not act for) is the whole
+    -- orchestrator's epic) is the whole
     -- of the guard. Under this trust, default-wrap-up-mode_set and
     -- verify-command_set are open to every caller: a task's agent may change
     -- its repository's defaults as the operator may.

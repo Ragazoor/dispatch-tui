@@ -238,7 +238,6 @@ impl TuiRuntime {
         // uses the write-capable `feed_db` handle (mirrors `FeedRunner`).
         let cycle = crate::feed::FeedCycle {
             db: self.feed_db.clone(),
-            board_reads: self.board_reads.clone(),
             runner: self.runner.clone(),
             guard: self.feed_sync_guard.clone(),
             epic_id,
@@ -256,14 +255,10 @@ impl TuiRuntime {
         tokio::spawn(async move {
             use crate::tui::messages::FeedMessage;
 
-            // `FeedCommandRunsOnSettersHost`: a refresh runs the command on
-            // THIS machine, so it needs the person who set it to be this
-            // machine's owner. Read from the epic as it is now, like the
-            // command itself.
-            // An epic deleted since the keypress is the cycle's bucket 5, not
-            // a refusal of this host (feeds.allium: ManualFeedTrigger).
-            let epic = match board_reads.get_epic(epic_id).await {
-                Ok(Some(epic)) => epic,
+            // An epic deleted since the keypress is the cycle's bucket 5
+            // (feeds.allium: ManualFeedTrigger).
+            match board_reads.get_epic(epic_id).await {
+                Ok(Some(_)) => {}
                 read => {
                     let error = match read {
                         Err(incomplete) => incomplete.to_string(),
@@ -276,14 +271,6 @@ impl TuiRuntime {
                     return;
                 }
             };
-            if !crate::feed::host_may_run_feed(&*board_reads, &host_id, &epic).await {
-                notify(
-                    &tx,
-                    Message::Feed(FeedMessage::NotAuthorsHost { epic_title }),
-                );
-                return;
-            }
-
             // Only the epic's poll owner reconciles it (feeds.allium:
             // SerialisedFeedCycle, scope across hosts). A host with no owner yet
             // claims the epic first and runs once it owns it; a host that is not

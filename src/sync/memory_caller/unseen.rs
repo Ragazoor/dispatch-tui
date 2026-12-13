@@ -76,10 +76,6 @@ impl MemoryReducerCaller {
                 "cannot mark seen without an identity".into(),
             ));
         }
-        let scope = self.scope();
-        if let Err(why) = Tables::require_own_identity(&scope, &subscriber) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         let mut tables = self.lock();
         if !tables.tasks.contains_key(&task_id.0) {
             return Ok(ReducerOutcome::Applied(vec![]));

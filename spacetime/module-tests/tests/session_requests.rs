@@ -787,55 +787,30 @@ fn an_open_session_request_refuses_the_close() {
     assert_eq!(store.task(id).status, "running");
 }
 
+/// store-split.allium D11: a teammate's board claims and reports my host's
+/// session rows.
 #[test]
-fn a_teammate_may_not_act_for_my_hosts_session_requests() {
+fn a_teammate_may_act_for_my_hosts_session_requests() {
     let store = Store::new();
     store.register_host_for(HOST_A, "alice");
     let one = store.create("alice", user_task("one", "alice"));
-    let two = store.create("alice", user_task("two", "alice"));
     dispatch_to_running(&store, one);
-    dispatch_to_running(&store, two);
     store.register_host_for("their-host", "bob");
     wrap_up(&store, one, "rebase").expect("request_wrap_up");
     let row = only_row(&store, one, SESSION_KIND_WRAP_UP).id;
-    wrap_up(&store, two, "done").expect("request_wrap_up");
-    let token = only_row(&store, two, SESSION_KIND_WRAP_UP).id;
 
-    let teammate =
-        |f: &dyn Fn(&spacetimedb::ReducerContext) -> Result<(), String>| store.call("bob", f);
-    let refused = [
-        teammate(&|ctx| request_wrap_up(ctx, two, HOST_A.into(), "done".into())),
-        teammate(&|ctx| request_wrap_up(ctx, two, "their-host".into(), "done".into())),
-        teammate(&|ctx| claim_session_request(ctx, row, HOST_A.into())),
-        teammate(&|ctx| report_session_request_done(ctx, row, HOST_A.into())),
-        teammate(&|ctx| report_session_request_failed(ctx, row, HOST_A.into(), "x".into(), false)),
-        teammate(&|ctx| {
-            request_exit_session(
-                ctx,
-                two,
-                token,
-                "done".into(),
-                String::new(),
-                "operator".to_string(),
-            )
-        }),
-        teammate(&|ctx| fail_interrupted_session_requests(ctx, HOST_A.into())),
-    ];
-    for out in refused {
-        assert!(out.is_err());
-    }
-    assert_eq!(
+    store
+        .call("bob", |ctx| claim_session_request(ctx, row, HOST_A.into()))
+        .expect("claim");
+    store
+        .call("bob", |ctx| {
+            report_session_request_failed(ctx, row, HOST_A.into(), "x".into(), false)
+        })
+        .expect("report");
+    assert_ne!(
         only_row(&store, one, SESSION_KIND_WRAP_UP).state,
         SESSION_REQUESTED
     );
-    assert_eq!(store.task(two).status, "running");
-
-    let ownerless = store
-        .call("alice", |ctx| {
-            request_wrap_up(ctx, two, "nowhere".into(), "done".into())
-        })
-        .expect_err("an unregistered host");
-    assert!(ownerless.contains("not registered"), "{ownerless}");
 }
 
 #[test]

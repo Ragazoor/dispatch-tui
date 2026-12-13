@@ -526,11 +526,9 @@ Claude Code hooks used to be separate `dispatch` processes, each opening the dat
 
 Two consequences for tests. `stop_pending_at` is stored at millisecond resolution (millisecond-precision `stamp`, `src/sync/encode.rs`, not whole seconds) because the two events can share a second. And a test that needs one hook to be observably later than another must inject a `FixedClock` and advance it — two wall-clock reads in the same test can land in the same millisecond and tie.
 
-## A reducer that takes a host checks that the caller acts for it
+## No reducer compares the caller with a host's owner
 
-A module reducer whose argument names a host (`host`, `requester`, `reporter`) writes for that machine, so it calls `require_acting_for` (`spacetime/module/src/dispatch_request.rs`) before it writes (`store-split.allium`, D11), and its in-memory twin calls `acting_for` with the same refusal. A new one that forgets it lets any caller act for anyone's machine, and every test that passes its own host still goes green. The per-machine switch reducers shipped without it once (2026-12-11), and only a security review caught it. Cover the refusal in the conformance test's list of callers that do not own the host.
-
-The check compares the host's owner with the caller, not machines: one person's laptop and desktop both pass it for each other. When a row belongs to one machine and only that machine's agent may write it (a board orchestrator's answer to a waiting item, `check_answer_waiting_item`), also compare the row's host with the host argument, and cover it with a second host of the same owner.
+Dispatch assumes one database, one user and one machine (`docs/adr/0007-one-database-one-user-one-machine.md`), so a reducer that takes a host does not check who the caller is (`store-split.allium`, D11). Do not add an owner or `requested_by` comparison to a new reducer or to the board's request serving: a caller identity, a `requested_by` or an `owner` column is a stamp that is written and never compared.
 
 Board code cannot name the module crate's constants: `dispatch-spacetime-module` is a dependency only under the `test-support` feature (`Cargo.toml`), so `cargo check --all-targets` builds such a use and the release build and verify's clippy do not. Give the board its own name (`crate::models::AnsweredBy`) and pin it to the module's in a test.
 

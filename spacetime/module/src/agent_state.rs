@@ -41,11 +41,8 @@ pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: i64) {
 ///
 /// Upsert-by-id, with `core.allium: LocalHostOwnerIsWrittenOnce` ENFORCED
 /// rather than trusted ([`validate_host_registration`]): a caller may only
-/// name ITSELF as owner, and an owned host's owner never changes. That is
-/// what makes the owner a fact the dispatch requests can check against
-/// (`store-split.allium`, D11) — a writable owner would let anyone take over
-/// another person's machine and then pass every check. The owner's own
-/// re-register (a rename, a reconnect) is unaffected.
+/// name ITSELF as owner, and an owned host's owner never changes. The owner's
+/// own re-register (a rename, a reconnect) is unaffected.
 #[spacetimedb::reducer]
 pub fn register_host(
     ctx: &ReducerContext,
@@ -139,36 +136,7 @@ pub(crate) fn require_poll_scope(scope: &str) -> Result<(), String> {
     }
 }
 
-/// Who `epic`'s feed command is: whoever last set it, or the creator for a
-/// command that predates the record (`core.allium: Epic.feed_command_set_by`).
-/// `""` when nobody is on record, which no host's owner matches. `pub` so
-/// `MemoryReducerCaller` applies the same rule.
-pub fn feed_setter(epic: &Epic) -> &str {
-    if epic.feed_command_set_by.is_empty() {
-        &epic.created_by
-    } else {
-        &epic.feed_command_set_by
-    }
-}
-
-/// `feeds.allium: FeedCommandRunsOnSettersHost`, as a refusal: a feed epic is
-/// claimed only by a host whose owner set its command. An epic with no
-/// command is nobody's to run, so any host may claim it. The same
-/// answer for the module and the in-memory store.
-pub fn check_feed_claim_by(epic: &Epic, host_owner: &str) -> Result<(), String> {
-    if epic.feed_command.is_empty() || (!host_owner.is_empty() && host_owner == feed_setter(epic)) {
-        Ok(())
-    } else {
-        Err(format!(
-            "the feed command of epic {} runs only on the host of the person who set it",
-            epic.id
-        ))
-    }
-}
-
-/// `feeds.allium: ClaimPollOwner`/`OverridePollOwner`: the scope must exist,
-/// and a feed epic may only be claimed for its setter. Checked after the host check, so
-/// the caller is the host's owner.
+/// `feeds.allium: ClaimPollOwner`/`OverridePollOwner`: the scope must exist.
 fn require_claimable_scope(ctx: &ReducerContext, scope: &str, scope_id: i64) -> Result<(), String> {
     if scope == POLL_SCOPE_TASK {
         ctx.db
@@ -178,11 +146,11 @@ fn require_claimable_scope(ctx: &ReducerContext, scope: &str, scope_id: i64) -> 
             .ok_or_else(|| format!("task {scope_id} does not exist"))?;
         return Ok(());
     }
-    check_feed_claim_by(&require_epic(ctx, scope_id)?, &caller_identity(ctx))
+    require_epic(ctx, scope_id).map(|_| ())
 }
 
-/// Claim an unowned scope. `core.allium: PollOwner`. Only the host's owner
-/// may name it (D11, `feeds.allium: ClaimPollOwner`).
+/// Claim an unowned scope. `core.allium: PollOwner`, `feeds.allium:
+/// ClaimPollOwner`.
 #[spacetimedb::reducer]
 pub fn claim_poll_owner(
     ctx: &ReducerContext,
@@ -191,15 +159,13 @@ pub fn claim_poll_owner(
     host: String,
 ) -> Result<(), String> {
     require_poll_scope(&scope)?;
-    require_acting_for(ctx, &host)?;
     require_claimable_scope(ctx, &scope, scope_id)?;
     write_poll_owner_row(ctx, &scope, scope_id, host, false);
     Ok(())
 }
 
 /// Reassign a scope's ownership unconditionally. `feeds.allium:
-/// OverrideFeedOwner`. Only the host's
-/// owner may name it (D11, `feeds.allium: OverridePollOwner`).
+/// OverrideFeedOwner`, `OverridePollOwner`.
 #[spacetimedb::reducer]
 pub fn override_poll_owner(
     ctx: &ReducerContext,
@@ -208,7 +174,6 @@ pub fn override_poll_owner(
     host: String,
 ) -> Result<(), String> {
     require_poll_scope(&scope)?;
-    require_acting_for(ctx, &host)?;
     require_claimable_scope(ctx, &scope, scope_id)?;
     write_poll_owner_row(ctx, &scope, scope_id, host, true);
     Ok(())
@@ -419,11 +384,10 @@ pub fn subagent_stop(
 
 /// Clear every `task_subagents` row for `task_id`, and apply any deferred
 /// `Stop` this drains. For `DetachTmux` (`docs/specs/split-pane.allium`), the
-/// one draining clear point that owns no status of its own. Only the owner of
-/// the task's host may make it, as for every hook write: it applies a Stop.
+/// one draining clear point that owns no status of its own.
 #[spacetimedb::reducer]
 pub fn subagent_clear(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
-    // A missing task writes nothing; any other needs the caller to act for its host.
+    // A missing task writes nothing.
     if hook_task(ctx, task_id)?.is_none() {
         return Ok(());
     }
@@ -440,9 +404,8 @@ pub fn subagent_clear(ctx: &ReducerContext, task_id: i64) -> Result<(), String> 
 /// [`subagent_clear`] minus the drain, plus voiding `stop_pending`
 /// unconditionally. For the two non-draining clear points — `SessionStart`
 /// (`ClearSubagentsOnSessionStart`) and a crash (`DetectCrashedAgent`) —
-/// which void a deferred Stop rather than apply it. Both come from the task's
-/// own host's board, so the caller must act for that host, as every hook
-/// write must. A missing task writes nothing.
+/// which void a deferred Stop rather than apply it. A missing task writes
+/// nothing.
 #[spacetimedb::reducer]
 pub fn subagent_clear_and_void_pending_stop(
     ctx: &ReducerContext,
@@ -480,7 +443,6 @@ pub fn try_record_stop(
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Err(format!("task {id} not found"));
     };
-    require_acting_for_task_host(ctx, &row)?;
     if row.status != RUNNING {
         return Err(format!("task {id} is not running"));
     }
@@ -505,39 +467,9 @@ pub fn try_record_stop(
     Ok(())
 }
 
-/// An agent's hooks reach the store through its own host's board, so only
-/// the owner of the task's host may write what a hook writes: its activity
-/// stamps, notifications, prompts, subagents and Stop, and the end of its
-/// wait. A task no host holds (empty `host`) has no agent to protect and is
-/// answered by any board, as the board's own `is_locally_owned` reads it.
-/// `agent-health.allium`, "Hook-Based Status Transitions".
-fn require_acting_for_task_host(ctx: &ReducerContext, row: &Task) -> Result<(), String> {
-    let host = ctx.db.hosts().id().find(&row.host);
-    validate_task_host_acting_for(&row.host, host.as_ref(), &caller_identity(ctx))
-}
-
-/// The rule [`require_acting_for_task_host`] applies, pure so the board's
-/// in-memory twin shares it: an empty `task_host` passes, any other must be
-/// registered to `caller` (`validate_host_acting_for`).
-pub fn validate_task_host_acting_for(
-    task_host: &str,
-    host: Option<&Host>,
-    caller: &str,
-) -> Result<(), String> {
-    if task_host.is_empty() {
-        return Ok(());
-    }
-    validate_host_acting_for(host, task_host, caller)
-}
-
-/// A hook's task: the row, once the caller is shown to act for its host.
-/// `None` for a missing task.
+/// A hook's task: the row, `None` for a missing task.
 fn hook_task(ctx: &ReducerContext, id: i64) -> Result<Option<Task>, String> {
-    let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Ok(None);
-    };
-    require_acting_for_task_host(ctx, &row)?;
-    Ok(Some(row))
+    Ok(ctx.db.tasks().id().find(id))
 }
 
 /// `agent-health.allium: config.background_wait_cap`: how long a Stop deferred
@@ -592,7 +524,6 @@ pub fn mark_agent_crashed(
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Err(format!("task {id} not found"));
     };
-    require_acting_for_task_host(ctx, &row)?;
     let held = current_agent(&AgentTables(ctx), id);
     check_crash(&row, held.as_ref(), &window_seen, launch_seen)?;
     patch_task_row(ctx, id, crash_patch(), false, None, &actor)?;
@@ -648,7 +579,6 @@ pub fn release_agent_window(
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Err(format!("task {id} not found"));
     };
-    require_acting_for_task_host(ctx, &row)?;
     let held = current_agent(&AgentTables(ctx), id);
     check_stopped_window_release(&row, held.as_ref(), &window_seen, launch_seen)?;
     patch_task_row(ctx, id, window_release_patch(), false, None, &actor)

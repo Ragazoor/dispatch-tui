@@ -94,7 +94,6 @@ pub fn save_repo_path(
     if path.trim().is_empty() {
         return Err("repo path is empty".into());
     }
-    require_acting_for(ctx, &host)?;
     // One read of the table serves the lookup, the join and the share.
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
     let own = all
@@ -153,7 +152,6 @@ pub fn adopt_repo_path(ctx: &ReducerContext, path: String, host: String) -> Resu
     if host.is_empty() {
         return Err("host is empty".into());
     }
-    require_acting_for(ctx, &host)?;
     // `host` may already own a row of this path; a second would break the
     // one-row-per-(path, host) rule, so that case drops the unowned row.
     let owns = ctx
@@ -187,7 +185,6 @@ pub fn adopt_repo_path(ctx: &ReducerContext, path: String, host: String) -> Resu
 /// view). The row's verify command goes with it; sibling rows keep theirs.
 #[spacetimedb::reducer]
 pub fn delete_repo_path(ctx: &ReducerContext, path: String, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let rows: Vec<RepoPath> = ctx
         .db
         .repo_paths()
@@ -270,7 +267,6 @@ pub fn set_verify_command(
     if command.contains('\n') || command.contains('\r') {
         return Err("verify command must be a single line; chain steps with && or ;".into());
     }
-    require_acting_for(ctx, &host)?;
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
     // The command belongs to the repository: every row that is the same one,
     // whatever host owns it.
@@ -351,7 +347,6 @@ pub fn set_default_wrap_up_mode(
     mode: String,
 ) -> Result<(), String> {
     validate_default_wrap_up_mode(&mode)?;
-    require_acting_for(ctx, &host)?;
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
     for row in repository_acted_through(&all, &path, &host)? {
         ctx.db.repo_paths().id().update(RepoPath {
@@ -451,7 +446,6 @@ pub fn save_setting(
             "{key:?} is a host identity/credential key, not a generic setting"
         ));
     }
-    require_acting_for(ctx, &host)?;
     let id = host_scoped_id(&host, &key);
     match ctx.db.settings().id().find(&id) {
         Some(existing) => ctx.db.settings().id().update(Setting { value, ..existing }),
@@ -467,7 +461,6 @@ pub fn save_setting(
 
 #[spacetimedb::reducer]
 pub fn clear_setting(ctx: &ReducerContext, host: String, key: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let id = host_scoped_id(&host, &key);
     ctx.db.settings().id().delete(&id);
     Ok(())
@@ -526,7 +519,6 @@ pub fn set_managed_feed_settings(
     if host.trim().is_empty() {
         return Err("a host id must not be empty".to_string());
     }
-    require_acting_for(ctx, &host)?;
     check_managed_feed_writes(&writes)?;
     for SettingWrite { key, value } in writes {
         let id = host_scoped_id(&host, &key);
@@ -559,7 +551,6 @@ pub fn subscribe_to_epic(
     if subscriber.trim().is_empty() {
         return Err("cannot subscribe without an identity".into());
     }
-    require_own_identity(ctx, &subscriber)?;
     if ctx.db.epics().id().find(epic_id).is_none() {
         return Err(format!("no epic {epic_id}"));
     }
@@ -600,7 +591,6 @@ pub fn unsubscribe_from_epic(
     subscriber: String,
     epic_id: i64,
 ) -> Result<(), String> {
-    require_own_identity(ctx, &subscriber)?;
     let id = subscription_id(&subscriber, epic_id);
     if ctx.db.subscriptions().id().find(&id).is_none() {
         // A caller with no row is told when the epic itself is missing
@@ -611,130 +601,9 @@ pub fn unsubscribe_from_epic(
         return Err(format!("not subscribed to epic {epic_id}"));
     }
     ctx.db.subscriptions().id().delete(&id);
-
-    // `sync.allium: UnsubscribeFromEpic` — a poll claim must not outlive the
-    // coverage that made it workable. Release the claims on every epic in the
-    // unfollowed subtree that this person no longer covers, held by any host
-    // they own.
-    let remaining: std::collections::HashSet<i64> = ctx
-        .db
-        .subscriptions()
-        .iter()
-        .filter(|s| s.subscriber == subscriber)
-        .map(|s| s.epic_id)
-        .collect();
-    let parents: std::collections::HashMap<i64, i64> = ctx
-        .db
-        .epics()
-        .iter()
-        .map(|e| (e.id, e.parent_epic_id))
-        .collect();
-    let released: std::collections::HashSet<i64> =
-        epics_losing_coverage(epic_id, &remaining, &parents)
-            .into_iter()
-            .collect();
-    release_poll_claims(ctx, &released, |owner| owner == subscriber);
     Ok(())
 }
 
-/// Release every epic-scoped poll claim on an epic in `epics` held by a host
-/// whose owner `releases(owner)`, so another host can claim the feed:
-/// an unfollow (`sync.allium: UnsubscribeFromEpic`) and a feed command set by
-/// someone else (`feeds.allium: FeedCommandAuthority`).
-pub(crate) fn release_poll_claims(
-    ctx: &ReducerContext,
-    epics: &std::collections::HashSet<i64>,
-    releases: impl Fn(&str) -> bool,
-) {
-    let stale: Vec<i64> = epics
-        .iter()
-        .flat_map(|epic_id| ctx.db.poll_owners().scope_id().filter(epic_id))
-        .filter(|p| p.scope == POLL_SCOPE_EPIC)
-        .filter(|p| {
-            ctx.db
-                .hosts()
-                .id()
-                .find(&p.host)
-                .is_some_and(|h| releases(&h.owner))
-        })
-        .map(|p| p.id)
-        .collect();
-    for row_id in stale {
-        ctx.db.poll_owners().id().delete(row_id);
-    }
-}
-
-/// `feeds.allium: FeedCommandRunsOnSettersHost` (task #98911, M9): the one-time
-/// sweep for claims held from before the setter rule. Releases every
-/// epic-scoped claim on a feed epic held by a host whose owner did not set its
-/// command (or by a host no longer registered), so the setter's host can claim
-/// it. Run once by `stamp_rules_version_on_connect` on the first connection
-/// after the store moves onto [`FEED_SETTER_CLAIMS_RULES_VERSION`]; the claim
-/// reducers refuse such a claim from then on. Rows are collected before any is
-/// deleted, so none is skipped.
-pub(crate) fn release_claims_of_non_setter_hosts(ctx: &ReducerContext) {
-    let stale: Vec<i64> = ctx
-        .db
-        .poll_owners()
-        .iter()
-        .filter(|p| p.scope == POLL_SCOPE_EPIC)
-        .filter(|p| {
-            let owner = ctx
-                .db
-                .hosts()
-                .id()
-                .find(&p.host)
-                .map(|h| h.owner)
-                .unwrap_or_default();
-            ctx.db
-                .epics()
-                .id()
-                .find(p.scope_id)
-                .is_some_and(|epic| check_feed_claim_by(&epic, &owner).is_err())
-        })
-        .map(|p| p.id)
-        .collect();
-    for row_id in stale {
-        ctx.db.poll_owners().id().delete(row_id);
-    }
-}
-
-/// The epics in `unfollowed`'s subtree (itself included) that a person whose
-/// remaining follows are `followed` no longer covers: an epic is covered when
-/// it, or any ancestor, is followed. `parents` maps every epic id to its
-/// parent id (`0` for none). Pure, and `pub`, so `MemoryReducerCaller` shares
-/// it instead of carrying a second copy of the walk.
-pub fn epics_losing_coverage(
-    unfollowed: i64,
-    followed: &std::collections::HashSet<i64>,
-    parents: &std::collections::HashMap<i64, i64>,
-) -> Vec<i64> {
-    let covered = |start: i64| {
-        let mut cur = start;
-        let mut hops = 0;
-        while cur != 0 && hops <= parents.len() {
-            if followed.contains(&cur) {
-                return true;
-            }
-            cur = parents.get(&cur).copied().unwrap_or(0);
-            hops += 1;
-        }
-        false
-    };
-    let mut out = Vec::new();
-    let mut stack = vec![unfollowed];
-    let mut seen = std::collections::HashSet::new();
-    while let Some(id) = stack.pop() {
-        if !seen.insert(id) {
-            continue;
-        }
-        if !covered(id) {
-            out.push(id);
-        }
-        stack.extend(parents.iter().filter(|(_, p)| **p == id).map(|(c, _)| *c));
-    }
-    out
-}
 
 // -- Usage events (Phase 11, task #4915) -------------------------------------
 

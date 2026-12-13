@@ -41,12 +41,6 @@ pub struct Epic {
     pub feed_append_only: bool,
     pub feed_role: FeedRole,
     pub origin: EpicOrigin,
-    /// The person whose command `feed_command` is: who last set it, or the
-    /// epic's creator for a command that predates the record. A host runs the
-    /// command only when its owner is this person (`feeds.allium:
-    /// FeedCommandRunsOnSettersHost`). `None` when nobody is on record, which
-    /// no host's owner matches.
-    pub feed_setter: Option<String>,
     /// `orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel`.
     pub orchestrator_model: Option<crate::models::TaskModel>,
     pub created_at: DateTime<Utc>,

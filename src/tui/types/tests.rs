@@ -34,8 +34,7 @@ fn make_test_task(id: i64, status: TaskStatus, epic: Option<i64>) -> Task {
 ///
 /// The bound is the *smaller* of `Task` and `Epic`: against `Task` alone an
 /// inline `Epic` passed unnoticed, because `Task` is the larger entity
-/// (`EpicMessage` carried three inline `Epic` payloads until
-/// `Epic::feed_setter` pushed it past `clippy::large_enum_variant`).
+/// (`EpicMessage` once carried three inline `Epic` payloads).
 fn assert_no_entity_inline<T>(name: &str) {
     let size = std::mem::size_of::<T>();
     let task = std::mem::size_of::<Task>();

@@ -18,33 +18,25 @@ async fn create_task_generates_sequential_ids_starting_at_one() {
     assert_eq!(rows.tasks().len(), 2);
 }
 
-/// A1: a created task may not name another person's host, whose teardown a
-/// stale delete would then run against a worktree the creator picked.
+/// store-split.allium D11: a created task may name another person's host.
 #[tokio::test]
-async fn create_task_refuses_a_host_that_belongs_to_another_person() {
+async fn create_task_accepts_a_host_that_belongs_to_another_person() {
     let (caller, rows) = caller();
     let caller = caller
         .with_sender("me")
-        .with_registered_host("host-theirs", "someone-else")
-        .with_registered_host("host-mine", "me");
-    let aimed = |host: &str| bindings::Task {
-        host: host.into(),
-        worktree: "/home/them/proj/.worktrees/1-live".into(),
-        ..blank_task()
-    };
-    assert!(caller
-        .create_task(aimed("host-theirs"), "operator".to_string())
+        .with_registered_host("host-theirs", "someone-else");
+    caller
+        .create_task(
+            bindings::Task {
+                host: "host-theirs".into(),
+                worktree: "/home/them/proj/.worktrees/1-live".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
-        .is_err());
-    assert!(caller
-        .create_task_signalled(aimed("host-theirs"), "operator".to_string())
-        .await
-        .is_err());
-    assert!(rows.tasks().is_empty());
-    assert!(caller
-        .create_task(aimed("host-mine"), "operator".to_string())
-        .await
-        .is_ok());
+        .unwrap();
+    assert_eq!(rows.tasks().len(), 1);
 }
 
 #[tokio::test]

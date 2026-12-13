@@ -19,7 +19,7 @@ fn host(id: &str, owner: &str) -> module::Host {
 fn claim(id: i64, epic_id: i64, host: &str) -> module::PollOwner {
     module::PollOwner {
         id,
-        scope: POLL_SCOPE_EPIC.into(),
+        scope: "epic".into(),
         scope_id: epic_id,
         host: host.into(),
         claimed_at: TEST_STAMP.into(),
@@ -117,16 +117,15 @@ async fn anyone_may_change_it() {
     }
 }
 
-/// A real change records its author and drops the claims of every host whose
-/// owner is not that person, so the author's own host can claim the feed.
+/// A real change records its author and releases no claim.
 #[tokio::test]
-async fn changing_the_command_records_the_setter_and_releases_other_claims() {
+async fn changing_the_command_records_the_setter_and_keeps_every_claim() {
     let mut caller = scenario();
     give_claims(&caller); // h-bob and h-me
     let outcome = set_command(&mut caller, "me").await; // not the creator
     assert!(matches!(outcome, ReducerOutcome::Applied(_)), "{outcome:?}");
     assert_eq!(caller.lock().epics[&1].feed_command_set_by, "me");
-    assert_eq!(claim_hosts(&caller), ["h-me"]);
+    assert_eq!(claim_hosts(&caller), ["h-bob", "h-me"]);
 }
 
 #[tokio::test]
@@ -320,41 +319,11 @@ async fn a_claim_on_another_persons_task_is_allowed() {
     assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
 }
 
-/// Carol's host may not poll a command bob wrote, claimed or overridden.
+/// store-split.allium D11: carol's host may claim and override a command bob
+/// wrote.
 #[tokio::test]
-async fn a_host_whose_owner_did_not_set_the_command_cannot_claim_the_feed() {
+async fn a_host_whose_owner_did_not_set_the_command_may_claim_the_feed() {
     let mut caller = scenario();
-    for out in [
-        claim_for(
-            &mut caller,
-            "carol",
-            PollScopeId::Epic(EpicId(1)),
-            "h-carol",
-        )
-        .await,
-        override_for(
-            &mut caller,
-            "carol",
-            PollScopeId::Epic(EpicId(1)),
-            "h-carol",
-        )
-        .await,
-    ] {
-        assert!(matches!(out, ReducerOutcome::Refused(_)), "{out:?}");
-    }
-    assert!(claim_hosts(&caller).is_empty());
-    // The creator's own host may (no setter recorded: it falls back to created_by).
-    let out = claim_for(&mut caller, "bob", PollScopeId::Epic(EpicId(1)), "h-bob").await;
-    assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
-    assert_eq!(claim_hosts(&caller), ["h-bob"]);
-}
-
-#[tokio::test]
-async fn a_recorded_setter_wins_over_the_creator() {
-    let mut caller = scenario();
-    caller.lock().epics.get_mut(&1).unwrap().feed_command_set_by = "carol".into();
-    let out = claim_for(&mut caller, "bob", PollScopeId::Epic(EpicId(1)), "h-bob").await;
-    assert!(matches!(out, ReducerOutcome::Refused(_)), "{out:?}");
     let out = claim_for(
         &mut caller,
         "carol",
@@ -363,6 +332,9 @@ async fn a_recorded_setter_wins_over_the_creator() {
     )
     .await;
     assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
+    let out = override_for(&mut caller, "carol", PollScopeId::Epic(EpicId(1)), "h-me").await;
+    assert!(matches!(out, ReducerOutcome::Applied(_)), "{out:?}");
+    assert_eq!(claim_hosts(&caller), ["h-me"]);
 }
 
 #[tokio::test]

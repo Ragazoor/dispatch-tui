@@ -69,14 +69,11 @@ pub(super) fn claim_granted(
 }
 
 /// The rows this host must serve now: open, naming a host this board serves,
-/// requested by this host's owner, and not served already by this process.
-/// A row another identity wrote is logged and left alone (the module's check
-/// is the first line, this the second). Ids whose rows are no longer open are
+/// and not served already by this process. Ids whose rows are no longer open are
 /// dropped from `served`, so the set follows the table instead of growing.
 pub(super) fn rows_to_serve(
     rows: Vec<FeedRequest>,
     host_id: &str,
-    owner: &str,
     served: &ServedRequests,
 ) -> Vec<FeedRequest> {
     let mut served = served.ids();
@@ -84,15 +81,6 @@ pub(super) fn rows_to_serve(
     let mut out = Vec::new();
     for row in rows {
         if !row.state.is_open() || row.host != host_id || served.contains(&row.id.0) {
-            continue;
-        }
-        if row.requested_by != owner {
-            tracing::warn!(
-                request = row.id.0,
-                requested_by = %row.requested_by,
-                "ignoring a feed request this host's owner did not make"
-            );
-            served.insert(row.id.0);
             continue;
         }
         served.insert(row.id.0);

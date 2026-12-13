@@ -65,9 +65,7 @@ async fn a_missing_task_a_bad_actor_and_a_foreign_host_are_faults() {
             .await
             .unwrap(),
     );
-    let foreign_host =
-        module::validate_task_host_acting_for("host-a", None, "bob").expect_err("no host row");
-    for why in [missing, bad_actor, foreign_host] {
+    for why in [missing, bad_actor] {
         assert!(!is_stale_window_gone_refusal(&why), "{why}");
     }
 }

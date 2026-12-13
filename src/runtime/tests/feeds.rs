@@ -463,9 +463,8 @@ mod feed_epic_trigger {
         .unwrap();
     }
 
-    /// feeds.allium ManualFeedTrigger: an epic deleted between the keypress
-    /// and the setter check fails as the cycle's bucket 5 would, rather than
-    /// blaming this host for not being the author's.
+    /// feeds.allium ManualFeedTrigger: an epic deleted before the refresh
+    /// reads it fails as the cycle's bucket 5 would.
     #[tokio::test]
     async fn exec_trigger_epic_feed_on_a_deleted_epic_fails_as_missing() {
         let db = test_db().await;
@@ -489,10 +488,9 @@ mod feed_epic_trigger {
         }
     }
 
-    /// `FeedCommandRunsOnSettersHost`: the "r" key runs the command on this
-    /// machine, so it refuses a command another person set and runs nothing.
+    /// store-split.allium D11: the "r" key runs a command another person set.
     #[tokio::test]
-    async fn exec_trigger_epic_feed_refuses_a_command_another_person_set() {
+    async fn exec_trigger_epic_feed_runs_a_command_another_person_set() {
         let db = test_db().await;
         let epic = db.create_epic("Theirs", "", None).await.unwrap();
         let cmd = r#"echo '[{"external_id":"v1","title":"T","description":"","status":"backlog","tag":"fix"}]'"#;
@@ -511,14 +509,11 @@ mod feed_epic_trigger {
         assert!(
             matches!(
                 msg,
-                Message::Feed(crate::tui::messages::FeedMessage::NotAuthorsHost { .. })
+                Message::Feed(crate::tui::messages::FeedMessage::Refreshed { .. })
             ),
-            "expected NotAuthorsHost, got: {msg:?}"
+            "expected Refreshed, got: {msg:?}"
         );
-        assert!(
-            db.list_tasks_for_epic(epic.id).await.is_empty(),
-            "the refused refresh must run no command"
-        );
+        assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
     }
 
     /// feeds.allium: ManualFeedTrigger, SerialisedFeedCycle (scope across
@@ -531,7 +526,6 @@ mod feed_epic_trigger {
         let epic = db.create_epic("Owned elsewhere", "", None).await.unwrap();
         let cmd = r#"echo '[{"external_id":"v1","title":"T","description":"","status":"backlog","tag":"fix"}]'"#;
         set_feed_command(&db, epic.id, cmd).await;
-        db.seed_feed_setter(epic.id, crate::store::MEMORY_USER_ID);
         db.seed_foreign_poll_owner(epic.id, "owner-host").await;
 
         let (tx, mut rx) = mpsc::unbounded_channel();

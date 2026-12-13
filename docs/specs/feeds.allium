@@ -1294,38 +1294,33 @@ rule FeedTick {
                     -- unclaimed epic is claimed here, permanently, by
                     -- whichever host's tick reaches it first; a claimed epic
                     -- is polled only by its owner. See "Host scoping" below.
-                    -- FeedCommandRunsOnSettersHost comes first: a host whose
-                    -- owner did not set the command neither claims nor runs
-                    -- (skipped, last_run bumped as below).
                     let poll_owner = core/PollOwner{scope: epic, scope_id: epic.id}
-                    if core/local_host().owner = (epic.feed_command_set_by ?? epic.created_by):
-                        if not exists poll_owner:
-                            -- CLAIM, THEN RUN. The claim goes through
-                            -- ClaimPollOwner (the claim_poll_owner reducer),
-                            -- which holds the setter check. The
-                            -- cycle runs only once the claim is answered and
-                            -- the owner read back is this host; see "Claim
-                            -- then run" below.
-                            PollOwnerClaimed(
-                                scope: epic,
-                                scope_id: epic.id,
-                                host: core/local_host()
-                            )
-                            if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
-                                FeedCycleRequested(epic: epic)
-                        else if poll_owner.host = core/local_host():
+                    if not exists poll_owner:
+                        -- CLAIM, THEN RUN. The claim goes through
+                        -- ClaimPollOwner (the claim_poll_owner reducer). The
+                        -- cycle runs only once the claim is answered and
+                        -- the owner read back is this host; see "Claim
+                        -- then run" below.
+                        PollOwnerClaimed(
+                            scope: epic,
+                            scope_id: epic.id,
+                            host: core/local_host()
+                        )
+                        if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
                             FeedCycleRequested(epic: epic)
-                        -- else: another host owns this epic's feed. This tick
-                        -- does no exec and emits no FeedCycleRequested for it —
-                        -- until a human reassigns ownership
-                        -- (OverrideFeedOwner below) — but last_run IS bumped
-                        -- regardless of which arm above ran, same as it already
-                        -- is for a dropped SerialisedFeedCycle request. Without
-                        -- that, a non-owning host would re-read core/PollOwner
-                        -- on every feed poll tick instead of only at this
-                        -- epic's own feed interval; the ownership answer changes
-                        -- rarely enough that the extra latency to notice a
-                        -- reassignment costs nothing real.
+                    else if poll_owner.host = core/local_host():
+                        FeedCycleRequested(epic: epic)
+                    -- else: another host owns this epic's feed. This tick
+                    -- does no exec and emits no FeedCycleRequested for it —
+                    -- until a human reassigns ownership
+                    -- (OverrideFeedOwner below) — but last_run IS bumped
+                    -- regardless of which arm above ran, same as it already
+                    -- is for a dropped SerialisedFeedCycle request. Without
+                    -- that, a non-owning host would re-read core/PollOwner
+                    -- on every feed poll tick instead of only at this
+                    -- epic's own feed interval; the ownership answer changes
+                    -- rarely enough that the extra latency to notice a
+                    -- reassignment costs nothing real.
 
     -- FEED REQUESTS ARE SERVED ON EVERY TICK. Beside the
     -- interval walk above, each tick picks up the open feed requests on this
@@ -1392,10 +1387,8 @@ rule FeedTick {
         -- and race each other. ONLY THE POLL OWNER RECONCILES AN EPIC,
         -- whoever asked: a manual "r" on another host becomes a refresh
         -- request the owner serves (ManualFeedTrigger, ServeFeedRefreshRequest),
-        -- because two hosts of the setter reconciling one epic could let an
+        -- because two hosts reconciling one epic could let an
         -- older emission delete what the other just wrote (SerialisedFeedCycle).
-        -- Both paths stay held to FeedCommandRunsOnSettersHost, because that
-        -- rule is about whose command this is, not about who polls it.
         --
         -- == Claim then run ==
         --
@@ -1450,16 +1443,10 @@ rule OverrideFeedOwner {
 rule ClaimPollOwner {
     when: PollOwnerClaimed(scope, scope_id, host)
 
-    -- store-split D11: only the host's own owner may claim for it.
-    requires: host.owner != null and host.owner = caller()
     -- A scope that does not exist is refused ("does not exist");
     -- scope_exists(scope, scope_id) is a black box: the epic or task the
-    -- pair names is a row. A feed epic is also refused to a host whose owner
-    -- did not set its command (FeedCommandRunsOnSettersHost).
+    -- pair names is a row.
     requires: scope_exists(scope, scope_id)
-    let target = core/Epic{id: scope_id}    -- only read when scope = epic
-    requires: scope != epic or target.feed_command = null
-        or host.owner = (target.feed_command_set_by ?? target.created_by)
 
     -- A scope that already has an owner keeps it: the claim is a no-op.
     ensures:
@@ -1479,14 +1466,8 @@ rule ClaimPollOwner {
 rule OverridePollOwner {
     when: PollOwnerOverridden(scope, scope_id, host)
 
-    -- store-split D11: a client can move a scope only to a host it owns, never to
-    -- someone else's machine, so a poll cannot be stolen for another host.
-    requires: host.owner != null and host.owner = caller()
-    -- The same existence and setter checks as ClaimPollOwner.
+    -- The same existence check as ClaimPollOwner.
     requires: scope_exists(scope, scope_id)
-    let target = core/Epic{id: scope_id}    -- only read when scope = epic
-    requires: scope != epic or target.feed_command = null
-        or host.owner = (target.feed_command_set_by ?? target.created_by)
 
     -- Unconditional: an existing row moves to the host, and a scope with no
     -- row gets one.
@@ -1513,9 +1494,8 @@ rule FeedCommandAuthority {
     when: epics/EpicFeedCommandSet(epic, command)
 
     -- A host runs feed_command as a shell command, so changing it is changing
-    -- what a machine runs. Anyone may change it; what keeps a command off
-    -- other machines is the setter record: only a host whose owner set the
-    -- command runs it (FeedCommandRunsOnSettersHost). A patch that leaves
+    -- what the board runs. Anyone may change it, and the store records who
+    -- did: a history stamp nothing compares. A patch that leaves
     -- feed_command as it is, or sets it to the value it already has, is not
     -- a change.
     --
@@ -1527,16 +1507,9 @@ rule FeedCommandAuthority {
 
     ensures:
         epic.feed_command = command
-        -- A real change records who made it, and drops every claim held by a
-        -- registered host whose owner is not that person, a host with no owner
-        -- included (FeedCommandRunsOnSettersHost), so the setter's own host can claim
-        -- the feed at its next tick. A claim needs a registered host and no
-        -- reducer deletes a host, so every claim is held by one.
+        -- A real change records who made it.
         if changed:
             epic.feed_command_set_by = caller()
-            for claim in core/PollOwners where scope = epic and scope_id = epic.id
-                    and host.owner != caller():
-                not exists claim
 
     @guidance
         -- Module: spacetime/module/src/tasks_epics.rs::patch_epic; mirrored in
@@ -1601,8 +1574,6 @@ rule SerialisedFeedCycle {
     --     same per-process claim (ServeFeedRefreshRequest), so a request
     --     arriving while the owner's own cycle runs is dropped like any
     --     other, and the row is reported done.
-    -- FeedCommandRunsOnSettersHost still gates the serving host: being the
-    -- poll owner does not let a host run a command its owner did not set.
     -- A removed task held by another host is not left behind: the ingest
     -- writes a teardown request for that host (store-split.allium:
     -- StaleDeleteRequestsTeardownOnTheHoldingHost, ServeFeedTeardownRequest).
@@ -1760,10 +1731,6 @@ rule IngestFeedEmission {
     when: FeedEmissionPosted(epic, items, additive, host)
 
     requires: epic.feed_command != null
-    -- host is the ingesting board's own host, which the caller must act for. The stale delete compares each removed task's host with
-    -- it to decide who tears the task down
-    -- (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost).
-    requires: host.owner != null and host.owner = caller()
     -- IngestRefusesAHostThatLostTheClaim: when the epic's poll is claimed, it
     -- is claimed by this host. A cycle that began before its
     -- host's claim was overridden must not reconcile over the new owner's, so
@@ -2267,8 +2234,6 @@ rule KeepWorkedOnFeedTask {
 
     let window = task.current_window
     let teardown_host = if task.host != null: task.host else: ingest_host
-    let may_tear_down = teardown_host != null
-        and teardown_host.owner != null and teardown_host.owner = caller()
     let finishing = task.status in {running, review}
 
     ensures:
@@ -2278,7 +2243,7 @@ rule KeepWorkedOnFeedTask {
             task.sub_status = default_sub_status(done)
             task.completed_at = now
             task.updated_at = now
-            if window != null and may_tear_down:
+            if window != null and teardown_host != null:
                 current_agent(task).tmux_window = null
                 -- As for any close row: an open session request on the
                 -- task fails first (split/OneOpenSessionRequestPerTask).
@@ -3138,12 +3103,6 @@ rule FeedCommandFailure {
     --      stdout or to stderr. Its process group is killed at once, as for
     --      bucket 7, and no output is parsed: a runaway command must not be
     --      able to fill the board's memory.
-    --   9. The epic read at the claim carries a feed_command this host may not
-    --      run (FeedCommandRunsOnSettersHost): another person set it after the
-    --      caller's own setter check. Like bucket 5 it comes BEFORE the exec,
-    --      and is checked on the same row whose command would run, so a
-    --      command changed between the caller's check and the claim never runs
-    --      under `sh -c` here.
     --
     -- Bucket 5 also covers the epic being deleted WHILE the command runs
     -- (it can run for minutes): the store then refuses the sync with
@@ -3190,9 +3149,6 @@ rule FeedCommandFailure {
         -- src/feed/cycle/tests.rs::a_cycle_whose_epic_is_gone_fails_without_running_the_command
         -- and the mid-cycle deletion by
         -- src/feed/cycle/tests.rs::a_sync_refused_because_the_epic_was_deleted_mid_cycle_is_not_a_warning.
-        -- Bucket 9 calls src/feed/mod.rs::host_may_run_feed on the row
-        -- FeedCycle::run read, pinned by
-        -- src/feed/cycle/tests.rs::a_cycle_whose_command_another_person_set_fails_without_running_it.
         -- Bucket 7 is exec_feed_command's tokio::time::timeout around the
         -- child (see SerialisedFeedCycle's BOUNDED COST note above for why
         -- src/process.rs::run_bounded couldn't be reused for this call site).
@@ -3902,29 +3858,22 @@ rule ManualFeedTrigger {
     --     runs here. The board asks the owner instead
     --     (store-split.allium: RequestFeedRefresh), which serves the request
     --     on its next poll tick (ServeFeedRefreshRequest). An accepted ask
-    --     shows the poll-owner line; a refused one (for example the owner is
-    --     another person's host) shows the failure line with the module's
+    --     shows the poll-owner line; a refused one shows the failure line with the module's
     --     reason.
     requires: epic.feed_command != null
 
-    -- FeedCommandRunsOnSettersHost: a host whose owner did not set the
-    -- command runs nothing, and neither claims nor asks: the setter is checked
-    -- before the poll owner is consulted.
-    let setter = epic.feed_command_set_by ?? epic.created_by
-
     ensures:
-        if core/local_host().owner = setter:
-            -- The claim goes through ClaimPollOwner, as FeedTick's does.
-            if not exists core/PollOwner{scope: epic, scope_id: epic.id}:
-                PollOwnerClaimed(
-                    scope: epic,
-                    scope_id: epic.id,
-                    host: core/local_host()
-                )
-            if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
-                FeedCycleRequested(epic: epic)
-            else:
-                split/FeedRefreshRequested(epic: epic, host: core/local_host())
+        -- The claim goes through ClaimPollOwner, as FeedTick's does.
+        if not exists core/PollOwner{scope: epic, scope_id: epic.id}:
+            PollOwnerClaimed(
+                scope: epic,
+                scope_id: epic.id,
+                host: core/local_host()
+            )
+        if core/PollOwner{scope: epic, scope_id: epic.id}.host = core/local_host():
+            FeedCycleRequested(epic: epic)
+        else:
+            split/FeedRefreshRequested(epic: epic, host: core/local_host())
 
     @guidance
         -- Implementation: src/runtime/epics.rs::exec_trigger_epic_feed, which is
@@ -3971,13 +3920,8 @@ rule ServeFeedRefreshRequest {
 
     requires: request.kind = refresh
     requires: request.host = core/local_host()
-    -- A board serves only rows its own owner asked for. A row another
-    -- identity wrote is logged and left alone (the module's D11 check on the
-    -- write is the first line, this the second).
-    requires: request.requested_by = core/local_host().owner
 
     let epic = request.epic
-    let setter = epic.feed_command_set_by ?? epic.created_by
 
     ensures:
         -- Claimed first; nothing runs unless the claim is accepted.
@@ -3985,9 +3929,6 @@ rule ServeFeedRefreshRequest {
         if not exists epic:
             split/FeedRequestFailed(request: request, reporter: core/local_host(),
                                     reason: "epic no longer exists")
-        else if core/local_host().owner != setter:
-            split/FeedRequestFailed(request: request, reporter: core/local_host(),
-                                    reason: "this host's owner did not set the command")
         else if poll_owner(epic) != core/local_host():
             split/FeedRequestFailed(request: request, reporter: core/local_host(),
                                     reason: "this host no longer owns the poll")
@@ -4000,10 +3941,8 @@ rule ServeFeedRefreshRequest {
 
     @guidance
         -- Driven by FeedTick, which picks the row up on the owner's next poll
-        -- tick whatever the epic's interval. FeedCommandRunsOnSettersHost is
-        -- RE-CHECKED here, against the epic as it is now: the command may
-        -- have been re-set by someone else since the request was written.
-        -- So is the poll ownership: a request written for a host that has
+        -- tick whatever the epic's interval. The poll ownership is
+        -- RE-CHECKED here, against the store as it is now: a request written for a host that has
         -- since lost the poll (OverrideFeedOwner) is failed,
         -- not run, so two hosts never reconcile one epic.
         -- As for ManualFeedTrigger, the epic's last_run is NOT updated: the
@@ -4036,7 +3975,6 @@ rule ServeFeedTeardownRequest {
 
     requires: request.kind = teardown
     requires: request.host = core/local_host()
-    requires: request.requested_by = core/local_host().owner
 
     ensures:
         split/FeedRequestDelivered(request: request, host: core/local_host())
@@ -4112,52 +4050,12 @@ invariant DefaultFeedIntervalClearsTheFloor {
     core/config.default_feed_interval >= core/config.min_feed_interval
 }
 
--- FEED COMMANDS RUN ON THE SETTER'S HOST. A host runs an epic's
--- feed_command, whether for FeedTick's auto-poll or for the "r" refresh, only
--- when the host's OWNER is the person who last set it. Seeing an epic,
--- following it, or holding its claim does not let a person's host run a
--- command somebody else wrote. A shared feed is therefore polled by its
--- setter's host alone, and pauses while that host is offline. A null
--- feed_command_set_by (a command with no recorded setter) counts as set by
--- created_by.
---
--- There is no one gate rule: each surface that requests a cycle checks the
--- setter itself, because each refuses in its own way. Four enforcement
--- points, so no single one is the only guard:
---   1. Module: claim_poll_owner and override_poll_owner refuse a claim on a
---      feed epic by a host whose owner is not the setter
---      (ClaimPollOwner), and FeedCommandAuthority drops
---      every other host's claim when the command changes hands. That is the
---      invariant below.
---   2. FeedTick: src/models/poll_action.rs::decide_feed_poll_action skips an
---      epic this host's owner did not set, claimed or not.
---   3. ManualFeedTrigger: the "r" key refuses, and says so on the status
---      line (FeedRefreshStatusLine).
---   4. ServeFeedRefreshRequest: the poll owner re-checks the setter before
---      running a refresh another host asked for, and fails the row when it no
---      longer holds (the command was re-set by someone else after the
---      request).
---
--- A store stamped below rules version 37 releases non-setter claims once on
--- connect: each epic-scoped claim on a feed epic held by a host whose owner
--- is not the setter, or by a host that is not registered.
--- Module: spacetime/module/src/config.rs::release_claims_of_non_setter_hosts,
--- called by stamp_rules_version_on_connect. The in-memory store starts empty
--- on every connection and has no stored claims to sweep.
-invariant FeedCommandRunsOnSettersHost {
-    for claim in core/PollOwners:
-        for e in core/Epics:
-            (claim.scope = epic and claim.scope_id = e.id and e.is_feed)
-                implies claim.host.owner = (e.feed_command_set_by ?? e.created_by)
-}
-
 ------------------------------------------------------------
 -- Surfaces
 ------------------------------------------------------------
 
 -- The module's poll-owner reducers (claim_poll_owner, override_poll_owner),
--- which any store client may call; each checks the host argument against
--- caller() (store-split.allium D11).
+-- which any store client may call.
 surface PollOwnerReducers {
     facing _: core/StoreClient
 
@@ -4210,13 +4108,10 @@ surface FeedRefreshStatusLine {
         --     is already refreshing…"
         --   - When ANOTHER HOST owns the poll and accepted the ask: "Feed for
         --     '<title>': the poll owner (<host>) will refresh it". A refused
-        --     ask (for example the owner is another person's host) shows the
+        --     ask shows the
         --     failure line with the module's reason.
-        --   - When this host's owner did not set the command
-        --     (FeedCommandRunsOnSettersHost): "Feed for '<title>' runs only
-        --     on its author's host"
-        --   - When the epic was deleted between the keypress and the setter
-        --     check: the failure line, "Feed for '<title>' failed: epic no
+        --   - When the epic was deleted between the keypress and the cycle's
+        --     read: the failure line, "Feed for '<title>' failed: epic no
         --     longer exists", as for the cycle's own bucket 5. It is not
         --     blamed on the host.
 

@@ -68,8 +68,8 @@ pub struct FeedRequest {
     pub repo_path: String,
     pub worktree: Option<String>,
     pub tmux_window: Option<TmuxWindow>,
-    /// The identity whose call wrote the request, stamped by the module. A
-    /// host's board serves only rows its own owner requested.
+    /// The identity whose call wrote the request, stamped by the module.
+    /// Nothing compares it (`store-split.allium`, D11).
     pub requested_by: String,
     pub state: FeedRequestState,
     pub requested_at: DateTime<Utc>,

@@ -467,11 +467,6 @@ pub trait DispatchRequestRead: Send + Sync {
     /// never a poll. Subscribe before reading the row, then re-read on each
     /// wake.
     fn dispatch_request_changes(&self) -> tokio::sync::watch::Receiver<u64>;
-    /// The identity this connection writes as — what the store stamps as
-    /// `requested_by` on this board's own requests, and so the only
-    /// requester whose rows this host serves (`store-split.allium`, D11).
-    /// `None` before an identity has settled.
-    async fn own_identity(&self) -> Option<String>;
 }
 
 /// The dispatch request reducers (`store-split.allium`: `RequestDispatch` and
@@ -1720,7 +1715,7 @@ pub struct Store {
 pub const MEMORY_HOST_ID: &str = "test-host";
 
 /// The user identity an in-memory handle writes as, and the owner its host is
-/// registered to (`store-split.allium`, D11).
+/// registered to.
 #[cfg(any(test, feature = "test-support"))]
 pub const MEMORY_USER_ID: &str = "test-user";
 
@@ -2127,8 +2122,7 @@ impl Store {
     }
 
     /// Make `setter` the person who set `epic`'s feed command, for a test
-    /// about whose host may run it (`feeds.allium:
-    /// FeedCommandRunsOnSettersHost`). Only an in-memory handle has one.
+    /// that any host runs it whoever set it. Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
     #[expect(
         clippy::expect_used,

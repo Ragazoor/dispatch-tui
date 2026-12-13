@@ -47,8 +47,7 @@ pub struct FeedRequest {
     pub worktree: String,
     pub tmux_window: String,
     /// The identity whose call wrote the request, stamped by the module from
-    /// `ctx.sender()`, never sent by the client. A host's board serves only rows
-    /// its own owner requested.
+    /// `ctx.sender()`, never sent by the client. Nothing compares it (D11).
     pub requested_by: String,
     /// `requested`, `running`, `done` or `failed`.
     pub state: String,
@@ -169,8 +168,7 @@ pub enum RefreshDecision {
 }
 
 /// `RequestFeedRefresh`'s `requires`, in the order a caller is best told about
-/// them. `owner_host` is the epic's poll owner row's host, `owner` the identity
-/// that owns that host, `caller` the identity that owns `requester_host`.
+/// them. `poll_owner_host` is the epic's poll owner row's host.
 /// `requested_for_epic` is whether a refresh row for the epic is still
 /// `requested`: only that one coalesces an ask. A `running` row's owner has
 /// already read the feed, so an ask that arrives after the claim needs a cycle
@@ -179,8 +177,6 @@ pub fn decide_feed_refresh(
     epic: Option<&Epic>,
     requester_host: &str,
     poll_owner_host: Option<&str>,
-    poll_owner_host_owner: Option<&str>,
-    caller: &str,
     requested_for_epic: bool,
 ) -> Result<RefreshDecision, String> {
     let Some(epic) = epic else {
@@ -195,12 +191,6 @@ pub fn decide_feed_refresh(
     if owner_host == requester_host {
         return Err(format!(
             "host {requester_host} owns the poll of epic {}; it runs the refresh itself",
-            epic.id
-        ));
-    }
-    if poll_owner_host_owner != Some(caller) {
-        return Err(format!(
-            "the poll owner of epic {} is a host of another person, so {caller} may not ask it to refresh",
             epic.id
         ));
     }
@@ -361,18 +351,6 @@ pub(crate) fn write_teardown_request_if_owed(
     if !teardown_request_owed(task, window, ingest_host) {
         return;
     }
-    // A board serves only rows its own owner requested, so a row for a host of
-    // another person would stay open for ever: write none.
-    let caller = caller_identity(ctx);
-    if ctx
-        .db
-        .hosts()
-        .id()
-        .find(&task.host)
-        .is_none_or(|h| h.owner != caller)
-    {
-        return;
-    }
     prune_feed_requests(ctx);
     ctx.db.feed_requests().insert(new_teardown_request(
         task,
@@ -390,7 +368,6 @@ pub fn request_feed_refresh(
     epic_id: i64,
     host: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let epic = ctx.db.epics().id().find(epic_id);
     let owner_row = ctx
         .db
@@ -398,9 +375,6 @@ pub fn request_feed_refresh(
         .scope_id()
         .filter(&epic_id)
         .find(|p| p.scope == POLL_SCOPE_EPIC);
-    let owner_host_row = owner_row
-        .as_ref()
-        .and_then(|p| ctx.db.hosts().id().find(&p.host));
     let requested_for_epic = owner_row.as_ref().is_some_and(|p| {
         ctx.db.feed_requests().host().filter(&p.host).any(|r| {
             r.kind == FEED_REQUEST_REFRESH && r.epic_id == epic_id && r.state == FEED_REQUESTED
@@ -410,8 +384,6 @@ pub fn request_feed_refresh(
         epic.as_ref(),
         &host,
         owner_row.as_ref().map(|p| p.host.as_str()),
-        owner_host_row.as_ref().map(|h| h.owner.as_str()),
-        &caller_identity(ctx),
         requested_for_epic,
     )?;
     if decision == RefreshDecision::Write {
@@ -440,7 +412,6 @@ pub fn claim_feed_request(
         &host,
         &reclaim_running_cutoff(ctx.timestamp.to_micros_since_unix_epoch()),
     )?;
-    require_acting_for(ctx, &host)?;
     ctx.db
         .feed_requests()
         .id()
@@ -457,7 +428,6 @@ pub fn report_feed_request_done(
 ) -> Result<(), String> {
     let row = find_feed_request(ctx, request_id)?;
     validate_feed_request_report(&row, &reporter)?;
-    require_acting_for(ctx, &reporter)?;
     ctx.db
         .feed_requests()
         .id()
@@ -475,7 +445,6 @@ pub fn report_feed_request_failed(
 ) -> Result<(), String> {
     let row = find_feed_request(ctx, request_id)?;
     validate_feed_request_report(&row, &reporter)?;
-    require_acting_for(ctx, &reporter)?;
     ctx.db
         .feed_requests()
         .id()

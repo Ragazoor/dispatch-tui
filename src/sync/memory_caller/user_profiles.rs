@@ -30,8 +30,8 @@ impl MemoryReducerCaller {
     }
 
     /// Record `setter` as the person who set `epic_id`'s feed command, as that
-    /// person's own `patch_epic` would have: for a test about whose host may
-    /// run it.
+    /// person's own `patch_epic` would have: for a test that any host runs it
+    /// whoever set it.
     pub fn seed_feed_setter(&self, epic_id: i64, setter: &str) {
         let mut tables = self.lock();
         if let Some(row) = tables.epics.get_mut(&epic_id) {

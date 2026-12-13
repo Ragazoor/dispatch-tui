@@ -8,7 +8,6 @@ use dispatch_spacetime_module as module;
 use crate::models::TaskId;
 
 use super::super::writes::ReducerOutcome;
-use super::identity::Scope;
 use super::{MemoryReducerCaller, Tables, DONE};
 
 impl MemoryReducerCaller {
@@ -51,10 +50,9 @@ impl MemoryReducerCaller {
         task_id: TaskId,
         bookmarked: bool,
     ) -> Result<ReducerOutcome> {
-        let scope = self.scope();
         let mut tables = self.lock();
         if let Err(why) =
-            Self::check_bookmark_write(&tables, &scope, &subscriber, task_id.0, bookmarked, None)
+            Self::check_bookmark_write(&tables, &subscriber, task_id.0, bookmarked, None)
         {
             return Ok(ReducerOutcome::Refused(why));
         }
@@ -69,7 +67,6 @@ impl MemoryReducerCaller {
     /// before either half).
     pub(super) fn check_bookmark_write(
         tables: &Tables,
-        scope: &Scope,
         subscriber: &str,
         task_id: i64,
         bookmarked: bool,
@@ -78,8 +75,6 @@ impl MemoryReducerCaller {
         if subscriber.trim().is_empty() {
             return Err("cannot bookmark without an identity".into());
         }
-        // The operator is no exception: a bookmark is personal.
-        Tables::require_bookmark_owner(scope, subscriber)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} does not exist"));
         };

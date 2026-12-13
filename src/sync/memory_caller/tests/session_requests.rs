@@ -1009,14 +1009,11 @@ async fn a_new_wrap_up_prunes_old_finished_rows_but_keeps_a_live_token() {
 
 // -- D11 ---------------------------------------------------------------------------------
 
-/// A request names a host its caller owns, and records the caller; the claim,
-/// both reports, the exit_session request and the sweep are refused once the
+/// store-split.allium D11: the claim and the reports are answered once the
 /// host belongs to somebody else.
 #[tokio::test]
-async fn a_teammate_may_not_act_for_my_hosts_session_requests() {
+async fn a_teammate_may_act_for_my_hosts_session_requests() {
     let (caller, rows) = caller();
-    let task = dispatched_task(&caller).await;
-    let token = token_for(&caller, task, "done").await;
     let running_task = dispatched_task(&caller).await;
     let running = applied_id(wrap_up(&caller, running_task, "rebase").await);
     caller
@@ -1027,32 +1024,23 @@ async fn a_teammate_may_not_act_for_my_hosts_session_requests() {
     let waiting = applied_id(wrap_up(&caller, waiting_task, "rebase").await);
     let caller = caller.with_registered_host(HOST, "beef");
 
-    assert!(!wrap_up(&caller, task, "done").await.won());
-    assert!(!exit(&caller, task, token, "done", "").await.won());
-    assert!(!caller
+    assert!(caller
         .claim_session_request(waiting, HOST.into())
         .await
         .unwrap()
         .won());
-    assert!(!caller
-        .report_session_request_done(running, HOST.into())
-        .await
-        .unwrap()
-        .won());
-    assert!(!caller
+    assert!(caller
         .report_session_request_failed(running, HOST.into(), "x".into(), false)
         .await
         .unwrap()
         .won());
-    assert!(!caller
-        .fail_interrupted_session_requests(HOST.into())
-        .await
-        .unwrap()
-        .won());
-    assert_eq!(rows.task(task).unwrap().status, TaskStatus::Running);
+    assert_eq!(
+        rows.session_request(waiting).unwrap().unwrap().state,
+        SessionRequestState::Running
+    );
     assert_eq!(
         rows.session_request(running).unwrap().unwrap().state,
-        SessionRequestState::Running
+        SessionRequestState::Failed
     );
 }
 
@@ -1309,20 +1297,19 @@ async fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host(
     assert!(row.tmux_window.is_none());
 }
 
-/// D11: a row naming a teammate's host is never written, but the task closes.
+/// store-split.allium D11: closing a task a teammate's host holds writes the
+/// close row for that host.
 #[tokio::test]
-async fn close_task_writes_no_row_for_a_host_the_caller_does_not_own() {
+async fn close_task_writes_a_row_for_a_host_the_caller_does_not_own() {
     let (caller, rows) = caller();
     let caller = caller.with_registered_host("host-teammate", "someone-else");
     let task = dispatched_task(&caller).await;
-    // A dispatch from the teammate's board put it there; a patch cannot
-    // (`check_task_aim`), so the row is written directly.
     caller.lock().tasks.get_mut(&task.0).unwrap().host = "host-teammate".into();
 
     assert!(close(&caller, task).await.won());
 
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Done);
-    assert!(close_rows(&rows, task).is_empty());
+    assert!(!close_rows(&rows, task).is_empty());
 }
 
 /// A stuck wrap_up rebase is failed "task closed" rather than blocking the

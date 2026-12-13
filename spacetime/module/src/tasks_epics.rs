@@ -490,7 +490,6 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
 #[spacetimedb::reducer]
 pub fn create_task(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
-    check_new_task_aim(ctx, &row)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
     // Into the per-repo sub-epic when the epic named is a grouped root
     // (`epics.allium`'s routing note). Every client gets the same placement.
@@ -512,13 +511,6 @@ pub fn create_task(ctx: &ReducerContext, row: Task, actor: String) -> Result<(),
     )?;
     recalculate_epic_chain(ctx, epic_id);
     Ok(())
-}
-
-/// [`check_new_task_aim`] against the store's hosts.
-fn check_new_task_aim(ctx: &ReducerContext, row: &Task) -> Result<(), String> {
-    crate::rules::check_new_task_aim(row, &caller_identity(ctx), |host| {
-        ctx.db.hosts().id().find(&host.to_string()).map(|h| h.owner)
-    })
 }
 
 /// The `owner` and `created_by` a created task is stored with: the caller's,
@@ -544,7 +536,6 @@ fn stamp_new_task(ctx: &ReducerContext, row: &Task) -> (String, String) {
 #[spacetimedb::reducer]
 pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
-    check_new_task_aim(ctx, &row)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
     let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path);
     let (owner, created_by) = stamp_new_task(ctx, &row);
@@ -597,18 +588,8 @@ pub(crate) fn patch_task_row(
     };
     // Before anything is applied: a refused patch leaves the row untouched.
     check_task_patch(&row, &patch)?;
-    check_task_aim(&row, &patch, &caller_identity(ctx), |host| {
-        ctx.db.hosts().id().find(&host.to_string()).map(|h| h.owner)
-    })?;
     let agent = current_agent(&AgentTables(ctx), id);
     check_session_patch(agent.is_some(), &patch)?;
-    check_window_release(
-        agent.as_ref().is_some_and(|a| !a.tmux_window.is_empty()),
-        &row.host,
-        ctx.db.hosts().id().find(&row.host).as_ref(),
-        &caller_identity(ctx),
-        &patch,
-    )?;
     check_orchestrator_move(ctx, actor, &row, patch.status.as_deref())?;
     let was_in_epic = row.epic_id;
     let prior_status = row.status.clone();
@@ -1093,13 +1074,6 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     if was_child_of != child_of {
         switch_off_on_reparent(ctx, id, child_of)?;
     }
-    if command_changed {
-        // Only the setter's own host may run the command now.
-        let setter = caller_identity(ctx);
-        crate::config::release_poll_claims(ctx, &std::collections::HashSet::from([id]), |owner| {
-            owner != setter
-        });
-    }
 
     // The parent chain, never the epic itself: its children did not change,
     // and a status the caller set by hand stands (`epics.allium:
@@ -1489,8 +1463,8 @@ pub(crate) fn is_bare_claim(task: &Task) -> bool {
 
 /// `HandMoveReleasesAWindowTheBoardDidNotSee`: clear the current agent's
 /// window and write a `close` row naming it, so the host kills it. Nothing
-/// when the agent holds none, or when no host the caller acts for is known (the
-/// window then stays on the task, with its own machine).
+/// when the agent holds none, or when no host is known (the window then stays
+/// on the task, with its own machine).
 fn release_unseen_window(
     ctx: &ReducerContext,
     id: i64,
@@ -1506,9 +1480,6 @@ fn release_unseen_window(
     let Some(host) = window_release_host(&task.host, call_host) else {
         return Ok(false);
     };
-    if require_acting_for(ctx, host).is_err() {
-        return Ok(false);
-    }
     close_agent_session(&mut AgentTables(ctx), id);
     request_close_teardown(ctx, &task, &window, host, &now(ctx))?;
     Ok(true)

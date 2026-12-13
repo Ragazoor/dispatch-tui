@@ -273,19 +273,6 @@ fn an_epic_with_an_open_item_here_is_not_switched_off() {
 }
 
 #[test]
-fn a_switch_for_a_host_the_caller_does_not_act_for_is_refused() {
-    let store = setup();
-    store.register_host_for("host-z", "zed");
-    let epic = store.create_epic("alice", "E");
-
-    let refused = store.call("alice", |ctx| {
-        board_switch_orchestrator_on(ctx, epic, "host-z".into(), "ready".into(), false)
-    });
-    assert!(refused.is_err());
-    assert!(store.db().host_orchestrations().iter().next().is_none());
-}
-
-#[test]
 fn the_board_orchestrator_restarts_a_keeps_dying_orchestrator_once_more() {
     let store = setup();
     let (_, o) = orchestrated(&store, "E");

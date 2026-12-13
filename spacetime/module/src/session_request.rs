@@ -52,8 +52,8 @@ pub struct SessionRequest {
     /// restarting board fails its own host's running ones.
     #[index(btree)]
     pub host: String,
-    /// The identity whose call wrote the request (D11, W11), stamped by the
-    /// module from `ctx.sender()`, never sent by the client.
+    /// The identity whose call wrote the request, stamped by the module from
+    /// `ctx.sender()`, never sent by the client. Nothing compares it (D11).
     pub requested_by: String,
     /// `requested`, `running`, `done` or `failed`.
     pub state: String,
@@ -792,7 +792,6 @@ pub fn request_wrap_up(
     if host.is_empty() {
         return Err("a wrap-up request must name the requesting host".into());
     }
-    require_acting_for(ctx, &host)?;
     validate_wrap_up_action(&action)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
@@ -822,7 +821,6 @@ pub fn claim_session_request(
     let row = find_session_request(ctx, request_id)?;
     let stamp = now(ctx);
     validate_session_request_claim(&row, &host, &stamp)?;
-    require_acting_for(ctx, &host)?;
     if let Some(task) = ctx.db.tasks().id().find(row.task_id) {
         if let Some(cleared) = clear_conflict_on_claim(&row.kind, task, &stamp) {
             write_task(ctx, cleared, &system_actor(SYSTEM_REACTOR))?;
@@ -847,10 +845,9 @@ pub fn report_session_request_done(
 ) -> Result<(), String> {
     let row = find_session_request(ctx, request_id)?;
     if session_report_is_repeat(&row, &reporter) {
-        return require_acting_for(ctx, &reporter);
+        return Ok(());
     }
     validate_session_report(&row, &reporter)?;
-    require_acting_for(ctx, &reporter)?;
     validate_session_done_in_time(&row, &now(ctx))?;
     cancel_session_request_timer(ctx, row.id);
     ctx.db
@@ -874,7 +871,6 @@ pub fn report_session_request_failed(
     let row = find_session_request(ctx, request_id)?;
     validate_session_report(&row, &reporter)?;
     validate_session_failure_report(&row, conflict)?;
-    require_acting_for(ctx, &reporter)?;
     let task_id = row.task_id;
     fail_session_request(ctx, row, &reason);
     if conflict {
@@ -918,9 +914,6 @@ pub fn request_exit_session(
     let token_row = check_exit_token(task_id, token, &sessions, &dispatches)?;
     let window = session_window(&AgentTables(ctx), task_id);
     validate_exit_session(&task, &window, &token_row, &action, &pr_url)?;
-    // D11 (W11): the row names the task's host, whose board tears the window
-    // down, so only that host's owner may ask.
-    require_acting_for(ctx, &task.host)?;
     validate_no_open_session_request(
         task_id,
         sessions.iter().any(|r| session_request_is_open(&r.state)),
@@ -991,10 +984,8 @@ pub fn close_task(
 }
 
 /// A close's host work, as a `close` row with its backstop timer: written only
-/// when there is host work (a live `window` or a pr-typed url on `task`) and
-/// the row's host (the task's own, else `host`) is the caller's. D11, without
-/// erroring: a row naming a host makes that host's board act, so only its owner
-/// may write one; a non-owner just gets no row.
+/// when there is host work (a live `window` or a pr-typed url on `task`), for
+/// the task's own host, else `host`.
 ///
 /// An open session request on the task is failed first, so the one-open-row
 /// rule holds and a stuck wrap_up cannot outlive the close.
@@ -1006,7 +997,7 @@ pub(crate) fn request_close_teardown(
     stamp: &str,
 ) -> Result<(), String> {
     let row = new_close_request(task, window, host, stamp)?;
-    if close_has_host_work(task, window) && require_acting_for(ctx, &row.host).is_ok() {
+    if close_has_host_work(task, window) {
         fail_open_session_requests_for_close(ctx, task.id);
         let row = ctx.db.session_requests().insert(SessionRequest {
             requested_by: caller_identity(ctx),
@@ -1021,7 +1012,6 @@ pub(crate) fn request_close_teardown(
 /// host's running rows ("host restarted").
 #[spacetimedb::reducer]
 pub fn fail_interrupted_session_requests(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     for row in interrupted_session_requests(ctx.db.session_requests().host().filter(&host)) {
         fail_session_request(ctx, row, SESSION_REASON_HOST_RESTARTED);
     }

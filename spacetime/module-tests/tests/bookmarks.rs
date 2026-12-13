@@ -44,23 +44,18 @@ fn set_and_clear_are_per_person_and_idempotent() {
     assert_eq!(bookmarks_for(&store, "alice"), vec![task]);
 }
 
-/// Nobody writes another person's bookmark.
+/// store-split.allium D11: a caller may write another person's bookmark.
 #[test]
-fn a_bookmark_is_written_only_by_its_own_person() {
+fn a_caller_may_write_another_persons_bookmark() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     store.enrol("bob");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
 
-    assert!(store
-        .call("alice", |ctx| set_bookmark(
-            ctx,
-            identity_of("bob"),
-            task,
-            true
-        ))
-        .is_err());
-    assert!(bookmarks_for(&store, "bob").is_empty());
+    store
+        .call("alice", |ctx| set_bookmark(ctx, identity_of("bob"), task, true))
+        .expect("set_bookmark");
+    assert_eq!(bookmarks_for(&store, "bob").len(), 1);
 }
 
 /// A Done task cannot be bookmarked; removing one from a Done task is a no-op.
@@ -171,21 +166,6 @@ fn closing_a_task_ends_its_bookmarks_and_unseen_marks() {
     assert_eq!(store.task(task).status, "done");
     assert!(store.db().bookmarks().iter().next().is_none());
     assert!(store.db().unseen_tasks().iter().next().is_none());
-}
-
-/// B5: the store's own identity (the operator) is no exception. A bookmark is
-/// written only by the person it belongs to.
-#[test]
-fn the_operator_cannot_write_a_persons_bookmark() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    let task = store.create("alice", epic_task("t", epic, "backlog"));
-
-    let err = store
-        .call_as_scheduler(|ctx| set_bookmark(ctx, identity_of("alice"), task, true))
-        .expect_err("the operator may not set it");
-    assert!(err.contains("bookmark"), "{err}");
-    assert!(bookmarks_for(&store, "alice").is_empty());
 }
 
 fn retitle(title: &str) -> TaskPatch {

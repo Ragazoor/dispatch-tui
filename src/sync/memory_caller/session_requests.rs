@@ -92,7 +92,6 @@ impl MemoryReducerCaller {
             return Err("a wrap-up request must name the requesting host".into());
         }
         let mut tables = self.lock();
-        self.acting_for(&tables, host)?;
         module::validate_wrap_up_action(action)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
@@ -126,7 +125,6 @@ impl MemoryReducerCaller {
         let row = find_session(&tables, id)?;
         let stamp = self.now();
         module::validate_session_request_claim(&row, host, &stamp)?;
-        self.acting_for(&tables, host)?;
         if let Some(task) = tables.tasks.get(&row.task_id).cloned() {
             if let Some(cleared) = module::clear_conflict_on_claim(&row.kind, task, &stamp) {
                 let actor = module::system_actor(module::SYSTEM_REACTOR);
@@ -153,11 +151,9 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
         if module::session_report_is_repeat(&row, reporter) {
-            self.acting_for(&tables, reporter)?;
             return Ok(vec![]);
         }
         module::validate_session_report(&row, reporter)?;
-        self.acting_for(&tables, reporter)?;
         let stamp = self.now();
         module::validate_session_done_in_time(&row, &stamp)?;
         self.write_session_request(&mut tables, module::done_session_request_row(row, &stamp));
@@ -185,7 +181,6 @@ impl MemoryReducerCaller {
         let row = find_session(&tables, id)?;
         module::validate_session_report(&row, reporter)?;
         module::validate_session_failure_report(&row, conflict)?;
-        self.acting_for(&tables, reporter)?;
         let task_id = row.task_id;
         self.fail_session_request(&mut tables, row, reason);
         if conflict {
@@ -243,8 +238,6 @@ impl MemoryReducerCaller {
         let token_row = module::check_exit_token(task_id, token, &sessions, &dispatches)?;
         let window = module::session_window(&self.agent_store(&mut tables), task_id);
         module::validate_exit_session(&task, &window, &token_row, action, pr_url)?;
-        // D11 (W11): the row names the task's host, so only its owner may ask.
-        self.acting_for(&tables, &task.host)?;
         module::validate_no_open_session_request(
             task_id,
             sessions
@@ -358,7 +351,7 @@ impl MemoryReducerCaller {
         stamp: &str,
     ) -> Result<(), String> {
         let row = module::new_close_request(task, window, host, stamp)?;
-        if module::close_has_host_work(task, window) && self.acting_for(tables, &row.host).is_ok() {
+        if module::close_has_host_work(task, window) {
             self.fail_open_session_requests_for_close(tables, task.id);
             self.write_session_request(
                 tables,
@@ -389,9 +382,6 @@ impl MemoryReducerCaller {
         let Some(host) = module::window_release_host(&task.host, call_host) else {
             return Ok(false);
         };
-        if self.acting_for(tables, host).is_err() {
-            return Ok(false);
-        }
         module::close_agent_session(&mut self.agent_store(tables), task_id);
         self.request_close_teardown(tables, &task, &window, host, &self.now())?;
         Ok(true)
@@ -420,7 +410,6 @@ impl MemoryReducerCaller {
 
     fn fail_interrupted_session_requests_body(&self, host: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
-        self.acting_for(&tables, host)?;
         let rows: Vec<module::SessionRequest> = tables
             .session_requests
             .values()

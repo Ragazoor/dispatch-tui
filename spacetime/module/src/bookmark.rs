@@ -61,9 +61,6 @@ pub(crate) fn write_bookmark(
     if subscriber.trim().is_empty() {
         return Err("cannot bookmark without an identity".into());
     }
-    if subscriber != caller_identity(ctx) {
-        return Err("a bookmark is written only by the person it belongs to".into());
-    }
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} does not exist"));
     };

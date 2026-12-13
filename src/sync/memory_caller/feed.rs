@@ -357,9 +357,6 @@ impl MemoryReducerCaller {
     ) -> Result<ReducerOutcome> {
         let items: Vec<module::FeedIngestItem> = items.into_iter().map(Mirror::mirror).collect();
         let mut tables = self.lock();
-        if let Err(why) = self.acting_for(&tables, &host) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
         // Mirrors the module's `check_ingest_claim` call in `ingest_feed`.
         let claim = tables
             .poll_owners

@@ -100,16 +100,17 @@ async fn a_report_for_a_missing_task_is_accepted_and_changes_nothing() {
     assert!(report(&caller, TaskId(999), "MERGED", "").await.won());
 }
 
+/// store-split.allium D11: a report naming a host the caller does not own is
+/// applied.
 #[tokio::test]
-async fn a_host_the_caller_does_not_own_is_refused() {
-    let (caller, rows) = caller();
+async fn a_host_the_caller_does_not_own_is_answered() {
+    let (caller, _rows) = caller();
     let task = review_task(&caller, "awaiting_review").await;
     let outcome = caller
         .report_pr_status(task, "host-elsewhere".into(), "MERGED".into(), "".into())
         .await
         .unwrap();
-    assert!(!outcome.won());
-    assert_eq!(rows.task(task).unwrap().status, TaskStatus::Review);
+    assert!(outcome.won(), "{outcome:?}");
 }
 
 #[tokio::test]

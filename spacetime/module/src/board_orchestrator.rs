@@ -404,7 +404,6 @@ fn session_line(host: &str, text: &str) -> BoardLogEntry {
 
 #[spacetimedb::reducer]
 pub fn ensure_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let seed = ctx.timestamp.to_micros_since_unix_epoch() as u64;
     if let Some(row) = check_ensure_board_orchestrator(ctx, &host, seed)? {
         ctx.db.board_orchestrators().insert(row);
@@ -420,7 +419,6 @@ pub fn start_board_orchestrator_session(
     host: String,
     resumed: bool,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let row = check_start_board_orchestrator_session(ctx, &host)?;
     insert_board_log(ctx, session_line(&host, start_entry_text(resumed)));
     ctx.db.board_orchestrators().id().update(BoardOrchestrator {
@@ -436,7 +434,6 @@ pub fn end_board_orchestrator_session(
     host: String,
     died: bool,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let row = check_end_board_orchestrator_session(ctx, &host, died)?;
     insert_board_log(ctx, session_line(&host, end_entry_text(died)));
     ctx.db.board_orchestrators().id().update(row);
@@ -445,7 +442,6 @@ pub fn end_board_orchestrator_session(
 
 #[spacetimedb::reducer]
 pub fn open_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let row = check_open_board_orchestrator(ctx, &host)?;
     ctx.db.board_orchestrators().id().update(row);
     Ok(())
@@ -454,7 +450,6 @@ pub fn open_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(),
 #[spacetimedb::reducer]
 pub fn board_orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result<(), String> {
     let row = board_orchestrator_of_turn(ctx, &name)?;
-    require_acting_for(ctx, &row.host)?;
     let (row, down) = check_board_orchestrator_turn(ctx, row)?;
     let stamp = now(ctx);
     if let Some(item) = down {
@@ -475,7 +470,6 @@ pub fn raise_board_orchestrator_down_item(
     ctx: &ReducerContext,
     host: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     if let Some((item, entry)) = check_board_orchestrator_down_item(ctx, &host)? {
         let stamp = now(ctx);
         let item = ctx.db.waiting_items().insert(WaitingItem {
@@ -504,7 +498,6 @@ pub fn raise_board_orchestrator_item(
     tried: String,
     options: Vec<WaitingItemOption>,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let (item, entry) = check_raise_board_item(ctx, &host, &about, &tried, &options)?;
     let stamp = now(ctx);
     let item = ctx.db.waiting_items().insert(WaitingItem {
@@ -526,10 +519,9 @@ pub fn raise_board_orchestrator_item(
 pub fn pass_on_waiting_item(
     ctx: &ReducerContext,
     id: i64,
-    host: String,
+    _host: String,
     reason: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let (item, entry, notifies) = check_pass_on_waiting_item(ctx, id, &reason)?;
     if notifies {
         ctx.db.waiting_items().id().update(WaitingItem {
@@ -545,9 +537,8 @@ pub fn pass_on_waiting_item(
 pub fn board_orchestrator_resolve_item(
     ctx: &ReducerContext,
     id: i64,
-    host: String,
+    _host: String,
 ) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
     let item = check_board_resolve_item(ctx, id)?;
     ctx.db.waiting_items().id().update(WaitingItem {
         resolved_at: now(ctx),
@@ -557,8 +548,7 @@ pub fn board_orchestrator_resolve_item(
 }
 
 #[spacetimedb::reducer]
-pub fn triage_wait_ran_out(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    require_acting_for(ctx, &host)?;
+pub fn triage_wait_ran_out(ctx: &ReducerContext, id: i64, _host: String) -> Result<(), String> {
     if let Some(item) = check_triage_wait_ran_out(ctx, id)? {
         ctx.db.waiting_items().id().update(WaitingItem {
             notified_at: now(ctx),

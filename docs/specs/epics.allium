@@ -213,11 +213,7 @@ rule EditEpic {
         -- edit that left it untouched), and only when a core/PollOwner row
         -- already names a host other than this one. The row is read after
         -- the store accepts the write, so the board already holds that write's
-        -- rows (sync.allium: AnAcceptanceArrivesAfterItsRows), and the
-        -- store's feed_command change has by then released
-        -- every claim held by a host of someone other than the setter
-        -- (feeds.allium: FeedCommandRunsOnSettersHost), so the offer only
-        -- names another host of the same person. See @guidance for the
+        -- rows (sync.allium: AnAcceptanceArrivesAfterItsRows),. See @guidance for the
         -- prompt this sits behind and feeds.allium: OverrideFeedOwner for
         -- what accepting it does.
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
@@ -1405,7 +1401,7 @@ rule UpdateEpicIsOneTransaction {
 
     ensures: EpicPatchAccepted(epic: epic, patch: patch)
     -- A patch that names a feed_command goes through feeds.allium's
-    -- FeedCommandAuthority, which records the setter.
+    -- FeedCommandAuthority, which records who set it.
     ensures:
         if patch.feed_command != null:
             EpicFeedCommandSet(epic: epic, command: patch.feed_command)

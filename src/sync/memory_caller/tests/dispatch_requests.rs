@@ -770,7 +770,7 @@ async fn request_rows_are_pushed_into_shared_rows_for_the_board() {
     assert_eq!(all[0].mode, DispatchMode::Research);
 }
 
-// -- D11: only a host's owner may act for it ------------------------------------
+// -- D11: any caller may act for a host -----------------------------------------
 
 /// A request records who made it.
 #[tokio::test]
@@ -786,33 +786,26 @@ async fn a_request_records_its_caller_as_requested_by() {
     assert_eq!(rows.dispatch_request(id).unwrap().unwrap().requested_by, ME);
 }
 
-/// Naming a host somebody else owns, an ownerless host or an unregistered one
-/// is refused, and writes nothing.
+/// store-split.allium D11: a request naming a host somebody else owns is
+/// written.
 #[tokio::test]
-async fn a_request_for_a_host_the_caller_does_not_own_is_refused() {
+async fn a_request_for_a_host_another_person_owns_is_written() {
     let (caller, rows) = caller();
-    let caller = caller
-        .with_registered_host("their-host", "beef")
-        .with_registered_host("fresh-host", "");
+    let caller = caller.with_registered_host("their-host", "beef");
     let task = caller
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
 
-    for host in ["their-host", "fresh-host", "nowhere"] {
-        match request(&caller, task, host, "user", "dispatch").await {
-            ReducerOutcome::Refused(why) => assert!(why.contains(host), "{why}"),
-            other => panic!("{host} must be refused, got {other:?}"),
-        }
-    }
-    assert!(rows.dispatch_requests().is_empty());
-    assert_eq!(rows.task(task).unwrap().status, TaskStatus::Backlog);
+    let outcome = request(&caller, task, "their-host", "user", "dispatch").await;
+    assert!(outcome.won(), "{outcome:?}");
+    assert_eq!(rows.dispatch_requests().len(), 1);
 }
 
-/// The claim, both reports and the sweep are refused once the host belongs to
-/// somebody else.
+/// store-split.allium D11: the claim and the reports are answered once the
+/// host belongs to somebody else.
 #[tokio::test]
-async fn claims_reports_and_the_sweep_are_refused_for_a_host_the_caller_does_not_own() {
+async fn claims_and_reports_are_answered_for_a_host_the_caller_does_not_own() {
     let (caller, rows) = caller();
     let (_task, provisioning) = provisioning_request(&caller).await;
     let waiting_task = caller
@@ -822,39 +815,23 @@ async fn claims_reports_and_the_sweep_are_refused_for_a_host_the_caller_does_not
     let waiting = request_id(request(&caller, waiting_task, HOST, "user", "dispatch").await);
     let caller = caller.with_registered_host(HOST, "beef");
 
-    assert!(!caller
+    assert!(caller
         .claim_dispatch_request(waiting, HOST.into())
         .await
         .unwrap()
         .won());
-    assert!(!caller
-        .report_dispatch_provisioned(
-            provisioning,
-            HOST.into(),
-            "/w".into(),
-            "task-1".into(),
-            false
-        )
-        .await
-        .unwrap()
-        .won());
-    assert!(!caller
+    assert!(caller
         .report_dispatch_failed(provisioning, HOST.into(), "x".into())
-        .await
-        .unwrap()
-        .won());
-    assert!(!caller
-        .fail_interrupted_dispatch_requests(HOST.into())
         .await
         .unwrap()
         .won());
     assert_eq!(
         rows.dispatch_request(waiting).unwrap().unwrap().state,
-        DispatchRequestState::Requested
+        DispatchRequestState::Provisioning
     );
     assert_eq!(
         rows.dispatch_request(provisioning).unwrap().unwrap().state,
-        DispatchRequestState::Provisioning
+        DispatchRequestState::Failed
     );
 }
 

@@ -71,9 +71,7 @@
 -- item's resolve (BoardOrchestratorRestartsAnOrchestrator,
 -- BoardOrchestratorResolvesTheDownItem, core/Orchestrator.board_restarted),
 -- the slot-freed wake (agent-health.allium: BoardOrchestratorWakes), and
--- the limit and candidates in its read and prompt. The switch reuses the
--- per-machine switch's owner check (store-split.allium, D11): the board's
--- own identity makes the write, so it passes for its own machine. Not yet:
+-- the limit and candidates in its read and prompt. Not yet:
 -- its window's side pane (BoardOrchestratorPane). Every other spec still
 -- describes the system as it runs. Each build step moves the facts it
 -- implements into the specs that own them (the list is under "What the
@@ -729,11 +727,7 @@ rule BoardOrchestratorSwitchesOn {
         -- O4 and "already has an orchestrator". A switch-on takes its slot
         -- at once, so the next switch-on reads it: there is one board
         -- orchestrator per machine and it calls one tool at a time, so no
-        -- two switch-ons race for the last slot. Only this host's registered
-        -- owner may turn its switch (the host-scoped write check, D11): the
-        -- board orchestrator acts for its own host's owner, so its caller
-        -- identity passes that check for its own host and is refused for
-        -- any other. The operator's own switch-ons
+        -- two switch-ons race for the last slot. The operator's own switch-ons
         -- count in slots_taken and are never refused by the limit (B18), so
         -- after the operator goes over, this rule raises its limit-full item
         -- until a slot frees. The switch is this machine's
@@ -792,9 +786,7 @@ rule BoardOrchestratorSwitchesOff {
             )
 
     @guidance
-        -- B9, O20. As for the switch-on, only this host's owner may turn its
-        -- switch (D11), and the board orchestrator passes that check for its
-        -- own host only. The switch-off is this machine's: it ends this machine's
+        -- B9, O20. The switch-off is this machine's: it ends this machine's
         -- orchestrator of the epic and resolves this machine's open items,
         -- which is why has_open_item_here counts those. Another machine's
         -- switch of the epic is that machine's board orchestrator's. Only
