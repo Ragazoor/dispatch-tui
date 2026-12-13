@@ -28,8 +28,7 @@ fn block(title: String) -> Block<'static> {
 }
 
 fn render_list(frame: &mut Frame, app: &App, area: Rect) {
-    let host = app.local_host_id().unwrap_or_default();
-    let waiting = crate::models::waits_on_operator(&app.board.orchestration.open_items, host).len();
+    let waiting = crate::models::waits_on_operator(&app.board.orchestration.open_items).len();
     let block = block(format!(" Inbox · {waiting} waiting "));
     let inner = block.inner(area);
     frame.render_widget(block, area);

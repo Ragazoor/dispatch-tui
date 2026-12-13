@@ -864,31 +864,31 @@ pub trait OrchestratorStore: Send + Sync {
     /// `StartOrchestratorSession`. `resumed`: the board continues the
     /// conversation it last held for the epic.
     async fn start_orchestrator_session(&self, id: i64, host: &str, resumed: bool) -> Result<()>;
-    /// This machine's board orchestrator (`core.allium: BoardOrchestrator`),
-    /// `None` before its first tick; an error when this board holds the row
-    /// but cannot decode it.
-    async fn board_orchestrator_here(&self) -> Result<Option<crate::models::BoardOrchestrator>>;
+    /// The board orchestrator (`core.allium: BoardOrchestrator`,
+    /// `ExactlyOneBoardOrchestrator`: the lowest id, whatever its host),
+    /// `None` before its first tick; an error when the row cannot be decoded.
+    async fn board_orchestrator(&self) -> Result<Option<crate::models::BoardOrchestrator>>;
     /// The board orchestrator that holds `name`, if this board holds it.
     async fn board_orchestrator_named(
         &self,
         name: &str,
     ) -> Result<Option<crate::models::BoardOrchestrator>>;
-    /// This machine's board log, oldest first (`core.allium: BoardLogEntry`).
-    async fn board_log_here(&self) -> Vec<crate::models::BoardLogEntry>;
-    /// `BoardRunsItsBoardOrchestrator`'s create, once per host.
+    /// The board log, oldest first (`core.allium: BoardLogEntry`).
+    async fn board_log(&self) -> Vec<crate::models::BoardLogEntry>;
+    /// `BoardRunsItsBoardOrchestrator`'s create, while there is none.
     async fn ensure_board_orchestrator(&self) -> Result<()>;
-    /// `StartBoardOrchestratorSession` on this machine.
+    /// `StartBoardOrchestratorSession`.
     async fn start_board_orchestrator_session(&self, resumed: bool) -> Result<()>;
     /// `EndBoardOrchestratorSession` (`died` false) and
     /// `BoardOrchestratorWindowGone` (`died` true) on this machine.
     async fn end_board_orchestrator_session(&self, died: bool) -> Result<()>;
-    /// `OperatorOpensTheBoardOrchestrator` on this machine.
+    /// `OperatorOpensTheBoardOrchestrator`.
     async fn open_board_orchestrator(&self) -> Result<()>;
     /// `BoardOrchestratorTurnClearsTheRestartFlag`.
     async fn board_orchestrator_turn_completed(&self, name: &str) -> Result<()>;
-    /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator` on this machine.
+    /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`.
     async fn raise_board_orchestrator_down_item(&self) -> Result<()>;
-    /// `BoardOrchestratorSwitchesOn` on this machine. `limit_full`: the
+    /// `BoardOrchestratorSwitchesOn`. `limit_full`: the
     /// board found `slots_taken` at the limit, so the store raises the
     /// limit-full item instead.
     async fn board_switch_orchestrator_on(
@@ -897,7 +897,7 @@ pub trait OrchestratorStore: Send + Sync {
         reason: &str,
         limit_full: bool,
     ) -> Result<()>;
-    /// `BoardOrchestratorSwitchesOff` on this machine.
+    /// `BoardOrchestratorSwitchesOff`.
     async fn board_switch_orchestrator_off(
         &self,
         epic: EpicId,
@@ -977,18 +977,18 @@ pub trait OrchestratorStore: Send + Sync {
         by: crate::models::AnsweredBy,
         rule: Option<&str>,
     ) -> Result<()>;
-    /// `BoardOrchestratorPassesOn` on this machine.
+    /// `BoardOrchestratorPassesOn`.
     async fn pass_on_waiting_item(&self, id: i64, reason: &str) -> Result<()>;
-    /// `BoardOrchestratorRaisesItsOwnItem` on this machine: the new item's id.
+    /// `BoardOrchestratorRaisesItsOwnItem`: the new item's id.
     async fn raise_board_orchestrator_item(
         &self,
         about: &str,
         tried: &str,
         options: &[crate::models::ItemOption],
     ) -> Result<i64>;
-    /// `BoardOrchestratorResolvesItsOwnItem` on this machine.
+    /// `BoardOrchestratorResolvesItsOwnItem`.
     async fn board_orchestrator_resolve_item(&self, id: i64) -> Result<()>;
-    /// `TriageWaitRunsOut` on this machine.
+    /// `TriageWaitRunsOut`.
     async fn triage_wait_ran_out(&self, id: i64) -> Result<()>;
     /// `WriteEpicNote`, for orchestrator `name`: the new note's id.
     async fn write_epic_note(&self, name: &str, text: &str) -> Result<i64>;

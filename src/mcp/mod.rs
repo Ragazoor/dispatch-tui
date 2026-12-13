@@ -132,9 +132,6 @@ pub struct McpState {
     pub(crate) usage_limit_snapshot: std::path::PathBuf,
     /// From [`McpDeps::orchestrator_rules`].
     pub(crate) orchestrator_rules: std::path::PathBuf,
-    /// This install's host id (`HostStore::host_id`): what the board
-    /// orchestrator's reads compare a row's `host` against.
-    pub(crate) host_id: String,
     /// How long `task_dispatch` waits on its request — [`DISPATCH_TASK_WAIT_CAP`]
     /// outside tests, which shorten it to drive the pending answer.
     pub(crate) dispatch_task_wait_cap: std::time::Duration,
@@ -195,7 +192,6 @@ impl McpState {
         // Narrow the write-capable dependency handle to the read-only surface
         // consumers are allowed to touch. Mutations go through the services above.
         let db: Arc<dyn store::TaskReadStore> = deps.db.clone();
-        let host_id = deps.db.host_id().to_string();
         Self {
             db,
             task_svc,
@@ -210,7 +206,6 @@ impl McpState {
             home: deps.home,
             usage_limit_snapshot: deps.usage_limit_snapshot,
             orchestrator_rules: deps.orchestrator_rules,
-            host_id,
             dispatch_task_wait_cap: DISPATCH_TASK_WAIT_CAP,
             wrap_up_wait_cap: WRAP_UP_WAIT_CAP,
             test_hooks: TestHooks {

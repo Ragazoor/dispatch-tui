@@ -24,10 +24,8 @@ impl App {
     /// Re-read the inbox from the board's open items. The cursor follows its
     /// item, else keeps its index, clamped.
     pub(in crate::tui) fn refresh_inbox(&mut self) {
-        let host = self.local_host_id().unwrap_or_default();
         let (items, groups) = crate::models::inbox_items(
             &self.board.orchestration.open_items,
-            host,
             &self.board.tasks,
             &self.board.orchestration.passed_on,
         )

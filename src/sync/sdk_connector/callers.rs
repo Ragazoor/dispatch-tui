@@ -414,7 +414,6 @@ impl ReducerCaller for SdkReducerCaller {
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
         let wanted = about.trim().to_string();
-        let here = host.clone();
         let options = encode::item_options(options);
         awaiting_answer("the board orchestrator's item", move |tx| {
             connection.reducers.raise_board_orchestrator_item_then(
@@ -430,10 +429,7 @@ impl ReducerCaller for SdkReducerCaller {
                                 .visible_waiting_items()
                                 .iter()
                                 .filter(|i| {
-                                    i.epic_id == 0
-                                        && i.host == here
-                                        && i.about == wanted
-                                        && i.resolved_at.is_empty()
+                                    i.epic_id == 0 && i.about == wanted && i.resolved_at.is_empty()
                                 })
                                 .map(|i| i.id)
                                 .max()

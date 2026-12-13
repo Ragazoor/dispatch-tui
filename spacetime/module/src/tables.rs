@@ -961,16 +961,24 @@ pub struct OrchestratorLogEntry {
     pub trouble: String,
 }
 
-/// The board orchestrator of one machine (`core.allium: BoardOrchestrator`;
-/// `board-orchestrator.allium`, B1). One row per host. Not in the snapshot
+/// The board orchestrator (`core.allium: BoardOrchestrator`;
+/// `board-orchestrator.allium`, B1): one row, found without its host
+/// (`ExactlyOneBoardOrchestrator`). Not in the snapshot
 /// (`spacetime-seed.allium`). Every optional column is `""` for absent, as
-/// on [`Orchestrator`].
-#[spacetimedb::table(accessor = board_orchestrators)]
+/// on [`Orchestrator`]. A view handle can only scan a btree range, so
+/// `every_board_orchestrator`, a plain index (one on a unique column would
+/// be unique too), lets the view read the row.
+#[spacetimedb::table(
+    accessor = board_orchestrators,
+    index(accessor = every_board_orchestrator, btree(columns = [started_at]))
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoardOrchestrator {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
+    /// Written, never compared. With `""` in every new row, the unique
+    /// index keeps the store to one board orchestrator.
     #[unique]
     pub host: String,
     /// No agent, orchestrator or other board orchestrator holds it
@@ -985,7 +993,7 @@ pub struct BoardOrchestrator {
     pub operator_opened: bool,
 }
 
-/// One line of a machine's board orchestrator's log (`core.allium:
+/// One line of the board orchestrator's log (`core.allium:
 /// BoardLogEntry`). Append-only. Not in the snapshot. `item_id` and
 /// `epic_id` are `0` for none.
 #[spacetimedb::table(accessor = board_log)]
@@ -994,6 +1002,7 @@ pub struct BoardLogEntry {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
+    /// Written, never compared; its index serves the view's full read.
     #[index(btree)]
     pub host: String,
     pub at: String,

@@ -79,12 +79,12 @@ pub fn switch_off_options() -> Vec<WaitingItemOption> {
     ]
 }
 
-/// `has_open_own_item(host, about)`: the open own item of `host` with
-/// exactly this about text.
-pub fn open_own_item(r: &impl StoreReads, host: &str, about: &str) -> Option<WaitingItem> {
+/// `has_open_own_item(about)`: the open own item with exactly this about
+/// text.
+pub fn open_own_item(r: &impl StoreReads, about: &str) -> Option<WaitingItem> {
     r.items_of_epic(0)
         .into_iter()
-        .find(|i| i.host == host && i.resolved_at.is_empty() && i.about == about)
+        .find(|i| i.resolved_at.is_empty() && i.about == about)
 }
 
 /// What a board switch write does.
@@ -106,7 +106,7 @@ fn own_item(
     tried: &str,
     options: Vec<WaitingItemOption>,
 ) -> Result<BoardSwitchWrite, String> {
-    if open_own_item(r, host, &about).is_some() {
+    if open_own_item(r, &about).is_some() {
         return Ok(BoardSwitchWrite::AlreadyWaiting);
     }
     let (item, entry) = check_raise_board_item(r, host, &about, tried, &options)?;
@@ -121,7 +121,7 @@ fn reason_of(reason: &str) -> Result<String, String> {
     Ok(reason.to_string())
 }
 
-/// `BoardOrchestratorSwitchesOn`: switch on `epic_id` on `host` with the
+/// `BoardOrchestratorSwitchesOn`: switch on `epic_id` with the
 /// default start rule and limit, or, when the board found its limit full,
 /// raise the limit-full item.
 pub fn check_board_switch_on(
@@ -146,16 +146,16 @@ pub fn check_board_switch_on(
     Ok(BoardSwitchWrite::On(row, entry))
 }
 
-/// `summary_recorded(epic)` on `host`: the epic is done and `host`'s
-/// orchestrator logged a summary at or after the epic's last move to done.
-pub fn summary_recorded(r: &impl StoreReads, epic: &Epic, host: &str) -> bool {
+/// `summary_recorded(epic)`: the epic is done and its orchestrator logged a
+/// summary at or after the epic's last move to done.
+pub fn summary_recorded(r: &impl StoreReads, epic: &Epic) -> bool {
     epic.status == DONE
-        && r.log_of_epic(epic.id).iter().any(|e| {
-            e.host == host && e.kind == LOG_SUMMARY && e.at.as_str() >= epic.completed_at.as_str()
-        })
+        && r.log_of_epic(epic.id)
+            .iter()
+            .any(|e| e.kind == LOG_SUMMARY && e.at.as_str() >= epic.completed_at.as_str())
 }
 
-/// `BoardOrchestratorSwitchesOff`: switch off `epic_id` on `host`, or
+/// `BoardOrchestratorSwitchesOff`: switch off `epic_id`, or
 /// raise the item that asks the operator.
 pub fn check_board_switch_off(
     r: &impl StoreReads,
@@ -175,21 +175,21 @@ pub fn check_board_switch_off(
             "epic {epic_id} is not finished: switch it off as part of a restructuring move (restructure true), or wait until it is done"
         ));
     }
-    let summary = summary_recorded(r, &epic, host);
-    let live_here = r
+    let summary = summary_recorded(r, &epic);
+    let live = r
         .orchestrators_of_epic(epic_id)
         .iter()
-        .any(|o| o.host == host && !o.tmux_window.is_empty());
-    if done && !summary && live_here {
+        .any(|o| !o.tmux_window.is_empty());
+    if done && !summary && live {
         return Err(format!(
             "epic {epic_id}'s orchestrator still runs: wait for its closing summary"
         ));
     }
-    let open_here = r
+    let open = r
         .items_of_epic(epic_id)
         .iter()
-        .any(|i| i.host == host && i.resolved_at.is_empty());
-    if open_here {
+        .any(|i| i.resolved_at.is_empty());
+    if open {
         return own_item(
             r,
             host,

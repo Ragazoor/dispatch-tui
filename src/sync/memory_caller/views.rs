@@ -108,10 +108,10 @@ impl StoreReads for Tables {
             e.epic_id == epic_id
         })
     }
-    fn board_orchestrator_of(&self, host: &str) -> Option<module::BoardOrchestrator> {
+    fn board_orchestrator(&self) -> Option<module::BoardOrchestrator> {
         self.board_orchestrators
             .values()
-            .find(|b| b.host == host)
+            .min_by_key(|b| b.id)
             .cloned()
     }
     fn board_orchestrator_named(&self, name: &str) -> Option<module::BoardOrchestrator> {
@@ -120,8 +120,8 @@ impl StoreReads for Tables {
             .find(|b| b.name == name)
             .cloned()
     }
-    fn board_log_of(&self, host: &str) -> Vec<module::BoardLogEntry> {
-        keep(self.board_log.values().cloned(), |e| e.host == host)
+    fn board_log_entries(&self) -> Vec<module::BoardLogEntry> {
+        self.board_log.values().cloned().collect()
     }
     fn note(&self, id: i64) -> Option<module::EpicNote> {
         self.epic_notes.get(&id).cloned()
@@ -251,14 +251,11 @@ impl MemoryReducerCaller {
                 .iter()
                 .map(|e| e.id)
                 .collect()),
-            "visible_board_orchestrators" => ids(module::board_orchestrators_of_owned(t, who)
+            "visible_board_orchestrators" => ids(module::visible_board_orchestrators_of(t)
                 .iter()
                 .map(|b| b.id)
                 .collect()),
-            "visible_board_log" => ids(module::board_log_of_owned(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
+            "visible_board_log" => ids(t.board_log_entries().iter().map(|e| e.id).collect()),
             "visible_task_changes" => ids(module::task_changes_of_held(t, who)
                 .iter()
                 .map(|c| c.id)

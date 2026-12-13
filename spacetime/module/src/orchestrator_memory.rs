@@ -595,7 +595,7 @@ pub(crate) fn insert_log_entry(ctx: &ReducerContext, entry: OrchestratorLogEntry
 
 fn insert_raised(ctx: &ReducerContext, (item, entry): (WaitingItem, OrchestratorLogEntry)) {
     let stamp = now(ctx);
-    let notified_at = raise_notified_at(ctx, &item.host, &stamp);
+    let notified_at = raise_notified_at(ctx, &stamp);
     ctx.db.waiting_items().insert(WaitingItem {
         raised_at: stamp,
         notified_at,
@@ -821,14 +821,13 @@ pub fn epic_notes_of_held(r: &impl StoreReads, who: &str) -> Vec<EpicNote> {
         .collect()
 }
 
-/// The items of the held epics, and the board orchestrators' own items
-/// (no epic) of the machines `who` owns.
+/// The items of the held epics, and the board orchestrator's own items (no
+/// epic).
 pub fn waiting_items_of_held(r: &impl StoreReads, who: &str) -> Vec<WaitingItem> {
-    let hosts: Vec<String> = r.hosts_owned_by(who).into_iter().map(|h| h.id).collect();
     held_epics_of(r, who)
         .into_iter()
         .flat_map(|e| r.items_of_epic(e.id))
-        .chain(r.items_of_epic(0).into_iter().filter(|i| hosts.contains(&i.host)))
+        .chain(r.items_of_epic(0))
         .collect()
 }
 

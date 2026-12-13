@@ -63,7 +63,6 @@ impl super::super::OrchestratorStore for Store {
         let Some(rows) = self.rows.orchestrator_tick(
             &crate::models::ORCHESTRATOR_TICK_KINDS,
             crate::models::HIDDEN_EPICS_KEY,
-            &self.host,
         ) else {
             return OrchestratorTickReads::Incomplete;
         };
@@ -123,18 +122,18 @@ impl super::super::OrchestratorStore for Store {
             .applied()
     }
 
-    async fn board_orchestrator_here(&self) -> Result<Option<BoardOrchestrator>> {
+    async fn board_orchestrator(&self) -> Result<Option<BoardOrchestrator>> {
         let Some(row) = self
             .rows
             .board_orchestrators()
             .into_iter()
-            .find(|b| b.host == self.host)
+            .min_by_key(|b| b.id)
         else {
             return Ok(None);
         };
         crate::sync::decode::board_orchestrator(&row)
             .map(Some)
-            .map_err(|e| super::unreadable("board orchestrator", &self.host, &e))
+            .map_err(|e| super::unreadable("board orchestrator", &row.name, &e))
     }
 
     async fn board_orchestrator_named(&self, name: &str) -> Result<Option<BoardOrchestrator>> {
@@ -151,15 +150,8 @@ impl super::super::OrchestratorStore for Store {
             .map_err(|e| super::unreadable("board orchestrator", name, &e))
     }
 
-    async fn board_log_here(&self) -> Vec<BoardLogEntry> {
-        decoded(
-            self.rows
-                .board_log()
-                .into_iter()
-                .filter(|e| e.host == self.host)
-                .collect(),
-            crate::sync::decode::board_log_entry,
-        )
+    async fn board_log(&self) -> Vec<BoardLogEntry> {
+        decoded(self.rows.board_log(), crate::sync::decode::board_log_entry)
     }
 
     async fn ensure_board_orchestrator(&self) -> Result<()> {

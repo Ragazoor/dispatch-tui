@@ -68,9 +68,11 @@ pub trait StoreReads {
     fn orchestrator_named(&self, name: &str) -> Option<Orchestrator>;
     fn orchestrators_of_epic(&self, epic_id: i64) -> Vec<Orchestrator>;
     fn log_of_epic(&self, epic_id: i64) -> Vec<OrchestratorLogEntry>;
-    fn board_orchestrator_of(&self, host: &str) -> Option<BoardOrchestrator>;
+    /// The board orchestrator: the lowest id should the store hold more
+    /// than one (`ExactlyOneBoardOrchestrator`).
+    fn board_orchestrator(&self) -> Option<BoardOrchestrator>;
     fn board_orchestrator_named(&self, name: &str) -> Option<BoardOrchestrator>;
-    fn board_log_of(&self, host: &str) -> Vec<BoardLogEntry>;
+    fn board_log_entries(&self) -> Vec<BoardLogEntry>;
     fn note(&self, id: i64) -> Option<EpicNote>;
     fn notes_of_epic(&self, epic_id: i64) -> Vec<EpicNote>;
     fn waiting_item(&self, id: i64) -> Option<WaitingItem>;
@@ -208,14 +210,18 @@ macro_rules! impl_store_reads {
             fn log_of_epic(&self, epic_id: i64) -> Vec<OrchestratorLogEntry> {
                 self.db.orchestrator_log().epic_id().filter(epic_id).collect()
             }
-            fn board_orchestrator_of(&self, host: &str) -> Option<BoardOrchestrator> {
-                self.db.board_orchestrators().host().find(&host.to_string())
+            fn board_orchestrator(&self) -> Option<BoardOrchestrator> {
+                self.db
+                    .board_orchestrators()
+                    .every_board_orchestrator()
+                    .filter(EVERY_KEY)
+                    .min_by_key(|b| b.id)
             }
             fn board_orchestrator_named(&self, name: &str) -> Option<BoardOrchestrator> {
                 self.db.board_orchestrators().name().find(&name.to_string())
             }
-            fn board_log_of(&self, host: &str) -> Vec<BoardLogEntry> {
-                self.db.board_log().host().filter(&host.to_string()).collect()
+            fn board_log_entries(&self) -> Vec<BoardLogEntry> {
+                self.db.board_log().host().filter(EVERY_KEY).collect()
             }
             fn note(&self, id: i64) -> Option<EpicNote> {
                 self.db.epic_notes().id().find(id)
@@ -755,12 +761,12 @@ fn visible_orchestrator_log(ctx: &ViewContext) -> Vec<OrchestratorLogEntry> {
 
 #[spacetimedb::view(accessor = visible_board_orchestrators, public)]
 fn visible_board_orchestrators(ctx: &ViewContext) -> Vec<BoardOrchestrator> {
-    board_orchestrators_of_owned(ctx, &sender(ctx))
+    visible_board_orchestrators_of(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_board_log, public)]
 fn visible_board_log(ctx: &ViewContext) -> Vec<BoardLogEntry> {
-    board_log_of_owned(ctx, &sender(ctx))
+    ctx.board_log_entries()
 }
 
 #[spacetimedb::view(accessor = visible_epic_notes, public)]

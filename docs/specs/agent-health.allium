@@ -1606,7 +1606,7 @@ surface OrchestratorHooks {
 -- window environment carries DISPATCH_ORCHESTRATOR=<its name>, as an epic
 -- orchestrator's does, so its session runs OrchestratorHooks unchanged: its
 -- Stop runs `dispatch hook-orchestrator <name> stop`, and the board, finding
--- the name on this machine's board orchestrator (names are unique across
+-- the name on the board orchestrator (names are unique across
 -- both kinds: core/OrchestratorNamesAreUnique), applies it as
 -- board-orchestrator.allium's BoardOrchestratorCompletedATurn. A name no
 -- orchestrator and no board orchestrator holds succeeds quietly.
@@ -1629,17 +1629,16 @@ surface BoardOrchestratorWakes {
     facing agent: core/DispatchedAgent
 
     @guarantee TheEvents
-        -- An item is raised on this machine. One of its own items is
-        -- answered. An epic orchestrator of this machine goes down for good:
+        -- An item is raised. One of its own items is answered. An epic
+        -- orchestrator goes down for good:
         -- its one restart is spent (orchestrators.allium:
         -- OrchestratorThatKeepsDyingWaitsForTheOperator). An epic
-        -- of this machine's orchestrators records its closing summary. A
-        -- task is marked ready whose epic no switch covers
-        -- and this machine does not hide. A slot frees under the limit:
+        -- orchestrator records its epic's closing summary. A task is marked
+        -- ready whose epic no switch covers and the board does not hide. A slot frees under the limit:
         -- board-orchestrator.allium's slots_taken drops from the limit or
         -- above to below it between two ticks, while some epic is a
-        -- candidate here (is_candidate); with no candidate it wakes no one.
-        -- An epic orchestrator of this machine whose keeps-dying item is
+        -- candidate (is_candidate); with no candidate it wakes no one.
+        -- An epic orchestrator whose keeps-dying item is
         -- open completes a turn in its current session, so the board
         -- orchestrator resolves that item after its restart once more
         -- (board-orchestrator.allium: BoardOrchestratorResolvesTheDownItem).

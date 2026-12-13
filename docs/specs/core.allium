@@ -698,9 +698,7 @@ entity TaskChange {
 -- snapshot does not carry it (spacetime-seed.allium).
 entity Orchestrator {
     orchestration: EpicOrchestration
-    -- Written, and never compared by an epic's rules (ADR 0007; epic 69750
-    -- step 8 writes ""). The board orchestrator's reads still filter it by
-    -- host until step 7 (board-orchestrator.allium, B1).
+    -- Written, never compared (ADR 0007; epic 69750 step 8 writes "").
     host: Host
     name: String             -- picked by the store from the pool agent names come from; never changes
     tmux_window: TmuxWindow?
@@ -733,18 +731,18 @@ entity OrchestratorLogEntry {
     trouble: TroubleKind?    -- for acted_on_trouble: which trouble
 }
 
--- BoardOrchestrator: the board orchestrator of one machine
--- (board-orchestrator.allium, B1). A new kind of agent: it has no epic, no
--- task and no worktree, so OneOrchestratorOnAPath does not count it. The
--- store creates the row once per host at the board's first complete tick
--- (BoardRunsItsBoardOrchestrator) and keeps it; the name never changes. Its
+-- BoardOrchestrator: the board orchestrator (board-orchestrator.allium, B1).
+-- There is exactly one (ExactlyOneBoardOrchestrator). A new kind of agent:
+-- it has no epic, no task and no worktree, so OneOrchestratorOnAPath does
+-- not count it. The store creates the row at the board's first complete
+-- tick when none exists (BoardRunsItsBoardOrchestrator) and keeps it; the name never changes. Its
 -- session is run by StartBoardOrchestratorSession,
 -- BoardOrchestratorWindowGone and EndBoardOrchestratorSession, its turns
 -- reported by its hooks (BoardOrchestratorTurnClearsTheRestartFlag). A
--- snapshot does not carry it (spacetime-seed.allium). A board reads the rows
--- of the machines its person owns.
+-- snapshot does not carry it (spacetime-seed.allium). A board reads the one
+-- row, whatever host it names.
 entity BoardOrchestrator {
-    host: Host
+    host: Host               -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
     name: String             -- picked by the store from the pool agent names come from; never changes
     tmux_window: TmuxWindow?
     started_at: Timestamp?   -- when the session it now holds, or last held, started
@@ -770,13 +768,13 @@ enum BoardLogKind {
     | session
 }
 
--- BoardLogEntry: one line of a machine's board orchestrator's log
+-- BoardLogEntry: one line of the board orchestrator's log
 -- (board-orchestrator.allium, B7): its answers, its pass-ons with their
 -- reasons, its switches and restarts, its own items and its sessions.
 -- Append-only, written in the store write it records. A snapshot does not
--- carry it. A board reads the lines of the machines its person owns.
+-- carry it. A board reads every line, whatever host it names.
 entity BoardLogEntry {
-    host: Host
+    host: Host           -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
     at: Timestamp
     kind: BoardLogKind
     item: WaitingItem?   -- for answered, passed_on and raised
@@ -805,13 +803,11 @@ entity EpicNote {
 -- (OperatorAnswersAWaitingItem); open until resolved (WaitingItemResolved),
 -- and resolved by the store when its task is done or deleted and when the
 -- switch goes off. Never reopened. A snapshot does not carry it. A board
--- reads the items of the epics it holds (sync.allium), and the own items of
--- the machines its person owns, which have no epic to hold them.
+-- reads the items of the epics it holds (sync.allium), and every own item,
+-- which has no epic to hold it, whatever host it names.
 entity WaitingItem {
     epic: Epic?         -- null on the board orchestrator's own item
-    -- Written, and never compared by an epic's rules (ADR 0007; epic 69750
-    -- step 8 writes ""). The board orchestrator's reads still filter it by
-    -- host until step 7 (board-orchestrator.allium, B1).
+    -- Written, never compared (ADR 0007; epic 69750 step 8 writes "").
     host: Host
     task: Task?         -- null when it is about the epic as a whole
     about: String            -- the question or the problem, in one plain line
@@ -2000,8 +1996,13 @@ invariant OrchestratorNamesAreUnique {
         and not BoardOrchestrators.any(c => c != b and c.name = b.name)
 }
 
--- One board orchestrator per machine (board-orchestrator.allium, B1).
-invariant OneBoardOrchestratorPerHost {
+-- Exactly one board orchestrator (board-orchestrator.allium, B1; ADR 0007).
+-- The board uses one BoardOrchestrator row and finds it without its host:
+-- the lowest id when the store holds more than one (board-orchestrator.allium:
+-- board_of). The expression is the store's own constraint:
+-- board_orchestrators.host stays #[unique], so once new rows write ""
+-- (epic 69750 step 8) it holds the store to one row.
+invariant ExactlyOneBoardOrchestrator {
     for a in BoardOrchestrators:
         for b in BoardOrchestrators:
             (a != b) implies (a.host != b.host)

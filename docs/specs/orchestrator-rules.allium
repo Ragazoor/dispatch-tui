@@ -62,7 +62,7 @@ use "./core.allium" as core
 enum RulesFile { general | epic | board | repo }
 
 -- A change to the rules an orchestrator proposed to the operator: an epic
--- orchestrator, or this machine's board orchestrator.
+-- orchestrator, or the board orchestrator.
 entity RuleProposal {
     orchestrator: core/Orchestrator?
     board: core/BoardOrchestrator?

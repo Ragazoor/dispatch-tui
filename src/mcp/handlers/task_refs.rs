@@ -50,11 +50,8 @@ impl UnknownTaskRef {
     /// unknown word is its name (`BoardOrchestratorNameIsNoTaskOrEpic`).
     pub(super) async fn message_from(&self, state: &crate::mcp::McpState) -> String {
         if let Some(name) = self.unknown_name() {
-            if let Ok(Some(board)) = state.db.board_orchestrator_named(name).await {
-                return format!(
-                    "'{name}' is the board orchestrator of {}; it has no task or epic",
-                    board.host
-                );
+            if let Ok(Some(_)) = state.db.board_orchestrator_named(name).await {
+                return format!("'{name}' is the board orchestrator; it has no task or epic");
             }
         }
         self.message()

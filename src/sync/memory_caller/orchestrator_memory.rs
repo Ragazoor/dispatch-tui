@@ -279,7 +279,7 @@ impl MemoryReducerCaller {
     ) -> i64 {
         let id = Self::assign_id(0, &mut tables.next_waiting_item_id);
         let stamp = self.now();
-        let notified_at = module::raise_notified_at(&*tables, &item.host, &stamp);
+        let notified_at = module::raise_notified_at(&*tables, &stamp);
         self.write_waiting_item(
             tables,
             module::WaitingItem {

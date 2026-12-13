@@ -26,7 +26,7 @@ async fn board(state: &Arc<McpState>) -> CallerIdentity {
     state.db.ensure_board_orchestrator().await.unwrap();
     let name = state
         .db
-        .board_orchestrator_here()
+        .board_orchestrator()
         .await
         .unwrap()
         .expect("the row")
@@ -100,7 +100,7 @@ async fn a_switch_on_with_a_free_slot_switches_and_logs_its_reason() {
 
     assert!(reply.contains(&format!("epic {} on", epic.0)), "{reply}");
     assert!(switched(&state.db.list_epic_orchestrations().await, epic));
-    let log = state.db.board_log_here().await;
+    let log = state.db.board_log().await;
     assert!(
         log.iter()
             .any(|e| e.epic_id == Some(epic) && e.text == "task 4 is ready"),
@@ -151,7 +151,7 @@ async fn a_hidden_epic_is_refused() {
     let resp = switch(&state, &who, epic, true, false).await;
 
     assert!(
-        error_message(&resp).contains(&format!("epic {} is hidden on this machine", epic.0)),
+        error_message(&resp).contains(&format!("epic {} is hidden on the board", epic.0)),
         "{}",
         error_message(&resp)
     );
@@ -393,7 +393,7 @@ async fn the_board_orchestrators_restart_is_once_more() {
         .await,
     );
     assert!(reply.contains("once more"), "{reply}");
-    let log = state.db.board_log_here().await;
+    let log = state.db.board_log().await;
     assert!(
         log.iter().any(|e| e.text == "restarted once more"),
         "{log:?}"

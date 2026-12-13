@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashSet};
 use crate::models::{EpicId, LogEntryKind, TaskId};
 use crate::store::OrchestratorTickInputs;
 
-/// What one tick saw of this machine, for the board orchestrator.
+/// What one tick saw, for the board orchestrator.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::runtime::orchestrator_host) struct BoardSeen {
     open_items: BTreeSet<i64>,
@@ -21,10 +21,9 @@ pub(in crate::runtime::orchestrator_host) struct BoardSeen {
     working_again: BTreeSet<EpicId>,
 }
 
-/// `board-orchestrator.allium: slots_taken(host)` over a tick's rows, with
+/// `board-orchestrator.allium: slots_taken` over a tick's rows, with
 /// `items` for its open items.
 pub(in crate::runtime::orchestrator_host) fn slots_in(
-    host: &str,
     s: &OrchestratorTickInputs,
     items: &[crate::models::WaitingItem],
     hidden: &HashSet<EpicId>,
@@ -35,30 +34,29 @@ pub(in crate::runtime::orchestrator_host) fn slots_in(
         open_items: items.to_vec(),
         ..Default::default()
     };
-    crate::models::slots_taken(&board, &s.epics, &s.tasks, host, &|e| hidden.contains(&e))
+    crate::models::slots_taken(&board, &s.epics, &s.tasks, &|e| hidden.contains(&e))
 }
 
 pub(in crate::runtime::orchestrator_host) fn board_seen(
-    host: &str,
     s: &OrchestratorTickInputs,
     hidden: &HashSet<EpicId>,
 ) -> BoardSeen {
     let open_items = s
         .items
         .iter()
-        .filter(|i| i.host == host && i.is_open())
+        .filter(|i| i.is_open())
         .map(|i| i.id)
         .collect();
     let answered_own = s
         .items
         .iter()
-        .filter(|i| i.host == host && i.epic_id.is_none() && i.answer.is_some())
+        .filter(|i| i.epic_id.is_none() && i.answer.is_some())
         .map(|i| i.id)
         .collect();
     let down = s
         .orchestrators
         .iter()
-        .filter(|o| o.host == host && o.is_down())
+        .filter(|o| o.is_down())
         .map(|o| o.epic_id)
         .collect();
     let summaries = s
@@ -67,16 +65,11 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
         .flat_map(|(epic, entries)| {
             entries
                 .iter()
-                .filter(|e| e.host == host && e.kind == LogEntryKind::Summary)
+                .filter(|e| e.kind == LogEntryKind::Summary)
                 .map(|e| (*epic, e.id))
         })
         .collect();
-    let switched: HashSet<EpicId> = s
-        .orchestrations
-        .iter()
-        .filter(|o| o.host == host)
-        .map(|o| o.epic_id)
-        .collect();
+    let switched: HashSet<EpicId> = s.orchestrations.iter().map(|o| o.epic_id).collect();
     let ready_uncovered = s
         .tasks
         .iter()
@@ -85,32 +78,20 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
         .filter(|(e, _)| crate::models::is_candidate(*e, &switched, hidden, &s.epics))
         .collect();
     let board = crate::models::OrchestrationBoard {
-        orchestrations: s
-            .orchestrations
-            .iter()
-            .filter(|o| o.host == host)
-            .cloned()
-            .collect(),
+        orchestrations: s.orchestrations.to_vec(),
         orchestrators: s.orchestrators.clone(),
-        open_items: s
-            .items
-            .iter()
-            .filter(|i| i.host == host && i.is_open())
-            .cloned()
-            .collect(),
+        open_items: s.items.iter().filter(|i| i.is_open()).cloned().collect(),
         ..Default::default()
     };
-    let slots =
-        crate::models::slots_taken(&board, &s.epics, &s.tasks, host, &|e| hidden.contains(&e));
+    let slots = crate::models::slots_taken(&board, &s.epics, &s.tasks, &|e| hidden.contains(&e));
     let working_again = s
         .items
         .iter()
-        .filter(|i| i.host == host && i.is_open() && i.is_keeps_dying_item())
+        .filter(|i| i.is_open() && i.is_keeps_dying_item())
         .filter_map(|i| i.epic_id)
         .filter(|epic| {
             s.orchestrators.iter().any(|o| {
-                o.host == host
-                    && o.epic_id == *epic
+                o.epic_id == *epic
                     && o.is_live()
                     && matches!((o.started_at, o.last_turn_at), (Some(start), Some(turn)) if turn >= start)
             })
@@ -225,15 +206,12 @@ mod tests {
             requests: Vec::new(),
             board_orchestrator: None,
         };
-        assert_eq!(
-            board_seen("laptop", &s, &HashSet::new()).down,
-            [EpicId(3)].into()
-        );
+        assert_eq!(board_seen(&s, &HashSet::new()).down, [EpicId(3)].into());
     }
 
-    /// Another machine's switch covers nothing here.
+    /// A switch covers its epic whatever host its row names.
     #[test]
-    fn a_switch_of_another_machine_leaves_the_epic_a_candidate() {
+    fn a_switch_covers_its_epic_whatever_its_host() {
         let mut task = crate::models::TaskBuilder::new(9).build();
         task.epic_id = Some(EpicId(4));
         let s = OrchestratorTickInputs {
@@ -256,8 +234,8 @@ mod tests {
             board_orchestrator: None,
         };
         assert_eq!(
-            board_seen("laptop", &s, &HashSet::new()).ready_uncovered,
-            [(EpicId(4), crate::models::TaskId(9))].into()
+            board_seen(&s, &HashSet::new()).ready_uncovered,
+            std::collections::BTreeSet::new()
         );
     }
 
@@ -347,7 +325,7 @@ mod tests {
                 requests: Vec::new(),
                 board_orchestrator: None,
             };
-            board_seen("laptop", &s, &HashSet::new()).working_again
+            board_seen(&s, &HashSet::new()).working_again
         };
 
         assert!(seen(None).is_empty());
@@ -385,9 +363,9 @@ mod tests {
             });
         }
 
-        assert!(board_seen("laptop", &s, &HashSet::new()).full);
+        assert!(board_seen(&s, &HashSet::new()).full);
         assert!(
-            !board_seen("laptop", &s, &[EpicId(1)].into()).full,
+            !board_seen(&s, &[EpicId(1)].into()).full,
             "a hidden one frees its slot"
         );
     }

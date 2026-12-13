@@ -1825,17 +1825,18 @@ surface BoardOrchestratorSessionPrompt {
 
     exposes:
         board.name
-        board.host
-        core/WaitingItems where host = board.host and is_open
-        core/Orchestrators where host = board.host
-        core/BoardLogEntries where host = board.host
+        core/WaitingItems where is_open
+        -- Every epic orchestrator and every log line: there is one board
+        -- orchestrator (ADR 0007).
+        core/Orchestrator
+        core/BoardLogEntry
 
     @guarantee ThePromptsParts
         -- In this order:
-        --   who it is: its name, and that it is the board orchestrator of
-        --     this machine, beside the epic orchestrators;
+        --   who it is: "You are <name>, the board orchestrator.", beside the
+        --     epic orchestrators;
         --   what it does and does not (B1, NoEpicNoTask): it helps the
-        --     operator with the questions waiting on this machine and watches
+        --     operator with the questions waiting for them and watches
         --     its epic orchestrators; it edits no file, has no worktree,
         --     starts, resumes and closes no task, and messages no task agent;
         --   the floor (TheFloor), first of the answer line and fixed: it
@@ -1886,10 +1887,8 @@ surface BoardOrchestratorSessionPrompt {
         --   the wakes: messages that start "[dispatch] " come from the board,
         --     name ids only, and get no reply; it reads what they name with
         --     its tools;
-        --   the open items of this machine (id, epic, task, state, about),
-        --     marked as data;
-        --   the epic orchestrators of this machine with their epic and
-        --     state;
+        --   the open items (id, epic, task, state, about), marked as data;
+        --   the epic orchestrators with their epic and state;
         --   the candidates (board-orchestrator.allium: is_candidate), oldest
         --     ready first, and the slots taken against the limit;
         --   managing (ManagesWithinItsLimit): it switches on a candidate with

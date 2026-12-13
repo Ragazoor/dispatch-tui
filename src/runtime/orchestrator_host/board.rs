@@ -39,14 +39,13 @@ pub(super) struct BoardWakeState {
     started_here: bool,
 }
 
-/// `wanted_board`'s work on `host`: an open item, an epic orchestrator
-/// that is live or wanted, or a candidate epic.
+/// `wanted_board`'s work: an open item, an epic orchestrator that is live
+/// or wanted, or a candidate epic.
 pub(super) fn board_has_work(
-    host: &str,
     snapshot: &store::OrchestratorTickInputs,
     hidden: &HashSet<EpicId>,
 ) -> bool {
-    if snapshot.items.iter().any(|i| i.is_open() && i.host == host) {
+    if snapshot.items.iter().any(|i| i.is_open()) {
         return true;
     }
     let open: Vec<crate::models::WaitingItem> = snapshot
@@ -55,26 +54,17 @@ pub(super) fn board_has_work(
         .filter(|i| i.is_open())
         .cloned()
         .collect();
-    let live_or_wanted = snapshot
-        .orchestrators
-        .iter()
-        .filter(|o| o.host == host)
-        .any(|o| {
-            let subtree =
-                crate::models::epics::subtree_tasks(o.epic_id, &snapshot.epics, &snapshot.tasks);
-            let state =
-                crate::models::orchestrator_state(o, &subtree, &open, hidden.contains(&o.epic_id));
-            matches!(state, "working" | "idle" | "down")
-        });
+    let live_or_wanted = snapshot.orchestrators.iter().any(|o| {
+        let subtree =
+            crate::models::epics::subtree_tasks(o.epic_id, &snapshot.epics, &snapshot.tasks);
+        let state =
+            crate::models::orchestrator_state(o, &subtree, &open, hidden.contains(&o.epic_id));
+        matches!(state, "working" | "idle" | "down")
+    });
     if live_or_wanted {
         return true;
     }
-    let switched: HashSet<EpicId> = snapshot
-        .orchestrations
-        .iter()
-        .filter(|s| s.host == host)
-        .map(|s| s.epic_id)
-        .collect();
+    let switched: HashSet<EpicId> = snapshot.orchestrations.iter().map(|s| s.epic_id).collect();
     snapshot
         .tasks
         .iter()
@@ -187,7 +177,7 @@ impl OrchestratorHost {
             None => None,
         };
         let opened_now = self.opener.board_taken();
-        let has_work = board.is_some_and(|b| board_has_work(&b.host, snapshot, hidden));
+        let has_work = board.is_some() && board_has_work(snapshot, hidden);
         let mut started = false;
         let mut acted = false;
         let mut lost = false;
@@ -236,7 +226,7 @@ impl OrchestratorHost {
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
     ) {
-        let current = wake::board_seen(&b.host, snapshot, hidden);
+        let current = wake::board_seen(snapshot, hidden);
         let line = {
             let state = self.board_wake.lock_unpoisoned();
             match &state.seen {
@@ -402,16 +392,12 @@ impl OrchestratorHost {
     ) -> String {
         let (items, log) = tokio::join!(
             self.database.list_waiting_items(),
-            self.database.board_log_here()
+            self.database.board_log()
         );
-        let items: Vec<_> = items
-            .into_iter()
-            .filter(|i| i.host == b.host && i.is_open())
-            .collect();
+        let items: Vec<_> = items.into_iter().filter(|i| i.is_open()).collect();
         let orchestrators: Vec<_> = snapshot
             .orchestrators
             .iter()
-            .filter(|o| o.host == b.host)
             .map(|o| {
                 let subtree = crate::models::epics::subtree_tasks(
                     o.epic_id,
@@ -437,11 +423,10 @@ impl OrchestratorHost {
             })
             .collect();
         let rules = crate::dispatch::board_orchestrator_rules_text(&self.rules_folder);
-        let candidates = self.board_candidates(b, snapshot, hidden).await;
-        let slots_taken = wake::slots_in(&b.host, snapshot, &items, hidden);
+        let candidates = self.board_candidates(snapshot, hidden).await;
+        let slots_taken = wake::slots_in(snapshot, &items, hidden);
         crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
             name: &b.name,
-            host: &b.host,
             rules: &rules,
             items: &items,
             orchestrators: &orchestrators,
@@ -455,16 +440,10 @@ impl OrchestratorHost {
     /// their titles. A ready mark that cannot be read leaves its epic out.
     async fn board_candidates(
         &self,
-        b: &BoardOrchestrator,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
     ) -> Vec<(EpicId, String)> {
-        let switched: HashSet<EpicId> = snapshot
-            .orchestrations
-            .iter()
-            .filter(|o| o.host == b.host)
-            .map(|o| o.epic_id)
-            .collect();
+        let switched: HashSet<EpicId> = snapshot.orchestrations.iter().map(|o| o.epic_id).collect();
         let mut marked = Vec::new();
         for task in snapshot
             .tasks

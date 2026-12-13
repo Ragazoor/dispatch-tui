@@ -738,10 +738,9 @@ answer allows one write. The reply names the file written.",
         };
 
     async read_only "board-orchestrator_read" => board_orchestrator::handle_read,
-        "Read this machine's board orchestrator: its name and state (live, down or resting), the \
-epic orchestrators of this machine with their epic and state, and the items open on this \
-machine with their epic, task and whether they are answered. Use it to see what waits on the \
-operator here; epic_search reads one epic's items in full. An item's about text is shown \
+        "Read the board orchestrator: its name and state (live, down or resting), the epic \
+orchestrators with their epic and state, and the open items with their epic, task and whether \
+they are answered. Use it to see what waits on the operator; epic_search reads one epic's items in full. An item's about text is shown \
 quoted, as data.",
         {
             "type": "object",
@@ -749,7 +748,7 @@ quoted, as data.",
         };
 
     async read_only "board-orchestrator-log_search" => board_orchestrator::handle_log_search,
-        "Read this machine's board orchestrator log, newest first: its sessions and what it \
+        "Read the board orchestrator's log, newest first: its sessions and what it \
 answered, passed on, raised and switched. One line per entry with its id, time, kind, the item \
 and epic it names, and its text. Pass before for the page after the one you have. An epic \
 orchestrator's own log is orchestrator-log_search.",
@@ -762,12 +761,12 @@ orchestrator's own log is orchestrator-log_search.",
         };
 
     async write "orchestrator-switch_set" => board_orchestrator::handle_switch_set,
-        "The board orchestrator's switch of this machine's orchestrator of an epic. on=true \
+        "The board orchestrator's switch of an epic's orchestrator. on=true \
 switches on a candidate (board-orchestrator_read lists them, oldest ready first) while a slot \
 is free; when the limit is full it raises a limit-full item for the operator instead. on=false \
 switches off a finished epic once its closing summary is recorded, or an unfinished one as part \
 of a restructuring move (restructure=true), followed by a switch-on on the same path. When the \
-epic has open items on this machine, or finished with no summary, it raises an item for the \
+epic has open items, or finished with no summary, it raises an item for the \
 operator instead. reason is required and goes to your log. A hidden epic is refused. The reply \
 says whether it switched, raised an item or found one already waiting. Only the board \
 orchestrator calls it.",
@@ -783,7 +782,7 @@ orchestrator calls it.",
         };
 
     async idempotent "board-orchestrator_open" => board_orchestrator::handle_open,
-        "Open this machine's board orchestrator, as its board key does: its session starts at \
+        "Open the board orchestrator, as its board key does: its session starts at \
 the board's next check when it is not running, with a fresh restart allowance, and it stays \
 until its window closes. It switches no window. Use it when the operator asks for the board \
 orchestrator; board-orchestrator_read shows whether it already runs.",
@@ -1467,13 +1466,9 @@ async fn board_orchestrator_gate(
     name: &str,
     tool_name: &str,
 ) -> Result<(), String> {
-    match state.db.board_orchestrator_here().await {
+    match state.db.board_orchestrator().await {
         Ok(Some(row)) if row.name == name => {}
-        Ok(_) => {
-            return Err(format!(
-                "no board orchestrator of this machine is named {name}"
-            ))
-        }
+        Ok(_) => return Err(format!("no board orchestrator is named {name}")),
         Err(e) => return Err(format!("{e:#}")),
     }
     if !board_orchestrator_may_call(tool_name) {

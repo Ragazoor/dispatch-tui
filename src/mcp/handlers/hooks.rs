@@ -222,7 +222,6 @@ pub async fn handle_board_pane_view(
     Json(_request): Json<crate::hooks::wire::BoardPaneViewRequest>,
 ) -> Json<crate::hooks::wire::BoardPaneView> {
     use crate::hooks::wire::{BoardPaneOrchestrator, BoardPaneView};
-    let host = state.host_id.as_str();
     let (orchestrators, orchestrations, open_items, epics, tasks, hide_list, board_orch, log) = tokio::join!(
         state.db.list_orchestrators(),
         state.db.list_epic_orchestrations(),
@@ -230,8 +229,8 @@ pub async fn handle_board_pane_view(
         state.db.list_epics(),
         state.db.list_all_tasks_with_epic_id(),
         super::hidden::HiddenHere::load(&state),
-        state.db.board_orchestrator_here(),
-        state.db.board_log_here()
+        state.db.board_orchestrator(),
+        state.db.board_log()
     );
     let passed_on = crate::models::pass_on_reasons(log);
     let board = crate::models::OrchestrationBoard {
@@ -241,8 +240,8 @@ pub async fn handle_board_pane_view(
         ..Default::default()
     };
     let hidden_here = |epic| hide_list.epic_is_hidden(epic);
-    let waiting = crate::models::waits_on_operator(&board.open_items, host);
-    let rows = crate::models::board_pane_rows(&board, &epics, &tasks, host, &hidden_here, &waiting)
+    let waiting = crate::models::waits_on_operator(&board.open_items);
+    let rows = crate::models::board_pane_rows(&board, &epics, &tasks, &hidden_here, &waiting)
         .into_iter()
         .map(|row| BoardPaneOrchestrator {
             name: row.orchestrator.name.clone(),
@@ -263,7 +262,7 @@ pub async fn handle_board_pane_view(
             None
         }
     };
-    let (items, groups) = crate::models::inbox_items(&board.open_items, host, &tasks, &passed_on)
+    let (items, groups) = crate::models::inbox_items(&board.open_items, &tasks, &passed_on)
         .into_iter()
         .map(|(item, kind)| {
             let header = crate::models::inbox_group_header(kind, &epics, board_name);
@@ -272,7 +271,7 @@ pub async fn handle_board_pane_view(
         .unzip();
     Json(BoardPaneView {
         rows,
-        slots_taken: crate::models::slots_taken(&board, &epics, &tasks, host, &hidden_here),
+        slots_taken: crate::models::slots_taken(&board, &epics, &tasks, &hidden_here),
         limit: crate::models::BOARD_MAX_ORCHESTRATORS,
         items,
         groups,

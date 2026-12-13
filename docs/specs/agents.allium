@@ -431,7 +431,7 @@ rule OrchestratorNameIsNotATask {
 -- A board orchestrator's name is no task's and no epic's either
 -- (board-orchestrator.allium: NoEpicNoTask). Where a tool takes a task id,
 -- an agent name or an epic id, its name is refused as what it is: "'<name>'
--- is the board orchestrator of <host>; it has no task or epic". The picker
+-- is the board orchestrator; it has no task or epic". The picker
 -- skips its names as it skips an epic orchestrator's (core:
 -- OrchestratorNamesAreUnique).
 rule BoardOrchestratorNameIsNoTaskOrEpic {

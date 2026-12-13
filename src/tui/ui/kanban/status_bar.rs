@@ -53,26 +53,14 @@ pub(super) fn render_status_bar(frame: &mut Frame, app: &App, area: Rect) {
 /// out but running/limit, and parts dropped from the left until it fits
 /// `room`.
 pub(in crate::tui) fn board_segment(app: &App, room: usize) -> Line<'static> {
-    let host = app.local_host_id().unwrap_or_default();
     let board = &app.board.orchestration;
     let hidden_here = |epic| {
         crate::models::hiding_epic(&app.filter.hidden_epics, &app.board.epics, epic).is_some()
     };
-    let waiting = crate::models::waits_on_operator(&board.open_items, host).len();
-    let down = crate::models::down_here(
-        board,
-        &app.board.epics,
-        &app.board.tasks,
-        host,
-        &hidden_here,
-    );
-    let running = crate::models::slots_taken(
-        board,
-        &app.board.epics,
-        &app.board.tasks,
-        host,
-        &hidden_here,
-    );
+    let waiting = crate::models::waits_on_operator(&board.open_items).len();
+    let down = crate::models::down_here(board, &app.board.epics, &app.board.tasks, &hidden_here);
+    let running =
+        crate::models::slots_taken(board, &app.board.epics, &app.board.tasks, &hidden_here);
     let mut parts: Vec<Span<'static>> = Vec::new();
     if let Some(b) = &board.board_orchestrator {
         parts.push(Span::styled(

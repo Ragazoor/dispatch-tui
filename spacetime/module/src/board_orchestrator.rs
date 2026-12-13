@@ -1,12 +1,12 @@
-//! The board orchestrator of one machine (`core.allium: BoardOrchestrator`,
+//! The one board orchestrator (`core.allium: BoardOrchestrator`,
 //! `BoardLogEntry`; `board-orchestrator.allium`: BoardRunsItsBoardOrchestrator,
 //! BoardOrchestratorWindowGone, StartBoardOrchestratorSession,
 //! BoardOrchestratorThatKeepsDyingWaitsForTheOperator,
 //! BoardOrchestratorTurnClearsTheRestartFlag, EndBoardOrchestratorSession,
 //! OperatorOpensTheBoardOrchestrator).
 //!
-//! The store keeps the row and decides every change to it; the board on the
-//! row's host opens and closes the window. The checks are pure over
+//! The store keeps the row and decides every change to it; the board opens
+//! and closes the window. The checks are pure over
 //! [`StoreReads`], so `MemoryReducerCaller` calls the same functions.
 
 use super::*;
@@ -30,8 +30,8 @@ pub const BOARD_DOWN_ABOUT: &str = "the board orchestrator's session died twice 
 pub const BOARD_DOWN_TRIED: &str = "restarted it once";
 pub const BOARD_DOWN_RECOMMENDATION: &str = "open its window with its key, which starts it again";
 
-/// A line of `host`'s board log, its `at` left for the caller. `item_id`
-/// and `epic_id` are `0` for none.
+/// A line of the board log, its `at` left for the caller. `item_id` and
+/// `epic_id` are `0` for none; `host` is only written to its host column.
 pub fn board_log_entry(
     host: &str,
     kind: &str,
@@ -50,16 +50,17 @@ pub fn board_log_entry(
     }
 }
 
-/// `BoardRunsItsBoardOrchestrator`'s create: the row to insert for `host`,
-/// its name picked from `seed`, or `None` when the host has one
-/// (`OneBoardOrchestratorPerHost`). Its id is left for the store.
+/// `BoardRunsItsBoardOrchestrator`'s create: the row to insert, its name
+/// picked from `seed` and `host` only written to its host column, or `None`
+/// when the store holds one, whatever its host
+/// (`ExactlyOneBoardOrchestrator`). Its id is left for the store.
 pub fn check_ensure_board_orchestrator(
     r: &impl StoreReads,
     host: &str,
     seed: u64,
 ) -> Result<Option<BoardOrchestrator>, String> {
     check_host(host)?;
-    if r.board_orchestrator_of(host).is_some() {
+    if r.board_orchestrator().is_some() {
         return Ok(None);
     }
     Ok(Some(BoardOrchestrator {
@@ -75,27 +76,24 @@ pub fn check_ensure_board_orchestrator(
     }))
 }
 
-fn board_of(r: &impl StoreReads, host: &str) -> Result<BoardOrchestrator, String> {
-    r.board_orchestrator_of(host)
-        .ok_or_else(|| format!("{host} has no board orchestrator"))
+fn board_of(r: &impl StoreReads) -> Result<BoardOrchestrator, String> {
+    r.board_orchestrator()
+        .ok_or_else(|| "there is no board orchestrator yet".to_string())
 }
 
 /// `StartBoardOrchestratorSession`: the row once its session has started in
 /// [`board_window_name`], its `started_at` left for the caller.
 pub fn check_start_board_orchestrator_session(
     r: &impl StoreReads,
-    host: &str,
 ) -> Result<BoardOrchestrator, String> {
-    let row = board_of(r, host)?;
+    let row = board_of(r)?;
     if !row.tmux_window.is_empty() {
-        return Err(format!(
-            "the board orchestrator of {host} is already running"
-        ));
+        return Err("the board orchestrator is already running".into());
     }
     if row.restarted_once && row.session_died {
-        return Err(format!(
-            "the board orchestrator of {host} died twice in a row; it waits for the operator"
-        ));
+        return Err(
+            "the board orchestrator died twice in a row; it waits for the operator".into(),
+        );
     }
     Ok(BoardOrchestrator {
         tmux_window: board_window_name(&row),
@@ -110,17 +108,16 @@ pub fn check_start_board_orchestrator_session(
 /// the operator opened; a window that went ends that too.
 pub fn check_end_board_orchestrator_session(
     r: &impl StoreReads,
-    host: &str,
     died: bool,
 ) -> Result<BoardOrchestrator, String> {
-    let row = board_of(r, host)?;
+    let row = board_of(r)?;
     if row.tmux_window.is_empty() {
-        return Err(format!("the board orchestrator of {host} is not running"));
+        return Err("the board orchestrator is not running".into());
     }
     if !died && row.operator_opened {
-        return Err(format!(
-            "the operator opened the board orchestrator of {host}; it stays until its window closes"
-        ));
+        return Err(
+            "the operator opened the board orchestrator; it stays until its window closes".into(),
+        );
     }
     Ok(BoardOrchestrator {
         tmux_window: String::new(),
@@ -132,11 +129,8 @@ pub fn check_end_board_orchestrator_session(
 
 /// `OperatorOpensTheBoardOrchestrator`: the row once the operator opened it,
 /// with a fresh restart budget when it was not running.
-pub fn check_open_board_orchestrator(
-    r: &impl StoreReads,
-    host: &str,
-) -> Result<BoardOrchestrator, String> {
-    let row = board_of(r, host)?;
+pub fn check_open_board_orchestrator(r: &impl StoreReads) -> Result<BoardOrchestrator, String> {
+    let row = board_of(r)?;
     let restarted_once = row.restarted_once && !row.tmux_window.is_empty();
     Ok(BoardOrchestrator {
         operator_opened: true,
@@ -145,8 +139,7 @@ pub fn check_open_board_orchestrator(
     })
 }
 
-/// The board orchestrator a turn is reported for, before the caller's host
-/// check.
+/// The board orchestrator a turn is reported for.
 pub fn board_orchestrator_of_turn(
     r: &impl StoreReads,
     name: &str,
@@ -155,32 +148,28 @@ pub fn board_orchestrator_of_turn(
         .ok_or_else(|| format!("no board orchestrator is named {name}"))
 }
 
-/// Whether `item` is `host`'s open down item (`has_open_down_item`).
-pub fn is_open_board_down_item(item: &WaitingItem, host: &str) -> bool {
+/// Whether `item` is the open down item (`has_open_down_item`).
+pub fn is_open_board_down_item(item: &WaitingItem) -> bool {
     item.epic_id == 0
-        && item.host == host
         && item.resolved_at.is_empty()
         && item.about == BOARD_DOWN_ABOUT
         && item.options.is_none()
 }
 
 /// `BoardOrchestratorTurnClearsTheRestartFlag`: the row once its session
-/// has completed a turn, and the open down item of its host to resolve (B31).
+/// has completed a turn, and the open down item to resolve (B31).
 /// `last_turn_at` and `resolved_at` are left for the caller.
 pub fn check_board_orchestrator_turn(
     r: &impl StoreReads,
     row: BoardOrchestrator,
 ) -> Result<(BoardOrchestrator, Option<WaitingItem>), String> {
     if row.tmux_window.is_empty() {
-        return Err(format!(
-            "the board orchestrator of {} is not running",
-            row.host
-        ));
+        return Err("the board orchestrator is not running".into());
     }
     let down = r
         .items_of_epic(0)
         .into_iter()
-        .find(|i| is_open_board_down_item(i, &row.host));
+        .find(is_open_board_down_item);
     Ok((
         BoardOrchestrator {
             restarted_once: false,
@@ -191,19 +180,17 @@ pub fn check_board_orchestrator_turn(
 }
 
 /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`: the own item to
-/// raise for `host` and its `raised` line, or `None` when the board
+/// raise and its `raised` line, `host` only written to their host columns,
+/// or `None` when the board
 /// orchestrator is not down after a second death or such an item is already
 /// open. Its stamps are left for the caller; it notifies when raised (B22).
 pub fn check_board_orchestrator_down_item(
     r: &impl StoreReads,
     host: &str,
 ) -> Result<Option<(WaitingItem, BoardLogEntry)>, String> {
-    board_of(r, host)?;
-    let down = board_is_down(r, host);
-    let open = r
-        .items_of_epic(0)
-        .iter()
-        .any(|i| is_open_board_down_item(i, host));
+    board_of(r)?;
+    let down = board_is_down(r);
+    let open = r.items_of_epic(0).iter().any(is_open_board_down_item);
     if !down || open {
         return Ok(None);
     }
@@ -229,29 +216,29 @@ pub fn check_board_orchestrator_down_item(
     Ok(Some((item, entry)))
 }
 
-/// `board_is_down(host)` (B22): `host` has no board orchestrator, or one
-/// that is not live and whose restart is spent, so nothing starts it until
-/// the operator opens it.
-pub fn board_is_down(r: &impl StoreReads, host: &str) -> bool {
-    r.board_orchestrator_of(host)
+/// `board_is_down` (B22): there is no board orchestrator, or one that is
+/// not live and whose restart is spent, so nothing starts it until the
+/// operator opens it.
+pub fn board_is_down(r: &impl StoreReads) -> bool {
+    r.board_orchestrator()
         .is_none_or(|b| b.tmux_window.is_empty() && b.restarted_once && b.session_died)
 }
 
-/// The `notified_at` an item of an epic raised on `host` at `stamp` takes
+/// The `notified_at` an item of an epic raised at `stamp` takes
 /// (`orchestrators.allium: OrchestratorPassesOnToTheOperator`): `stamp`
 /// while the board orchestrator is down, else none, for its pass-on or its
 /// triage wait to set.
-pub fn raise_notified_at(r: &impl StoreReads, host: &str, stamp: &str) -> String {
-    if board_is_down(r, host) {
+pub fn raise_notified_at(r: &impl StoreReads, stamp: &str) -> String {
+    if board_is_down(r) {
         stamp.to_string()
     } else {
         String::new()
     }
 }
 
-/// `passed_on(item)`: the board log of the item's host holds a pass-on of it.
+/// `passed_on(item)`: the board log holds a pass-on of it.
 pub fn passed_on(r: &impl StoreReads, item: &WaitingItem) -> bool {
-    r.board_log_of(&item.host)
+    r.board_log_entries()
         .iter()
         .any(|e| e.kind == BOARD_LOG_PASSED_ON && e.item_id == item.id)
 }
@@ -279,8 +266,8 @@ pub fn board_answer_entry(item: &WaitingItem) -> Option<BoardLogEntry> {
 }
 
 /// `BoardOrchestratorRaisesItsOwnItem`: the own item (no epic) to raise on
-/// `host` and its `raised` line, its stamps and the line's item id left for
-/// the caller. It notifies when raised (B22).
+/// and its `raised` line, `host` only written to their host columns, its
+/// stamps and the line's item id left for the caller. It notifies when raised (B22).
 pub fn check_raise_board_item(
     r: &impl StoreReads,
     host: &str,
@@ -288,7 +275,7 @@ pub fn check_raise_board_item(
     tried: &str,
     options: &[WaitingItemOption],
 ) -> Result<(WaitingItem, BoardLogEntry), String> {
-    board_of(r, host)?;
+    board_of(r)?;
     let about = required("what the item is about", about)?;
     let tried = required("what was tried", tried)?;
     let options = checked_options(options)?;
@@ -375,20 +362,9 @@ pub fn check_triage_wait_ran_out(r: &impl StoreReads, id: i64) -> Result<Option<
     Ok(due.then_some(item))
 }
 
-/// The board orchestrators of the machines `who` owns.
-pub fn board_orchestrators_of_owned(r: &impl StoreReads, who: &str) -> Vec<BoardOrchestrator> {
-    r.hosts_owned_by(who)
-        .into_iter()
-        .filter_map(|h| r.board_orchestrator_of(&h.id))
-        .collect()
-}
-
-/// The board log of the machines `who` owns.
-pub fn board_log_of_owned(r: &impl StoreReads, who: &str) -> Vec<BoardLogEntry> {
-    r.hosts_owned_by(who)
-        .into_iter()
-        .flat_map(|h| r.board_log_of(&h.id))
-        .collect()
+/// The rows `visible_board_orchestrators` serves: the board orchestrator.
+pub fn visible_board_orchestrators_of(r: &impl StoreReads) -> Vec<BoardOrchestrator> {
+    r.board_orchestrator().into_iter().collect()
 }
 
 pub(crate) fn insert_board_log(ctx: &ReducerContext, entry: BoardLogEntry) {
@@ -419,7 +395,7 @@ pub fn start_board_orchestrator_session(
     host: String,
     resumed: bool,
 ) -> Result<(), String> {
-    let row = check_start_board_orchestrator_session(ctx, &host)?;
+    let row = check_start_board_orchestrator_session(ctx)?;
     insert_board_log(ctx, session_line(&host, start_entry_text(resumed)));
     ctx.db.board_orchestrators().id().update(BoardOrchestrator {
         started_at: now(ctx),
@@ -434,7 +410,7 @@ pub fn end_board_orchestrator_session(
     host: String,
     died: bool,
 ) -> Result<(), String> {
-    let row = check_end_board_orchestrator_session(ctx, &host, died)?;
+    let row = check_end_board_orchestrator_session(ctx, died)?;
     insert_board_log(ctx, session_line(&host, end_entry_text(died)));
     ctx.db.board_orchestrators().id().update(row);
     Ok(())
@@ -442,7 +418,8 @@ pub fn end_board_orchestrator_session(
 
 #[spacetimedb::reducer]
 pub fn open_board_orchestrator(ctx: &ReducerContext, host: String) -> Result<(), String> {
-    let row = check_open_board_orchestrator(ctx, &host)?;
+    let _ = host;
+    let row = check_open_board_orchestrator(ctx)?;
     ctx.db.board_orchestrators().id().update(row);
     Ok(())
 }

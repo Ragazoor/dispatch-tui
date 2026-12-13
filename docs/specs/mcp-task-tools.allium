@@ -909,7 +909,7 @@ rule CreateTaskViaMcp {
     --   Task(task_id)   — a dispatched agent
     --   Orchestrator(name) — an epic's orchestrator
     --                     (core/Orchestrator)
-    --   BoardOrchestrator(name) — this machine's board orchestrator
+    --   BoardOrchestrator(name) — the board orchestrator
     --                     (core/BoardOrchestrator)
     --   Session         — any other session
     --
@@ -934,9 +934,9 @@ rule CreateTaskViaMcp {
     --     header in the MCP configuration the board writes into the board
     --     orchestrator's own directory before it launches it
     --     (board-orchestrator.allium: StartBoardOrchestratorSession), read
-    --     with the same rules as the other three. A name that is not this
-    --     machine's board orchestrator's is refused: "no board orchestrator
-    --     of this machine is named <name>". It may call only the tools that
+    --     with the same rules as the other three. A name that is not the
+    --     board orchestrator's is refused: "no board orchestrator is named
+    --     <name>". It may call only the tools that
     --     read and the writes that are its own (BoardOrchestratorToolsOnly);
     --     every other tool refuses it.
     --   Task(id) — a fixed X-Caller-Task-Id header in the per-task MCP
@@ -974,16 +974,15 @@ rule CreateTaskViaMcp {
     -- orchestrator-rule_write, orchestrator-switch_set and
     -- orchestrator_restart. Any other tool refuses it before it runs: "the
     -- board orchestrator does not call <tool>: it edits no task, epic or
-    -- file". A caller whose name is not this machine's board orchestrator's
-    -- is refused for every tool.
+    -- file". A caller whose name is not the board orchestrator's is
+    -- refused for every tool.
 
     -- BoardOrchestratorReadsViaMcp (board-orchestrator.allium:
     -- BoardOrchestratorMcpTools). board-orchestrator_read takes no argument
-    -- and answers for this machine: its board orchestrator's name and state
-    -- (live, down when its restart is spent, resting otherwise), the epic
-    -- orchestrators of this machine with their epic and state, and the open
-    -- items of this machine, each with its id, epic (or "own"), task, whether
-    -- it is answered, and its about quoted as data, then the candidates
+    -- and answers for the board: "Board orchestrator <name>: <state>.", the
+    -- state live, down when its restart is spent, resting otherwise; the epic
+    -- orchestrators with their epic and state; and the open items, each
+    -- with its id, epic (or "own"), task, whether it is answered, and its about quoted as data, then the candidates
     -- (board-orchestrator.allium: is_candidate) by epic, oldest ready first,
     -- with the slots taken against the limit as "N of M slots taken"
     -- (slots_taken, config.board_max_orchestrators). Before the row exists it
@@ -992,12 +991,12 @@ rule CreateTaskViaMcp {
     -- and limit as orchestrator-log_search takes them. board-orchestrator_open
     -- is the B key's twin from any caller: the open is written at once and
     -- the session starts at the board's next check; it switches no window,
-    -- since the caller need not be the operator. All three name this
-    -- machine's unreadable board orchestrator rows as every read does.
+    -- since the caller need not be the operator. All three name the
+    -- unreadable board orchestrator rows as every read does.
 
     -- BoardOrchestratorItemWritesViaMcp (board-orchestrator.allium:
-    -- BoardOrchestratorMcpTools, OwnWritesAreItsOwn). Two writes take this
-    -- machine's board orchestrator only; any other caller is refused, "only
+    -- BoardOrchestratorMcpTools, OwnWritesAreItsOwn). Two writes take the
+    -- board orchestrator only; any other caller is refused, "only
     -- the board orchestrator calls <tool>". waiting-item_pass(waiting_item_id,
     -- reason) is its pass-on (BoardOrchestratorPassesOn): the reply says the
     -- item now waits for the operator, and whether it notified now or had
@@ -1919,7 +1918,7 @@ rule AnswerWaitingItemViaMcp {
         -- Decisions view (epic-pane.allium: SendAnswer), stored as the
         -- operator's answer (answered_by = operator, OperatorAnswersViaMcp);
         -- rule_cited and in_dialog are refused from it: "rule_cited and
-        -- in_dialog are the board orchestrator's". From this machine's board
+        -- in_dialog are the board orchestrator's". From the board
         -- orchestrator (BoardOrchestratorAnswersViaMcp) it is its answer by
         -- the rule it cites (answered_by = board_orchestrator), or, with
         -- in_dialog true, the operator's answer given in its AskUserQuestion

@@ -61,6 +61,7 @@ pub struct BoardOrchestratorIxCols {
     pub host: __sdk::__query_builder::IxCol<BoardOrchestrator, String>,
     pub id: __sdk::__query_builder::IxCol<BoardOrchestrator, i64>,
     pub name: __sdk::__query_builder::IxCol<BoardOrchestrator, String>,
+    pub started_at: __sdk::__query_builder::IxCol<BoardOrchestrator, String>,
 }
 
 impl __sdk::__query_builder::HasIxCols for BoardOrchestrator {
@@ -70,6 +71,7 @@ impl __sdk::__query_builder::HasIxCols for BoardOrchestrator {
             host: __sdk::__query_builder::IxCol::new(table_name, "host"),
             id: __sdk::__query_builder::IxCol::new(table_name, "id"),
             name: __sdk::__query_builder::IxCol::new(table_name, "name"),
+            started_at: __sdk::__query_builder::IxCol::new(table_name, "started_at"),
         }
     }
 }

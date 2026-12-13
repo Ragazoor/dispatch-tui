@@ -1,7 +1,10 @@
 use super::*;
 
-/// The machine whose board orchestrator these tests run.
+/// The host the board orchestrator's row is written under.
 const HOST: &str = "host-a";
+/// Another host a later call names: the row is found without its host
+/// (`core.allium: ExactlyOneBoardOrchestrator`).
+const OTHER: &str = "host-b";
 
 /// A board orchestrator as both sides keep it: the part of the row that is
 /// neither a clock stamp nor the name, which each side picks from its own
@@ -9,7 +12,7 @@ const HOST: &str = "host-a";
 fn board_of(rows: &SharedRows) -> Option<(String, bool, bool, bool, bool)> {
     rows.board_orchestrators()
         .into_iter()
-        .find(|b| b.host == HOST)
+        .min_by_key(|b| b.id)
         .map(|b| {
             (
                 b.tmux_window.is_empty().to_string(),
@@ -24,7 +27,6 @@ fn board_of(rows: &SharedRows) -> Option<(String, bool, bool, bool, bool)> {
 fn log_of(rows: &SharedRows) -> Vec<(String, String)> {
     rows.board_log()
         .into_iter()
-        .filter(|e| e.host == HOST)
         .map(|e| (e.kind, e.text))
         .collect()
 }
@@ -32,7 +34,7 @@ fn log_of(rows: &SharedRows) -> Vec<(String, String)> {
 fn own_items(rows: &SharedRows) -> Vec<(String, bool)> {
     rows.waiting_items()
         .into_iter()
-        .filter(|i| i.epic_id == 0 && i.host == HOST)
+        .filter(|i| i.epic_id == 0)
         .map(|i| (i.about, i.resolved_at.is_empty()))
         .collect()
 }
@@ -40,7 +42,7 @@ fn own_items(rows: &SharedRows) -> Vec<(String, bool)> {
 fn name_of(rows: &SharedRows) -> String {
     rows.board_orchestrators()
         .into_iter()
-        .find(|b| b.host == HOST)
+        .min_by_key(|b| b.id)
         .map(|b| b.name)
         .expect("a board orchestrator")
 }
@@ -52,6 +54,7 @@ fn name_of(rows: &SharedRows) -> String {
 /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`. Both sides run a
 /// session through two deaths, the down item, the operator's open and the
 /// turn that resolves it, refuse in the same words and end on the same rows.
+/// Every call after the create names another host and still finds the row.
 #[test]
 fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
     if !spacetime_available_or_skip() {
@@ -128,18 +131,20 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
         assert_eq!(both!(ensure_board_orchestrator(host)), None);
         assert_eq!(both!(ensure_board_orchestrator(host)), None);
         wait_for!(board_of(&rows_real).is_some());
+        let other = OTHER.to_string();
+        assert_eq!(both!(ensure_board_orchestrator(other)), None);
 
-        assert_eq!(both!(start_board_orchestrator_session(host, false)), None);
-        assert!(both!(start_board_orchestrator_session(host, false)).is_some());
-        assert_eq!(both!(end_board_orchestrator_session(host, true)), None);
-        assert_eq!(both!(start_board_orchestrator_session(host, true)), None);
-        assert_eq!(both!(end_board_orchestrator_session(host, true)), None);
-        assert!(both!(start_board_orchestrator_session(host, true)).is_some());
+        assert_eq!(both!(start_board_orchestrator_session(other, false)), None);
+        assert!(both!(start_board_orchestrator_session(other, false)).is_some());
+        assert_eq!(both!(end_board_orchestrator_session(other, true)), None);
+        assert_eq!(both!(start_board_orchestrator_session(other, true)), None);
+        assert_eq!(both!(end_board_orchestrator_session(other, true)), None);
+        assert!(both!(start_board_orchestrator_session(other, true)).is_some());
+        assert_eq!(both!(raise_board_orchestrator_down_item(other)), None);
         assert_eq!(both!(raise_board_orchestrator_down_item(host)), None);
-        assert_eq!(both!(raise_board_orchestrator_down_item(host)), None);
-        assert_eq!(both!(open_board_orchestrator(host)), None);
-        assert_eq!(both!(start_board_orchestrator_session(host, true)), None);
-        assert!(both!(end_board_orchestrator_session(host, false)).is_some());
+        assert_eq!(both!(open_board_orchestrator(other)), None);
+        assert_eq!(both!(start_board_orchestrator_session(other, true)), None);
+        assert!(both!(end_board_orchestrator_session(other, false)).is_some());
 
         wait_for!(log_of(&rows_real).len() == log_of(&rows_mem).len());
         let real_name = name_of(&rows_real);
@@ -173,15 +178,16 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
             1,
             "the down item is raised once"
         );
+        assert_eq!(rows_real.board_orchestrators().len(), 1);
+        assert_eq!(rows_mem.board_orchestrators().len(), 1);
     });
 }
 
-/// The items of HOST as both sides keep them, clock stamps read as set or not.
+/// The items as both sides keep them, clock stamps read as set or not.
 fn items_of(rows: &SharedRows) -> Vec<(i64, String, bool, String, String, bool)> {
     let mut all: Vec<_> = rows
         .waiting_items()
         .into_iter()
-        .filter(|i| i.host == HOST)
         .map(|i| {
             (
                 i.epic_id,
@@ -342,7 +348,8 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
         let blank = String::from(" ");
         both!(pass_on_waiting_item(pass_me, host, blank)).expect_err("no reason");
         let reason = String::from("no rule covers it");
-        both!(pass_on_waiting_item(pass_me, host, reason)).expect("pass on");
+        let other = OTHER.to_string();
+        both!(pass_on_waiting_item(pass_me, other, reason)).expect("pass on");
         both!(pass_on_waiting_item(pass_me, host, reason)).expect_err("passed already");
         let (one, rule) = (1_i64, String::from("board.md:3 \"Answer it\""));
         let (none, by) = (String::new(), String::from("board_orchestrator"));
@@ -350,10 +357,10 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
         let (chat, no_rule) = (String::from("operator_in_board_chat"), String::new());
         both!(answer_waiting_item(in_chat, one, none, chat, no_rule, host)).expect("in chat");
         both!(triage_wait_ran_out(untriaged, host)).expect("triage");
-        both!(triage_wait_ran_out(pass_me, host)).expect("passed: nothing");
+        both!(triage_wait_ran_out(pass_me, other)).expect("passed: nothing");
 
         let (about, tried) = (String::from("limit full"), String::from("the limit is 4"));
-        let own = both!(raise_board_orchestrator_item(host, about, tried, options))
+        let own = both!(raise_board_orchestrator_item(other, about, tried, options))
             .expect("own item")
             .0[0];
         both!(pass_on_waiting_item(own, host, reason)).expect_err("own item");
@@ -365,7 +372,7 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
             own, one, none, operator, no_rule, nobody
         ))
         .expect("operator");
-        both!(board_orchestrator_resolve_item(own, host)).expect("resolve");
+        both!(board_orchestrator_resolve_item(own, other)).expect("resolve");
 
         wait_for!(items_of(&rows_real) == items_of(&rows_mem));
         wait_for!(log_of(&rows_real) == log_of(&rows_mem));

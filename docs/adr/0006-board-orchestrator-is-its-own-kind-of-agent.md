@@ -6,15 +6,13 @@ Accepted, 2026-12-11. Settled with the operator.
 
 Amended by [ADR 0007](0007-one-database-one-user-one-machine.md)
 (2026-12-13): dispatch assumes one machine, so there is exactly one board
-orchestrator, not one per machine. The last consequence below no longer
-holds: with one machine there is no other machine's switch to protect. The
-text below is kept as it was until epic 69750 restates
-`docs/specs/board-orchestrator.allium`.
+orchestrator, not one per machine. The Decision and the last consequence
+below say so, and `docs/specs/board-orchestrator.allium` (B1) states it.
 
 ## Context
 
 The operator runs one orchestrator per epic and answers waiting items in up
-to four sessions. They want one agent per machine that runs the epic
+to four sessions. They want one agent that runs the epic
 orchestrators, owns a shared inbox of their items, and answers some of those
 items itself under rules the operator approved
 (`docs/specs/board-orchestrator.allium`).
@@ -26,8 +24,8 @@ that epic.
 
 ## Decision
 
-The board orchestrator is a new entity, `BoardOrchestrator`, one per
-machine, with no epic. It reuses the epic orchestrator's mechanics (named
+The board orchestrator is a new entity, `BoardOrchestrator`. There is
+exactly one, and it has no epic. It reuses the epic orchestrator's mechanics (named
 session, restart budget, side pane, wake line) but not its row. O4 does not
 count it. Its own waiting items have no epic. It shows on the board as a
 status bar segment and an inbox lens, not as a card in a column.
@@ -51,6 +49,6 @@ status bar segment and an inbox lens, not as a card in a column.
   epic must handle an item with none.
 - `waiting-item_answer` gets exactly one caller besides the operator's own
   session: the board orchestrator, and only with a rule citation.
-- Switching orchestrators on and off becomes routine work of an agent. It
-  relies on the switch being per machine (orchestrators.allium: O20), so the
-  board orchestrator of one machine never turns off another machine's.
+- Switching orchestrators on and off becomes routine work of an agent. With
+  one machine and one switch per epic (ADR 0007), the board orchestrator
+  switches the epic's one switch.

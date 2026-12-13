@@ -307,13 +307,7 @@ async fn a_board_orchestrators_stop_records_its_turn() {
     let (state, _db) =
         test_state_with_overrides(Arc::new(MockProcessRunner::new(vec![])), None, None).await;
     state.db.ensure_board_orchestrator().await.unwrap();
-    let name = state
-        .db
-        .board_orchestrator_here()
-        .await
-        .unwrap()
-        .unwrap()
-        .name;
+    let name = state.db.board_orchestrator().await.unwrap().unwrap().name;
     let stop = || HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop { name: name.clone() });
 
     let Json(refused) = handle_hook(State(state.clone()), Json(stop())).await;
@@ -330,7 +324,7 @@ async fn a_board_orchestrators_stop_records_its_turn() {
     let Json(answer) = handle_hook(State(state.clone()), Json(stop())).await;
 
     assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
-    let after = state.db.board_orchestrator_here().await.unwrap().unwrap();
+    let after = state.db.board_orchestrator().await.unwrap().unwrap();
     assert!(after.last_turn_at.is_some());
 }
 

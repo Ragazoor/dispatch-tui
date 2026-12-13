@@ -323,7 +323,7 @@ fn its_own_item_needs_its_text_options_and_row() {
     store.register_host_for(HOST, "alice");
     assert_eq!(
         raise_own(&store, "limit full").unwrap_err(),
-        format!("{HOST} has no board orchestrator")
+        "there is no board orchestrator yet"
     );
     setup(&store, true);
     assert_eq!(

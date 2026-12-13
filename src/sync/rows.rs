@@ -1720,27 +1720,26 @@ impl SharedRows {
         &self,
         kinds: &[&str],
         settings_key: &str,
-        host: &str,
     ) -> Option<OrchestratorTickRows> {
         self.read(|rows| {
             if !rows.seeded {
                 return None;
             }
             let orchestrations: Vec<_> = rows.epic_orchestrations.values().cloned().collect();
-            let board_here = rows.board_orchestrators.values().any(|b| b.host == host);
+            let board = rows
+                .board_orchestrators
+                .values()
+                .min_by_key(|b| b.id)
+                .cloned();
             let orchestrated =
-                !orchestrations.is_empty() || !rows.orchestrators.is_empty() || board_here;
+                !orchestrations.is_empty() || !rows.orchestrators.is_empty() || board.is_some();
             let mut tick = OrchestratorTickRows {
                 unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
                 orchestrations,
                 orchestrators: rows.orchestrators.values().cloned().collect(),
                 epics: rows.epics_sorted(),
                 setting: rows.setting(settings_key),
-                board_orchestrator: rows
-                    .board_orchestrators
-                    .values()
-                    .find(|b| b.host == host)
-                    .cloned(),
+                board_orchestrator: board,
                 ..OrchestratorTickRows::default()
             };
             if orchestrated {

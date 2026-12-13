@@ -1,5 +1,5 @@
-//! The board orchestrator of one machine (`core.allium: BoardOrchestrator`,
-//! `OneBoardOrchestratorPerHost`, `OrchestratorNamesAreUnique`;
+//! The board orchestrator (`core.allium: BoardOrchestrator`,
+//! `ExactlyOneBoardOrchestrator`, `OrchestratorNamesAreUnique`;
 //! `board-orchestrator.allium: BoardRunsItsBoardOrchestrator`,
 //! `StartBoardOrchestratorSession`, `BoardOrchestratorWindowGone`,
 //! `EndBoardOrchestratorSession`, `OperatorOpensTheBoardOrchestrator`,
@@ -90,19 +90,43 @@ fn down(store: &Store) {
 }
 
 #[test]
-fn ensuring_creates_one_row_per_host() {
+fn ensuring_creates_one_row_whatever_the_host() {
     let store = registered();
 
     ensure(&store, HOST).expect("ensure");
     ensure(&store, HOST).expect("ensure again");
-    ensure(&store, OTHER).expect("ensure on another host");
+    ensure(&store, OTHER).expect("ensure under another host");
 
     let all: Vec<BoardOrchestrator> = store.db().board_orchestrators().iter().collect();
-    assert_eq!(all.len(), 2, "{all:?}");
+    assert_eq!(all.len(), 1, "{all:?}");
     let here = row(&store);
     assert!(here.tmux_window.is_empty());
     assert!(!here.restarted_once && !here.session_died && !here.operator_opened);
-    assert!(all.iter().all(|b| b.host == HOST || b.name != here.name));
+}
+
+/// `ExactlyOneBoardOrchestrator`: a row written under an old host id is the
+/// board orchestrator for a call that names any other host.
+#[test]
+fn every_reducer_finds_the_row_whatever_host_it_is_called_with() {
+    let store = registered();
+    ensure(&store, HOST).unwrap();
+    let call = |f: &dyn Fn(&spacetimedb::ReducerContext) -> Result<(), String>| {
+        store.call("alice", f)
+    };
+    let other = || OTHER.to_string();
+
+    call(&|ctx| start_board_orchestrator_session(ctx, other(), false)).expect("start");
+    call(&|ctx| end_board_orchestrator_session(ctx, other(), true)).expect("died");
+    call(&|ctx| start_board_orchestrator_session(ctx, other(), true)).expect("restart");
+    call(&|ctx| end_board_orchestrator_session(ctx, other(), true)).expect("died again");
+    call(&|ctx| raise_board_orchestrator_down_item(ctx, other())).expect("raise");
+    raise_down(&store).expect("raise under the row's own host");
+    assert_eq!(own_items(&store).len(), 1, "the down item is raised once");
+    call(&|ctx| open_board_orchestrator(ctx, other())).expect("open");
+    assert!(row(&store).operator_opened);
+
+    let all: Vec<BoardOrchestrator> = store.db().board_orchestrators().iter().collect();
+    assert_eq!(all.len(), 1, "{all:?}");
 }
 
 #[test]

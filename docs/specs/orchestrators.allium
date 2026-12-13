@@ -1163,7 +1163,7 @@ rule OrchestratorPassesOnToTheOperator {
         options: options, recommendation: recommendation,
         raised_at: now, answered_at: null, answer_option: null,
         answer_text: null, answered_by: null, answer_rule: null,
-        notified_at: if board_is_down(host): now else: null,
+        notified_at: if board_is_down(): now else: null,
         resolved_at: null
     )
     ensures: core/OrchestratorLogEntry.created(
@@ -1172,13 +1172,13 @@ rule OrchestratorPassesOnToTheOperator {
         text: if recommendation != null: recommendation else: recommended_label(options)
     )
     ensures:
-        if board_is_down(host) and notifications_enabled():
+        if board_is_down() and notifications_enabled():
             DesktopNotification(epic: epic, task: task, about: waits_for_operator)
 
     @guidance
         -- One notification per item (O16). It comes at the raise only while
-        -- board_is_down(host) (board-orchestrator.allium, B22): no board
-        -- orchestrator of host, or one not live whose restart is spent.
+        -- board_is_down() (board-orchestrator.allium, B22): no board
+        -- orchestrator, or one not live whose restart is spent.
         -- Otherwise the board orchestrator triages the item first, and it
         -- notifies at its pass-on (BoardOrchestratorPassesOn) or when
         -- board_triage_wait runs out (TriageWaitRunsOut); an item it answers
@@ -1236,8 +1236,9 @@ rule OperatorAnswersAWaitingItem {
         -- AnswerWaitingItemViaMcp); board_orchestrator and
         -- operator_in_board_chat only from the board orchestrator
         -- (board-orchestrator.allium: BoardOrchestratorAnswersAnItem,
-        -- BoardOrchestratorRecordsADialogAnswer). machine is the machine the board
-        -- orchestrator answers for, null on the operator's answer.
+        -- BoardOrchestratorRecordsADialogAnswer). machine is the board
+        -- orchestrator's host, passed and never compared; null on the
+        -- operator's answer.
         -- cites_a_rule(rule): it
         -- names general.md or board.md, a line number from 1, and a quoted
         -- text that is not blank (orchestrator-rules.allium:

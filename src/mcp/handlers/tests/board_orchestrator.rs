@@ -24,7 +24,7 @@ async fn board_orchestrator(state: &Arc<McpState>) -> String {
     state.db.ensure_board_orchestrator().await.unwrap();
     state
         .db
-        .board_orchestrator_here()
+        .board_orchestrator()
         .await
         .unwrap()
         .expect("the row")
@@ -62,7 +62,7 @@ async fn a_name_that_is_not_this_machines_board_orchestrator_is_refused() {
 
     assert!(is_error(&resp));
     assert!(
-        error_message(&resp).contains("no board orchestrator of this machine is named nobody"),
+        error_message(&resp).contains("no board orchestrator is named nobody"),
         "{}",
         error_message(&resp)
     );
@@ -144,7 +144,7 @@ async fn the_read_before_the_row_says_the_board_creates_it() {
         .await,
     );
 
-    assert!(t.contains("has no board orchestrator yet"), "{t}");
+    assert!(t.contains("There is no board orchestrator yet"), "{t}");
 }
 
 /// BoardOrchestratorReadsViaMcp: its state, this machine's epic
@@ -193,10 +193,7 @@ async fn the_read_shows_its_state_the_orchestrators_and_the_open_items() {
         .await,
     );
 
-    assert!(
-        t.contains(&format!("Board orchestrator {name} of this machine")),
-        "{t}"
-    );
+    assert!(t.contains(&format!("Board orchestrator {name}: ")), "{t}");
     assert!(t.contains(": resting."), "{t}");
     assert!(
         t.contains(&format!("- {orchestrator} — epic #{} \"Payments\"", epic.0)),
@@ -251,7 +248,7 @@ async fn any_caller_opens_the_board_orchestrator() {
         text_of(&tool_as(&state, "board-orchestrator_open", json!({}), identity).await);
     }
 
-    let row = state.db.board_orchestrator_here().await.unwrap().unwrap();
+    let row = state.db.board_orchestrator().await.unwrap().unwrap();
     assert!(row.operator_opened);
 }
 
@@ -262,7 +259,6 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
     use super::super::dispatch::{board_orchestrator_may_call, TOOL_NAMES};
     let p = crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
         name: "ines",
-        host: "laptop",
         rules: "",
         items: &[],
         orchestrators: &[],
@@ -291,7 +287,6 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
 async fn its_name_as_a_task_or_an_epic_is_refused_as_what_it_is() {
     let state = test_state().await;
     let name = board_orchestrator(&state).await;
-    let host = state.db.host_id().to_string();
 
     for (tool, arguments) in [
         ("task_search", json!({ "task_id": name })),
@@ -301,7 +296,7 @@ async fn its_name_as_a_task_or_an_epic_is_refused_as_what_it_is() {
         assert!(is_error(&resp));
         assert_eq!(
             error_message(&resp),
-            format!("'{name}' is the board orchestrator of {host}; it has no task or epic")
+            format!("'{name}' is the board orchestrator; it has no task or epic")
         );
     }
 }

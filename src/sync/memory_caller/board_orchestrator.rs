@@ -30,7 +30,7 @@ impl MemoryReducerCaller {
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_start_board_orchestrator_session(&*tables, &host) {
+        match module::check_start_board_orchestrator_session(&*tables) {
             Ok(row) => {
                 self.insert_board_log(
                     &mut tables,
@@ -53,7 +53,7 @@ impl MemoryReducerCaller {
         died: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_end_board_orchestrator_session(&*tables, &host, died) {
+        match module::check_end_board_orchestrator_session(&*tables, died) {
             Ok(row) => {
                 self.insert_board_log(
                     &mut tables,
@@ -66,9 +66,9 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn apply_open_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
+    pub(super) fn apply_open_board_orchestrator(&self, _host: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_open_board_orchestrator(&*tables, &host) {
+        match module::check_open_board_orchestrator(&*tables) {
             Ok(row) => {
                 self.write_board_orchestrator(&mut tables, row);
                 Ok(ReducerOutcome::Applied(vec![]))

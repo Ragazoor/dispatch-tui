@@ -1,5 +1,5 @@
-//! What the board shows of the board orchestrator's machine: its inbox and
-//! the status bar segment's counts (`board-orchestrator.allium`).
+//! What the board shows of the board orchestrator: its inbox and the status
+//! bar segment's counts (`board-orchestrator.allium`).
 
 use chrono::{DateTime, Utc};
 
@@ -14,12 +14,12 @@ pub const BOARD_MAX_ORCHESTRATORS: usize = 4;
 /// `board-orchestrator.allium: config.board_triage_wait`.
 pub const BOARD_TRIAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-/// `board-orchestrator.allium: waits_on_operator(host)`: the open,
-/// unanswered items of `host` that are its own or have notified.
-pub fn waits_on_operator<'a>(items: &'a [WaitingItem], host: &str) -> Vec<&'a WaitingItem> {
+/// `board-orchestrator.allium: waits_on_operator`: the open, unanswered
+/// items that are its own or have notified.
+pub fn waits_on_operator(items: &[WaitingItem]) -> Vec<&WaitingItem> {
     items
         .iter()
-        .filter(|i| i.host == host && i.waits_for_operator())
+        .filter(|i| i.waits_for_operator())
         .filter(|i| i.is_own_item() || i.notified_at.is_some())
         .collect()
 }
@@ -37,20 +37,18 @@ fn switch_state(
         .map(|o| orchestrator_state(o, subtree, &board.open_items, hidden_here))
 }
 
-/// `board-orchestrator.allium: slots_taken(host)`: `host`'s switches whose
+/// `board-orchestrator.allium: slots_taken`: the switches whose
 /// orchestrator is live or wanted; a switch with no orchestrator row yet
-/// counts while its epic needs a session there and is not hidden there.
+/// counts while its epic needs a session and is not hidden.
 pub fn slots_taken(
     board: &OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    host: &str,
     hidden_here: &dyn Fn(EpicId) -> bool,
 ) -> usize {
     board
         .orchestrations
         .iter()
-        .filter(|s| s.host == host)
         .filter(|s| {
             let subtree = subtree_tasks(s.epic_id, epics, tasks);
             let hidden = hidden_here(s.epic_id);
@@ -65,19 +63,17 @@ pub fn slots_taken(
         .count()
 }
 
-/// `board-orchestrator.allium: down_here(host)`: `host`'s orchestrators
-/// whose state is down.
+/// `board-orchestrator.allium: down_here`: the orchestrators whose state is
+/// down.
 pub fn down_here(
     board: &OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    host: &str,
     hidden_here: &dyn Fn(EpicId) -> bool,
 ) -> usize {
     board
         .orchestrators
         .iter()
-        .filter(|o| o.host == host)
         .filter(|o| {
             let subtree = subtree_tasks(o.epic_id, epics, tasks);
             orchestrator_state(o, &subtree, &board.open_items, hidden_here(o.epic_id)) == "down"
@@ -95,22 +91,20 @@ pub struct BoardPaneRow<'a> {
     pub waiting: usize,
 }
 
-/// `epic-pane.allium: RowsAreThisMachinesSlotHolders`: `host`'s
-/// orchestrators that hold a slot (working, idle or down), by their epic's
+/// `epic-pane.allium: RowsAreThisMachinesSlotHolders`: the orchestrators
+/// that hold a slot (working, idle or down), by their epic's
 /// title, then its id, each with the items of its epic that wait on the
 /// operator (E12).
 pub fn board_pane_rows<'a>(
     board: &'a OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    host: &str,
     hidden_here: &dyn Fn(EpicId) -> bool,
     waiting: &[&WaitingItem],
 ) -> Vec<BoardPaneRow<'a>> {
     let mut rows: Vec<BoardPaneRow<'a>> = board
         .orchestrators
         .iter()
-        .filter(|o| o.host == host)
         .filter_map(|o| {
             let epic = epics.iter().find(|e| e.id == o.epic_id)?;
             let subtree = subtree_tasks(o.epic_id, epics, tasks);
@@ -195,11 +189,10 @@ pub fn pass_on_reasons(
 /// reason the board orchestrator passed it on, if it did.
 pub fn inbox_items(
     open_items: &[WaitingItem],
-    host: &str,
     tasks: &[Task],
     passed_on: &std::collections::BTreeMap<i64, String>,
 ) -> Vec<(super::EpicPaneItem, InboxGroupKind)> {
-    inbox_groups(open_items, host)
+    inbox_groups(open_items)
         .into_iter()
         .flat_map(|group| {
             group.items.into_iter().map(move |item| {
@@ -220,14 +213,14 @@ pub struct InboxGroup<'a> {
     pub items: Vec<&'a WaitingItem>,
 }
 
-/// `board-layout.allium`, "Inbox": `host`'s open items, the own items
+/// `board-layout.allium`, "Inbox": the open items, the own items
 /// first, then one group per epic ordered by its oldest item, then the items
 /// the board orchestrator answered by a rule; inside each, the items that
 /// wait for the operator first, then the answered ones, each by when it was
 /// raised, then by id.
-pub fn inbox_groups<'a>(items: &'a [WaitingItem], host: &str) -> Vec<InboxGroup<'a>> {
-    let mut groups: Vec<InboxGroup<'a>> = Vec::new();
-    for item in items.iter().filter(|i| i.host == host && i.is_open()) {
+pub fn inbox_groups(items: &[WaitingItem]) -> Vec<InboxGroup<'_>> {
+    let mut groups: Vec<InboxGroup<'_>> = Vec::new();
+    for item in items.iter().filter(|i| i.is_open()) {
         let by_board = item
             .answer
             .as_ref()
@@ -351,7 +344,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            ids(&inbox_groups(&items, HERE)),
+            ids(&inbox_groups(&items)),
             vec![
                 (InboxGroupKind::Epic(EpicId(10)), vec![3, 2]),
                 (InboxGroupKind::AnsweredByBoard, vec![4, 1]),
@@ -360,12 +353,12 @@ mod tests {
     }
 
     /// "Inbox": own items first, epics by their oldest item, waiting items
-    /// before answered ones; another machine's and resolved items are left
-    /// out.
+    /// before answered ones; resolved items are left out, and an item counts
+    /// whatever host it names.
     #[test]
     fn the_inbox_puts_own_items_first_then_epics_by_their_oldest_item() {
         let mut elsewhere = item(9, Some(1), 0);
-        elsewhere.host = "there".into();
+        elsewhere.host = "old-id".into();
         let mut resolved = item(8, Some(1), 0);
         resolved.resolved_at = Some(at(1));
         let items = vec![
@@ -378,9 +371,10 @@ mod tests {
             resolved,
         ];
         assert_eq!(
-            ids(&inbox_groups(&items, HERE)),
+            ids(&inbox_groups(&items)),
             vec![
                 (InboxGroupKind::Own, vec![4]),
+                (InboxGroupKind::Epic(EpicId(1)), vec![9]),
                 (InboxGroupKind::Epic(EpicId(10)), vec![3, 2]),
                 (InboxGroupKind::Epic(EpicId(20)), vec![5, 1]),
             ]
@@ -401,10 +395,7 @@ mod tests {
             item(3, Some(1), 0),
             answered(item(4, Some(1), 0)),
         ];
-        let ids: Vec<i64> = waits_on_operator(&items, HERE)
-            .iter()
-            .map(|i| i.id)
-            .collect();
+        let ids: Vec<i64> = waits_on_operator(&items).iter().map(|i| i.id).collect();
         assert_eq!(ids, vec![2, 3]);
     }
 
@@ -455,11 +446,11 @@ mod tests {
         );
     }
 
-    /// E11, E12: the slot holders of this machine, working, idle and down,
-    /// by epic title, each with its epic's items that wait on the operator;
-    /// resting, hidden, another machine's and an unheld epic's are left out.
+    /// E11, E12: the slot holders, working, idle and down, by epic title,
+    /// each with its epic's items that wait on the operator; resting, hidden
+    /// and an unheld epic's are left out.
     #[test]
-    fn the_board_pane_lists_this_machines_slot_holders_with_their_waiting_items() {
+    fn the_board_pane_lists_the_slot_holders_with_their_waiting_items() {
         let titles = ["", "Zeta", "Alpha", "Mid", "Rest", "Hidden"];
         let epics: Vec<Epic> = (1..=5)
             .map(|e| EpicBuilder::new(e).title(titles[e as usize]).build())
@@ -478,9 +469,6 @@ mod tests {
                 .build()
         };
         let tasks = vec![running, open(2, 2), open(3, 3), open(5, 5)];
-        let mut there = orchestrator(3, true);
-        there.id = 30;
-        there.host = "there".into();
         let mut silent = item(2, Some(1), 0);
         silent.notified_at = None;
         let board = OrchestrationBoard {
@@ -491,7 +479,6 @@ mod tests {
                 orchestrator(4, false), // resting: no work
                 orchestrator(5, false), // hidden here
                 orchestrator(6, true),  // epic not held
-                there,
             ],
             open_items: vec![
                 item(1, Some(1), 0),
@@ -506,9 +493,8 @@ mod tests {
             &board,
             &epics,
             &tasks,
-            HERE,
             &hidden,
-            &waits_on_operator(&board.open_items, HERE),
+            &waits_on_operator(&board.open_items),
         )
         .into_iter()
         .map(|r| (r.orchestrator.epic_id.0, r.epic_title, r.state, r.waiting))
@@ -529,8 +515,8 @@ mod tests {
 
     /// B18: live and wanted orchestrators take a slot, a switch with no row
     /// takes one while its epic has work, a resting or hidden one does not,
-    /// and another machine's switch is not counted; down counts the wanted
-    /// orchestrators that are not live.
+    /// whatever host a switch names; down counts the wanted orchestrators
+    /// that are not live.
     #[test]
     fn slots_count_live_and_wanted_switches_and_down_counts_the_dead() {
         let epics: Vec<Epic> = (1..=6).map(|e| EpicBuilder::new(e).build()).collect();
@@ -543,12 +529,12 @@ mod tests {
         let tasks = vec![open(1, 1), open(2, 2), open(3, 3), open(5, 5), open(6, 6)];
         let board = OrchestrationBoard {
             orchestrations: vec![
-                switch(1, HERE), // live
-                switch(2, HERE), // down: work, no window
-                switch(3, HERE), // no row yet, has work
-                switch(4, HERE), // resting: no work
-                switch(5, HERE), // hidden here
-                switch(6, "there"),
+                switch(1, HERE),     // live
+                switch(2, HERE),     // down: work, no window
+                switch(3, HERE),     // no row yet, has work
+                switch(4, HERE),     // resting: no work
+                switch(5, HERE),     // hidden here
+                switch(6, "old-id"), // no row yet, has work
             ],
             orchestrators: vec![
                 orchestrator(1, true),
@@ -559,7 +545,7 @@ mod tests {
             ..OrchestrationBoard::default()
         };
         let hidden = |e: EpicId| e == EpicId(5);
-        assert_eq!(slots_taken(&board, &epics, &tasks, HERE, &hidden), 3);
-        assert_eq!(down_here(&board, &epics, &tasks, HERE, &hidden), 1);
+        assert_eq!(slots_taken(&board, &epics, &tasks, &hidden), 4);
+        assert_eq!(down_here(&board, &epics, &tasks, &hidden), 1);
     }
 }

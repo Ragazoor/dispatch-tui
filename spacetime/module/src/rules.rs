@@ -579,8 +579,16 @@ use super::*;
 /// reducers still take a host and write it. A board on the old rules shows
 /// and runs only its own host's switches and orchestrators.
 ///
+/// Bumped: there is exactly one board orchestrator, found without its host
+/// (`core.allium: ExactlyOneBoardOrchestrator`): ensuring it inserts none
+/// while any row exists, its session, down item, pass-on and own-item checks
+/// compare no host, the board switch's own-item, summary, live and open-item
+/// checks read every row of the epic, and the views serve the board
+/// orchestrator, its whole log and every own item. The reducers still take a
+/// host and write it. A board on the old rules looks for its row by its host.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 103;
+pub const RULES_VERSION: i64 = 104;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

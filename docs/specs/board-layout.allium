@@ -868,8 +868,8 @@ given {
 --   orchestrators  → on the main board, the orchestrator view: one card per
 --                    orchestrated epic and nothing else (see "Orchestrator
 --                    View"). Inside an epic or package view it reads as flat.
---   inbox          → on the main board, the inbox: this machine's open waiting
---                    items and the selected one's answer, in place of the
+--   inbox          → on the main board, the inbox: the open waiting items
+--                    and the selected one's answer, in place of the
 --                    columns (see "Inbox"). Inside an epic or package view it
 --                    reads as flat.
 -- Forward wraps from inbox to flat; backward wraps the other way. I jumps
@@ -968,12 +968,12 @@ given {
 -- == Inbox ==
 
 -- The inbox lens on the main board (board-orchestrator.allium: InboxLens,
--- B15). It answers "what waits on this machine, and what do I answer", in
+-- B15). It answers "what waits for me, and what do I answer", in
 -- one place, with no board orchestrator running and without opening any
 -- epic's orchestrator. It draws no cards: the summary row and the columns
 -- give their rows to it, and the status bar stays.
 --
--- Which items (BoardView.inbox_items): this machine's open waiting items
+-- Which items (BoardView.inbox_items): the open waiting items
 -- (board-orchestrator.allium: inbox), of every epic, and the board
 -- orchestrator's own items (no epic). The board filter and the search do not
 -- narrow it: a hidden epic's item still waits for an answer here.
@@ -1038,8 +1038,8 @@ given {
 
 -- The board orchestrator's segment (board-orchestrator.allium:
 -- BoardOrchestratorStatusSegment, B15, B23) sits at the right end of the
--- status bar in every view and every input mode, so what waits on this
--- machine is never more than a glance away: "N waiting · M down ·
+-- status bar in every view and every input mode, so what waits for the
+-- operator is never more than a glance away: "N waiting · M down ·
 -- running/limit". N waiting is waits_on_operator, in yellow bold; M down is
 -- down_here, in red bold; running/limit is slots_taken over
 -- config.board_max_orchestrators, muted. A part at zero is left out, except
@@ -1050,7 +1050,7 @@ given {
 -- first.
 --
 -- The board orchestrator's name and state ("<name> <state> · ", state being
--- live, down or resting) open the segment once this machine has its row
+-- live, down or resting) open the segment once the row exists
 -- (board-orchestrator.allium: BoardOrchestrator); before the board's first
 -- check creates it they are absent. On a narrow line they are the first part
 -- cut.
