@@ -816,13 +816,24 @@ async fn the_board_orchestrator_records_and_reads_a_dialog_answer_to_its_own_ite
     let answer = item(&state, own).await.answer.expect("the answer");
     assert_eq!(answer.by, crate::models::AnsweredBy::OperatorInBoardChat);
 
-    let t = text_of(&tool_as(&state, "board-orchestrator_read", json!({}), board).await);
+    let t = text_of(&tool_as(&state, "board-orchestrator_read", json!({}), board.clone()).await);
     assert!(
         t.contains(&format!(
             "- #{own} own, answered by the operator in your chat: \"limit full\"; picked option 2 \"no\"; typed \"after the release\""
         )),
         "{t}"
     );
+
+    text_of(
+        &tool_as(
+            &state,
+            "waiting-item_resolve",
+            json!({"waiting_item_id": own}),
+            board,
+        )
+        .await,
+    );
+    assert!(item(&state, own).await.resolved_at.is_some());
 }
 
 /// `BoardOrchestratorReadsViaMcp`: an own item the operator answered on the

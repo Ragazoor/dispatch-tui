@@ -179,7 +179,8 @@
 --   - B21, its own items. It resolves each itself once it has acted on the
 --     operator's answer, a rule proposal answered "Do not" included; a
 --     proposal answered "Write it" is resolved by orchestrator-rule_write.
---     An answer to one of its own items wakes it.
+--     An answer to one of its own items wakes it, one it recorded from its
+--     dialog too.
 --   - B22, notifications, a visible change to O16 approved by the operator.
 --     An item of an epic notifies when the board orchestrator passes it on.
 --     While the board orchestrator is down, an item notifies when raised, as
@@ -620,9 +621,9 @@ rule BoardOrchestratorRecordsADialogAnswer {
         -- is cited. The store cannot see the dialog: the board orchestrator
         -- is trusted here as an epic orchestrator is when it acts on a
         -- dialog answer. An item of an epic reaches its orchestrator by the
-        -- same answer wake as any answer. Its own items (limit full, a
-        -- switch-off over open items, no summary, its own down item) are
-        -- recorded the same way; it acts on the answer and resolves the item
+        -- same answer wake as any answer. Its own items with options (limit
+        -- full, a switch-off over open items, no summary) are recorded the
+        -- same way; it acts on the answer and resolves the item
         -- (B21). A rule proposal, its own or an epic orchestrator's, is
         -- refused: "waiting item <id> is a rule proposal: the operator
         -- answers it on the board".

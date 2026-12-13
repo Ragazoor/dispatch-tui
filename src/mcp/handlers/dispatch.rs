@@ -874,7 +874,7 @@ on and your own items are refused.",
     async write "board-orchestrator-item_create" => board_orchestrator::handle_item_create,
         "Raise an item of your own for the operator: a question or problem of the board as a whole, \
 not of one epic. Only the board orchestrator calls it. It notifies the operator at once, and they \
-answer it on the board; you never answer your own items. Act on the answer, then resolve the item \
+answer it on the board or in your chat; you never answer your own items by a rule. Act on the answer, then resolve the item \
 with waiting-item_resolve. Write it so the operator can decide from the item alone.",
         {
             "type": "object",

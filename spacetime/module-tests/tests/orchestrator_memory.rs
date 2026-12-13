@@ -1165,6 +1165,14 @@ fn the_board_orchestrator_records_a_dialog_answer_to_its_own_item() {
     let item = store.db().waiting_items().id().find(id).expect("the item");
     assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR_IN_BOARD_CHAT);
     assert_eq!((item.answer_option, item.answer_text.as_str()), (2, "after the release"));
+    let entries: Vec<_> = store
+        .db()
+        .board_log()
+        .iter()
+        .filter(|e| e.item_id == id && e.kind == BOARD_LOG_ANSWERED)
+        .map(|e| (e.epic_id, e.text))
+        .collect();
+    assert_eq!(entries, [(0, BOARD_DIALOG_ANSWER_TEXT.to_string())]);
 }
 
 /// `core.allium: RuleProposalsAreAnsweredOnTheBoard`: a rule proposal, of
