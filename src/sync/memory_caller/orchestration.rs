@@ -131,6 +131,7 @@ impl MemoryReducerCaller {
     /// Stamp `host` on `epic`'s switch row, as an old row holds: a fixture's
     /// way to give the store a row that names a host, which no reducer writes
     /// now.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn stamp_switch_host(&self, epic: EpicId, host: &str) {
         let mut tables = self.lock();
         let rows: Vec<_> = tables

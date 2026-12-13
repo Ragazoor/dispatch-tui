@@ -1555,7 +1555,7 @@ async fn exec_persist_task_from_a_stale_copy_leaves_the_pointers_alone() {
 
 /// RetryFresh is the one flow that releases the worktree: its Persist says so.
 #[tokio::test]
-async fn exec_persist_task_releasing_clears_worktree_host_and_window() {
+async fn exec_persist_task_releasing_clears_worktree_and_window() {
     let (rt, mut app) = test_runtime().await;
     let (id, _) = task_with_store_pointers(&rt, &mut app).await;
 
@@ -1572,7 +1572,6 @@ async fn exec_persist_task_releasing_clears_worktree_host_and_window() {
 
     let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.worktree, None);
-    assert_eq!(db_task.host, None);
     assert_eq!(db_task.tmux_window, None);
 }
 

@@ -521,7 +521,7 @@ pub fn mark_agent_crashed(
     };
     let held = current_agent(&AgentTables(ctx), id);
     check_crash(&row, held.as_ref(), &window_seen, launch_seen)?;
-    patch_task_row(ctx, id, crash_patch(), false, false, &actor)?;
+    patch_task_row(ctx, id, crash_patch(), false, &actor)?;
     subagent_clear_and_void_pending_stop(ctx, id)
 }
 
@@ -576,7 +576,7 @@ pub fn release_agent_window(
     };
     let held = current_agent(&AgentTables(ctx), id);
     check_stopped_window_release(&row, held.as_ref(), &window_seen, launch_seen)?;
-    patch_task_row(ctx, id, window_release_patch(), false, false, &actor)
+    patch_task_row(ctx, id, window_release_patch(), false, &actor)
 }
 
 /// Whether [`release_agent_window`] applies to `row`, whose current agent

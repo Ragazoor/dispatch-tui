@@ -34,6 +34,7 @@ impl MemoryReducerCaller {
     /// Stamp `host` on every feed request row of `epic`, as an old row
     /// holds: a fixture's way to give the store a row that names a host, which
     /// no reducer writes now.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn stamp_feed_request_host(&self, epic: EpicId, host: &str) {
         let mut tables = self.lock();
         let rows: Vec<_> = tables

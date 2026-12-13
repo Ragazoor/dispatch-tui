@@ -155,11 +155,11 @@ fn ready<F: Future>(f: F) -> F::Output {
 // Asking: RequestDispatch through the service
 // ===========================================================================
 
-/// The request names THIS host (D2), carries the caller's origin and mode,
-/// claims the task in the same transaction — and provisions nothing: the
-/// runner panics on any call.
+/// The request names no host, carries the caller's origin and mode, claims
+/// the task in the same transaction — and provisions nothing: the runner
+/// panics on any call.
 #[tokio::test]
-async fn request_dispatch_writes_a_row_naming_this_host_and_provisions_nothing() {
+async fn request_dispatch_writes_a_row_and_provisions_nothing() {
     let fx = fx();
     let (task, _repo) = fx.backlog_task(None).await;
     let runner = Arc::new(MockProcessRunner::new(vec![]));

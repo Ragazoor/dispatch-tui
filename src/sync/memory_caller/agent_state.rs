@@ -380,8 +380,7 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
-            match caller.patch_task_row_in(tables, id, module::crash_patch(), false, false, &actor)
-            {
+            match caller.patch_task_row_in(tables, id, module::crash_patch(), false, &actor) {
                 Ok(ReducerOutcome::Applied(_)) => {}
                 Ok(ReducerOutcome::Refused(why)) => return Err(why),
                 Err(e) => return Err(e.to_string()),
@@ -417,7 +416,6 @@ impl MemoryReducerCaller {
             &mut tables,
             id,
             module::window_release_patch(),
-            false,
             false,
             &actor,
         )

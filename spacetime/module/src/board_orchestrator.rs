@@ -171,8 +171,8 @@ pub fn check_board_orchestrator_turn(
 }
 
 /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`: the own item to
-/// raise and its `raised` line, or `None` when the board orchestrator is not down after a second death or such an item is already
-/// open. Its stamps are left for the caller; it notifies when raised (B22).
+/// raise and its `raised` line, or `None` when the board orchestrator is not
+/// down after a second death or such an item is already open. Its stamps are left for the caller; it notifies when raised (B22).
 pub fn check_board_orchestrator_down_item(
     r: &impl StoreReads,
 ) -> Result<Option<(WaitingItem, BoardLogEntry)>, String> {

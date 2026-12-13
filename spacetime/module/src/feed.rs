@@ -351,7 +351,6 @@ pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task) -> Result<()
             task.id,
             left_feed_done_patch(),
             true,
-            true,
             &system_actor(SYSTEM_FEED),
         )?;
     }

@@ -1,5 +1,5 @@
-//! Session requests (`store-split.allium: SessionRequest`): reads from this host's subscribed rows,
-//! writes as the module's request reducers, always naming THIS host.
+//! Session requests (`store-split.allium: SessionRequest`): reads from this
+//! board's subscribed rows, writes as the module's request reducers.
 
 use anyhow::Result;
 

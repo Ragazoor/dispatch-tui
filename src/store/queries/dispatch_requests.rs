@@ -1,5 +1,5 @@
-//! Dispatch requests (`store-split.allium: DispatchRequest`): reads from this host's subscribed rows,
-//! writes as the module's request reducers, always naming THIS host.
+//! Dispatch requests (`store-split.allium: DispatchRequest`): reads from this
+//! board's subscribed rows, writes as the module's request reducers.
 
 use anyhow::Result;
 

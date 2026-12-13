@@ -231,10 +231,10 @@ fn asked(answer: SessionRequestAnswer) -> SessionRequestId {
 // Asking
 // ===========================================================================
 
-/// The request names THIS host, is a `requested` row with the row's deadline,
+/// The request is a `requested` row naming no host, with the row's deadline,
 /// and runs nothing: the runner panics on any call.
 #[tokio::test]
-async fn request_wrap_up_writes_a_row_naming_this_host_and_runs_nothing() {
+async fn request_wrap_up_writes_a_requested_row_and_runs_nothing() {
     let fx = fx();
     let task = fx.running_task().await;
     let runner = Arc::new(MockProcessRunner::new(vec![]));

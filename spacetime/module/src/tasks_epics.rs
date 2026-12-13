@@ -563,13 +563,15 @@ pub fn patch_task(
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
-    patch_task_row(ctx, id, patch, false, false, &actor)
+    patch_task_row(ctx, id, patch, false, &actor)
 }
 
 /// [`patch_task`]'s body, shared with [`update_task`] so the two cannot drift.
 ///
-/// `store_owns_completion` is the one difference: when set, a move into Done
-/// stamps `completed_at` whatever the patch names. `patch_task` leaves a named
+/// `as_update` is set by [`update_task`] and feed ingest's Done move, and
+/// makes the two differences: a move into Done stamps `completed_at` whatever
+/// the patch names, and one that leaves host work writes a close row
+/// (`UpdateTaskDoneWritesACloseRow`). `patch_task` leaves a named
 /// completion alone, because its callers (seeds, feeds, a manual Done reorder)
 /// name one on purpose; the board's `update_task` does not, and what it
 /// forwards is whatever its in-memory row holds, which may be stale.
@@ -577,8 +579,7 @@ pub(crate) fn patch_task_row(
     ctx: &ReducerContext,
     id: i64,
     patch: TaskPatch,
-    store_owns_completion: bool,
-    writes_close_row: bool,
+    as_update: bool,
     actor: &str,
 ) -> Result<(), String> {
     let Some(mut row) = ctx.db.tasks().id().find(id) else {
@@ -617,7 +618,7 @@ pub(crate) fn patch_task_row(
     // make the Done column's ordering depend on whose laptop was fast.
     // `update_task` takes that exception away: a value it names on entering
     // Done is a stale row's, so the stamp wins.
-    if (store_owns_completion || !caller_named_a_completion)
+    if (as_update || !caller_named_a_completion)
         && stamps_completion(&prior_status, &row.status)
     {
         row.completed_at = now(ctx);
@@ -646,7 +647,7 @@ pub(crate) fn patch_task_row(
     // pr-typed url writes a windowless close row, so the host that serves it
     // runs `gh pr close` and nothing else.
     let closed_task =
-        (writes_close_row && finished && close_has_host_work(&row, "")).then(|| row.clone());
+        (as_update && finished && close_has_host_work(&row, "")).then(|| row.clone());
     let given_up = launch_given_up_by(&prior_status, &row.status);
     write_task(ctx, row, actor)?;
     // `HandMoveReleasesAWindowTheBoardDidNotSee`: a window still held after the
@@ -856,13 +857,13 @@ pub fn update_task(
     match epic_id {
         Some(epic_id) if relink_first => {
             move_task_row(ctx, id, epic_id, owner, &actor)?;
-            patch_task_row(ctx, id, patch, true, true, &actor)?;
+            patch_task_row(ctx, id, patch, true, &actor)?;
         }
         Some(epic_id) => {
-            patch_task_row(ctx, id, patch, true, true, &actor)?;
+            patch_task_row(ctx, id, patch, true, &actor)?;
             move_task_row(ctx, id, epic_id, owner, &actor)?;
         }
-        None => patch_task_row(ctx, id, patch, true, true, &actor)?,
+        None => patch_task_row(ctx, id, patch, true, &actor)?,
     }
     match bookmarked {
         Some(bookmarked) => write_bookmark(ctx, subscriber, id, bookmarked),

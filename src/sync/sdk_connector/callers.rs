@@ -385,8 +385,8 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    /// The new item's id is read back: the newest open own item of `host`
-    /// about the same thing.
+    /// The new item's id is read back: the newest open own item about the
+    /// same thing.
     async fn raise_board_orchestrator_item(
         &self,
         about: String,
@@ -1696,7 +1696,7 @@ impl ReducerCaller for SdkReducerCaller {
     }
 
     /// The wrap_up row's id is read back off the transaction: the highest
-    /// wrap_up row this call just wrote for `task` on `host`. A task has at
+    /// wrap_up row this call just wrote for `task`. A task has at
     /// most one OPEN session request (`OneOpenSessionRequestPerTask`) and a
     /// finished one is older, so the highest id is this call's; the
     /// subscription delivers every request

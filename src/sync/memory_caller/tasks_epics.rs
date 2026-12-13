@@ -341,28 +341,20 @@ impl MemoryReducerCaller {
         if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        self.patch_task_row(id, patch, false, false, &actor)
+        self.patch_task_row(id, patch, false, &actor)
     }
 
-    /// `apply_patch_task`'s body; `store_owns_completion` is the module's
-    /// `patch_task_row` flag, set only by `update_task`.
+    /// `apply_patch_task`'s body; `as_update` is the module's
+    /// `patch_task_row` flag, set by `update_task` and feed ingest's Done move.
     fn patch_task_row(
         &self,
         id: TaskId,
         patch: bindings::TaskPatch,
-        store_owns_completion: bool,
-        writes_close_row: bool,
+        as_update: bool,
         actor: &str,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        self.patch_task_row_in(
-            &mut tables,
-            id,
-            patch.mirror(),
-            store_owns_completion,
-            writes_close_row,
-            actor,
-        )
+        self.patch_task_row_in(&mut tables, id, patch.mirror(), as_update, actor)
     }
 
     /// [`Self::patch_task_row`] on tables the caller already holds: feed
@@ -373,8 +365,7 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         id: TaskId,
         patch: module::TaskPatch,
-        store_owns_completion: bool,
-        writes_close_row: bool,
+        as_update: bool,
         actor: &str,
     ) -> Result<ReducerOutcome> {
         let Some(mut row) = tables.tasks.get(&id.0).cloned() else {
@@ -424,7 +415,7 @@ impl MemoryReducerCaller {
             module::apply_session_patch(agent, &session_patch)
         });
 
-        if (store_owns_completion || !caller_named_a_completion)
+        if (as_update || !caller_named_a_completion)
             && module::stamps_completion(&prior_status, &row.status)
         {
             row.completed_at = self.now();
@@ -450,8 +441,8 @@ impl MemoryReducerCaller {
         let finished = status_changed && row.status == DONE;
         // Mirrors the module: a move into Done that leaves a pr-typed url
         // writes a windowless close row (`UpdateTaskDoneWritesACloseRow`).
-        let closed_task = (writes_close_row && finished && module::close_has_host_work(&row, ""))
-            .then(|| row.clone());
+        let closed_task =
+            (as_update && finished && module::close_has_host_work(&row, "")).then(|| row.clone());
         let given_up = module::launch_given_up_by(&prior_status, &row.status);
         if let Err(why) = self.write_task(tables, row, actor) {
             return Ok(ReducerOutcome::Refused(why));
@@ -548,7 +539,7 @@ impl MemoryReducerCaller {
         }
         let relink_first = patch.repo_path.is_some();
         let written = match epic_id {
-            None => self.patch_task_row(id, patch, true, true, &actor)?,
+            None => self.patch_task_row(id, patch, true, &actor)?,
             Some(epic_id) => {
                 let epic = (epic_id != 0).then_some(EpicId(epic_id));
                 if relink_first {
@@ -556,9 +547,9 @@ impl MemoryReducerCaller {
                     if matches!(moved, ReducerOutcome::Refused(_)) {
                         return Ok(moved);
                     }
-                    self.patch_task_row(id, patch, true, true, &actor)?
+                    self.patch_task_row(id, patch, true, &actor)?
                 } else {
-                    let patched = self.patch_task_row(id, patch, true, true, &actor)?;
+                    let patched = self.patch_task_row(id, patch, true, &actor)?;
                     if matches!(patched, ReducerOutcome::Refused(_)) {
                         return Ok(patched);
                     }

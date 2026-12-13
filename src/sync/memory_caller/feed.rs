@@ -267,7 +267,6 @@ impl MemoryReducerCaller {
                 crate::models::TaskId(task.id),
                 module::left_feed_done_patch(),
                 true,
-                true,
                 &module::system_actor(module::SYSTEM_FEED),
             );
             match moved {

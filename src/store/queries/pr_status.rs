@@ -1,4 +1,4 @@
-//! PR state (`pr-workflow.allium: ReportPrStatus`): the module's PR reducers, always naming THIS host.
+//! PR state (`pr-workflow.allium: ReportPrStatus`): the module's PR reducers.
 
 use anyhow::Result;
 

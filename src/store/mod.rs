@@ -641,8 +641,9 @@ pub trait FeedRequestStore: Send + Sync {
     ) -> Result<bool>;
 }
 
-/// PR state (`pr-workflow.allium`: `ReportPrStatus`, `ReportPrUnreadable`). The host
-/// runs `gh` and posts what it read; the module writes the task. A task write, so reachable from the service layer only.
+/// PR state (`pr-workflow.allium`: `ReportPrStatus`, `ReportPrUnreadable`). The
+/// host runs `gh` and posts what it read; the module writes the task. A task
+/// write, so reachable from the service layer only.
 #[async_trait::async_trait]
 pub trait PrStatusStore: Send + Sync {
     /// `ReportPrStatus`: the raw `state` and `reviewDecision` strings. `false`

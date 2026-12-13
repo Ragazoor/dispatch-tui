@@ -240,7 +240,7 @@ pub fn validate_no_open_session_request(
 }
 
 /// `RequestWrapUp`'s `SessionRequest.created(...)`. A rebase row is requested,
-/// for its host to claim; done and pr need no host work, so the row is written
+/// for the board to claim; done and pr need no host work, so the row is written
 /// already done, with no deadline and no timer (W2).
 pub fn new_wrap_up_request(
     task_id: i64,
@@ -894,8 +894,8 @@ pub fn request_exit_session(
 /// `RequestCloseTask` (`update_tasks`' done path): ONE transaction that fails
 /// the task's open session request ("task closed"), applies the Done close,
 /// respawns a phoenix task that enters Done, rolls up the epic chain and, when
-/// there is host work, writes a `close` row with its backstop timer. No token is issued, checked or consumed. A
-/// missing task is refused.
+/// there is host work, writes a `close` row with its backstop timer. No token
+/// is issued, checked or consumed. A missing task is refused.
 #[spacetimedb::reducer]
 pub fn close_task(
     ctx: &ReducerContext,

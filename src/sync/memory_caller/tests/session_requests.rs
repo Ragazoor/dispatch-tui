@@ -1172,10 +1172,10 @@ async fn close_task_without_host_work_writes_no_row() {
     assert!(close_rows(&rows, task).is_empty());
 }
 
-/// A pr-typed url alone is host work (`gh pr close`); with no host on the task
-/// the row names the caller's host and carries no window.
+/// A pr-typed url alone is host work (`gh pr close`): the row names no host
+/// and carries no window.
 #[tokio::test]
-async fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host() {
+async fn close_task_with_a_pr_url_and_no_window_writes_a_row_naming_no_host() {
     let (caller, rows) = caller();
     let task = caller
         .create_task(blank_task(), "operator".to_string())

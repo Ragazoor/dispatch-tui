@@ -641,7 +641,7 @@ async fn a_phoenix_task_can_be_requested_by_hand() {
 }
 
 #[tokio::test]
-async fn a_request_applies_the_full_claim_and_names_this_host() {
+async fn a_request_applies_the_full_claim() {
     let db = in_memory_db().await;
     let epic = db.create_epic("E", "", None).await.unwrap();
     let id = subtask(&db, epic.id, "target", TaskStatus::Backlog, Some(1)).await;

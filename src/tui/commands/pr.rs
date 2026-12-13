@@ -8,9 +8,8 @@ use crate::models::TaskId;
 /// Wrapped by [`crate::tui::types::Command::Pr`] for runtime dispatch.
 #[derive(Debug, Clone)]
 pub enum PrCommand {
-    /// Poll PR status for a task in review whose worktree makes `task.host`
-    /// this machine — ownership is already unambiguous, so this polls
-    /// unconditionally.
+    /// Poll PR status for a review task whose row still names a host, as rows
+    /// written before the store stopped stamping one do. Polls unconditionally.
     CheckStatus { id: TaskId, url: String },
     /// Poll PR status for a host-less review task (`task.host = null`) —
     /// `core.allium: PollOwner` decides whether this machine may act.

@@ -1,5 +1,5 @@
-//! Feed requests: reads from this host's subscribed rows, writes as the
-//! module's request reducers, always naming THIS host.
+//! Feed requests: reads from this board's subscribed rows, writes as the
+//! module's request reducers.
 
 use anyhow::Result;
 

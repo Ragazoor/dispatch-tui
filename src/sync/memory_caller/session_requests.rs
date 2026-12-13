@@ -259,8 +259,8 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `close_task` (`RequestCloseTask`): fail the open
     /// session request, apply the Done close, respawn a phoenix task, roll the
-    /// epic up and write the close row when there is host work and its host is
-    /// the caller's own. One transaction, which the held lock stands for.
+    /// epic up and write the close row when there is host work. One
+    /// transaction, which the held lock stands for.
     fn close_task_body(&self, task_id: i64, actor: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         self.close_task_locked(&mut tables, task_id, actor)
@@ -313,8 +313,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `request_close_teardown`: a close's host work as a
-    /// `close` row, written only when there is some and its host is the
-    /// caller's own. An open session request on the task is failed first.
+    /// `close` row, written only when there is some. An open session request on the task is failed first.
     pub(super) fn request_close_teardown(
         &self,
         tables: &mut Tables,
