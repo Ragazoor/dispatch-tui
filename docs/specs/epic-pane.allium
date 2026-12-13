@@ -665,6 +665,9 @@ rule AnswerTaken {
     ensures:
         if pane.selected_item = item and pane.after_answer != null and pane.after_answer in pane.listed_items:
             pane.selected_item = pane.after_answer
+    ensures:
+        if pane.selected_item = item:
+            pane.after_answer = null
 
     @guidance
         -- The write is orchestrators.allium's WaitingItemAnswered, made by
