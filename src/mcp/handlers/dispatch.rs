@@ -1441,7 +1441,9 @@ fn negotiate_initialize(id: Option<Value>, params: Option<Value>) -> JsonRpcResp
 
 /// The writes a board orchestrator caller may make besides the tools that
 /// only read (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`). Each
-/// build step of `board-orchestrator.allium` adds its own.
+/// build step of `board-orchestrator.allium` adds its own. A name here opens
+/// every argument of that tool: the arguments its floor rules out are refused
+/// in the tool's own handler.
 pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "board-orchestrator_open",
     "waiting-item_answer",
