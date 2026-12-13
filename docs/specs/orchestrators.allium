@@ -835,6 +835,11 @@ rule NotifyEpicFinished {
         -- notifies again.
 }
 
+-- ran_out(epic): the epic is ongoing, not done, and has at least one child,
+-- every one of them done (epics.allium: RecalculateEpicStatus's all_done).
+-- next_step_about(epic) is "epic <id> (<title>) is ongoing and has no open
+-- task: what is the next step?".
+
 rule OngoingEpicAsksForTheNextStep {
     when: OngoingEpicRanOutOfWork(epic)
 
@@ -843,53 +848,81 @@ rule OngoingEpicAsksForTheNextStep {
     -- just stays open, with no item.
     let orchestration = covering(epic)
     requires: orchestration != null
-    -- One epic-wide item at a time, as for the keeps-dying item
-    -- (OrchestratorThatKeepsDyingWaitsForTheOperator).
-    requires: not exists core/WaitingItem{epic: orchestration.epic, task: null}
-        where is_open
+    -- Once per run-out: the epic remembers the item it raised.
+    requires: epic.next_step_item = null
 
-    ensures: core/WaitingItem.created(
-        epic: orchestration.epic, host: "", task: null,
-        about: "epic " + epic.id + " (" + epic.title + ") is ongoing and has no open task: what is the next step?",
-        tried: "its tasks are all done",
-        options: null,
-        recommendation: "name the next tasks, or clear ongoing to finish the epic",
-        raised_at: now, answered_at: null, answer_option: null,
-        answer_text: null, answered_by: null, answer_rule: null,
-        notified_at: if board_is_down(): now else: null,
-        resolved_at: null
-    )
+    ensures:
+        let item = core/WaitingItem.created(
+            epic: orchestration.epic, host: "", task: null,
+            about: next_step_about(epic),
+            tried: "its tasks are all done",
+            options: [
+                { label: "Name the next tasks", leads_to: "the orchestrator creates the tasks your answer names in this epic, and starts them when you say so; the epic's purpose is ongoing work", recommended: true },
+                { label: "Nothing for now", leads_to: "the epic stays open and its orchestrator rests until a task is added", recommended: false },
+                { label: "Finish the epic", leads_to: "clear ongoing in the epic's edit form; the epic then finishes and its orchestrator curates it and records its summary", recommended: false }
+            ],
+            recommendation: null,
+            raised_at: now, answered_at: null, answer_option: null,
+            answer_text: null, answered_by: null, answer_rule: null,
+            notified_at: if board_is_down(): now else: null,
+            resolved_at: null
+        )
+        epic.next_step_item = item
     ensures: core/OrchestratorLogEntry.created(
         epic: orchestration.epic, host: "", at: now,
         kind: passed_on, task: null,
-        question: "epic " + epic.id + " (" + epic.title + ") is ongoing and has no open task: what is the next step?",
+        question: next_step_about(epic),
         trouble: null,
-        text: "name the next tasks, or clear ongoing to finish the epic"
+        text: "Name the next tasks"
     )
     ensures:
         if board_is_down() and notifications_enabled():
             DesktopNotification(epic: orchestration.epic, task: null, about: waits_for_operator)
 
     @guidance
-        -- O22. The store raises it in the write that finds the ongoing epic's
-        -- children all done (epics.allium: RecalculateEpicStatus), so the
-        -- open item keeps the session wanted (needs_session) before any
-        -- board tick can see an epic with no open work and end it. It is
-        -- raised again only when a later write finds the children all done
-        -- again: a child changed, or the flag was set again. So an answer
-        -- of "nothing now" that resolves it is not followed by another ask
-        -- at once. The item carries a recommendation in place of options, as
-        -- the keeps-dying item does: the answer is the operator's own words.
+        -- O22. The store raises it in the write that finds the ongoing
+        -- epic's children all done (epics.allium: RecalculateEpicStatus), so
+        -- the open item keeps the session wanted (needs_session) before any
+        -- board tick can see an epic with no open work and end it. The epic
+        -- remembers it (next_step_item), so a later recalculation that finds
+        -- the children still all done raises nothing: a feed poll, a done
+        -- task created or deleted, or an answer of "Nothing for now" that
+        -- resolved it. It comes back only after the latch is cleared
+        -- (NextStepAskEnds) and the children run out again. Each ongoing
+        -- epic has its own latch, so two ongoing sub-epics under one
+        -- orchestrator each get an item, and another open epic-wide item
+        -- holds none back.
         -- It notifies, and goes to the board orchestrator first, on the
         -- terms OrchestratorPassesOnToTheOperator gives every item (O16).
-        -- An epic-wide item already open (the keeps-dying item, or an
-        -- earlier ask) holds this one back.
         --
-        -- The orchestrator acts on the answer: it creates the tasks the
-        -- operator names, in the ongoing epic, marked ready only when the
-        -- operator says so, and resolves the item
-        -- (dispatch-prompt.allium: OrchestratorSessionPrompt). With no
-        -- tasks named it only resolves the item, and the session rests.
+        -- The orchestrator acts on the answer: for "Name the next tasks" it
+        -- creates the tasks the operator's text names, in the ongoing epic,
+        -- marked ready only when the operator says so; then it resolves the
+        -- item (dispatch-prompt.allium: OrchestratorSessionPrompt). For
+        -- "Nothing for now" it only resolves the item. It does not clear
+        -- ongoing itself (O2: it never closes an epic).
+}
+
+rule NextStepAskEnds {
+    when: NextStepAskOutlived(epic)
+
+    requires: epic.next_step_item != null
+    requires: not ran_out(epic)
+
+    ensures:
+        if epic.next_step_item.is_open:
+            epic.next_step_item.resolved_at = now
+    ensures: epic.next_step_item = null
+
+    @guidance
+        -- The epic is no longer one whose tasks ran out: a child that is not
+        -- done arrived or reopened, the operator cleared ongoing, or the
+        -- epic is done (the flag cleared with its children done, or a hand
+        -- close). The store checks it in every write that recalculates the
+        -- epic and in every patch of the epic itself (epics.allium:
+        -- RecalculateEpicStatus, UpdateEpicViaMcp, MoveEpicForward), so a stale ask never
+        -- keeps a session wanted or holds a finished epic's summary ask. The
+        -- next run-out raises a fresh item.
 }
 
 rule OrchestratorTurnClearsTheRestartFlag {

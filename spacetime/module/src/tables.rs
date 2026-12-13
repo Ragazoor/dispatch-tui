@@ -228,6 +228,11 @@ pub struct Epic {
     /// it done (`derive_epic_status`). Appended last, with a default.
     #[default(false)]
     pub ongoing: bool,
+    /// The next-step item raised since this ongoing epic's tasks last ran
+    /// out, or `0` for none (`core.allium: Epic.next_step_item`). Written
+    /// only by the store. Appended last, with a default.
+    #[default(0)]
+    pub next_step_item_id: i64,
 }
 
 /// DEAD TABLE, kept for the same reason `TaskShell` is: this store's

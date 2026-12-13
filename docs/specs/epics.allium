@@ -339,6 +339,9 @@ rule MoveEpicForward {
     -- (RecalculateEpicStatus), so the placement stands.
     ensures:
         if epic.parent != null: RecalculateEpicStatus(epic.parent)
+    ensures:
+        if epic.next_step_item != null:
+            orch/NextStepAskOutlived(epic)
 
     @guidance
         -- Uses the same next() progression as tasks:
@@ -960,6 +963,10 @@ rule UpdateEpicViaMcp {
             if ongoing and prior_status = done and status = null:
                 epic.status = backlog
             RecalculateEpicStatus(epic)
+    ensures:
+        -- A status set by hand (a close of an ongoing epic) ends its ask.
+        if epic.next_step_item != null:
+            orch/NextStepAskOutlived(epic)
     ensures:
         -- Entering done via the status param stamps the completion time,
         -- matching MoveEpicForward. It does not compete with an explicit
@@ -1888,6 +1895,10 @@ rule RecalculateEpicStatus {
     ensures:
         if readable and all_done and prior != done and epic.ongoing:
             orch/OngoingEpicRanOutOfWork(epic)
+    -- An ask raised for an earlier run-out that no longer holds ends.
+    ensures:
+        if epic.next_step_item != null:
+            orch/NextStepAskOutlived(epic)
     -- The regression: a done epic with an unfinished child goes back to
     -- backlog. completed_at keeps the last completion.
     ensures:

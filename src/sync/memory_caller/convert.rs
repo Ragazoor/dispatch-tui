@@ -184,6 +184,7 @@ mirror!(
         feed_command_set_by,
         orchestrator_model,
         ongoing,
+        next_step_item_id,
     }
 );
 

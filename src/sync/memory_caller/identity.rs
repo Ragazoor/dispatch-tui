@@ -117,6 +117,7 @@ impl Tables {
         let row = module::Epic {
             workspace_id: blank.workspace_id,
             visibility: blank.visibility,
+            next_step_item_id: blank.next_step_item_id,
             ..row
         };
         if !scope.on {

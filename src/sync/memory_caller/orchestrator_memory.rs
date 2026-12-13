@@ -290,7 +290,7 @@ impl MemoryReducerCaller {
         self.rows.upsert_epic_note(&row.mirror());
     }
 
-    fn resolve_all(&self, tables: &mut Tables, items: Vec<module::WaitingItem>) {
+    pub(super) fn resolve_all(&self, tables: &mut Tables, items: Vec<module::WaitingItem>) {
         let stamp = self.now();
         for item in items {
             self.write_waiting_item(

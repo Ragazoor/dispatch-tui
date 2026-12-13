@@ -389,6 +389,7 @@ pub fn create_epic_row_with(
             .map(|m| m.as_str().to_string())
             .unwrap_or_default(),
         ongoing,
+        next_step_item_id: 0,
     }
 }
 

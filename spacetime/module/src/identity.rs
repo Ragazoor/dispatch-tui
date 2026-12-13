@@ -100,6 +100,7 @@ pub fn settle_new_epic(ctx: &ReducerContext, row: Epic) -> Result<Epic, String> 
     Ok(Epic {
         workspace_id: blank.workspace_id,
         visibility: blank.visibility,
+        next_step_item_id: blank.next_step_item_id,
         created_by,
         feed_command_set_by,
         ..row

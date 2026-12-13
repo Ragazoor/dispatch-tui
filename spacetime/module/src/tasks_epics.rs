@@ -1082,6 +1082,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     // hand stands (`epics.allium: RecalculateEpicStatus`, `MoveEpicForward`,
     // `UpdateEpicViaMcp`).
     recalculate_epic_chain(ctx, if ongoing_changed { id } else { child_of });
+    crate::orchestrator_memory::settle_next_step_of(ctx, id);
     if was_child_of != child_of {
         recalculate_epic_chain(ctx, was_child_of);
     }
@@ -1362,22 +1363,20 @@ pub(crate) fn recalculate_epic_chain(ctx: &ReducerContext, epic_id: i64) {
     }
 }
 
-/// Derive and write one epic's status, from every one of its children.
-pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
-    let children: Vec<String> = ctx
-        .db
+/// The status of every task and sub-epic whose parent is epic `id`.
+pub(crate) fn child_statuses(ctx: &ReducerContext, id: i64) -> Vec<String> {
+    ctx.db
         .tasks()
         .epic_id()
-        .filter(&epic.id)
+        .filter(&id)
         .map(|t| t.status)
-        .chain(
-            ctx.db
-                .epics()
-                .parent_epic_id()
-                .filter(&epic.id)
-                .map(|e| e.status),
-        )
-        .collect();
+        .chain(ctx.db.epics().parent_epic_id().filter(&id).map(|e| e.status))
+        .collect()
+}
+
+/// Derive and write one epic's status, from every one of its children.
+pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
+    let children = child_statuses(ctx, epic.id);
 
     if let Some(target) = derive_epic_status(&epic.status, epic.ongoing, &children) {
         let completed_at = if stamps_completion(&epic.status, target) {
@@ -1395,12 +1394,7 @@ pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
             ..epic.clone()
         });
     }
-    let Some(now_row) = ctx.db.epics().id().find(epic.id) else {
-        return;
-    };
-    if let Some(raised) = crate::orchestrator_memory::check_next_step_item(ctx, &now_row, &children) {
-        crate::orchestrator_memory::insert_raised(ctx, raised);
-    }
+    crate::orchestrator_memory::settle_next_step_of(ctx, epic.id);
 }
 
 // -- The dispatch claim ------------------------------------------------------

@@ -617,9 +617,10 @@ use super::*;
 /// Bumped: an ongoing epic (`core.allium: Epic.ongoing`). The status
 /// recalculation never makes one done, raises the next-step item of
 /// `orchestrators.allium: OngoingEpicAsksForTheNextStep` for its covering
-/// orchestrator, and a patch that moves the flag recalculates the epic itself
-/// and reopens a done one (`epics.allium: UpdateEpicViaMcp`). A board on the
-/// old rules would finish an ongoing epic in its twin.
+/// orchestrator once per run-out (the epic's `next_step_item_id` latch, ended
+/// by `NextStepAskEnds`), and a patch that moves the flag recalculates the
+/// epic itself and reopens a done one (`epics.allium: UpdateEpicViaMcp`). A
+/// board on the old rules would finish an ongoing epic in its twin.
 ///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
 pub const RULES_VERSION: i64 = 108;

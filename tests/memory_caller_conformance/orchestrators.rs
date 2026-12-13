@@ -1560,6 +1560,24 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
         assert_eq!(rows_real.epic(epic).unwrap().status, TaskStatus::Backlog);
         same(epic);
 
+        // A done child arriving recalculates the epic; the latch holds the
+        // ask back on both sides.
+        let late = create_task_both(
+            &real,
+            &mem,
+            &rows_real,
+            &rows_mem,
+            bindings::Task {
+                created_by: identity.clone(),
+                status: "done".into(),
+                sub_status: "none".into(),
+                ..blank_task_in_epic(epic.0)
+            },
+        )
+        .await;
+        assert_ne!(late, task);
+        same(epic);
+
         let set = |ongoing: bool| bindings::EpicPatch {
             ongoing: Some(ongoing),
             ..blank_epic_patch()
@@ -1570,13 +1588,11 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
             .is_some_and(|e| e.status == TaskStatus::Done));
         same(epic);
 
-        let item = rows_real
+        // Clearing the flag ended the ask on both sides.
+        assert!(rows_real
             .waiting_items()
-            .into_iter()
-            .find(|i| i.epic_id == epic.0)
-            .expect("the ask")
-            .id;
-        both!(resolve_waiting_item(item)).expect("resolve the ask");
+            .iter()
+            .all(|i| i.epic_id != epic.0 || !i.resolved_at.is_empty()));
         both!(patch_epic(epic, set(true))).expect("set the flag again");
         wait_for!(rows_real
             .epic(epic)

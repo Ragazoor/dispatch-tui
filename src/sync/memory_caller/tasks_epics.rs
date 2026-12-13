@@ -178,12 +178,46 @@ impl MemoryReducerCaller {
             tables.epics.insert(updated.id, updated.clone());
             self.rows.upsert_epic(&updated.mirror());
         }
-        let Some(now_row) = tables.epics.get(&epic.id).cloned() else {
+        self.settle_next_step_of(tables, epic.id);
+    }
+
+    /// Mirrors the module's `settle_next_step_of`.
+    pub(super) fn settle_next_step_of(&self, tables: &mut Tables, id: i64) {
+        let Some(epic) = tables.epics.get(&id).cloned() else {
             return;
         };
-        if let Some(raised) = module::check_next_step_item(&*tables, &now_row, &children) {
-            self.insert_raised(tables, raised);
-        }
+        let children = Self::child_statuses(tables, id);
+        let latch = match module::settle_next_step(&*tables, &epic, &children) {
+            module::NextStep::Nothing => return,
+            module::NextStep::Raise(item, entry) => self.insert_raised(tables, (item, entry)),
+            module::NextStep::End(open) => {
+                self.resolve_all(tables, open.into_iter().collect());
+                0
+            }
+        };
+        let updated = module::Epic {
+            next_step_item_id: latch,
+            ..epic
+        };
+        tables.epics.insert(updated.id, updated.clone());
+        self.rows.upsert_epic(&updated.mirror());
+    }
+
+    /// Mirrors the module's `child_statuses`.
+    fn child_statuses(tables: &Tables, id: i64) -> Vec<String> {
+        tables
+            .tasks
+            .values()
+            .filter(|t| t.epic_id == id)
+            .map(|t| t.status.clone())
+            .chain(
+                tables
+                    .epics
+                    .values()
+                    .filter(|e| e.parent_epic_id == id)
+                    .map(|e| e.status.clone()),
+            )
+            .collect()
     }
 
     /// Mirrors the module's `collect_epic_subtree_ids`: every epic id in
@@ -780,6 +814,7 @@ impl MemoryReducerCaller {
         // The parent chain, and the epic itself only when its `ongoing`
         // moved (the module's `patch_epic_row`).
         self.recalculate_epic_chain(&mut tables, if ongoing_changed { id } else { child_of });
+        self.settle_next_step_of(&mut tables, id);
         if was_child_of != child_of {
             self.recalculate_epic_chain(&mut tables, was_child_of);
         }

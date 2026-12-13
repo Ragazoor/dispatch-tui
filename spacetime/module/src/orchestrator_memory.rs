@@ -59,7 +59,6 @@ pub const DOWN_ABOUT: &str = "the orchestrator's session died twice in a row";
 pub const DOWN_TRIED: &str = "restarted it once";
 pub const DOWN_RECOMMENDATION: &str = "open its window, or start it again from the epic view";
 pub const NEXT_STEP_TRIED: &str = "its tasks are all done";
-pub const NEXT_STEP_RECOMMENDATION: &str = "name the next tasks, or clear ongoing to finish the epic";
 
 /// What the next-step item of `OngoingEpicAsksForTheNextStep` is about.
 pub fn next_step_about(epic: &Epic) -> String {
@@ -437,29 +436,68 @@ pub fn check_orchestrator_down_item(
     )))
 }
 
-/// `OngoingEpicAsksForTheNextStep`: the item to raise for `epic`, whose
-/// children's statuses are `children`, or `None` when the epic is not an
-/// open ongoing one whose children are all done, no orchestrator covers it,
-/// or the covering epic already has an open epic-wide item.
-pub fn check_next_step_item(
-    r: &impl StoreReads,
-    epic: &Epic,
-    children: &[String],
-) -> Option<(WaitingItem, OrchestratorLogEntry)> {
-    let ran_out = !children.is_empty() && children.iter().all(|s| s == DONE);
-    if !epic.ongoing || epic.status == DONE || !ran_out {
-        return None;
+/// What a write that recalculates an ongoing epic does about its ask
+/// (`orchestrators.allium: OngoingEpicAsksForTheNextStep`, `NextStepAskEnds`).
+#[derive(Debug)]
+pub enum NextStep {
+    Raise(WaitingItem, OrchestratorLogEntry),
+    /// Clear the latch, resolving the item when it is still open.
+    End(Option<WaitingItem>),
+    Nothing,
+}
+
+fn next_step_options() -> Vec<WaitingItemOption> {
+    [
+        (
+            "Name the next tasks",
+            "the orchestrator creates the tasks your answer names in this epic, and starts them when you say so; the epic's purpose is ongoing work",
+            true,
+        ),
+        (
+            "Nothing for now",
+            "the epic stays open and its orchestrator rests until a task is added",
+            false,
+        ),
+        (
+            "Finish the epic",
+            "clear ongoing in the epic's edit form; the epic then finishes and its orchestrator curates it and records its summary",
+            false,
+        ),
+    ]
+    .into_iter()
+    .map(|(label, leads_to, recommended)| WaitingItemOption {
+        label: label.to_string(),
+        leads_to: leads_to.to_string(),
+        recommended,
+    })
+    .collect()
+}
+
+/// The label of the next-step item's recommended option.
+pub const NEXT_STEP_RECOMMENDED: &str = "Name the next tasks";
+
+/// `epic`'s ask, given its children's statuses. A covering chain that
+/// cannot be read raises nothing; the next recalculation tries again.
+pub fn settle_next_step(r: &impl StoreReads, epic: &Epic, children: &[String]) -> NextStep {
+    let ran_out = epic.ongoing
+        && epic.status != DONE
+        && !children.is_empty()
+        && children.iter().all(|s| s == DONE);
+    if !ran_out {
+        if epic.next_step_item_id == 0 {
+            return NextStep::Nothing;
+        }
+        let open = r
+            .waiting_item(epic.next_step_item_id)
+            .filter(|i| i.resolved_at.is_empty());
+        return NextStep::End(open);
     }
-    let covering = crate::orchestration::covering_orchestration(r, epic.id)
-        .ok()
-        .flatten()?;
-    let open = r
-        .items_of_epic(covering.epic_id)
-        .iter()
-        .any(|i| i.task_id == 0 && i.resolved_at.is_empty());
-    if open {
-        return None;
+    if epic.next_step_item_id != 0 {
+        return NextStep::Nothing;
     }
+    let Ok(Some(covering)) = crate::orchestration::covering_orchestration(r, epic.id) else {
+        return NextStep::Nothing;
+    };
     let about = next_step_about(epic);
     let item = WaitingItem {
         id: 0,
@@ -468,10 +506,10 @@ pub fn check_next_step_item(
         task_id: 0,
         about: about.clone(),
         tried: NEXT_STEP_TRIED.to_string(),
-        recommendation: NEXT_STEP_RECOMMENDATION.to_string(),
+        recommendation: String::new(),
         raised_at: String::new(),
         resolved_at: String::new(),
-        options: None,
+        options: Some(next_step_options()),
         answered_at: String::new(),
         answer_option: 0,
         answer_text: String::new(),
@@ -481,9 +519,9 @@ pub fn check_next_step_item(
     };
     let entry = OrchestratorLogEntry {
         question: about,
-        ..entry_of(covering.epic_id, LOG_PASSED_ON, 0, NEXT_STEP_RECOMMENDATION)
+        ..entry_of(covering.epic_id, LOG_PASSED_ON, 0, NEXT_STEP_RECOMMENDED)
     };
-    Some((item, entry))
+    NextStep::Raise(item, entry)
 }
 
 /// `WaitingItemResolved`: the open item to resolve. `resolved_at` is left
@@ -665,15 +703,39 @@ pub(crate) fn insert_log_entry(ctx: &ReducerContext, entry: OrchestratorLogEntry
     });
 }
 
-pub(crate) fn insert_raised(ctx: &ReducerContext, (item, entry): (WaitingItem, OrchestratorLogEntry)) {
+pub(crate) fn insert_raised(
+    ctx: &ReducerContext,
+    (item, entry): (WaitingItem, OrchestratorLogEntry),
+) -> i64 {
     let stamp = now(ctx);
     let notified_at = raise_notified_at(ctx, &stamp);
-    ctx.db.waiting_items().insert(WaitingItem {
+    let row = ctx.db.waiting_items().insert(WaitingItem {
         raised_at: stamp,
         notified_at,
         ..item
     });
     insert_log_entry(ctx, entry);
+    row.id
+}
+
+/// Apply [`settle_next_step`] to epic `id` in this transaction.
+pub(crate) fn settle_next_step_of(ctx: &ReducerContext, id: i64) {
+    let Some(epic) = ctx.db.epics().id().find(id) else {
+        return;
+    };
+    let children = crate::tasks_epics::child_statuses(ctx, id);
+    let latch = match settle_next_step(ctx, &epic, &children) {
+        NextStep::Nothing => return,
+        NextStep::Raise(item, entry) => insert_raised(ctx, (item, entry)),
+        NextStep::End(open) => {
+            resolve_all(ctx, open.into_iter().collect());
+            0
+        }
+    };
+    ctx.db.epics().id().update(Epic {
+        next_step_item_id: latch,
+        ..epic
+    });
 }
 
 fn resolve_all(ctx: &ReducerContext, items: Vec<WaitingItem>) {

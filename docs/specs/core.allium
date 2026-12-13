@@ -1187,6 +1187,7 @@ entity Epic {
     group_by_repo: Boolean = false      -- when true, feed tasks are grouped into sub-epics by repo name (see feeds.allium)
     feed_append_only: Boolean = false   -- when true, the feed only ever adds: no stale removal, ever (see feeds.allium: AppendOnlyFeed)
     feed_role: FeedRole = none      -- routing role within a feed hierarchy; `none` for ordinary epics (see feeds.allium: Signal)
+    next_step_item: WaitingItem?   -- system-assigned: the next-step item the store raised for this ongoing epic since its tasks last ran out (orchestrators.allium: OngoingEpicAsksForTheNextStep); null while it has open work, is not ongoing or is done. Never settable via MCP
     ongoing: Boolean = false   -- an epic for ongoing iteration: it does not go to done when its tasks run out (epics.allium: RecalculateEpicStatus), and its orchestrator asks the operator for the next step instead (orchestrators.allium: OngoingEpicAsksForTheNextStep). Set at creation and by epic_update or the epic editor; it ends when the operator clears it or moves the epic to done by hand
     orchestrator_model: TaskModel?  -- the model this epic's own orchestrator session launches on; null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
     origin: EpicOrigin = manual    -- system-assigned; never settable via MCP

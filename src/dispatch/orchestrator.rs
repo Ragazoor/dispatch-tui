@@ -462,9 +462,10 @@ fn push_ongoing(p: &mut String, ongoing: &[(EpicId, String)]) {
     p.push_str(&format!(
         "\nOngoing: {}. An ongoing epic does not finish when its tasks run out, so do not curate \
          it or record a summary then. The store instead raises an item asking the operator for \
-         the next step; ask it as any open item. Create the tasks the operator's answer names, in \
-         that epic, marked ready only when the operator says so, then resolve the item. The epic \
-         ends when the operator clears ongoing or moves it to done by hand.\n",
+         the next step; ask it as any open item. For \"Name the next tasks\", create the tasks \
+         the operator's answer names, in that epic, marked ready only when the operator says so, \
+         then resolve the item; for \"Nothing for now\", only resolve it. Do not clear ongoing \
+         yourself: the epic ends when the operator clears it or moves the epic to done by hand.\n",
         names.join(", ")
     ));
 }
@@ -608,10 +609,7 @@ mod tests {
             p.contains("marked ready only when the operator says so"),
             "{p}"
         );
-        assert!(
-            p.contains("clears ongoing or moves it to done by hand"),
-            "{p}"
-        );
+        assert!(p.contains("Do not clear ongoing yourself"), "{p}");
     }
 
     /// orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone.

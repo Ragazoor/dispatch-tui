@@ -2056,10 +2056,12 @@ surface OrchestratorSessionPrompt {
         --     when its tasks run out, so it neither curates nor records a
         --     summary then; that the store then raises an item asking the
         --     operator for the next step, which it asks as any open item;
-        --     that it creates the tasks the operator's answer names, in that
-        --     epic, marked ready only when the operator says so, and then
-        --     resolves the item; and that the epic ends when the operator
-        --     clears ongoing or moves it to done by hand.
+        --     that for "Name the next tasks" it creates the tasks the
+        --     operator's answer names, in that epic, marked ready only when
+        --     the operator says so, and then resolves the item, and for
+        --     "Nothing for now" only resolves it; and that it does not clear
+        --     ongoing itself: the epic ends when the operator clears it or
+        --     moves it to done by hand.
         -- Under start rule everything, every other backlog task reads ready.
 
     @guarantee ItIsGivenOnEveryStart
