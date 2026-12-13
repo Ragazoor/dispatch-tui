@@ -299,7 +299,7 @@ fn board_pane_gone(session: &str, pane: &PaneId, runner: &dyn ProcessRunner) -> 
     }
     if let Ok(Some(left)) = tmux::pane_id_of_window_in_session(session, &TUI_WINDOW_NAME, runner) {
         tracing::warn!(
-            "this board's pane is gone, but session {session} still has a window named TUI (pane {left}): it may keep the board's mark"
+            "this board's pane is gone, but its session still has a window named TUI: it may keep the board's mark: session {session}, pane {left}"
         );
     }
     true

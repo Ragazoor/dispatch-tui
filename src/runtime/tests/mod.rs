@@ -921,6 +921,39 @@ async fn teardown_with_its_pane_gone_but_a_tui_window_left_warns() {
     );
 }
 
+// observability.allium: AlreadyDoneTeardownIsNotAFailure — a pane listing
+// that fails says nothing about the pane, so the mark is still cleared and the
+// failed window listing still warns.
+#[tokio::test]
+async fn teardown_whose_pane_check_fails_still_clears_the_mark_and_warns() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                        // unbind_key (space)
+        MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
+        MockProcessRunner::fail("can't find pane: %7"), // list-panes: the window's panes
+        MockProcessRunner::fail("timed out"),           // list-panes -a
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    let calls = mock.recorded_calls();
+    assert_eq!(
+        calls[4].1,
+        vec!["set-option", "-w", "-u", "-t", "%7", "@dispatch_board"]
+    );
+    assert!(
+        log.contains("WARN") && log.contains("could not be listed"),
+        "{log}"
+    );
+}
+
 #[tokio::test]
 async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
     let mock = MockProcessRunner::new(vec![

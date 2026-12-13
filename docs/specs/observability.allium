@@ -354,7 +354,7 @@ rule BoardPaneGoneWithItsWindowLeftWarns {
 
     requires: board_window_still_named
 
-    ensures: TeardownWarning(target: session, error: "the board's window may keep its mark")
+    ensures: TeardownWarning(target: session, error: "it may keep the board's mark")
 
     @guidance
         -- "Still named" is read from the session's pane listing. A listing
