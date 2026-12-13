@@ -377,6 +377,7 @@ mod tests {
                 option: Some(1),
                 text: None,
                 by_board: None,
+                in_board_chat: false,
             }),
             passed_on: None,
         }

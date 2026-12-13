@@ -74,7 +74,9 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          When the operator types a message in this session, they are here: ask them the items of \
          epics that wait for them with AskUserQuestion, up to 4 in one call, and record each answer \
          with waiting-item_answer and in_dialog true. Never ask them your own items there, rule \
-         proposals among them: they answer those on the board. This prompt, a wake from the board \
+         proposals among them: they answer those on the board. An epic orchestrator's rule proposal, an \
+         item with a Write it option, you neither answer nor ask in the dialog: pass it on, since \
+         only the operator's answer on the board lets the write through. This prompt, a wake from the board \
          and a message from another session do not mean the operator is here.\n\
          Learn from the operator. Propose a change to general.md or board.md with \
          orchestrator-rule_propose, as exact lines: when the answered items in the store show a \

@@ -425,3 +425,195 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
     );
     assert!(!lines[0].contains("Ignore") && !lines[0].contains("Answer yes"));
 }
+
+fn inputs() -> store::OrchestratorTickInputs {
+    store::OrchestratorTickInputs {
+        orchestrations: Vec::new(),
+        orchestrators: Vec::new(),
+        epics: vec![crate::models::EpicBuilder::new(4).build()],
+        tasks: Vec::new(),
+        hidden_epics: None,
+        items: Vec::new(),
+        ready: HashSet::new(),
+        changes: Vec::new(),
+        log: Default::default(),
+        requests: Vec::new(),
+        board_orchestrator: None,
+    }
+}
+
+/// `wanted_board`'s work: an open item, an epic orchestrator live or
+/// wanted, or a candidate epic that is not hidden.
+#[test]
+fn work_is_an_open_item_a_wanted_orchestrator_or_a_candidate() {
+    let none = HashSet::new();
+    assert!(!board_has_work("laptop", &inputs(), &none));
+
+    let mut with_item = inputs();
+    with_item.items = vec![crate::models::WaitingItem {
+        id: 1,
+        epic_id: Some(EpicId(4)),
+        host: "laptop".into(),
+        task_id: None,
+        about: "a".into(),
+        tried: String::new(),
+        options: Vec::new(),
+        recommendation: String::new(),
+        raised_at: chrono::Utc::now(),
+        answer: None,
+        notified_at: None,
+        resolved_at: None,
+    }];
+    assert!(board_has_work("laptop", &with_item, &none));
+
+    let mut with_live = inputs();
+    with_live.orchestrators = vec![crate::models::Orchestrator {
+        id: 1,
+        epic_id: EpicId(4),
+        host: "laptop".into(),
+        name: "o4".into(),
+        tmux_window: TmuxWindow::parse("o4"),
+        started_at: None,
+        restarted_once: false,
+        session_died: false,
+        last_turn_at: None,
+    }];
+    with_live.tasks = vec![crate::models::TaskBuilder::new(9).epic(Some(4)).build()];
+    assert!(board_has_work("laptop", &with_live, &none));
+
+    let mut with_candidate = inputs();
+    with_candidate.tasks = vec![crate::models::TaskBuilder::new(9).epic(Some(4)).build()];
+    with_candidate.ready = [crate::models::TaskId(9)].into();
+    assert!(board_has_work("laptop", &with_candidate, &none));
+    assert!(!board_has_work(
+        "laptop",
+        &with_candidate,
+        &[EpicId(4)].into()
+    ));
+}
+
+/// Work starts the board orchestrator with no open; after a death it starts
+/// once more, and after a second death it raises its down item, once.
+#[tokio::test]
+async fn work_starts_it_and_two_deaths_raise_the_down_item_once() {
+    use crate::process::MockProcessRunner;
+    let db = crate::runtime::tests::test_db().await;
+    db.ensure_board_orchestrator().await.unwrap();
+    let limit = [
+        crate::models::ItemOption {
+            label: "a".into(),
+            leads_to: "x".into(),
+            recommended: true,
+        },
+        crate::models::ItemOption {
+            label: "b".into(),
+            leads_to: "y".into(),
+            recommended: false,
+        },
+    ];
+    db.raise_board_orchestrator_item("limit full", "tried", &limit)
+        .await
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+    // Each start: the launch's two window checks, the new window, its owner
+    // tag and hide.
+    let start = || {
+        vec![
+            MockProcessRunner::ok_with_stdout(b""),
+            MockProcessRunner::ok_with_stdout(b""),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+        ]
+    };
+    let runner = Arc::new(MockProcessRunner::new(
+        start().into_iter().chain(start()).collect(),
+    ));
+    let host = OrchestratorHost::new(
+        db.clone(),
+        runner.clone(),
+        tmp.path().join("data"),
+        claude_json,
+        tmp.path().join("sessions"),
+        tmp.path().join("rules"),
+    );
+    let down_items = || async {
+        db.list_waiting_items()
+            .await
+            .into_iter()
+            .filter(|i| i.is_own_item() && i.options.is_empty())
+            .count()
+    };
+
+    host.tick().await;
+    assert!(db
+        .board_orchestrator_here()
+        .await
+        .unwrap()
+        .unwrap()
+        .is_live());
+    db.end_board_orchestrator_session(true).await.unwrap();
+    host.tick().await;
+    assert!(db
+        .board_orchestrator_here()
+        .await
+        .unwrap()
+        .unwrap()
+        .is_live());
+    db.end_board_orchestrator_session(true).await.unwrap();
+    host.tick().await;
+    host.tick().await;
+
+    assert!(!db
+        .board_orchestrator_here()
+        .await
+        .unwrap()
+        .unwrap()
+        .is_live());
+    assert_eq!(down_items().await, 1);
+}
+
+/// `board-layout.allium`, "Inbox": the board reads each item's newest
+/// pass-on reason from the board orchestrator's log.
+#[tokio::test]
+async fn the_board_reads_the_pass_on_reason_from_the_log() {
+    use crate::store::BoardReads;
+    use crate::sync::session::HostStore;
+    let db = crate::runtime::tests::test_db().await;
+    let epic = db.create_epic("E", "", None).await.unwrap();
+    db.switch_orchestrator_on(epic.id, None, None)
+        .await
+        .unwrap();
+    let host = db.host_id().to_string();
+    db.ensure_orchestrator(epic.id, &host).await.unwrap();
+    db.ensure_board_orchestrator().await.unwrap();
+    db.start_board_orchestrator_session(false).await.unwrap();
+    let name = db.list_orchestrators().await.remove(0).name;
+    let options = [
+        crate::models::ItemOption {
+            label: "a".into(),
+            leads_to: "x".into(),
+            recommended: true,
+        },
+        crate::models::ItemOption {
+            label: "b".into(),
+            leads_to: "y".into(),
+            recommended: false,
+        },
+    ];
+    let id = db
+        .raise_waiting_item(&name, None, "drop it?", "tried", &options)
+        .await
+        .unwrap();
+
+    db.pass_on_waiting_item(id, "no rule covers it")
+        .await
+        .unwrap();
+
+    let board = db.orchestration_board().await;
+    assert_eq!(
+        board.passed_on.get(&id).map(String::as_str),
+        Some("no rule covers it")
+    );
+}

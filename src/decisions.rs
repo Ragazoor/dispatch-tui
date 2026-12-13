@@ -250,6 +250,9 @@ pub(crate) fn answer_lines(
                 Span::styled(
                     match &answer.by_board {
                         Some(rule) => format!("Answered by the board orchestrator under {rule}: "),
+                        None if answer.in_board_chat => {
+                            "Answered by you in the board orchestrator's chat: ".to_string()
+                        }
                         None => "Answered: ".to_string(),
                     },
                     muted,

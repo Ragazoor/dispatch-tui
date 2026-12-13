@@ -231,6 +231,7 @@ mod tests {
             option: Some(2),
             text: Some("after lunch".into()),
             by_board: None,
+            in_board_chat: false,
         });
         section.adopt(vec![item(2, "epic", &[]), answered]);
 

@@ -151,6 +151,7 @@ impl EpicPaneItem {
                 text: a.text.clone(),
                 by_board: (a.by == super::AnsweredBy::BoardOrchestrator)
                     .then(|| a.rule.clone().unwrap_or_default()),
+                in_board_chat: a.by == super::AnsweredBy::OperatorInBoardChat,
             }),
             passed_on: None,
         }
@@ -166,6 +167,9 @@ pub struct EpicPaneItemAnswer {
     /// The rule cited, when the board orchestrator gave the answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_board: Option<String>,
+    /// The operator gave the answer in the board orchestrator's chat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_board_chat: bool,
 }
 
 /// The operator's answer to an item, from the Decisions view or the inbox.

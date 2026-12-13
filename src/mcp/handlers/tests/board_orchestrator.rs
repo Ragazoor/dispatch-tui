@@ -716,3 +716,31 @@ async fn an_epic_orchestrator_does_not_propose_to_board_md() {
         error_message(&resp)
     );
 }
+
+/// `BoardOrchestratorRecordsADialogAnswer`, `BoardOrchestratorAnswersAnItem`:
+/// it never answers its own items, by a rule or from its chat.
+#[tokio::test]
+async fn the_board_orchestrator_does_not_answer_its_own_item() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let own = state
+        .db
+        .raise_board_orchestrator_item("limit full", "the limit is 4", &two_options())
+        .await
+        .unwrap();
+
+    for args in [
+        json!({"waiting_item_id": own, "option": 1, "rule_cited": "board.md:1 \"x\""}),
+        json!({"waiting_item_id": own, "option": 1, "in_dialog": true}),
+    ] {
+        let resp = tool_as(
+            &state,
+            "waiting-item_answer",
+            args.clone(),
+            CallerIdentity::BoardOrchestrator(name.clone()),
+        )
+        .await;
+        assert!(is_error(&resp), "{args} was taken");
+    }
+    assert!(item(&state, own).await.answer.is_none());
+}

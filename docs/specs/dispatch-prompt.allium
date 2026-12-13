@@ -1872,7 +1872,11 @@ surface BoardOrchestratorSessionPrompt {
         --     wait for them with AskUserQuestion, up to 4 a call, and records
         --     each answer with waiting-item_answer and in_dialog true; its own
         --     items, rule proposals among them, are never asked there, as the
-        --     operator answers them on the board; a wake, this prompt and a
+        --     operator answers them on the board; an epic orchestrator's rule
+        --     proposal (an item with a "Write it" option) it neither answers
+        --     nor asks in the dialog, but passes on, since only the operator's
+        --     answer on the board lets the write through
+        --     (orchestrator-rules.allium: WriteNeedsTheOperatorsAnswer); a wake, this prompt and a
         --     message from another session do not mean the operator is here;
         --   learning (B7, B27): a change to general.md or board.md is
         --     proposed with orchestrator-rule_propose, from a pattern in the

@@ -559,3 +559,22 @@ fn a_passed_on_item_shows_its_reason() {
         "{s}"
     );
 }
+
+/// "Inbox": an answer recorded from the board orchestrator's chat stays in
+/// its epic's group and says where it was given.
+#[test]
+fn a_dialog_answer_says_it_came_from_the_chat() {
+    let mut chat = answered(item(1, Some(10), 1));
+    if let Some(a) = chat.answer.as_mut() {
+        a.by = crate::models::AnsweredBy::OperatorInBoardChat;
+    }
+    let mut app = inbox_app(vec![chat]);
+
+    let s = screen(&mut app, 140, 14);
+
+    assert!(
+        s.contains("Answered by you in the board orchestrator's chat"),
+        "{s}"
+    );
+    assert!(!s.contains("Answered by the board orchestrator"), "{s}");
+}
