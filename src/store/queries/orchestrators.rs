@@ -359,6 +359,70 @@ impl super::super::OrchestratorStore for Store {
         self.caller.resolve_waiting_item(id).await?.applied()
     }
 
+    async fn answer_waiting_item_as(
+        &self,
+        id: i64,
+        option: Option<u32>,
+        text: Option<&str>,
+        by: crate::models::AnsweredBy,
+        rule: Option<&str>,
+    ) -> Result<()> {
+        if option == Some(0) {
+            anyhow::bail!("waiting item {id} has no option 0: options count from 1");
+        }
+        self.caller
+            .answer_waiting_item(
+                id,
+                option.map_or(0, i64::from),
+                text.unwrap_or_default().to_string(),
+                by.as_str().to_string(),
+                rule.unwrap_or_default().to_string(),
+                self.host.clone(),
+            )
+            .await?
+            .applied()
+    }
+
+    async fn pass_on_waiting_item(&self, id: i64, reason: &str) -> Result<()> {
+        self.caller
+            .pass_on_waiting_item(id, self.host.clone(), reason.to_string())
+            .await?
+            .applied()
+    }
+
+    async fn raise_board_orchestrator_item(
+        &self,
+        about: &str,
+        tried: &str,
+        options: &[crate::models::ItemOption],
+    ) -> Result<i64> {
+        let ids = self
+            .caller
+            .raise_board_orchestrator_item(
+                self.host.clone(),
+                about.to_string(),
+                tried.to_string(),
+                options.to_vec(),
+            )
+            .await?
+            .into_result()?;
+        one_id(&ids, "waiting item")
+    }
+
+    async fn board_orchestrator_resolve_item(&self, id: i64) -> Result<()> {
+        self.caller
+            .board_orchestrator_resolve_item(id, self.host.clone())
+            .await?
+            .applied()
+    }
+
+    async fn triage_wait_ran_out(&self, id: i64) -> Result<()> {
+        self.caller
+            .triage_wait_ran_out(id, self.host.clone())
+            .await?
+            .applied()
+    }
+
     async fn write_epic_note(&self, name: &str, text: &str) -> Result<i64> {
         let ids = self
             .caller

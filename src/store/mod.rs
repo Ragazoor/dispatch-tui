@@ -972,6 +972,31 @@ pub trait OrchestratorStore: Send + Sync {
     ) -> Result<()>;
     /// `WaitingItemResolved`.
     async fn resolve_waiting_item(&self, id: i64) -> Result<()>;
+    /// `OperatorAnswersAWaitingItem` by `by` for this machine: the board
+    /// orchestrator's answer with its `rule`, or the operator's answer in its
+    /// dialog (`board-orchestrator.allium: BoardOrchestratorAnswersAnItem`,
+    /// `BoardOrchestratorRecordsADialogAnswer`).
+    async fn answer_waiting_item_as(
+        &self,
+        id: i64,
+        option: Option<u32>,
+        text: Option<&str>,
+        by: crate::models::AnsweredBy,
+        rule: Option<&str>,
+    ) -> Result<()>;
+    /// `BoardOrchestratorPassesOn` on this machine.
+    async fn pass_on_waiting_item(&self, id: i64, reason: &str) -> Result<()>;
+    /// `BoardOrchestratorRaisesItsOwnItem` on this machine: the new item's id.
+    async fn raise_board_orchestrator_item(
+        &self,
+        about: &str,
+        tried: &str,
+        options: &[crate::models::ItemOption],
+    ) -> Result<i64>;
+    /// `BoardOrchestratorResolvesItsOwnItem` on this machine.
+    async fn board_orchestrator_resolve_item(&self, id: i64) -> Result<()>;
+    /// `TriageWaitRunsOut` on this machine.
+    async fn triage_wait_ran_out(&self, id: i64) -> Result<()>;
     /// `WriteEpicNote`, for orchestrator `name`: the new note's id.
     async fn write_epic_note(&self, name: &str, text: &str) -> Result<i64>;
     /// `ChangeEpicNote`, for orchestrator `name`.

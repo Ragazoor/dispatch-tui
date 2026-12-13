@@ -701,7 +701,8 @@ or pass-on, so you decide by the files as they are now, not by memory, and cite 
     async write "orchestrator-rule_propose" => orchestrator_memory::handle_rule_propose,
         "Propose a change to the operator's rules for orchestrators after they corrected you: it \
 raises a waiting item for the operator whose Write it option shows the file and the exact change. \
-Only an epic's orchestrator calls it. Without replaces the lines are added; with replaces that \
+An epic's orchestrator or the board orchestrator calls it; the board orchestrator changes \
+general.md and board.md only. Without replaces the lines are added; with replaces that \
 exact text, which must occur once in the file, becomes the lines, and empty lines remove it. A \
 change that would not apply is refused now. Write it with orchestrator-rule_write once the \
 operator picks Write it on the board.",
@@ -710,7 +711,7 @@ operator picks Write it on the board.",
             "properties": {
                 "correction": {"type": "string", "description": "What the operator said, in their words"},
                 "reason": {"type": "string", "description": "Why this change follows from it, citing the rule it touches as <file>:<line> with its text quoted"},
-                "file": {"type": "string", "enum": ["general", "epic", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators) or repo (one repository, named by github_path)"},
+                "file": {"type": "string", "enum": ["general", "epic", "board", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators), board (the board orchestrator; its own and general are the only files it changes) or repo (one repository, named by github_path)"},
                 "github_path": {"type": "string", "description": "For file repo only, and required there: the repository's owner/repo, one a task of your epic uses"},
                 "lines": {"type": "string", "description": "The exact new lines; empty only with replaces, to remove that text"},
                 "replaces": {"type": "string", "description": "The exact text of the file to change, quoted as orchestrator-rules_read shows it without line numbers; leave it out to add"}
@@ -720,7 +721,7 @@ operator picks Write it on the board.",
 
     async write "orchestrator-rule_write" => orchestrator_memory::handle_rule_write,
         "Write a rule change into the operator's rules folder for orchestrators once they approved \
-it. Only an epic's orchestrator calls it, naming the waiting item orchestrator-rule_propose raised \
+it. The orchestrator that proposed it calls it, naming the waiting item orchestrator-rule_propose raised \
 and passing the same file, github_path, lines and replaces; it is refused unless the operator \
 picked Write it on that item and the change is the one it shows. The write resolves the item: one \
 answer allows one write. The reply names the file written.",
@@ -728,7 +729,7 @@ answer allows one write. The reply names the file written.",
             "type": "object",
             "properties": {
                 "waiting_item_id": {"type": "integer", "description": "The waiting item orchestrator-rule_propose raised for this change"},
-                "file": {"type": "string", "enum": ["general", "epic", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators) or repo (one repository, named by github_path)"},
+                "file": {"type": "string", "enum": ["general", "epic", "board", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators), board (the board orchestrator; its own and general are the only files it changes) or repo (one repository, named by github_path)"},
                 "github_path": {"type": "string", "description": "For file repo only, and required there: the repository's owner/repo, one a task of your epic uses"},
                 "lines": {"type": "string", "description": "The lines as proposed; empty only with replaces, to remove that text"},
                 "replaces": {"type": "string", "description": "The replaced text as proposed; leave it out when the proposal added lines"}
@@ -818,8 +819,9 @@ decide from the item alone, without reading the agents' messages or the spec.",
 
     async write "waiting-item_answer" => orchestrator_memory::handle_item_answer,
         "Answer an item that waits for the operator: pick one of its options by number, type an \
-answer, or both. Only the operator's own session answers; an orchestrator or a task agent is \
-refused, since items wait for the operator. An answer is final; the item \
+answer, or both. The operator's own session answers. The board orchestrator answers an item of \
+an epic too: by a rule, citing it in rule_cited, or by recording what the operator answered in its \
+chat, with in_dialog true. An epic orchestrator or a task agent is refused. An answer is final; the item \
 stays open until its orchestrator has acted on the answer and resolved it. An item that is \
 resolved or already answered is refused and nothing changes. The items and their options are on \
 the epic's read.",
@@ -828,15 +830,58 @@ the epic's read.",
             "properties": {
                 "waiting_item_id": {"type": "integer", "description": "The item to answer"},
                 "option": {"type": "integer", "description": "The chosen option's number, from 1, as the epic's read numbers them"},
-                "text": {"type": "string", "description": "An answer in the operator's own words, alone or beside the option"}
+                "text": {"type": "string", "description": "An answer in the operator's own words, alone or beside the option"},
+                "rule_cited": {"type": "string", "description": "Board orchestrator only: the rule the answer follows, as <file>:<line> with its text quoted"},
+                "in_dialog": {"type": "boolean", "description": "Board orchestrator only: true when this records the operator's answer given in its chat; never on its own items"}
             },
             "required": ["waiting_item_id"]
         };
 
+    async write "waiting-item_pass" => board_orchestrator::handle_pass,
+        "Pass an item of an epic on to the operator, with the reason you do not answer it. Only the \
+board orchestrator calls it. The item then waits for the operator's answer on the board, and the \
+operator is notified unless the item notified them already. An answered item, one already passed \
+on and your own items are refused.",
+        {
+            "type": "object",
+            "properties": {
+                "waiting_item_id": {"type": "integer", "description": "The item to pass on"},
+                "reason": {"type": "string", "description": "Why you pass it on rather than answer it, for the operator to read"}
+            },
+            "required": ["waiting_item_id", "reason"]
+        };
+
+    async write "board-orchestrator-item_create" => board_orchestrator::handle_item_create,
+        "Raise an item of your own for the operator: a question or problem of the board as a whole, \
+not of one epic. Only the board orchestrator calls it. It notifies the operator at once, and they \
+answer it on the board; you never answer your own items. Act on the answer, then resolve the item \
+with waiting-item_resolve. Write it so the operator can decide from the item alone.",
+        {
+            "type": "object",
+            "properties": {
+                "about": {"type": "string", "description": "The question or the problem in one plain line"},
+                "tried": {"type": "string", "description": "Why it came up, what you already did about it, and what the answer blocks"},
+                "options": {
+                    "type": "array",
+                    "description": "2 to 4 choices, exactly one recommended. The operator may always type an answer of their own instead.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string", "description": "What the operator would decide, in a few words"},
+                            "leads_to": {"type": "string", "description": "What follows from it; for the recommended one, also why you recommend it"},
+                            "recommended": {"type": "boolean", "description": "True for your pick, on exactly one option"}
+                        },
+                        "required": ["label", "leads_to", "recommended"]
+                    }
+                }
+            },
+            "required": ["about", "tried", "options"]
+        };
+
     async idempotent "waiting-item_resolve" => orchestrator_memory::handle_item_resolve,
         "Resolve an item that waits for the operator, once the operator has answered it or it no \
-longer applies. Any caller may resolve one: the operator's own session, or the orchestrator \
-when the operator has answered. Resolving an item that is already resolved is refused and changes \
+longer applies. The operator's own session or the orchestrator may resolve one when the operator \
+has answered. The board orchestrator resolves only its own items, once they are answered. Resolving an item that is already resolved is refused and changes \
 nothing. The open items are on the epic's read.",
         {
             "type": "object",
@@ -1378,7 +1423,15 @@ fn negotiate_initialize(id: Option<Value>, params: Option<Value>) -> JsonRpcResp
 /// The writes a board orchestrator caller may make besides the tools that
 /// only read (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`). Each
 /// build step of `board-orchestrator.allium` adds its own.
-pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &["board-orchestrator_open"];
+pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
+    "board-orchestrator_open",
+    "waiting-item_answer",
+    "waiting-item_pass",
+    "board-orchestrator-item_create",
+    "waiting-item_resolve",
+    "orchestrator-rule_propose",
+    "orchestrator-rule_write",
+];
 
 /// Whether a board orchestrator caller may call `tool_name`.
 pub(super) fn board_orchestrator_may_call(tool_name: &str) -> bool {

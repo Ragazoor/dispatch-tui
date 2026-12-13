@@ -250,3 +250,103 @@ pub(super) async fn handle_open(
         Err(e) => service_err_to_response(id, e.into()),
     }
 }
+
+/// The refusal of the board orchestrator's tools to any other caller.
+fn board_orchestrator_only(id: Option<Value>, tool: &str) -> JsonRpcResponse {
+    JsonRpcResponse::err(
+        id,
+        super::types::INVALID_PARAMS,
+        format!("only the board orchestrator calls {tool}"),
+    )
+}
+
+fn write_err(id: Option<Value>, e: anyhow::Error) -> JsonRpcResponse {
+    service_err_to_response(id, e.into())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PassArgs {
+    #[serde(deserialize_with = "super::types::deserialize_flexible_i64")]
+    waiting_item_id: i64,
+    reason: String,
+}
+
+/// `mcp-task-tools.allium: BoardOrchestratorItemWritesViaMcp`: waiting-item_pass.
+pub(super) async fn handle_pass(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let a = match parse_args::<PassArgs>(&id, args) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    if !matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        return board_orchestrator_only(id, "waiting-item_pass");
+    }
+    let item = a.waiting_item_id;
+    let before = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item);
+    if let Err(e) = state.db.pass_on_waiting_item(item, &a.reason).await {
+        return write_err(id, e);
+    }
+    let epic = before.as_ref().and_then(|i| i.epic_id);
+    if let Some(epic) = epic {
+        state.notify_epic_changed(epic);
+    }
+    let notified = if before.is_some_and(|i| i.notified_at.is_some()) {
+        "The operator was notified of it already."
+    } else {
+        "The operator is notified now."
+    };
+    text(
+        id,
+        format!(
+            "Passed waiting item #{item} on: it now waits for the operator's answer on the board. {notified}"
+        ),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OwnItemArgs {
+    about: String,
+    tried: String,
+    options: Vec<crate::models::ItemOption>,
+}
+
+/// `mcp-task-tools.allium: BoardOrchestratorItemWritesViaMcp`:
+/// board-orchestrator-item_create.
+pub(super) async fn handle_item_create(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let a = match parse_args::<OwnItemArgs>(&id, args) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    if !matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        return board_orchestrator_only(id, "board-orchestrator-item_create");
+    }
+    match state
+        .db
+        .raise_board_orchestrator_item(&a.about, &a.tried, &a.options)
+        .await
+    {
+        Ok(item) => text(
+            id,
+            format!(
+                "Raised your own waiting item #{item}; the operator is notified and answers it on the board. Act on the answer, then resolve it with waiting-item_resolve(waiting_item_id={item})."
+            ),
+        ),
+        Err(e) => write_err(id, e),
+    }
+}

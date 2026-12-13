@@ -47,11 +47,12 @@ pub fn subtree_github_paths(
         .collect()
 }
 
-/// A file of the folder an epic orchestrator may write.
+/// A file of the folder an orchestrator may write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RulesFile {
     General,
     Epic,
+    Board,
     Repo(RepoFile),
 }
 
@@ -74,6 +75,7 @@ impl RulesFile {
         match self {
             RulesFile::General => GENERAL_FILE,
             RulesFile::Epic => EPIC_FILE,
+            RulesFile::Board => BOARD_FILE,
             RulesFile::Repo(RepoFile(rel)) => rel,
         }
     }

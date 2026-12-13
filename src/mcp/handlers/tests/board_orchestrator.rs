@@ -357,3 +357,362 @@ async fn the_read_lists_the_candidates() {
         "{t}"
     );
 }
+
+/// An orchestrated epic with its orchestrator and this machine's board
+/// orchestrator: (board orchestrator's name, an item the epic raised).
+async fn an_item_of_an_epic(state: &Arc<McpState>) -> (String, i64) {
+    let name = board_orchestrator(state).await;
+    let epic = state
+        .db_write()
+        .create_epic("Payments", "", None)
+        .await
+        .unwrap()
+        .id;
+    state
+        .db_write()
+        .switch_orchestrator_on(epic, None, None)
+        .await
+        .unwrap();
+    let host = state.db.host_id().to_string();
+    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    let orchestrator = state.db.list_orchestrators().await.remove(0).name;
+    let item = state
+        .db
+        .raise_waiting_item(
+            &orchestrator,
+            None,
+            "may I drop the column?",
+            "read it",
+            &two_options(),
+        )
+        .await
+        .unwrap();
+    (name, item)
+}
+
+fn two_options() -> Vec<crate::models::ItemOption> {
+    vec![
+        crate::models::ItemOption {
+            label: "yes".into(),
+            leads_to: "it goes ahead".into(),
+            recommended: true,
+        },
+        crate::models::ItemOption {
+            label: "no".into(),
+            leads_to: "it stops".into(),
+            recommended: false,
+        },
+    ]
+}
+
+async fn item(state: &Arc<McpState>, id: i64) -> crate::models::WaitingItem {
+    state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == id)
+        .expect("the item")
+}
+
+/// `AnswerWaitingItemViaMcp`: the board orchestrator's answer under a rule.
+#[tokio::test]
+async fn the_board_orchestrator_answers_by_a_rule() {
+    let state = test_state().await;
+    let (name, id) = an_item_of_an_epic(&state).await;
+
+    let t = text_of(
+        &tool_as(
+            &state,
+            "waiting-item_answer",
+            json!({"waiting_item_id": id, "option": 1, "rule_cited": "board.md:3 \"say yes\""}),
+            CallerIdentity::BoardOrchestrator(name),
+        )
+        .await,
+    );
+
+    assert!(t.contains("under board.md:3"), "{t}");
+    let answer = item(&state, id).await.answer.expect("answered");
+    assert_eq!(answer.by, crate::models::AnsweredBy::BoardOrchestrator);
+    assert_eq!(answer.rule.as_deref(), Some("board.md:3 \"say yes\""));
+}
+
+/// `AnswerWaitingItemViaMcp`: the operator's answer given in its chat.
+#[tokio::test]
+async fn the_board_orchestrator_records_a_dialog_answer() {
+    let state = test_state().await;
+    let (name, id) = an_item_of_an_epic(&state).await;
+
+    text_of(
+        &tool_as(
+            &state,
+            "waiting-item_answer",
+            json!({"waiting_item_id": id, "option": 2, "in_dialog": true}),
+            CallerIdentity::BoardOrchestrator(name),
+        )
+        .await,
+    );
+
+    let answer = item(&state, id).await.answer.expect("answered");
+    assert_eq!(answer.by, crate::models::AnsweredBy::OperatorInBoardChat);
+    assert_eq!(answer.option, Some(2));
+}
+
+#[tokio::test]
+async fn an_answer_names_one_way_and_only_the_board_orchestrator_names_one() {
+    let state = test_state().await;
+    let (name, id) = an_item_of_an_epic(&state).await;
+    let board = CallerIdentity::BoardOrchestrator(name);
+    let both = "the board orchestrator answers by a rule (rule_cited) or records the operator's dialog answer (in_dialog true)";
+
+    for args in [
+        json!({"waiting_item_id": id, "option": 1}),
+        json!({"waiting_item_id": id, "option": 1, "rule_cited": "r", "in_dialog": true}),
+        json!({"waiting_item_id": id, "option": 1, "rule_cited": "  "}),
+        json!({"waiting_item_id": id, "option": 1, "in_dialog": false}),
+    ] {
+        let resp = tool_as(&state, "waiting-item_answer", args.clone(), board.clone()).await;
+        assert!(
+            error_message(&resp).contains(both),
+            "{args}: {}",
+            error_message(&resp)
+        );
+    }
+    let resp = tool_as(
+        &state,
+        "waiting-item_answer",
+        json!({"waiting_item_id": id, "option": 1, "in_dialog": true}),
+        CallerIdentity::Session,
+    )
+    .await;
+    assert!(
+        error_message(&resp).contains("rule_cited and in_dialog are the board orchestrator's"),
+        "{}",
+        error_message(&resp)
+    );
+    assert!(item(&state, id).await.answer.is_none());
+}
+
+/// `BoardOrchestratorItemWritesViaMcp`: waiting-item_pass.
+#[tokio::test]
+async fn the_board_orchestrator_passes_an_item_on() {
+    let state = test_state().await;
+    let (name, id) = an_item_of_an_epic(&state).await;
+    let resp = tool_as(
+        &state,
+        "waiting-item_pass",
+        json!({"waiting_item_id": id, "reason": "no rule"}),
+        CallerIdentity::Session,
+    )
+    .await;
+    assert!(
+        error_message(&resp).contains("only the board orchestrator calls waiting-item_pass"),
+        "{}",
+        error_message(&resp)
+    );
+
+    let t = text_of(
+        &tool_as(
+            &state,
+            "waiting-item_pass",
+            json!({"waiting_item_id": id, "reason": "no rule covers dropping a column"}),
+            CallerIdentity::BoardOrchestrator(name.clone()),
+        )
+        .await,
+    );
+
+    assert!(t.contains("now waits for the operator's answer"), "{t}");
+    assert!(item(&state, id).await.notified_at.is_some());
+    let again = tool_as(
+        &state,
+        "waiting-item_pass",
+        json!({"waiting_item_id": id, "reason": "again"}),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+    assert!(
+        error_message(&again).contains("already passed on"),
+        "{}",
+        error_message(&again)
+    );
+}
+
+/// `BoardOrchestratorItemWritesViaMcp` and `ResolveWaitingItemViaMcp`: its
+/// own item, answered by the operator, then resolved by it.
+#[tokio::test]
+async fn the_board_orchestrator_raises_and_resolves_its_own_item() {
+    let state = test_state().await;
+    let (name, epics) = an_item_of_an_epic(&state).await;
+    let board = CallerIdentity::BoardOrchestrator(name);
+    let options = json!([
+        {"label": "a", "leads_to": "x", "recommended": true},
+        {"label": "b", "leads_to": "y", "recommended": false}
+    ]);
+    let refused = tool_as(
+        &state,
+        "board-orchestrator-item_create",
+        json!({"about": "limit full", "tried": "t", "options": options}),
+        CallerIdentity::Session,
+    )
+    .await;
+    assert!(error_message(&refused)
+        .contains("only the board orchestrator calls board-orchestrator-item_create"));
+
+    text_of(
+        &tool_as(
+            &state,
+            "board-orchestrator-item_create",
+            json!({"about": "limit full", "tried": "the limit is 4", "options": options}),
+            board.clone(),
+        )
+        .await,
+    );
+    let own = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.is_own_item())
+        .expect("its own item");
+    assert!(own.notified_at.is_some());
+    let resolve = |id: i64| {
+        let (state, board) = (state.clone(), board.clone());
+        async move {
+            tool_as(
+                &state,
+                "waiting-item_resolve",
+                json!({"waiting_item_id": id}),
+                board,
+            )
+            .await
+        }
+    };
+    let early = resolve(own.id).await;
+    assert!(
+        error_message(&early).contains("waits for the operator's answer"),
+        "{}",
+        error_message(&early)
+    );
+    state
+        .db
+        .answer_waiting_item(epics, Some(1), None)
+        .await
+        .unwrap();
+    let epics_item = resolve(epics).await;
+    assert!(
+        error_message(&epics_item).contains("its epic orchestrator resolves it"),
+        "{}",
+        error_message(&epics_item)
+    );
+    state
+        .db
+        .answer_waiting_item(own.id, Some(1), None)
+        .await
+        .unwrap();
+
+    text_of(&resolve(own.id).await);
+
+    assert!(!item(&state, own.id).await.is_open());
+}
+
+/// `BoardOrchestratorProposesRuleChange`, `WriteNeedsTheOperatorsAnswer`:
+/// the board orchestrator changes board.md through its own item, once the
+/// operator picked Write it.
+#[tokio::test]
+async fn the_board_orchestrator_proposes_and_writes_a_board_rule() {
+    let mut state = test_state().await;
+    let rules = tempfile::tempdir().unwrap();
+    std::fs::write(rules.path().join("board.md"), "- old\n").unwrap();
+    Arc::get_mut(&mut state)
+        .expect("the fixture's state is not shared yet")
+        .orchestrator_rules = rules.path().to_path_buf();
+    let name = board_orchestrator(&state).await;
+    let board = CallerIdentity::BoardOrchestrator(name);
+    let change = |file: &str| {
+        json!({
+            "correction": "answer rebase questions with rebase",
+            "reason": "board.md has no rule on it",
+            "file": file,
+            "lines": "- rebase"
+        })
+    };
+    let epic_file = tool_as(
+        &state,
+        "orchestrator-rule_propose",
+        change("epic"),
+        board.clone(),
+    )
+    .await;
+    assert!(
+        error_message(&epic_file)
+            .contains("the board orchestrator proposes changes to general.md and board.md only"),
+        "{}",
+        error_message(&epic_file)
+    );
+
+    text_of(
+        &tool_as(
+            &state,
+            "orchestrator-rule_propose",
+            change("board"),
+            board.clone(),
+        )
+        .await,
+    );
+    let own = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.is_own_item())
+        .expect("the proposal");
+    let mut write = change("board");
+    write["waiting_item_id"] = json!(own.id);
+    write.as_object_mut().unwrap().remove("correction");
+    write.as_object_mut().unwrap().remove("reason");
+    let early = tool_as(
+        &state,
+        "orchestrator-rule_write",
+        write.clone(),
+        board.clone(),
+    )
+    .await;
+    assert!(
+        error_message(&early).contains("no answer from the operator yet"),
+        "{}",
+        error_message(&early)
+    );
+    state
+        .db
+        .answer_waiting_item(own.id, Some(1), None)
+        .await
+        .unwrap();
+
+    text_of(&tool_as(&state, "orchestrator-rule_write", write, board).await);
+
+    let written = std::fs::read_to_string(rules.path().join("board.md")).unwrap();
+    assert!(written.contains("- rebase"), "{written}");
+    assert!(!item(&state, own.id).await.is_open());
+}
+
+/// `BoardFileIsNotAnEpicOrchestratorsToChange`.
+#[tokio::test]
+async fn an_epic_orchestrator_does_not_propose_to_board_md() {
+    let state = test_state().await;
+    an_item_of_an_epic(&state).await;
+    let orchestrator = state.db.list_orchestrators().await.remove(0).name;
+
+    let resp = tool_as(
+        &state,
+        "orchestrator-rule_propose",
+        json!({"correction": "c", "reason": "r", "file": "board", "lines": "- x"}),
+        CallerIdentity::Orchestrator(orchestrator),
+    )
+    .await;
+
+    assert!(
+        error_message(&resp).contains("board.md is the board orchestrator's"),
+        "{}",
+        error_message(&resp)
+    );
+}

@@ -336,6 +336,43 @@ struct ItemAnswerArgs {
     option: Option<u32>,
     #[serde(default)]
     text: Option<String>,
+    #[serde(default)]
+    rule_cited: Option<String>,
+    #[serde(default)]
+    in_dialog: Option<bool>,
+}
+
+/// Who an answer through the tool is stored as, and its rule, or the
+/// refusal (`mcp-task-tools.allium: AnswerWaitingItemViaMcp`).
+fn answerer(
+    identity: &CallerIdentity,
+    rule_cited: Option<&str>,
+    in_dialog: Option<bool>,
+) -> Result<(crate::models::AnsweredBy, Option<String>), String> {
+    use crate::models::AnsweredBy;
+    let rule = rule_cited.map(str::trim).filter(|r| !r.is_empty());
+    match identity {
+        CallerIdentity::Session if rule_cited.is_none() && in_dialog.is_none() => {
+            Ok((AnsweredBy::Operator, None))
+        }
+        CallerIdentity::Session => {
+            Err("rule_cited and in_dialog are the board orchestrator's".into())
+        }
+        CallerIdentity::BoardOrchestrator(_) => match (rule, in_dialog.unwrap_or(false)) {
+            (Some(rule), false) => Ok((AnsweredBy::BoardOrchestrator, Some(rule.to_string()))),
+            (None, true) if rule_cited.is_none() => Ok((AnsweredBy::OperatorInBoardChat, None)),
+            _ => Err(
+                "the board orchestrator answers by a rule (rule_cited) or records the operator's \
+                 dialog answer (in_dialog true)"
+                    .into(),
+            ),
+        },
+        _ => Err(
+            "only the operator answers waiting items, on the board or from their own session; \
+             an orchestrator or a task agent does not"
+                .into(),
+        ),
+    }
 }
 
 pub(super) async fn handle_item_answer(
@@ -348,24 +385,57 @@ pub(super) async fn handle_item_answer(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    if !matches!(identity, CallerIdentity::Session) {
-        return JsonRpcResponse::err(
-            id,
-            INVALID_PARAMS,
-            "only the operator answers waiting items, on the board or from their own session; \
-             an orchestrator or a task agent does not"
-                .to_string(),
-        );
-    }
-    match answer_item(state, a.waiting_item_id, a.option, a.text.as_deref()).await {
+    let (by, rule) = match answerer(identity, a.rule_cited.as_deref(), a.in_dialog) {
+        Ok(found) => found,
+        Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why),
+    };
+    let item = a.waiting_item_id;
+    let written = match by {
+        crate::models::AnsweredBy::Operator => {
+            answer_item(state, item, a.option, a.text.as_deref()).await
+        }
+        _ => {
+            let written = state
+                .db
+                .answer_waiting_item_as(item, a.option, a.text.as_deref(), by, rule.as_deref())
+                .await;
+            if written.is_ok() {
+                notify_item_epic(state, item).await;
+            }
+            written
+        }
+    };
+    let stored_as = match (by, rule) {
+        (crate::models::AnsweredBy::BoardOrchestrator, Some(rule)) => {
+            format!(" as the board orchestrator's, under {rule}")
+        }
+        (crate::models::AnsweredBy::OperatorInBoardChat, _) => {
+            " as the operator's, given in your chat".to_string()
+        }
+        _ => String::new(),
+    };
+    match written {
         Ok(()) => text(
-                id,
-                format!(
-                    "Answered waiting item #{}. The item stays open: its orchestrator acts on the answer and resolves it.",
-                    a.waiting_item_id
-                ),
+            id,
+            format!(
+                "Answered waiting item #{item}{stored_as}. The item stays open: its orchestrator acts on the answer and resolves it."
             ),
+        ),
         Err(e) => write_err(id, e),
+    }
+}
+
+/// Refreshes the epic of item `item`, if it has one.
+async fn notify_item_epic(state: &McpState, item: i64) {
+    let epic = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item)
+        .and_then(|i| i.epic_id);
+    if let Some(epic) = epic {
+        state.notify_epic_changed(epic);
     }
 }
 
@@ -378,16 +448,7 @@ pub(super) async fn answer_item(
     text: Option<&str>,
 ) -> anyhow::Result<()> {
     state.db.answer_waiting_item(item, option, text).await?;
-    let epic = state
-        .db
-        .list_waiting_items()
-        .await
-        .into_iter()
-        .find(|i| i.id == item)
-        .and_then(|i| i.epic_id);
-    if let Some(epic) = epic {
-        state.notify_epic_changed(epic);
-    }
+    notify_item_epic(state, item).await;
     Ok(())
 }
 
@@ -401,13 +462,26 @@ struct ResolveArgs {
 pub(super) async fn handle_item_resolve(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let a = match parse_args::<ResolveArgs>(&id, args) {
         Ok(a) => a,
         Err(resp) => return resp,
     };
+    if let CallerIdentity::BoardOrchestrator(_) = identity {
+        return match state
+            .db
+            .board_orchestrator_resolve_item(a.waiting_item_id)
+            .await
+        {
+            Ok(()) => text(
+                id,
+                format!("Resolved waiting item #{}, your own.", a.waiting_item_id),
+            ),
+            Err(e) => write_err(id, e),
+        };
+    }
     let before = state
         .db
         .list_waiting_items()
@@ -853,17 +927,30 @@ pub(super) async fn handle_rules_read(
 enum RuleFileArg {
     General,
     Epic,
+    Board,
     Repo,
 }
 
+/// The refusal of a board orchestrator's change to any other file.
+const BOARD_FILES_ONLY: &str =
+    "the board orchestrator proposes changes to general.md and board.md only";
+
 /// The file a rule change names: refused unless `github_path` goes with
-/// `repo` alone and is a repository a task of `epic`'s subtree uses.
+/// `repo` alone and is a repository a task of `epic`'s subtree uses. A
+/// `None` epic is the board orchestrator's change.
 async fn rule_file(
     state: &McpState,
-    epic: crate::models::EpicId,
+    epic: Option<crate::models::EpicId>,
     file: RuleFileArg,
     github_path: Option<String>,
 ) -> Result<crate::dispatch::RulesFile, String> {
+    let Some(epic) = epic else {
+        return match (file, github_path) {
+            (RuleFileArg::General, None) => Ok(crate::dispatch::RulesFile::General),
+            (RuleFileArg::Board, None) => Ok(crate::dispatch::RulesFile::Board),
+            _ => Err(BOARD_FILES_ONLY.into()),
+        };
+    };
     match (file, github_path) {
         (RuleFileArg::Repo, Some(github_path)) => {
             let repos = subtree_github_paths(state, epic).await;
@@ -889,6 +976,9 @@ async fn rule_file(
         (_, Some(_)) => {
             Err("github_path belongs only to file repo; leave it out for general and epic".into())
         }
+        (RuleFileArg::Board, None) => Err(
+            "board.md is the board orchestrator's: an epic orchestrator does not change it".into(),
+        ),
         (RuleFileArg::General, None) => Ok(crate::dispatch::RulesFile::General),
         (RuleFileArg::Epic, None) => Ok(crate::dispatch::RulesFile::Epic),
     }
@@ -899,7 +989,7 @@ async fn rule_file(
 async fn rule_change(
     state: &McpState,
     id: &Option<Value>,
-    epic: crate::models::EpicId,
+    epic: Option<crate::models::EpicId>,
     file: RuleFileArg,
     github_path: Option<String>,
     lines: &str,
@@ -940,12 +1030,21 @@ pub(super) async fn handle_rule_propose(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_propose");
+    let o = if let CallerIdentity::BoardOrchestrator(_) = identity {
+        None
+    } else {
+        Some(orchestrator_or_refuse!(
+            state,
+            id,
+            identity,
+            "orchestrator-rule_propose"
+        ))
+    };
     let replaces = a.replaces.as_deref();
     let (file, change) = match rule_change(
         state,
         &id,
-        o.epic_id,
+        o.as_ref().map(|o| o.epic_id),
         a.file,
         a.github_path,
         &a.lines,
@@ -976,13 +1075,26 @@ pub(super) async fn handle_rule_propose(
     ];
     let about = format!("Change your rules for orchestrators in {relative}?");
     let tried = format!("You said: {}\n{}", a.correction.trim(), a.reason.trim());
-    match state
-        .db
-        .raise_waiting_item(&o.name, None, &about, &tried, &options)
-        .await
-    {
+    let raised = match &o {
+        Some(o) => {
+            let raised = state
+                .db
+                .raise_waiting_item(&o.name, None, &about, &tried, &options)
+                .await;
+            if raised.is_ok() {
+                state.notify_epic_changed(o.epic_id);
+            }
+            raised
+        }
+        None => {
+            state
+                .db
+                .raise_board_orchestrator_item(&about, &tried, &options)
+                .await
+        }
+    };
+    match raised {
         Ok(item) => {
-            state.notify_epic_changed(o.epic_id);
             text(
                 id,
                 format!(
@@ -1021,13 +1133,22 @@ pub(super) async fn handle_rule_write(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_write");
+    let o = if let CallerIdentity::BoardOrchestrator(_) = identity {
+        None
+    } else {
+        Some(orchestrator_or_refuse!(
+            state,
+            id,
+            identity,
+            "orchestrator-rule_write"
+        ))
+    };
     let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
     let replaces = a.replaces.as_deref();
     let (file, change) = match rule_change(
         state,
         &id,
-        o.epic_id,
+        o.as_ref().map(|o| o.epic_id),
         a.file,
         a.github_path,
         &a.lines,
@@ -1039,15 +1160,23 @@ pub(super) async fn handle_rule_write(
         Err(resp) => return resp,
     };
     let items = state.db.list_waiting_items().await;
-    let item = items
-        .iter()
-        .find(|i| i.id == a.waiting_item_id && i.epic_id == Some(o.epic_id) && i.host == o.host);
+    let item = items.iter().find(|i| {
+        i.id == a.waiting_item_id
+            && match &o {
+                Some(o) => i.epic_id == Some(o.epic_id) && i.host == o.host,
+                None => i.is_own_item(),
+            }
+    });
     if let Err(why) = item
-        .ok_or_else(|| {
-            format!(
+        .ok_or_else(|| match &o {
+            Some(o) => format!(
                 "waiting item {} is not an item of epic {} on {}: name the item orchestrator-rule_propose raised",
                 a.waiting_item_id, o.epic_id.0, o.host
-            )
+            ),
+            None => format!(
+                "waiting item {} is not your own item: name the item orchestrator-rule_propose raised",
+                a.waiting_item_id
+            ),
         })
         .and_then(|item| approved(item, &change))
     {
@@ -1059,7 +1188,16 @@ pub(super) async fn handle_rule_write(
             Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
             Err(why) => return refuse(why.to_string()),
         };
-    if let Err(e) = state.db.resolve_waiting_item(a.waiting_item_id).await {
+    let resolved = match &o {
+        Some(_) => state.db.resolve_waiting_item(a.waiting_item_id).await,
+        None => {
+            state
+                .db
+                .board_orchestrator_resolve_item(a.waiting_item_id)
+                .await
+        }
+    };
+    if let Err(e) = resolved {
         return write_err(
             id,
             e.context(format!(
@@ -1069,7 +1207,9 @@ pub(super) async fn handle_rule_write(
             )),
         );
     }
-    state.notify_epic_changed(o.epic_id);
+    if let Some(o) = &o {
+        state.notify_epic_changed(o.epic_id);
+    }
     text(
         id,
         format!(
@@ -1095,6 +1235,14 @@ fn approved(item: &crate::models::WaitingItem, change: &str) -> Result<(), Strin
             item.id
         ));
     };
+    if answer.by != crate::models::AnsweredBy::Operator {
+        return Err(format!(
+            "waiting item {} was answered by {}, not by the operator on the board: a rule \
+             change needs the operator's own answer there",
+            item.id,
+            answer.by.as_str()
+        ));
+    }
     if answer.text.as_deref().is_some_and(|t| !t.trim().is_empty()) {
         return Err(format!(
             "the operator typed an answer on waiting item {}: read it, and propose the change \

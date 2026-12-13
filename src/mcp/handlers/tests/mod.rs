@@ -1608,6 +1608,14 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("board-orchestrator_read", json!({})),
         ("board-orchestrator-log_search", json!({})),
         ("board-orchestrator_open", json!({})),
+        (
+            "waiting-item_pass",
+            json!({"waiting_item_id": 1, "reason": "r"}),
+        ),
+        (
+            "board-orchestrator-item_create",
+            json!({"about": "a", "tried": "t", "options": []}),
+        ),
     ];
 
     let covered: std::collections::BTreeSet<&str> = payloads.iter().map(|(n, _)| *n).collect();
