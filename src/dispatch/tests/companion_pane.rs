@@ -252,6 +252,49 @@ fn toggle_splits_the_epic_pane_in_an_orchestrators_window() {
     );
 }
 
+/// epic-pane.allium: ShowBoardPane. The board orchestrator's window gets
+/// its side pane on the toggle, running the board's pane with no id and
+/// marked like a task's.
+#[test]
+fn toggle_splits_the_board_pane_in_the_board_orchestrators_window() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"%1 \t\tboard-orchestrator\n"),
+        MockProcessRunner::ok_with_stdout(b"%2\n"), // split-window
+        MockProcessRunner::ok(),                    // set-option
+    ])
+    .with_windows(&["bo"]);
+
+    toggle_agent_tree_pane(&test_tmux_window("bo"), &mock).unwrap();
+
+    let calls = mock.recorded_calls();
+    let split = &calls[1].1;
+    assert_eq!(split[0], "split-window", "calls: {calls:?}");
+    assert_eq!(
+        split.last().map(String::as_str),
+        Some("board-pane"),
+        "calls: {calls:?}"
+    );
+    assert_eq!(
+        calls[2].1[5],
+        tmux::PANE_ROLE_AGENT_TREE,
+        "calls: {calls:?}"
+    );
+}
+
+/// epic-pane.allium: HideBoardPane.
+#[test]
+fn toggle_hides_the_board_pane_in_the_board_orchestrators_window() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"%1 \t\tboard-orchestrator\n%2 agent_tree\t\t\n"),
+        MockProcessRunner::ok(), // kill-pane
+    ])
+    .with_windows(&["bo"]);
+
+    toggle_agent_tree_pane(&test_tmux_window("bo"), &mock).unwrap();
+
+    assert_eq!(mock.recorded_calls()[1].1, vec!["kill-pane", "-t", "%2"]);
+}
+
 /// epic-pane.allium: HideEpicPane.
 #[test]
 fn toggle_hides_the_epic_pane_in_an_orchestrators_window() {

@@ -402,7 +402,8 @@ rule StartBoardOrchestratorSession {
         -- directory in no repository, it carries its own caller identity
         -- (BoardOrchestratorIdentity) and its name as its session name, and
         -- a launch that cannot give it that identity fails before a window
-        -- opens. The window gets its side pane (BoardOrchestratorPane).
+        -- opens. The window gets its side pane (epic-pane.allium:
+        -- SplitBoardPaneOnLaunch, BoardOrchestratorWindowOpened there).
         --
         -- resumed (B30): the conversation Claude Code keeps for its
         -- directory is continued, except after a death that came before the
@@ -1087,27 +1088,9 @@ surface InboxLens {
         -- B, the same key as on the rest of the board.
 }
 
--- Its window's side pane (B15).
-surface BoardOrchestratorPane {
-    facing _: core/Operator
-
-    context host: core/Host
-
-    exposes:
-        live_here(host)
-        inbox(host)
-
-    @guarantee AgentsAndDecisionsOnly
-        -- The side pane an epic orchestrator's window has
-        -- (epic-pane.allium), with two views. Agents: the epic orchestrators
-        -- of this machine, no task agents, each row its name, epic, state
-        -- and waiting count, the free slots shown at the top. Decisions: the
-        -- inbox's items, with the inbox's groups and keys. There is no Epic
-        -- view.
-
-    @guarantee NoCard
-        -- It has no card in the orchestrators view and none anywhere else.
-}
+-- Its window's side pane (B15) is epic-pane.allium's BoardPane (E10-E13):
+-- Agents and Decisions views only. The board orchestrator has no card in
+-- the orchestrators view and none anywhere else.
 
 -- The MCP side (B16). Every board action has a tool.
 surface BoardOrchestratorMcpTools {
@@ -1157,6 +1140,3 @@ surface BoardOrchestratorMcpTools {
 -- Each of these is true once its build step lands, and moves to its owner
 -- then:
 --   - mcp-task-tools.allium: waiting-item_search takes a machine scope.
---   - epic-pane.allium: the board orchestrator's pane, Agents and Decisions
---     views only; the Decisions view shows answered_by and answer_rule,
---     and its count is waits_on_operator.

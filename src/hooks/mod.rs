@@ -376,6 +376,18 @@ pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::Ep
     .await
 }
 
+/// Ask the running board on `port` for its board orchestrator's pane's
+/// [`wire::BoardPaneView`] (epic-pane.allium: BoardBoardPaneView). Every
+/// failure is an `Err` naming the address tried, never an empty view.
+pub async fn fetch_board_pane_view(port: u16) -> Result<wire::BoardPaneView> {
+    ask_board(
+        port,
+        wire::BOARD_PANE_VIEW_PATH,
+        &wire::BoardPaneViewRequest {},
+    )
+    .await
+}
+
 /// One companion-pane call to the board on `port`, bounded by
 /// [`DELIVERY_TIMEOUT`]. Every failure names the address tried.
 async fn ask_board<Req, Resp>(port: u16, path: &str, request: &Req) -> Result<Resp>

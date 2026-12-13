@@ -86,14 +86,132 @@ pub fn down_here(
         .count()
 }
 
+/// One row of the board orchestrator's pane's Agents view
+/// (`epic-pane.allium: BoardPaneRow`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardPaneRow<'a> {
+    pub orchestrator: &'a super::Orchestrator,
+    pub epic_title: String,
+    pub state: &'static str,
+    pub waiting: usize,
+}
+
+/// `epic-pane.allium: RowsAreThisMachinesSlotHolders`: `host`'s
+/// orchestrators that hold a slot (working, idle or down), by their epic's
+/// title, then its id, each with the items of its epic that wait on the
+/// operator (E12).
+pub fn board_pane_rows<'a>(
+    board: &'a OrchestrationBoard,
+    epics: &[Epic],
+    tasks: &[Task],
+    host: &str,
+    hidden_here: &dyn Fn(EpicId) -> bool,
+    waiting: &[&WaitingItem],
+) -> Vec<BoardPaneRow<'a>> {
+    let mut rows: Vec<BoardPaneRow<'a>> = board
+        .orchestrators
+        .iter()
+        .filter(|o| o.host == host)
+        .filter_map(|o| {
+            let epic = epics.iter().find(|e| e.id == o.epic_id)?;
+            let subtree = subtree_tasks(o.epic_id, epics, tasks);
+            let state = orchestrator_state(o, &subtree, &board.open_items, hidden_here(o.epic_id));
+            matches!(state, "working" | "idle" | "down").then(|| BoardPaneRow {
+                orchestrator: o,
+                epic_title: epic.title.clone(),
+                state,
+                waiting: waiting
+                    .iter()
+                    .filter(|i| i.epic_id == Some(o.epic_id))
+                    .count(),
+            })
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        (&a.epic_title, a.orchestrator.epic_id).cmp(&(&b.epic_title, b.orchestrator.epic_id))
+    });
+    rows
+}
+
 /// Which part of the inbox a group is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum InboxGroupKind {
     /// The board orchestrator's own items.
     Own,
     Epic(EpicId),
     /// The items the board orchestrator answered by a rule.
     AnsweredByBoard,
+}
+
+/// The header line the inbox draws above a group (`board-layout.allium`,
+/// "Inbox"); `None` for the own items, which have none. `board` is the
+/// board orchestrator's name when there is one.
+pub fn inbox_group_header(
+    kind: InboxGroupKind,
+    epics: &[Epic],
+    board: Option<&str>,
+) -> Option<String> {
+    match kind {
+        InboxGroupKind::Own => None,
+        InboxGroupKind::Epic(epic) => Some(
+            epics
+                .iter()
+                .find(|e| e.id == epic)
+                .map_or_else(|| format!("epic #{}", epic.0), |e| e.title.clone()),
+        ),
+        InboxGroupKind::AnsweredByBoard => Some(format!(
+            "Answered by {}",
+            board.unwrap_or("the board orchestrator")
+        )),
+    }
+}
+
+/// The inbox group an item of the board orchestrator's pane is in: its
+/// kind, which tells one group from the next, and the header drawn above it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct InboxGroupLabel {
+    pub kind: InboxGroupKind,
+    pub header: Option<String>,
+}
+
+/// The newest pass-on reason of each item, read from the board
+/// orchestrator's log (`board-orchestrator.allium`, B7).
+pub fn pass_on_reasons(
+    log: impl IntoIterator<Item = super::BoardLogEntry>,
+) -> std::collections::BTreeMap<i64, String> {
+    let mut pass_ons: Vec<_> = log
+        .into_iter()
+        .filter(|e| e.kind == super::BoardLogKind::PassedOn)
+        .collect();
+    pass_ons.sort_by_key(|e| e.id);
+    pass_ons
+        .into_iter()
+        .filter_map(|e| Some((e.item_id?, e.text)))
+        .collect()
+}
+
+/// The inbox's items in its order, each with the group it is in and the
+/// reason the board orchestrator passed it on, if it did.
+pub fn inbox_items(
+    open_items: &[WaitingItem],
+    host: &str,
+    tasks: &[Task],
+    passed_on: &std::collections::BTreeMap<i64, String>,
+) -> Vec<(super::EpicPaneItem, InboxGroupKind)> {
+    inbox_groups(open_items, host)
+        .into_iter()
+        .flat_map(|group| {
+            group.items.into_iter().map(move |item| {
+                let pane_item = super::EpicPaneItem {
+                    passed_on: passed_on.get(&item.id).cloned(),
+                    ..super::EpicPaneItem::from_waiting_item(item, tasks)
+                };
+                (pane_item, group.kind)
+            })
+        })
+        .collect()
 }
 
 /// One part of the inbox.
@@ -313,6 +431,101 @@ mod tests {
             session_died: false,
             last_turn_at: None,
         }
+    }
+
+    #[test]
+    fn each_inbox_group_but_the_own_items_has_a_header() {
+        let epics = vec![EpicBuilder::new(1).title("Payments").build()];
+        let header = |kind, board| inbox_group_header(kind, &epics, board);
+        assert_eq!(header(InboxGroupKind::Own, Some("bo")), None);
+        assert_eq!(
+            header(InboxGroupKind::Epic(EpicId(1)), None).as_deref(),
+            Some("Payments")
+        );
+        assert_eq!(
+            header(InboxGroupKind::Epic(EpicId(9)), None).as_deref(),
+            Some("epic #9")
+        );
+        assert_eq!(
+            header(InboxGroupKind::AnsweredByBoard, Some("bo")).as_deref(),
+            Some("Answered by bo")
+        );
+        assert_eq!(
+            header(InboxGroupKind::AnsweredByBoard, None).as_deref(),
+            Some("Answered by the board orchestrator")
+        );
+    }
+
+    /// E11, E12: the slot holders of this machine, working, idle and down,
+    /// by epic title, each with its epic's items that wait on the operator;
+    /// resting, hidden, another machine's and an unheld epic's are left out.
+    #[test]
+    fn the_board_pane_lists_this_machines_slot_holders_with_their_waiting_items() {
+        let titles = ["", "Zeta", "Alpha", "Mid", "Rest", "Hidden"];
+        let epics: Vec<Epic> = (1..=5)
+            .map(|e| EpicBuilder::new(e).title(titles[e as usize]).build())
+            .collect();
+        let running = TaskBuilder::new(1)
+            .epic(Some(1))
+            .status(TaskStatus::Running)
+            .build();
+        let mut running = running;
+        running.tmux_window = Some(crate::models::test_tmux_window("dispatch:t1"));
+        running.host = Some(HERE.into());
+        let open = |id: i64, epic: i64| {
+            TaskBuilder::new(id)
+                .epic(Some(epic))
+                .status(TaskStatus::Backlog)
+                .build()
+        };
+        let tasks = vec![running, open(2, 2), open(3, 3), open(5, 5)];
+        let mut there = orchestrator(3, true);
+        there.id = 30;
+        there.host = "there".into();
+        let mut silent = item(2, Some(1), 0);
+        silent.notified_at = None;
+        let board = OrchestrationBoard {
+            orchestrators: vec![
+                orchestrator(1, true),  // working
+                orchestrator(2, true),  // idle
+                orchestrator(3, false), // down
+                orchestrator(4, false), // resting: no work
+                orchestrator(5, false), // hidden here
+                orchestrator(6, true),  // epic not held
+                there,
+            ],
+            open_items: vec![
+                item(1, Some(1), 0),
+                silent,
+                answered(item(3, Some(1), 0)),
+                item(4, Some(3), 0),
+            ],
+            ..OrchestrationBoard::default()
+        };
+        let hidden = |e: EpicId| e == EpicId(5);
+        let rows: Vec<(i64, String, &str, usize)> = board_pane_rows(
+            &board,
+            &epics,
+            &tasks,
+            HERE,
+            &hidden,
+            &waits_on_operator(&board.open_items, HERE),
+        )
+        .into_iter()
+        .map(|r| (r.orchestrator.epic_id.0, r.epic_title, r.state, r.waiting))
+        .collect();
+        let rows: Vec<(i64, &str, &str, usize)> = rows
+            .iter()
+            .map(|(e, t, s, w)| (*e, t.as_str(), *s, *w))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (2, "Alpha", "idle", 0),
+                (3, "Mid", "down", 1),
+                (1, "Zeta", "working", 1),
+            ]
+        );
     }
 
     /// B18: live and wanted orchestrators take a slot, a switch with no row

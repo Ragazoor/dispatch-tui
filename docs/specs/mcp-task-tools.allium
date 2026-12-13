@@ -39,7 +39,8 @@ use "./board-orchestrator.allium" as bo
 ------------------------------------------------------------
 
 -- The HTTP port the board serves MCP, the hook path, the pane-view path, the
--- pane-resume path and the epic pane's view and answer paths on. A web page can rebind a hostname it controls to
+-- pane-resume path, the epic pane's view and answer paths and the board
+-- orchestrator's pane's view path on. A web page can rebind a hostname it controls to
 -- 127.0.0.1 and then reach this port same-origin, with no CORS preflight to
 -- stop it, and caller identity is a client-supplied header, so the port
 -- itself refuses such a request.

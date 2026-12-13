@@ -103,7 +103,7 @@ These codes never reach a client through `tools/call`: `handle_tools_call` re-wr
 
 ## Loopback only
 
-The agent port rejects (HTTP 403) any request whose `Host` or `Origin` is not `127.0.0.1`, `localhost` or `[::1]`, on `/mcp`, the hook path, the pane-view path, the pane-resume path and an orchestrator's pane's epic-pane view and answer paths. This stops a DNS-rebinding page from calling tools. See `NonLoopbackRequestsAreRefused` in `docs/specs/mcp-task-tools.allium`.
+The agent port rejects (HTTP 403) any request whose `Host` or `Origin` is not `127.0.0.1`, `localhost` or `[::1]`, on `/mcp`, the hook path, the pane-view path, the pane-resume path an orchestrator's pane's epic-pane view and answer paths, and the board orchestrator's pane's board-pane view path. This stops a DNS-rebinding page from calling tools. See `NonLoopbackRequestsAreRefused` in `docs/specs/mcp-task-tools.allium`.
 
 ## Server instructions
 

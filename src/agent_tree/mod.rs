@@ -17,6 +17,7 @@
 //! - [`pane`]: the shell both panes share; their list motion is
 //!   [`crate::list_cursor`].
 
+pub mod board_pane;
 pub mod changes;
 pub mod diff_pane;
 pub mod diff_viewer;

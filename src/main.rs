@@ -197,6 +197,14 @@ enum Commands {
         #[command(flatten)]
         board: dispatch_tui::hooks::BoardAddress,
     },
+    /// Render the side pane in the board orchestrator's window: this
+    /// machine's epic orchestrators and the inbox (see
+    /// docs/specs/epic-pane.allium, BoardPane). Runs as its own process in a
+    /// tmux pane, like `epic-pane`.
+    BoardPane {
+        #[command(flatten)]
+        board: dispatch_tui::hooks::BoardAddress,
+    },
     /// Render the diffs of whatever that task's agent-tree pane currently has
     /// open (see docs/specs/agent-tree.allium's AgentTreeDiffPane surface).
     /// Split beneath the tree by the tree itself; a separate process for the
@@ -393,6 +401,7 @@ fn is_pane_command(command: &Commands) -> bool {
         Commands::AgentTree { .. }
             | Commands::AgentDiff { .. }
             | Commands::EpicPane { .. }
+            | Commands::BoardPane { .. }
             | Commands::ToggleAgentTreePane { .. }
     )
 }
@@ -569,6 +578,11 @@ async fn cmd_epic_pane(data_dir: &std::path::Path, board_port: u16, epic_id: i64
         dispatch_tui::models::EpicId(epic_id),
     )
     .await
+}
+
+async fn cmd_board_pane(data_dir: &std::path::Path, board_port: u16) -> Result<()> {
+    init_renderer_log(data_dir);
+    dispatch_tui::agent_tree::board_pane::run(data_dir, board_port).await
 }
 
 /// The diff pane beneath the tree. Same alternate-screen constraint as
@@ -1163,6 +1177,7 @@ async fn run_async(
         Commands::EpicPane { epic_id, board } => {
             cmd_epic_pane(data_dir, board.port, epic_id).await?
         }
+        Commands::BoardPane { board } => cmd_board_pane(data_dir, board.port).await?,
         Commands::AgentDiff { task_id, board } => {
             cmd_agent_diff(data_dir, board.port, task_id).await?
         }
@@ -1384,6 +1399,8 @@ mod tests {
     fn epic_pane_takes_its_epic_id() {
         let cli = Cli::try_parse_from(["dispatch", "epic-pane", "7"]).unwrap();
         assert!(matches!(cli.command, Commands::EpicPane { epic_id: 7, .. }));
+        let cli = Cli::try_parse_from(["dispatch", "board-pane"]).unwrap();
+        assert!(matches!(cli.command, Commands::BoardPane { .. }));
     }
 
     #[test]

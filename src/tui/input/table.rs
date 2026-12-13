@@ -464,6 +464,7 @@ impl App {
             | N::AgentTreeAgents
             | N::AgentTreeEpic
             | N::AgentTreeDecisions
+            | N::AgentTreeBoard
             | N::AgentTreeAnswer
             | N::AgentDiff
             | N::TmuxGlobal => vec![],

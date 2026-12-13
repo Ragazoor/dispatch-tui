@@ -8,7 +8,8 @@
 --        Epic view, which lists the open work of the orchestrator's epic by
 --        stage, in place of the file tree an orchestrator has no worktree
 --        for; and the Decisions view, where the operator answers the items
---        that wait for them.
+--        that wait for them. The board orchestrator's window gets a pane
+--        of the same kind with two views only (E10-E13).
 -- Includes: When the pane opens and closes (at the session's launch, by the
 --           agent-tree toggle, by its exit key, with the window); the three
 --           views, which one the pane opens on and the key that cycles
@@ -74,9 +75,27 @@
 --     operator, and on the Agents view otherwise. It never changes view on
 --     its own after that: a new item does not pull the operator away from
 --     the view they are on.
+--   - E10, the board orchestrator's window gets the same side pane
+--     (board-orchestrator.allium, B15), with two views: Agents and
+--     Decisions. It has no Epic view: the board orchestrator has no epic.
+--   - E11, its Agents view lists this machine's epic orchestrators, no task
+--     agents: every one that holds a slot under the limit (working, idle or
+--     down), so a down one shows. A row is its name, its epic, its state and
+--     its waiting count, and the free slots stand at the top. A switch with
+--     no orchestrator row yet takes a slot and has no row: the free count
+--     is the status bar segment's, never a count of the rows.
+--   - E12, a row's waiting count is board/waits_on_operator held to the
+--     row's epic: one meaning of "waiting" across the board (B23).
+--   - E13, its Decisions view is the inbox: the inbox's items, groups and
+--     keys, and an answer there is the operator's. It opens on the
+--     Decisions view when an item waits on the operator (waits_on_operator,
+--     so not an item the board orchestrator has yet to pass on), and on the
+--     Agents view otherwise, as E9. Space or Enter on a live row jumps to
+--     that orchestrator's window; on a down row it does nothing.
 
 use "./core.allium" as core
 use "./agent-tree.allium" as tree
+use "./board-orchestrator.allium" as board
 
 ------------------------------------------------------------
 -- Value Types
@@ -776,8 +795,12 @@ surface EpicPaneSurface {
         -- warning colour for an item that waits for the operator and "✓"
         -- for an answered one; the task's agent name, or "epic" for an item
         -- about the epic as a whole; and what the item is about, cut to the
-        -- pane's width. Below a separator it shows the selected item:
+        -- pane's width; an item the board orchestrator answered under a rule
+        -- adds " · " and the rule after it. Below a separator it shows the
+        -- selected item:
         --   what it is about, whole and wrapped;
+        --   "Passed on:" and the reason, when the board orchestrator passed
+        --   it on (board-orchestrator.allium: passed_on);
         --   "Why:" and its tried text, wrapped;
         --   its options, one per line, numbered from 1, each its label and
         --   what it leads to, wrapped, the recommended one marked "★", the
@@ -785,8 +808,11 @@ surface EpicPaneSurface {
         --   "Recommendation:" and its text instead (E7);
         --   "Your answer:" and the draft, with a caret while writing.
         -- An answered item shows its answer in place of the answer line, the
-        -- chosen option and any typed text, and "waiting for the
-        -- orchestrator" (E8); it takes no keys but the cursor's. The bottom
+        -- chosen option and any typed text, after who gave it: "Answered by
+        -- the board orchestrator under <rule>:" for answered_by =
+        -- board_orchestrator, "Answered by you in the board orchestrator's
+        -- chat:" for operator_in_board_chat, else "Answered:"; and "waiting
+        -- for the orchestrator" (E8); it takes no keys but the cursor's. The bottom
         -- line names the keys that act on the selected item: the digits, t,
         -- Enter; while writing, Enter sends and Esc stops writing.
 
@@ -805,4 +831,322 @@ surface EpicPaneSurface {
         -- error_notice shows in the pane's bottom border, which turns red
         -- while it is set, and the next key press clears it, as in a task's
         -- pane (tree/AgentTreeNoticeRedensBorder, tree/ClearAgentTreeErrorNotice).
+}
+
+------------------------------------------------------------
+-- The board orchestrator's pane (E10-E13)
+------------------------------------------------------------
+
+-- One row of its Agents view: an epic orchestrator of this machine that
+-- holds a slot (E11).
+value BoardPaneRow {
+    orchestrator: core/Orchestrator
+    epic: core/Epic
+    -- orch/orchestrator_state: working, idle or down.
+    state: String
+    -- E12: the items of the epic that wait on the operator.
+    waiting: Integer
+}
+
+-- The board's answer to the board orchestrator's pane. Reported as
+-- definition.unused for the reason EpicPaneView is.
+value BoardPaneView {
+    rows: [BoardPaneRow]
+    -- board/slots_taken(host) and config.board_max_orchestrators, as the
+    -- status bar segment shows them.
+    slots_taken: Integer
+    limit: Integer
+    -- The Decisions view's list: board/inbox(host) in the inbox's order,
+    -- each item with the inbox group that holds it.
+    items: [core/WaitingItem]
+    -- board/waits_on_operator(host).count: the view the pane opens on.
+    waiting: Integer
+}
+
+contract BoardBoardPaneView {
+    -- The board's answer for its own machine's board orchestrator pane. A
+    -- board that could not be reached or answered in a form the pane cannot
+    -- read gives no answer: a failed read, never an empty view.
+    board_pane_view: () -> BoardPaneView
+
+    @invariant BoardPaneAskingChangesNothing
+        -- As BoardEpicPaneView's AskingChangesNothing.
+
+    @invariant RowsAreThisMachinesSlotHolders
+        -- rows holds exactly the core/Orchestrators of the board's host whose
+        -- orch/orchestrator_state, read with this machine's hide-list, is
+        -- working, idle or down; an orchestrator of an epic the board does
+        -- not hold is left out. Ordered by the epic's title, then its id.
+
+    @invariant FreeSlotsAreTheSegments
+        -- slots_taken is board/slots_taken(host), the count the status bar
+        -- segment's running/limit reads, and limit is
+        -- config.board_max_orchestrators. The pane shows limit - slots_taken
+        -- free, never below zero.
+
+    @invariant ItemsAreTheInbox
+        -- items holds exactly board/inbox(host), grouped and ordered as the
+        -- inbox lens lists them (board-layout.allium, "Inbox"), each with
+        -- its group. waiting is board/waits_on_operator(host).count.
+
+    -- The operator's answer: BoardEpicPaneView.answer_item, the same write.
+    board_answer_item: (item_id: Integer, option: Integer?, text: String?) -> PaneItemAnswer
+}
+
+-- The pane's two views, in the order the switch key cycles them.
+enum BoardPaneFocus { agents | decisions }
+
+-- Named, not inline: allium check merges two inline status enums with the
+-- same values and then reports EpicPane's statuses as unreachable.
+enum BoardPaneStatus { shown | hidden }
+
+-- The companion pane inside the board orchestrator's tmux window. As
+-- EpicPane, it is no stored record: tmux finds it by the role marker.
+entity BoardPane {
+    window: core/TmuxWindow
+    board_orchestrator: core/BoardOrchestrator
+
+    status: BoardPaneStatus
+    tmux_pane: core/TmuxPane when status = shown
+
+    focus: BoardPaneFocus
+    focus_chosen: Boolean
+    read_once: Boolean
+    -- The Agents view's rows of the last successful read, and its cursor.
+    listed_rows: [BoardPaneRow]
+    selected_row: core/Orchestrator?
+    -- The Decisions view's state, with EpicPane's meaning.
+    listed_items: [core/WaitingItem]
+    selected_item: core/WaitingItem?
+    picked_option: Integer?
+    draft: String
+    writing: Boolean
+    last_listed_at: Timestamp
+    error_notice: String?
+
+    refresh_due: status = shown and last_listed_at + config.epic_pane_refresh_interval <= now
+}
+
+rule SplitBoardPaneOnLaunch {
+    -- The board orchestrator's window gets the pane the moment its session
+    -- opens it (board-orchestrator.allium: StartBoardOrchestratorSession).
+    when: BoardOrchestratorWindowOpened(board_orchestrator)
+
+    requires: board_orchestrator.tmux_window != null
+
+    ensures: BoardPane.created(
+        window: board_orchestrator.tmux_window,
+        board_orchestrator: board_orchestrator,
+        status: shown,
+        tmux_pane: core/TmuxPane.created(),
+        focus: agents,
+        focus_chosen: false,
+        read_once: false,
+        listed_rows: [],
+        selected_row: null,
+        listed_items: [],
+        selected_item: null,
+        picked_option: null,
+        draft: "",
+        writing: false,
+        last_listed_at: now - config.epic_pane_refresh_interval,
+        error_notice: null
+    )
+
+    @guidance
+        -- The split is SplitEpicPaneOnOrchestratorLaunch's: on the left, at
+        -- config.agent_tree_pane_percent, focus kept on the session's pane,
+        -- carrying the agent-tree role marker. It runs `dispatch
+        -- board-pane`, which takes no id: a board has one board
+        -- orchestrator. A split that fails is logged and the session still
+        -- starts; a pane that cannot carry its marker is closed again.
+}
+
+rule HideBoardPane {
+    -- The agent-tree toggle, in the window whose owner tag names the board
+    -- orchestrator, hides a shown pane.
+    when: tree/ToggleAgentTreePane(user)
+
+    let board_pane = BoardPane{window: current_tmux_window()}
+
+    requires: exists board_pane
+    requires: board_pane.status = shown
+
+    ensures: board_pane.status = hidden
+    ensures: board_pane.tmux_pane = null
+
+    @guidance
+        -- As HideEpicPane: the pane is found by its role marker and killed.
+}
+
+rule ShowBoardPane {
+    when: tree/ToggleAgentTreePane(user)
+
+    let board_pane = BoardPane{window: current_tmux_window()}
+
+    requires: exists board_pane
+    requires: board_pane.status = hidden
+
+    ensures: board_pane.status = shown
+    ensures: board_pane.tmux_pane = core/TmuxPane.created()
+    -- A fresh renderer, with fresh view state.
+    ensures: board_pane.focus = agents
+    ensures: board_pane.focus_chosen = false
+    ensures: board_pane.read_once = false
+    ensures: board_pane.listed_rows = []
+    ensures: board_pane.selected_row = null
+    ensures: board_pane.listed_items = []
+    ensures: board_pane.selected_item = null
+    ensures: board_pane.picked_option = null
+    ensures: board_pane.draft = ""
+    ensures: board_pane.writing = false
+    ensures: board_pane.last_listed_at = now - config.epic_pane_refresh_interval
+    ensures: board_pane.error_notice = null
+
+    @guidance
+        -- As ShowEpicPane: a board orchestrator window with no pane (its
+        -- split failed) gets one on the first toggle.
+}
+
+rule ExitBoardPane {
+    -- q or Ctrl-C stops the renderer, and tmux closes the pane with it.
+    when: ExitBoardPaneKeyPressed(user, board_pane)
+
+    requires: board_pane.status = shown
+
+    ensures: board_pane.status = hidden
+    ensures: board_pane.tmux_pane = null
+}
+
+rule BoardPaneLeavesWithItsSession {
+    -- The board orchestrator's own pane went and this pane is the last one
+    -- in the window: it exits, so tmux closes the window and the board reads
+    -- the session as ended (board-orchestrator.allium:
+    -- BoardOrchestratorWindowGone).
+    when: BoardPaneLeftAlone(board_pane)
+
+    requires: board_pane.status = shown
+
+    ensures: board_pane.status = hidden
+    ensures: board_pane.tmux_pane = null
+
+    @guidance
+        -- The check is EpicPaneLeavesWithItsSession's, on its own clock; a
+        -- tmux that cannot answer keeps the pane and says so in its notice,
+        -- as EpicPaneCannotTellItsSession, until tmux answers again.
+}
+
+rule RefreshBoardPane {
+    when: board_pane: BoardPane.refresh_due
+
+    requires: board_pane_read().ok
+
+    let answer = board_pane_read().value
+
+    ensures: board_pane.last_listed_at = now
+    ensures: board_pane.read_once = true
+    ensures: board_pane.listed_rows = answer.rows
+    ensures: board_pane.listed_items = answer.items
+    ensures:
+        if board_pane.error_notice = board_read_failed_reason(): board_pane.error_notice = null
+    -- E13: the first successful read picks the view.
+    ensures:
+        if not board_pane.focus_chosen:
+            board_pane.focus_chosen = true
+            board_pane.focus = if answer.waiting > 0: decisions else: agents
+
+    @guidance
+        -- board_pane_read() is BoardBoardPaneView.board_pane_view, run
+        -- beside the renderer. The cursors follow their row and item as
+        -- RefreshEpicPaneRows's do, and an answer in progress goes as it
+        -- goes there.
+}
+
+rule BoardPaneReadFailureKeepsLastRows {
+    when: board_pane: BoardPane.refresh_due
+
+    requires: not board_pane_read().ok
+
+    ensures: board_pane.last_listed_at = now
+    ensures: board_pane.error_notice = board_read_failed_reason()
+}
+
+rule SwitchBoardPaneView {
+    -- `s` flips between the two views.
+    when: SwitchBoardPaneViewKeyPressed(user, board_pane)
+
+    requires: board_pane.status = shown
+    requires: not board_pane.writing
+
+    ensures: board_pane.focus = if board_pane.focus = agents: decisions else: agents
+    ensures: board_pane.focus_chosen = true
+}
+
+rule JumpFromBoardPane {
+    -- Space or Enter on a live orchestrator's row switches tmux to its
+    -- window. A down row has no window: the key does nothing there.
+    when: BoardRowActivated(user, board_pane, target)
+
+    requires: board_pane.focus = agents
+    requires: target.is_live
+
+    -- observable output; no rule listens
+    ensures: tree/AgentWindowSelected(window: target.tmux_window)
+}
+
+surface BoardPaneSurface {
+    facing user: core/Operator
+
+    context board_pane: BoardPane
+
+    exposes:
+        board_pane.status
+        board_pane.focus
+        board_pane.listed_rows
+        board_pane.selected_row
+        board_pane.listed_items
+        board_pane.selected_item
+        board_pane.picked_option
+        board_pane.draft
+        board_pane.writing
+        board_pane.error_notice
+
+    contracts:
+        demands BoardBoardPaneView
+
+    provides:
+        ExitBoardPaneKeyPressed(user, board_pane)
+        SwitchBoardPaneViewKeyPressed(user, board_pane)
+        BoardRowActivated(user, board_pane, target)
+
+    @guarantee BoardAgentsViewLayout
+        -- The Agents view draws "Orchestrators" in the pane's top border.
+        -- Its first line is the free slots, "N of L slots free", and, while
+        -- the operator has gone over the limit, "0 of L slots free (T
+        -- taken)". Below, one line per row: a marker, "●" for a live
+        -- orchestrator and "✗" in the error colour for a down one; its name;
+        -- its state; "N waiting" in the warning colour when N > 0; and its
+        -- epic's title, cut to the pane's width. Before the first successful
+        -- read it says it is waiting for the board; with no row it says no
+        -- epic orchestrator runs on this machine.
+
+    @guarantee BoardAgentsViewKeys
+        -- The cursor motions of the Epic view (j/k, Up/Down, gg, G, Ctrl-D,
+        -- Ctrl-U) move over the rows (keybindings.allium:
+        -- agent_tree.board); Space and Enter are JumpFromBoardPane.
+
+    @guarantee BoardDecisionsViewIsTheInbox
+        -- The Decisions view is EpicPaneSurface's DecisionsViewLayout over
+        -- the inbox's items, its title naming s's other view
+        -- "orchestrators", with the inbox lens's group lines between
+        -- them: the board orchestrator's own items first, with no header,
+        -- then a header line per epic naming its title, and the inbox's
+        -- later groups as the inbox draws them. Headers are decoration,
+        -- stepped over by the cursor. Its keys and answer rules are the
+        -- Decisions view's (MoveDecisionsCursor through
+        -- AnswerRefusedIsVisible), answered through
+        -- BoardBoardPaneView.board_answer_item, as the operator's answer.
+
+    @guarantee BoardPaneNotice
+        -- As EpicPaneNotice.
 }

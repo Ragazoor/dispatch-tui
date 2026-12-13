@@ -614,6 +614,7 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         | N::AgentTreeEpic
         | N::AgentTreeDecisions
         | N::AgentTreeAnswer
+        | N::AgentTreeBoard
         | N::AgentDiff
         | N::TmuxGlobal => {
             panic!("{} is not received by the board", ns.name())

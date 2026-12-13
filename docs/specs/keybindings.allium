@@ -269,6 +269,7 @@ contract KeybindingDriftGate {
 --   agent_tree_agents            agent_tree.agents            companion pane, Agents section
 --   agent_tree_epic              agent_tree.epic              an orchestrator's pane, Epic view (epic-pane.allium)
 --   agent_tree_decisions         agent_tree.decisions         an orchestrator's pane, Decisions view (epic-pane.allium)
+--   agent_tree_board             agent_tree.board             the board orchestrator's pane, Agents view (epic-pane.allium: BoardPane)
 --   agent_tree_answer            agent_tree.answer            typing an answer in the Decisions view
 --   agent_diff                   agent_diff                   the agent-tree diff pane
 --   tmux_global                  tmux.global                  prefixed tmux bindings
@@ -385,6 +386,22 @@ contract KeybindingDriftGate {
 --   In an orchestrator's pane toggle_focus (s) cycles three views, Agents,
 --   Epic and Decisions (epic-pane.allium: SwitchEpicPaneView), in
 --   agent_tree.agents, agent_tree.epic and agent_tree.decisions alike.
+--   agent_tree.board (the board orchestrator's pane, its Agents view)
+--     exit_pane, toggle_focus, navigate_row_down, navigate_row_up,
+--     navigate_row_first, navigate_row_last, navigate_half_page_down,
+--     navigate_half_page_up — the same keys as in agent_tree.tree; they
+--     move between the epic orchestrators
+--     jump_to_agent              Space, Enter   takes effect (and records)
+--                                               only on a live
+--                                               orchestrator's row (it jumps
+--                                               to its window); on a down
+--                                               row, or with no row, it does
+--                                               nothing and records nothing
+--     Tab, BackTab, h, l, Left and Right have no row here and do nothing.
+--   In the board orchestrator's pane toggle_focus (s) flips between its two
+--   views, Agents and Decisions (epic-pane.allium: SwitchBoardPaneView), in
+--   agent_tree.board and agent_tree.decisions alike; its Decisions view is
+--   agent_tree.decisions and agent_tree.answer.
 --   agent_tree.decisions (an orchestrator's pane, the Decisions view)
 --     exit_pane, toggle_focus, navigate_row_down, navigate_row_up,
 --     navigate_row_first, navigate_row_last, navigate_half_page_down,
@@ -454,7 +471,7 @@ enum KeyNamespace {
     board_key_editor | board_key_editor_search | board_key_capture |
     board_confirm_discard_key_edits |
     agent_tree_tree | agent_tree_commits | agent_tree_agents | agent_tree_epic |
-    agent_tree_decisions | agent_tree_answer |
+    agent_tree_decisions | agent_tree_answer | agent_tree_board |
     agent_diff |
     tmux_global
 }

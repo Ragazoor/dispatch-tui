@@ -9,7 +9,6 @@ use ratatui::Frame;
 
 use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
 use crate::keybindings::KeyNamespace as N;
-use crate::models::InboxGroupKind;
 use crate::palette::{BORDER, MUTED, PURPLE};
 use crate::tui::ui::shared::scroll_offset;
 use crate::tui::App;
@@ -40,22 +39,18 @@ fn render_list(frame: &mut Frame, app: &App, area: Rect) {
     let mut cursor_line = 0;
     let mut group = None;
     for (index, (item, kind)) in section.items().iter().zip(&app.inbox.groups).enumerate() {
-        let header = match kind {
-            _ if group == Some(*kind) => None,
-            InboxGroupKind::Own => None,
-            InboxGroupKind::Epic(epic) => Some(
-                app.board
-                    .epic_title(*epic)
-                    .map_or_else(|| format!("epic #{}", epic.0), str::to_string),
-            ),
-            InboxGroupKind::AnsweredByBoard => Some(format!(
-                "Answered by {}",
+        let header = if group == Some(*kind) {
+            None
+        } else {
+            crate::models::inbox_group_header(
+                *kind,
+                &app.board.epics,
                 app.board
                     .orchestration
                     .board_orchestrator
                     .as_ref()
-                    .map_or("the board orchestrator", |b| b.name.as_str())
-            )),
+                    .map(|b| b.name.as_str()),
+            )
         };
         if let Some(header) = header {
             lines.push(Line::from(Span::styled(

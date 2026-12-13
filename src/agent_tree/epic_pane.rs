@@ -17,14 +17,14 @@ use ratatui::Terminal;
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::build_tree;
 use crate::agent_tree::render::epic::EpicSection;
-use crate::agent_tree::run::{agent_list_from, jump_to_agent, spawn_resume_worker, ResumeRequests};
+use crate::agent_tree::run::{agent_list_from, jump_to_agent, spawn_resume_worker};
 use crate::agent_tree::state::{Focus, Notice, RenderState};
 use crate::hooks::wire::{EpicPaneAnswerRequest, EpicPaneView, PaneItemAnswer};
 use crate::models::{EpicId, PaneId, TmuxWindow};
 use crate::process::{ProcessRunner, RealProcessRunner};
 
 /// How often the pane re-reads the board (`config.epic_pane_refresh_interval`).
-const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
+pub(crate) const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
 /// How long the loop waits for a key before it takes the reads that arrived.
 const KEY_WAIT: Duration = Duration::from_millis(200);
@@ -57,14 +57,8 @@ pub(crate) fn adopt_epic_read(
         Ok(view) => {
             state.epic.adopt(&view);
             state.decisions.adopt(view.items);
-            if !state.focus_chosen {
-                state.focus_chosen = true;
-                state.focus = if state.decisions.any_waiting() {
-                    Focus::Decisions
-                } else {
-                    Focus::Agents
-                };
-            }
+            let waiting = state.decisions.any_waiting();
+            state.choose_first_focus(waiting, Focus::Agents);
             state.adopt_agent_read(Ok(agent_list_from(view.agents, None)))
         }
         Err(reason) => state.adopt_agent_read(Err(reason)),
@@ -90,13 +84,13 @@ pub(crate) fn adopt_item_answer(
 /// Answers on their way to the board and the board's replies. Sent beside
 /// the render loop, as resume requests are, so a slow board never delays a
 /// key (`SendAnswer`).
-struct AnswerRequests {
+pub(crate) struct AnswerRequests {
     requests: tokio::sync::mpsc::UnboundedSender<EpicPaneAnswerRequest>,
     replies: crate::agent_tree::pane::Feed<(i64, Result<PaneItemAnswer, String>)>,
 }
 
 impl AnswerRequests {
-    fn send(&self, request: EpicPaneAnswerRequest, state: &mut RenderState) {
+    pub(crate) fn send(&self, request: EpicPaneAnswerRequest, state: &mut RenderState) {
         let item = request.item_id;
         if self.requests.send(request).is_err() {
             adopt_item_answer(
@@ -108,7 +102,7 @@ impl AnswerRequests {
     }
 
     /// Take every reply that has arrived. Whether any did.
-    fn drain(&self, state: &mut RenderState) -> bool {
+    pub(crate) fn drain(&self, state: &mut RenderState) -> bool {
         let mut any = false;
         let stopped = self.replies.drain(|(item, answer)| {
             adopt_item_answer(state, item, answer);
@@ -122,7 +116,7 @@ impl AnswerRequests {
     }
 }
 
-fn spawn_answer_sender(port: u16) -> (AnswerRequests, tokio::task::JoinHandle<()>) {
+pub(crate) fn spawn_answer_sender(port: u16) -> (AnswerRequests, tokio::task::JoinHandle<()>) {
     let (requests, mut incoming) = tokio::sync::mpsc::unbounded_channel::<EpicPaneAnswerRequest>();
     let (tx, replies) = std::sync::mpsc::channel();
     let handle = tokio::spawn(async move {
@@ -218,15 +212,37 @@ fn drain_epic_reads(
     read_any || stopped
 }
 
-fn run_loop<B: Backend>(
+/// What sets one orchestrator's pane apart in the shared loop.
+pub(crate) struct OrchestratorPane<D, S> {
+    /// Takes what arrived since the last pass, given the runner; whether
+    /// anything did.
+    pub drain: D,
+    pub render: fn(&mut ratatui::Frame, ratatui::layout::Rect, &mut RenderState),
+    /// Takes a resume key; a pane with no resume ignores it.
+    pub resume: S,
+}
+
+/// The loop an orchestrator's side pane runs, the epic's or the board's:
+/// it takes what arrived, leaves with its session, draws when something
+/// changed and acts on keys.
+pub(crate) fn run_orchestrator_pane<B, D, S>(
     terminal: &mut Terminal<B>,
     state: &mut RenderState,
-    reads: &EpicReads,
-    resumes: &ResumeRequests,
     answers: &AnswerRequests,
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
-) -> Result<()> {
+    pane: OrchestratorPane<D, S>,
+) -> Result<()>
+where
+    B: Backend,
+    D: FnMut(&mut RenderState, &dyn ProcessRunner) -> bool,
+    S: FnMut(crate::models::TaskId, &mut RenderState),
+{
+    let OrchestratorPane {
+        mut drain,
+        render,
+        mut resume,
+    } = pane;
     // The keys need a tree to consult; an orchestrator's pane never shows one.
     let no_tree = build_tree(Path::new(""), &[]);
     let own_pane = crate::tmux::self_pane_id();
@@ -237,9 +253,8 @@ fn run_loop<B: Backend>(
         start.checked_sub(REFRESH_INTERVAL).unwrap_or(start),
     );
     loop {
-        dirty |= resumes.drain(state);
         dirty |= answers.drain(state);
-        let read_any = drain_epic_reads(reads, state, runner);
+        dirty |= drain(state, runner);
         let now = std::time::Instant::now();
         if session_check.due(now) {
             session_check.mark(now);
@@ -249,12 +264,8 @@ fn run_loop<B: Backend>(
             }
             dirty |= state.notice != before;
         }
-        // Drawn only when something changed: a read, a key, a resume answer
-        // or a resize.
-        if read_any || dirty {
-            terminal.draw(|frame| {
-                crate::agent_tree::render::render_epic_pane(frame, frame.area(), state)
-            })?;
+        if dirty {
+            terminal.draw(|frame| render(frame, frame.area(), state))?;
             dirty = false;
         }
 
@@ -269,7 +280,7 @@ fn run_loop<B: Backend>(
                     match action {
                         KeyAction::Exit => return Ok(()),
                         KeyAction::JumpTo(window) => jump_to_agent(&window, state, runner),
-                        KeyAction::Resume(task) => resumes.request(task, state),
+                        KeyAction::Resume(task) => resume(task, state),
                         KeyAction::AnswerItem(request) => answers.send(request, state),
                         KeyAction::Continue
                         | KeyAction::DiffSetChanged
@@ -296,14 +307,20 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
     .table;
     let mut state = epic_pane_state(key_table, epic);
     let result = crate::agent_tree::pane::with_pane_terminal(|terminal| {
-        run_loop(
+        run_orchestrator_pane(
             terminal,
             &mut state,
-            &reads,
-            &resumes,
             &answers,
             &RealProcessRunner::default(),
             &mut usage,
+            OrchestratorPane {
+                drain: |state: &mut RenderState, runner: &dyn ProcessRunner| {
+                    let resumed = resumes.drain(state);
+                    drain_epic_reads(&reads, state, runner) || resumed
+                },
+                render: crate::agent_tree::render::render_epic_pane,
+                resume: |task, state: &mut RenderState| resumes.request(task, state),
+            },
         )
     });
     usage.flush();

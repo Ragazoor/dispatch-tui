@@ -104,6 +104,9 @@ pub enum Focus {
     Epic,
     /// An orchestrator's pane's Decisions view (`epic-pane.allium`).
     Decisions,
+    /// The board orchestrator's pane's Agents view (`epic-pane.allium:
+    /// BoardPane`).
+    Board,
 }
 
 /// Which change the tree and the diff pane show — the spec's
@@ -194,6 +197,8 @@ pub struct RenderState {
     pub epic: EpicSection,
     /// An orchestrator's pane's Decisions view, as `epic` is.
     pub decisions: crate::agent_tree::render::decisions::DecisionsSection,
+    /// The board orchestrator's pane's Agents view, as `epic` is.
+    pub board: crate::agent_tree::render::board::BoardSection,
     /// Whether the view has been chosen, by an orchestrator pane's first
     /// successful read or by the switch key (`epic-pane.allium`: E9).
     pub focus_chosen: bool,
@@ -236,6 +241,16 @@ pub struct RenderState {
 pub const RESUME_JUMP_MAX_READS: u32 = 30;
 
 impl RenderState {
+    /// An orchestrator's pane's view on its first read (E13): Decisions when
+    /// something waits for the operator, else `otherwise`. Later reads and
+    /// a view the operator chose leave the focus alone.
+    pub(crate) fn choose_first_focus(&mut self, waiting: bool, otherwise: Focus) {
+        if !self.focus_chosen {
+            self.focus_chosen = true;
+            self.focus = if waiting { Focus::Decisions } else { otherwise };
+        }
+    }
+
     /// A fresh state that looks keys up in `key_table`.
     pub fn new(key_table: &'static [crate::keybindings::KeyBinding]) -> Self {
         Self {
@@ -252,6 +267,7 @@ impl RenderState {
             commits: CommitsSection::new(),
             epic: EpicSection::default(),
             decisions: Default::default(),
+            board: Default::default(),
             focus_chosen: false,
             source: Source::Branch,
             fork_point: None,

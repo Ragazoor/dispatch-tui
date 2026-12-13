@@ -418,6 +418,72 @@ async fn item(state: &Arc<McpState>, id: i64) -> crate::models::WaitingItem {
         .expect("the item")
 }
 
+/// epic-pane.allium: ItemsAreTheInbox. The board orchestrator's pane gets
+/// a passed-on item with its reason in its epic's group, and the item it
+/// answered under the "Answered by <name>" header, with the rule.
+#[tokio::test]
+async fn the_board_pane_reads_the_pass_on_and_the_answered_by_group() {
+    let state = test_state().await;
+    let (name, passed) = an_item_of_an_epic(&state).await;
+    let orchestrator = state.db.list_orchestrators().await.remove(0).name;
+    let answered = state
+        .db
+        .raise_waiting_item(&orchestrator, None, "rename it?", "read it", &two_options())
+        .await
+        .unwrap();
+    let board = CallerIdentity::BoardOrchestrator(name.clone());
+    text_of(
+        &tool_as(
+            &state,
+            "waiting-item_pass",
+            json!({"waiting_item_id": passed, "reason": "no rule covers it"}),
+            board.clone(),
+        )
+        .await,
+    );
+    text_of(
+        &tool_as(
+            &state,
+            "waiting-item_answer",
+            json!({"waiting_item_id": answered, "option": 1, "rule_cited": "board.md:3 \"say yes\""}),
+            board,
+        )
+        .await,
+    );
+
+    let axum::Json(view) = crate::mcp::handlers::handle_board_pane_view(
+        axum::extract::State(state.clone()),
+        axum::Json(crate::hooks::wire::BoardPaneViewRequest {}),
+    )
+    .await;
+
+    let ids: Vec<i64> = view.items.iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![passed, answered]);
+    assert_eq!(
+        view.items[0].passed_on.as_deref(),
+        Some("no rule covers it")
+    );
+    assert_eq!(
+        view.items[1]
+            .answer
+            .as_ref()
+            .and_then(|a| a.by_board.as_deref()),
+        Some("board.md:3 \"say yes\"")
+    );
+    let headers: Vec<Option<String>> = view.groups.iter().map(|g| g.header.clone()).collect();
+    assert_eq!(
+        headers,
+        vec![
+            Some("Payments".to_string()),
+            Some(format!("Answered by {name}")),
+        ]
+    );
+    assert_eq!(
+        view.groups[1].kind,
+        crate::models::InboxGroupKind::AnsweredByBoard
+    );
+}
+
 /// `AnswerWaitingItemViaMcp`: the board orchestrator's answer under a rule.
 #[tokio::test]
 async fn the_board_orchestrator_answers_by_a_rule() {

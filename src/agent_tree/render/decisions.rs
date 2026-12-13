@@ -14,18 +14,53 @@ pub use crate::decisions::DecisionsSection;
 use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
 
 use crate::keybindings::{first_key, KeyBinding, KeyNamespace};
-use crate::palette::{MUTED, RED};
+use crate::models::InboxGroupLabel;
+use crate::palette::{MUTED, PURPLE, RED};
 
 fn key(table: &'static [KeyBinding], ns: KeyNamespace, action: &str) -> &'static str {
     first_key(table, ns, action)
 }
 
-/// The view's border title: its name and the key to the next view.
-fn title(table: &'static [KeyBinding]) -> String {
+/// The view's border title: its name and the key to `other_view`.
+fn title(table: &'static [KeyBinding], other_view: &str) -> String {
     format!(
-        " Decisions ({}: agents) ",
+        " Decisions ({}: {other_view}) ",
         key(table, KeyNamespace::AgentTreeDecisions, "toggle_focus")
     )
+}
+
+/// One line of the list: a group's header or an item, by its index.
+enum ListLine {
+    Header(String),
+    Item(usize),
+}
+
+/// The list's lines: each item, after its group's header when the group
+/// changes. `groups` holds each item's group; an epic pane's list has
+/// none.
+fn list_lines(items: usize, groups: &[InboxGroupLabel]) -> Vec<ListLine> {
+    let mut lines = Vec::new();
+    let mut previous = None;
+    for index in 0..items {
+        let group = groups.get(index);
+        let kind = group.map(|g| g.kind);
+        if let Some(header) = group.and_then(|g| g.header.as_ref()) {
+            if previous != kind {
+                lines.push(ListLine::Header(header.clone()));
+            }
+        }
+        previous = kind;
+        lines.push(ListLine::Item(index));
+    }
+    lines
+}
+
+/// What sets one pane's Decisions view apart: the view its switch key goes
+/// to, and each item's inbox group (`BoardDecisionsViewIsTheInbox`); an
+/// epic pane's list has none.
+pub struct DecisionsList<'a> {
+    pub other_view: &'a str,
+    pub groups: &'a [InboxGroupLabel],
 }
 
 /// Draw the Decisions view into `area`. `alert` reddens the border and
@@ -34,6 +69,7 @@ pub fn render_decisions(
     frame: &mut Frame,
     area: Rect,
     table: &'static [KeyBinding],
+    list: DecisionsList<'_>,
     section: &mut DecisionsSection,
     alert: bool,
     notice: Option<&str>,
@@ -41,7 +77,7 @@ pub fn render_decisions(
     let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(border_style(true, alert))
-        .title(title(table));
+        .title(title(table, list.other_view));
     if let Some(text) = notice {
         block = block.title_bottom(Line::from(Span::styled(
             format!(" {text} "),
@@ -64,10 +100,8 @@ pub fn render_decisions(
         return;
     }
 
-    let list_rows = section
-        .items
-        .len()
-        .min(usize::from(inner.height / 3).max(1));
+    let drawn = list_lines(section.items.len(), list.groups);
+    let list_rows = drawn.len().min(usize::from(inner.height / 3).max(1));
     #[expect(
         clippy::disallowed_methods,
         reason = "list_rows is at most a third of the pane's u16 height"
@@ -91,19 +125,37 @@ pub fn render_decisions(
 
     let visible = usize::from(list_area.height);
     section.viewport_rows = visible;
-    if section.cursor < section.offset {
-        section.offset = section.cursor;
-    }
-    if visible > 0 && section.cursor >= section.offset + visible {
-        section.offset = section.cursor + 1 - visible;
-    }
-    let lines: Vec<Line> = section
-        .items
+    // The offset counts drawn lines; a group's first item brings its header
+    // into view with it.
+    if let Some(cursor_line) = drawn
         .iter()
-        .enumerate()
+        .position(|line| matches!(line, ListLine::Item(i) if *i == section.cursor))
+    {
+        let top = match cursor_line.checked_sub(1).map(|i| &drawn[i]) {
+            Some(ListLine::Header(_)) => cursor_line - 1,
+            _ => cursor_line,
+        };
+        if top < section.offset {
+            section.offset = top;
+        }
+        if visible > 0 && cursor_line >= section.offset + visible {
+            section.offset = cursor_line + 1 - visible;
+        }
+    }
+    let lines: Vec<Line> = drawn
+        .iter()
         .skip(section.offset)
         .take(visible)
-        .map(|(index, item)| item_line(item, width, index == section.cursor))
+        .filter_map(|line| match line {
+            ListLine::Header(header) => Some(Line::from(Span::styled(
+                crate::text::truncate(header, width),
+                Style::default().fg(PURPLE).add_modifier(Modifier::BOLD),
+            ))),
+            ListLine::Item(index) => section
+                .items
+                .get(*index)
+                .map(|item| item_line(item, width, *index == section.cursor)),
+        })
         .collect();
     frame.render_widget(Paragraph::new(lines), list_area);
     frame.render_widget(
@@ -140,7 +192,7 @@ mod tests {
     use crate::agent_tree::pane::buffer_to_string;
     use crate::keybindings::KEY_BINDINGS;
     use crate::list_cursor::ListCursor;
-    use crate::models::{EpicPaneItem, EpicPaneItemAnswer, ItemOption};
+    use crate::models::{EpicId, EpicPaneItem, EpicPaneItemAnswer, InboxGroupKind, ItemOption};
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
 
@@ -169,9 +221,39 @@ mod tests {
     }
 
     fn draw(section: &mut DecisionsSection, width: u16, height: u16) -> String {
+        draw_with("agents", section, &[], width, height)
+    }
+
+    /// The board orchestrator's pane's Decisions view.
+    fn draw_grouped(
+        section: &mut DecisionsSection,
+        groups: &[InboxGroupLabel],
+        width: u16,
+        height: u16,
+    ) -> String {
+        draw_with("orchestrators", section, groups, width, height)
+    }
+
+    fn draw_with(
+        other_view: &str,
+        section: &mut DecisionsSection,
+        groups: &[InboxGroupLabel],
+        width: u16,
+        height: u16,
+    ) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
-            .draw(|frame| render_decisions(frame, frame.area(), KEY_BINDINGS, section, false, None))
+            .draw(|frame| {
+                render_decisions(
+                    frame,
+                    frame.area(),
+                    KEY_BINDINGS,
+                    DecisionsList { other_view, groups },
+                    section,
+                    false,
+                    None,
+                )
+            })
             .unwrap();
         buffer_to_string(terminal.backend().buffer())
     }
@@ -284,6 +366,54 @@ mod tests {
         let screen = draw(&mut section, 40, 20);
         assert!(screen.contains("ending here▏"), "{screen}");
         assert!(screen.contains("Enter send · Esc stop typing"), "{screen}");
+    }
+
+    /// BoardDecisionsViewIsTheInbox: the own items come with no header, each
+    /// epic's after its title, and the cursor steps over the headers.
+    #[test]
+    fn the_board_panes_list_draws_the_inbox_groups() {
+        let mut section = DecisionsSection::default();
+        section.adopt(vec![
+            item(1, "board orchestrator", &[]),
+            item(2, "ada", &[]),
+            item(3, "epic", &[]),
+            item(4, "bo", &[]),
+        ]);
+        let group = |kind, header: Option<&str>| InboxGroupLabel {
+            kind,
+            header: header.map(str::to_string),
+        };
+        // Two epics with the same title are two groups.
+        let groups = [
+            group(InboxGroupKind::Own, None),
+            group(InboxGroupKind::Epic(EpicId(1)), Some("Payments")),
+            group(InboxGroupKind::Epic(EpicId(1)), Some("Payments")),
+            group(InboxGroupKind::Epic(EpicId(2)), Some("Payments")),
+        ];
+        section.down();
+        section.down();
+        section.down();
+
+        let screen = draw_grouped(&mut section, &groups, 48, 24);
+
+        let list: Vec<&str> = screen.lines().skip(1).take(6).collect();
+        assert_eq!(
+            list,
+            vec![
+                "│! board orchestrator question 1               │",
+                "│Payments                                      │",
+                "│! ada question 2                              │",
+                "│! epic question 3                             │",
+                "│Payments                                      │",
+                "│! bo question 4                               │",
+            ],
+            "{screen}"
+        );
+        assert!(screen.contains("│question 4 "), "{screen}");
+        assert!(
+            screen.contains(" Decisions (s: orchestrators) "),
+            "{screen}"
+        );
     }
 
     /// A pane too small for the layout still draws.

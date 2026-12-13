@@ -3,6 +3,7 @@
 //! I/O, so the snapshot tests draw it straight from a [`TreeNode`].
 
 pub mod agents;
+pub mod board;
 pub mod commits;
 pub mod decisions;
 pub mod epic;
@@ -310,6 +311,10 @@ pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) 
             frame,
             area,
             table,
+            crate::agent_tree::render::decisions::DecisionsList {
+                other_view: "agents",
+                groups: &[],
+            },
             &mut state.decisions,
             alert,
             notice.as_deref(),
@@ -321,6 +326,37 @@ pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) 
             table,
             &mut state.agents,
             true,
+            alert,
+            notice.as_deref(),
+        );
+    }
+}
+
+/// The board orchestrator's pane: its Agents view or its Decisions view
+/// (`epic-pane.allium: BoardPaneSurface`).
+pub fn render_board_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) {
+    let alert = state.notice.is_some();
+    let notice = state.notice.as_ref().map(|n| n.text().to_string());
+    let table = state.key_table;
+    if state.focus == Focus::Decisions {
+        crate::agent_tree::render::decisions::render_decisions(
+            frame,
+            area,
+            table,
+            crate::agent_tree::render::decisions::DecisionsList {
+                other_view: "orchestrators",
+                groups: &state.board.groups,
+            },
+            &mut state.decisions,
+            alert,
+            notice.as_deref(),
+        );
+    } else {
+        crate::agent_tree::render::board::render_board(
+            frame,
+            area,
+            table,
+            &mut state.board,
             alert,
             notice.as_deref(),
         );

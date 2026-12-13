@@ -62,7 +62,7 @@ impl crate::store::BoardReads for Store {
                 *n <= crate::models::ORCHESTRATOR_LOG_SHOWN
             })
             .collect();
-        let mut pass_ons = decoded(
+        let passed_on = crate::models::pass_on_reasons(decoded(
             self.rows
                 .board_log()
                 .into_iter()
@@ -71,12 +71,7 @@ impl crate::store::BoardReads for Store {
                 })
                 .collect(),
             decode::board_log_entry,
-        );
-        pass_ons.sort_by_key(|e| e.id);
-        let passed_on = pass_ons
-            .into_iter()
-            .filter_map(|e| e.item_id.map(|id| (id, e.text)))
-            .collect();
+        ));
         crate::models::OrchestrationBoard {
             passed_on,
             orchestrations: decoded(

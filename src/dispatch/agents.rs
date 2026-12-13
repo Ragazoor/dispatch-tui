@@ -113,6 +113,10 @@ const AGENT_TREE_SUBCOMMAND: &str = "agent-tree";
 /// The subcommand an orchestrator's side pane runs (`epic-pane.allium`).
 const EPIC_PANE_SUBCOMMAND: &str = "epic-pane";
 
+/// The subcommand the board orchestrator's side pane runs (`epic-pane.allium:
+/// BoardPane`).
+const BOARD_PANE_SUBCOMMAND: &str = "board-pane";
+
 /// The companion agent-tree pane in `window`, if it has one.
 ///
 /// Identified by the role marker [`spawn_agent_tree_pane`] writes on the pane,
@@ -193,19 +197,42 @@ pub(crate) fn spawn_epic_pane(
     dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
-    let Some(pane) = split_companion_pane(tmux_window, EPIC_PANE_SUBCOMMAND, epic.0, dir, runner)
-    else {
+    let id = epic.0.to_string();
+    spawn_marked_or_closed(tmux_window, &[EPIC_PANE_SUBCOMMAND, &id], dir, runner);
+}
+
+/// Split the side pane into the board orchestrator's window: `dispatch
+/// board-pane`, marked and closed again as an epic pane is
+/// (`epic-pane.allium: SplitBoardPaneOnLaunch`).
+pub(crate) fn spawn_board_pane(
+    tmux_window: &TmuxWindow,
+    dir: Option<&str>,
+    runner: &dyn ProcessRunner,
+) {
+    spawn_marked_or_closed(tmux_window, &[BOARD_PANE_SUBCOMMAND], dir, runner);
+}
+
+/// An orchestrator's side pane: split, then marked; a pane that cannot carry
+/// its marker is closed again, since the board tells a window whose session
+/// went by that marker.
+fn spawn_marked_or_closed(
+    tmux_window: &TmuxWindow,
+    args: &[&str],
+    dir: Option<&str>,
+    runner: &dyn ProcessRunner,
+) {
+    let Some(pane) = split_companion_pane(tmux_window, args, dir, runner) else {
         return;
     };
     if let Err(e) = mark_companion_pane(&pane, runner) {
         tracing::error!(
-            epic = epic.0,
+            pane_command = ?args,
             %pane,
             error = %e,
-            "could not mark the epic pane with its role; closing it"
+            "could not mark the side pane with its role; closing it"
         );
         if let Err(e) = tmux::kill_pane(&pane, runner) {
-            tracing::error!(%pane, error = %e, "could not close the unmarked epic pane");
+            tracing::error!(%pane, error = %e, "could not close the unmarked side pane");
         }
     }
 }
@@ -218,7 +245,9 @@ fn spawn_companion_pane(
     start_dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
-    let Some(pane) = split_companion_pane(tmux_window, subcommand, id, start_dir, runner) else {
+    let id_arg = id.to_string();
+    let Some(pane) = split_companion_pane(tmux_window, &[subcommand, &id_arg], start_dir, runner)
+    else {
         return;
     };
     // Mark it for the lookups that come later ([`agent_tree_pane_id`],
@@ -249,30 +278,30 @@ fn mark_companion_pane(
     )
 }
 
-/// Split `dispatch <subcommand> <id>` into the window's left side; `None`
-/// (logged) when the split failed.
+/// Split `dispatch <args>` into the window's left side; `None` (logged)
+/// when the split failed.
 fn split_companion_pane(
     tmux_window: &TmuxWindow,
-    subcommand: &str,
-    id: i64,
+    args: &[&str],
     start_dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) -> Option<crate::models::PaneId> {
-    let id_arg = id.to_string();
     // Passed as argv (`split-window --`), so the binary needs no shell quoting.
     let dispatch_bin = runner.agent_binaries().dispatch;
+    let argv: Vec<&str> = std::iter::once(dispatch_bin.as_str())
+        .chain(args.iter().copied())
+        .collect();
     let pane = match tmux::split_window_horizontal_running(
         tmux_window.as_str(),
         AGENT_TREE_PANE_PERCENT,
-        &[&dispatch_bin, subcommand, &id_arg],
+        &argv,
         start_dir,
         runner,
     ) {
         Ok(pane) => pane,
         Err(e) => {
             tracing::warn!(
-                id,
-                subcommand,
+                pane_command = ?args,
                 %tmux_window,
                 error = %e,
                 "failed to open the companion pane"
@@ -316,8 +345,9 @@ fn window_worktree(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Option<St
 /// — pressing the toggle key in the board TUI's own window does nothing.
 pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
     // A task's window gets the tree; an orchestrator's gets the epic pane
-    // (`epic-pane.allium: ShowEpicPane`), started with no directory: its
-    // window carries no worktree.
+    // (`epic-pane.allium: ShowEpicPane`) and the board orchestrator's the
+    // board pane (`ShowBoardPane`), started with no directory: their
+    // windows carry no worktree.
     if *window == crate::startup::BOARD_WINDOW_NAME {
         return Ok(());
     }
@@ -325,10 +355,8 @@ pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -
     // round-trip each and, worse, read the window at two different moments —
     // the tree could be gone by the time the diff pane was looked for.
     let (roles, owner) = tmux::pane_roles_and_owner(window, tmux::PANE_ROLE_OPTION, runner)?;
-    let owner = match owner {
-        Some(WindowOwner::Task(task_id)) => Ok(task_id),
-        Some(WindowOwner::Epic(epic)) => Err(epic),
-        Some(WindowOwner::BoardOrchestrator) | None => return Ok(()),
+    let Some(owner) = owner else {
+        return Ok(());
     };
     let shown = roles
         .iter()
@@ -336,11 +364,12 @@ pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -
 
     if !shown {
         match owner {
-            Ok(task_id) => {
+            WindowOwner::Task(task_id) => {
                 let worktree = window_worktree(window, runner);
                 spawn_agent_tree_pane(window, task_id, worktree.as_deref(), runner);
             }
-            Err(epic) => spawn_epic_pane(window, epic, None, runner),
+            WindowOwner::Epic(epic) => spawn_epic_pane(window, epic, None, runner),
+            WindowOwner::BoardOrchestrator => spawn_board_pane(window, None, runner),
         }
         return Ok(());
     }
@@ -1079,6 +1108,28 @@ mod tests {
 
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 3, "{calls:?}");
+        assert_eq!(calls[2].1, vec!["kill-pane", "-t", "%20"]);
+    }
+
+    /// epic-pane.allium: SplitBoardPaneOnLaunch — a board pane that cannot
+    /// carry its role marker is closed again, as an epic pane is.
+    #[test]
+    fn a_board_pane_that_cannot_be_marked_is_closed() {
+        let mock = MockProcessRunner::new(vec![
+            MockProcessRunner::ok_with_stdout(b"%20\n"), // split-window
+            MockProcessRunner::fail("set-option failed"), // the role marker
+            MockProcessRunner::ok(),                     // kill-pane
+        ]);
+
+        spawn_board_pane(
+            &test_tmux_window("bo"),
+            Some("/data/board-orchestrator"),
+            &mock,
+        );
+
+        let calls = mock.recorded_calls();
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert_eq!(calls[0].1.last().map(String::as_str), Some("board-pane"));
         assert_eq!(calls[2].1, vec!["kill-pane", "-t", "%20"]);
     }
 

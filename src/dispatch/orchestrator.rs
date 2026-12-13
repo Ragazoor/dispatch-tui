@@ -112,7 +112,7 @@ pub fn launch_board_orchestrator(
         launch.name,
     )
     .context("cannot read the board orchestrator's caller identity")?;
-    open_session(
+    let dir = open_session(
         &SessionLaunch {
             name: launch.name,
             window: launch.window,
@@ -126,6 +126,8 @@ pub fn launch_board_orchestrator(
         config,
         runner,
     )?;
+    // `epic-pane.allium: SplitBoardPaneOnLaunch`.
+    super::agents::spawn_board_pane(launch.window, Some(&dir), runner);
     tracing::info!(board_orchestrator = launch.name, window = %launch.window.as_str(), resume = launch.resume, "board orchestrator started");
     Ok(())
 }

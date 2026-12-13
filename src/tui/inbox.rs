@@ -4,7 +4,6 @@
 
 use crate::decisions::DecisionsSection;
 use crate::list_cursor::ListCursor;
-use crate::models::EpicPaneItem;
 use crate::models::InboxGroupKind;
 
 use super::commands::EpicCommand;
@@ -26,17 +25,14 @@ impl App {
     /// item, else keeps its index, clamped.
     pub(in crate::tui) fn refresh_inbox(&mut self) {
         let host = self.local_host_id().unwrap_or_default();
-        let mut items = Vec::new();
-        let mut groups = Vec::new();
-        for group in crate::models::inbox_groups(&self.board.orchestration.open_items, host) {
-            for item in group.items {
-                items.push(EpicPaneItem {
-                    passed_on: self.board.orchestration.passed_on.get(&item.id).cloned(),
-                    ..EpicPaneItem::from_waiting_item(item, &self.board.tasks)
-                });
-                groups.push(group.kind);
-            }
-        }
+        let (items, groups) = crate::models::inbox_items(
+            &self.board.orchestration.open_items,
+            host,
+            &self.board.tasks,
+            &self.board.orchestration.passed_on,
+        )
+        .into_iter()
+        .unzip();
         self.inbox.groups = groups;
         self.inbox.section.adopt(items);
     }

@@ -255,6 +255,7 @@ dispatch caller-headers                          # headersHelper: always emits X
 dispatch agent-tree <task-id>                    # standalone file-tree renderer for one agent
 dispatch agent-diff <task-id>                    # the diff pane below it; split by the tree, not by hand
 dispatch epic-pane <epic-id>                     # the side pane in an orchestrator's window (agents and the epic's open work)
+dispatch board-pane                              # the side pane in the board orchestrator's window (this machine's orchestrators and the inbox)
 dispatch toggle-agent-tree-pane <window>         # bound to a tmux key; not for manual use
 
 # statusLine decorator (wired into ~/.claude/dispatch-statusline.json by

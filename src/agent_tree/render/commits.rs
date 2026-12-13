@@ -151,11 +151,7 @@ pub fn render_commits(
 ) {
     let visible = usize::from(area.height.saturating_sub(2));
     section.viewport_rows = visible;
-    if section.cursor < section.offset {
-        section.offset = section.cursor;
-    } else if visible > 0 && section.cursor >= section.offset + visible {
-        section.offset = section.cursor + 1 - visible;
-    }
+    section.offset = crate::list_cursor::follow(section.cursor, section.offset, visible);
 
     let block = Block::default()
         .borders(Borders::ALL)

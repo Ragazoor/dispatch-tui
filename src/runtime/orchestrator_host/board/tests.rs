@@ -517,13 +517,15 @@ async fn work_starts_it_and_two_deaths_raise_the_down_item_once() {
     let tmp = tempfile::tempdir().unwrap();
     let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
     // Each start: the launch's two window checks, the new window, its owner
-    // tag and hide.
+    // tag and hide, then its side pane's split and role marker.
     let start = || {
         vec![
             MockProcessRunner::ok_with_stdout(b""),
             MockProcessRunner::ok_with_stdout(b""),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok_with_stdout(b"%9\n"),
             MockProcessRunner::ok(),
         ]
     };

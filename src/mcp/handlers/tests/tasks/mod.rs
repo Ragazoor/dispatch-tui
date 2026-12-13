@@ -1,5 +1,6 @@
 use super::*;
 
+mod board_pane;
 mod crud;
 mod dispatch;
 mod dispatch_requests;

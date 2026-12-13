@@ -92,17 +92,44 @@ fn the_board_orchestrator_runs_alone_in_its_window_as_itself() {
     assert_eq!(entry["headers"]["X-Caller-Board-Orchestrator"], NAME);
     assert!(entry.get("headersHelper").is_none());
     let panes = f.server.pane_ids(NAME);
-    assert_eq!(panes.len(), 1, "no side pane yet: {panes:?}");
+    let session: Vec<&String> = panes
+        .iter()
+        .filter(|p| f.server.pane_option(p, "@dispatch_pane_role").is_empty())
+        .collect();
+    assert_eq!(session.len(), 1, "{panes:?}");
     assert_eq!(
-        f.server.pane_option(&panes[0], "@dispatch_owner"),
+        f.server.pane_option(session[0], "@dispatch_owner"),
         "board-orchestrator"
     );
-    let start = f.server.pane_start_command(&panes[0]);
+    let start = f.server.pane_start_command(session[0]);
     assert!(
         start.contains(&format!("DISPATCH_ORCHESTRATOR={NAME}")),
         "{start}"
     );
     assert_eq!(f.server.status_entry(NAME), "");
+}
+
+/// epic-pane.allium: SplitBoardPaneOnLaunch. The window gets its side pane,
+/// running the board's pane and marked with the companion role.
+#[test]
+fn the_window_opens_with_the_board_pane_beside_the_session() {
+    let Some(f) = setup_or_skip(true) else { return };
+
+    launch(&f).expect("launch");
+
+    let line = await_stub_line(&f.server, |l| l.name == "dispatch").expect("the pane started");
+    assert!(line.args.contains("board-pane"), "{}", line.args);
+    let panes = f.server.pane_ids(NAME);
+    assert_eq!(panes.len(), 2, "{panes:?}");
+    let marked: Vec<&String> = panes
+        .iter()
+        .filter(|p| f.server.pane_option(p, "@dispatch_pane_role") == "agent_tree")
+        .collect();
+    assert_eq!(marked.len(), 1, "{panes:?}");
+    assert!(!f
+        .server
+        .pane_start_command(marked[0])
+        .contains("DISPATCH_ORCHESTRATOR"));
 }
 
 #[test]

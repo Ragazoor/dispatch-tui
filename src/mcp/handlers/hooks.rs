@@ -218,6 +218,72 @@ pub async fn handle_epic_pane_view(
     })
 }
 
+/// `BoardBoardPaneView` (`docs/specs/epic-pane.allium`): the board
+/// orchestrator's pane's read. Answered from the board's own rows; changes
+/// nothing.
+pub async fn handle_board_pane_view(
+    State(state): State<Arc<McpState>>,
+    Json(_request): Json<crate::hooks::wire::BoardPaneViewRequest>,
+) -> Json<crate::hooks::wire::BoardPaneView> {
+    use crate::hooks::wire::{BoardPaneOrchestrator, BoardPaneView};
+    let host = state.host_id.as_str();
+    let (orchestrators, orchestrations, open_items, epics, tasks, hide_list, board_orch, log) = tokio::join!(
+        state.db.list_orchestrators(),
+        state.db.list_epic_orchestrations(),
+        state.db.list_waiting_items(),
+        state.db.list_epics(),
+        state.db.list_all_tasks_with_epic_id(),
+        super::hidden::HiddenHere::load(&state),
+        state.db.board_orchestrator_here(),
+        state.db.board_log_here()
+    );
+    let passed_on = crate::models::pass_on_reasons(log);
+    let board = crate::models::OrchestrationBoard {
+        orchestrators,
+        orchestrations,
+        open_items,
+        ..Default::default()
+    };
+    let hidden_here = |epic| hide_list.epic_is_hidden(epic);
+    let waiting = crate::models::waits_on_operator(&board.open_items, host);
+    let rows = crate::models::board_pane_rows(&board, &epics, &tasks, host, &hidden_here, &waiting)
+        .into_iter()
+        .map(|row| BoardPaneOrchestrator {
+            name: row.orchestrator.name.clone(),
+            epic_title: row.epic_title,
+            state: row.state.to_string(),
+            waiting: row.waiting,
+            tmux_window: row
+                .orchestrator
+                .tmux_window
+                .as_ref()
+                .map(|w| w.as_str().to_string()),
+        })
+        .collect();
+    let board_name = match &board_orch {
+        Ok(row) => row.as_ref().map(|b| b.name.as_str()),
+        Err(e) => {
+            tracing::warn!("could not read the board orchestrator for its inbox header: {e:#}");
+            None
+        }
+    };
+    let (items, groups) = crate::models::inbox_items(&board.open_items, host, &tasks, &passed_on)
+        .into_iter()
+        .map(|(item, kind)| {
+            let header = crate::models::inbox_group_header(kind, &epics, board_name);
+            (item, crate::models::InboxGroupLabel { kind, header })
+        })
+        .unzip();
+    Json(BoardPaneView {
+        rows,
+        slots_taken: crate::models::slots_taken(&board, &epics, &tasks, host, &hidden_here),
+        limit: crate::models::BOARD_MAX_ORCHESTRATORS,
+        items,
+        groups,
+        waiting: waiting.len(),
+    })
+}
+
 /// `BoardEpicPaneView.answer_item` (`docs/specs/epic-pane.allium`): the
 /// operator's answer from an orchestrator's pane, written as the MCP tool
 /// writes it (`AnswerIsTheStoresAnswer`). A refusal, the store's or a

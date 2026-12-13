@@ -121,6 +121,7 @@ fn dispatch_key(state: &mut RenderState, root: &TreeNode, key: KeyEvent) -> KeyA
         Focus::Epic => KeyNamespace::AgentTreeEpic,
         Focus::Decisions if state.decisions.writing() => KeyNamespace::AgentTreeAnswer,
         Focus::Decisions => KeyNamespace::AgentTreeDecisions,
+        Focus::Board => KeyNamespace::AgentTreeBoard,
     };
 
     // A chord (`gg`): its first half is pending input, not a lookup, and only
@@ -172,10 +173,12 @@ fn run_tree_action(
         "toggle_focus" => {
             // SwitchAgentTreeView: `s` flips between a task pane's two views.
             // SwitchEpicPaneView: an orchestrator's pane cycles Agents, Epic,
-            // Decisions.
+            // Decisions. SwitchBoardPaneView: the board orchestrator's pane,
+            // whose browse view is its Agents view, flips between two.
             state.focus = match state.focus {
                 Focus::Agents => state.browse_focus,
-                Focus::Epic => Focus::Decisions,
+                Focus::Epic | Focus::Board => Focus::Decisions,
+                Focus::Decisions if state.browse_focus == Focus::Board => Focus::Board,
                 Focus::Decisions => Focus::Agents,
                 browse @ (Focus::Tree | Focus::Commits) => {
                     state.browse_focus = browse;
@@ -192,7 +195,7 @@ fn run_tree_action(
             state.focus = match state.focus {
                 Focus::Tree => Focus::Commits,
                 Focus::Commits => Focus::Tree,
-                Focus::Agents | Focus::Epic | Focus::Decisions => return None,
+                Focus::Agents | Focus::Epic | Focus::Decisions | Focus::Board => return None,
             };
             state.browse_focus = state.focus;
             KeyAction::Continue
@@ -275,6 +278,8 @@ fn run_tree_action(
         "jump_to_agent" => {
             let action = if ns == crate::keybindings::KeyNamespace::AgentTreeEpic {
                 state.epic.space_action()?
+            } else if ns == crate::keybindings::KeyNamespace::AgentTreeBoard {
+                state.board.space_action()?
             } else {
                 state.agents.space_action()?
             };
@@ -373,6 +378,7 @@ fn list_mut(
         KeyNamespace::AgentTreeAgents => Some(&mut state.agents),
         KeyNamespace::AgentTreeEpic => Some(&mut state.epic),
         KeyNamespace::AgentTreeDecisions => Some(&mut state.decisions),
+        KeyNamespace::AgentTreeBoard => Some(&mut state.board),
         KeyNamespace::AgentTreeCommits => Some(&mut state.commits),
         _ => None,
     }

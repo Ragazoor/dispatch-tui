@@ -13,6 +13,18 @@ pub(crate) fn half_page(viewport_rows: usize) -> usize {
     (viewport_rows / 2).max(1)
 }
 
+/// The first row a pane showing `visible` rows draws, moved from `offset`
+/// only as far as it takes to keep `cursor` in view.
+pub(crate) fn follow(cursor: usize, offset: usize, visible: usize) -> usize {
+    if cursor < offset {
+        cursor
+    } else if visible > 0 && cursor >= offset + visible {
+        cursor + 1 - visible
+    } else {
+        offset
+    }
+}
+
 pub trait ListCursor {
     fn cursor_mut(&mut self) -> &mut usize;
 
@@ -56,7 +68,15 @@ pub trait ListCursor {
 
 #[cfg(test)]
 mod tests {
-    use super::ListCursor;
+    use super::{follow, ListCursor};
+
+    #[test]
+    fn the_offset_moves_only_to_keep_the_cursor_in_view() {
+        assert_eq!(follow(2, 5, 4), 2, "above the view");
+        assert_eq!(follow(9, 5, 4), 6, "below the view");
+        assert_eq!(follow(7, 5, 4), 5, "inside the view");
+        assert_eq!(follow(9, 5, 0), 5, "a pane with no rows");
+    }
 
     struct List {
         cursor: usize,

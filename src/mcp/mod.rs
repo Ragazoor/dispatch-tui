@@ -295,6 +295,11 @@ fn router_over(state: McpState, bound_port: Option<u16>) -> Router {
             crate::hooks::wire::EPIC_PANE_VIEW_PATH,
             post(handlers::handle_epic_pane_view),
         )
+        // The board orchestrator's pane reads here -- `BoardBoardPaneView`.
+        .route(
+            crate::hooks::wire::BOARD_PANE_VIEW_PATH,
+            post(handlers::handle_board_pane_view),
+        )
         // ...and send the operator's answer to an item -- `AnswerIsTheStoresAnswer`.
         .route(
             crate::hooks::wire::EPIC_PANE_ANSWER_PATH,

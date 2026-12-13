@@ -337,6 +337,45 @@ pub struct EpicPaneView {
 
 pub use crate::models::{EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer};
 
+// ---------------------------------------------------------------------------
+// BoardBoardPaneView (epic-pane.allium): what the board answers the board
+// orchestrator's pane. Its answers go to [`EPIC_PANE_ANSWER_PATH`].
+// ---------------------------------------------------------------------------
+
+/// The path the board answers the board orchestrator's pane on. POST, with
+/// a [`BoardPaneViewRequest`] body; the answer is a [`BoardPaneView`].
+pub const BOARD_PANE_VIEW_PATH: &str = "/board-pane-view";
+
+/// The board orchestrator's pane's question; it names nothing, since a
+/// board has one board orchestrator.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardPaneViewRequest {}
+
+/// `epic-pane.allium`'s `BoardPaneView`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardPaneView {
+    pub rows: Vec<BoardPaneOrchestrator>,
+    pub slots_taken: usize,
+    pub limit: usize,
+    /// The inbox's items, in its order.
+    pub items: Vec<EpicPaneItem>,
+    /// For each item, the inbox group that holds it.
+    pub groups: Vec<crate::models::InboxGroupLabel>,
+    /// `waits_on_operator`'s count: the view the pane opens on.
+    pub waiting: usize,
+}
+
+/// One row of the board orchestrator's pane's Agents view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardPaneOrchestrator {
+    pub name: String,
+    pub epic_title: String,
+    pub state: String,
+    pub waiting: usize,
+    /// Its window while it is live; a down one has none.
+    pub tmux_window: Option<String>,
+}
+
 /// The path an orchestrator's pane sends the operator's answer to an item
 /// on, beside [`EPIC_PANE_VIEW_PATH`]. POST, with an
 /// [`EpicPaneAnswerRequest`] body; the answer is a [`PaneItemAnswer`]
