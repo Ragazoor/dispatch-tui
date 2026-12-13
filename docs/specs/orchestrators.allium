@@ -1072,8 +1072,8 @@ rule OrchestratorStartsATask {
 
     @guidance
         -- The start is an ordinary dispatch request, so every refusal of
-        -- RequestDispatch applies as it stands: a task another machine holds,
-        -- a task with an open request, an epic at its limit. Two machines'
+        -- RequestDispatch applies as it stands: a task with an open request,
+        -- an epic at its limit. Two machines'
         -- orchestrators that pick the same task race on that request and the
         -- store accepts one: the request is one transaction, and the first
         -- claim moves the task out of backlog and leaves an open request, so
@@ -1134,10 +1134,9 @@ rule OrchestratorClosesATask {
     requires: reason != ""
     -- D6. Nothing the close would tear down: no live agent window and no PR
     -- the close would close (store-split.allium: RequestCloseTask's
-    -- needs_teardown), and no task on another machine.
+    -- needs_teardown).
     requires: core/current_agent(task).tmux_window = null
     requires: not (task.url != null and task.url.url_type = pr and task.external_id = null)
-    requires: task.host = null or task.host = orchestrator.host
 
     ensures: split/CloseTaskRequested(task: task, host: orchestrator.host)
     ensures: core/OrchestratorLogEntry.created(
@@ -1157,10 +1156,8 @@ rule OrchestratorClosesATask {
         -- orchestrates".
         --
         -- The D6 checks are the store's too, so no orchestrator close kills
-        -- an agent, closes a PR or leaves an agent running on another
-        -- machine. A task with a live window or an open PR is refused with
-        -- "task <id> has a live agent" / "task <id> has a PR"; a task on
-        -- another machine with "task <id> runs on <host>, not on <host>".
+        -- an agent or closes a PR. A task with a live window or an open PR is
+        -- refused with "task <id> has a live agent" / "task <id> has a PR".
         -- Each refusal tells the orchestrator to raise a waiting item for
         -- the operator instead (WaitingItemRaised). Decided with the operator
         -- on 2026-11-26 (D6).
@@ -1281,9 +1278,8 @@ rule OperatorAnswersAWaitingItem {
     requires: (by = board_orchestrator) = (rule != null)
     requires: rule = null or cites_a_rule(rule)
     -- The board orchestrator answers neither by a rule nor in its dialog an
-    -- item of its own, nor one of another machine (B4, B25).
+    -- item of its own (B4, B25).
     requires: by = operator or not item.is_own_item
-    requires: by = operator or item.host = machine
 
     ensures: item.answered_at = now
     ensures: item.answer_option = option
@@ -1325,8 +1321,7 @@ rule OperatorAnswersAWaitingItem {
         -- orchestrator cites a rule as <file>:<line> with its text quoted",
         -- "only the board orchestrator's answer cites a rule", "waiting item
         -- <id> is the board orchestrator's own: the operator answers it",
-        -- "waiting item <id> is of another machine", the host check's
-        -- refusal, and for a who the store does not know, "<who> is not who
+        -- and for a who the store does not know, "<who> is not who
         -- answers an item: operator, board_orchestrator or
         -- operator_in_board_chat", with <who> in double quotes.
 }

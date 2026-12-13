@@ -2816,39 +2816,32 @@ rule OrchestratorMoveKeepsAWorkingAgent {
     when: TaskUpdateRequested(task, epic?, patch, host)
 
     -- write_actor() is a black box: the actor the write names
-    -- (ActorOfAClientWrite). orchestrator_host(actor) is the host of the
-    -- orchestrator row that actor names (ActorNamesAHeldOrchestrator).
+    -- (ActorOfAClientWrite).
     let actor = write_actor()
     let gives_up_launch = patch.status != null and patch.status != task.status
         and (patch.status = backlog or patch.status = done)
     let by_orchestrator = is_orchestrator_actor(actor)
 
-    -- Y2. The D6 checks of an orchestrator's close
-    -- (orchestrators.allium: OrchestratorClosesATask) hold for every status
-    -- write by an orchestrator that gives up a launch: no live agent window,
-    -- and no task on another machine.
+    -- Y2. The D6 window check of an orchestrator's close
+    -- (orchestrators.allium: OrchestratorClosesATask) holds for every status
+    -- write by an orchestrator that gives up a launch: no live agent window.
     requires: not (by_orchestrator and gives_up_launch
         and core/current_agent(task).tmux_window != null)
-    requires: not (by_orchestrator and gives_up_launch
-        and task.host != null and task.host != orchestrator_host(actor))
 
     ensures: TaskPatchAccepted(task: task, patch: patch)
 
     @guidance
         -- task_update(status="backlog") from an orchestrator reaches the
-        -- store as a hand status write. Without these checks
+        -- store as a hand status write. Without this check
         -- store-split.allium's HandMoveReleasesAWindowTheBoardDidNotSee would
-        -- kill the agent's window, or on another machine the task would read
-        -- backlog while its agent kept working. The store refuses before it
-        -- writes, in the close's words with the same pointer: "task <id> has
-        -- a live agent in window <w>: raise a waiting item for the operator
-        -- instead of moving it to <status>", "task <id> runs on <host>, not
-        -- on <host>: ...". The host compared is the orchestrator row's, not
-        -- the one the call names.
+        -- kill the agent's window. The store refuses before it writes, in the
+        -- close's words with the same pointer: "task <id> has a live agent in
+        -- window <w>: raise a waiting item for the operator instead of moving
+        -- it to <status>".
         --
         -- Only a move into backlog or done is checked: an orchestrator's other
         -- edits of a running task (a title, a description) kill nothing.
-        -- patch_task applies the same checks. Decided on 2026-12-04 (review
+        -- patch_task applies the same check. Decided on 2026-12-04 (review
         -- finding Y2).
 }
 

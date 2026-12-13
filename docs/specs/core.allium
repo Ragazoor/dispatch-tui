@@ -501,19 +501,15 @@ enum AgentStartMode { dispatch | research | quick }
 -- the host file (host.allium: IdentityLivesInHostFile), not in the shared
 -- store, which holds a mirror of it for other machines to read.
 --
--- Task.is_locally_owned is the only reader that resolves the local row, and no
--- rule navigates from a Task to another machine's label, count or owner. Which
--- rows arrive, and from where, is sync.allium's question.
+-- No rule navigates from a Task to another machine's label, count or owner.
+-- Which rows arrive, and from where, is sync.allium's question.
 entity Host {
     id: String       -- opaque and generated; not derived from anything about the machine. Minted once on first run and stable across restarts, upgrades and renames
     label: String?   -- human-readable name for the machine. Null until a human names it: minting does not seed it, and the startup gate asks for it before the board draws (startup.allium: PromptForHostLabelWhenUnnamed) with the machine's hostname pre-filled. Editable afterwards through host.allium: RenameHost. This is the string a card would display
     owner: UserIdentity?  -- the person this machine belongs to. Null until this install has connected once and learned who it is: the id above is minted offline on first run, and no identity exists at that moment. Written once, by host.allium: AdoptUserIdentity, and never rewritten — see LocalHostOwnerIsWrittenOnce in the Invariants section
 
     -- `owner` is what makes one person on several machines real: a laptop and
-    -- a desktop are two Host rows carrying the same UserIdentity. It changes no
-    -- locality gate: Task.is_locally_owned still compares Task.host against
-    -- local_host(), machine against machine, because a worktree is on one
-    -- disk whoever owns the machine.
+    -- a desktop are two Host rows carrying the same UserIdentity.
     --
     -- Null is a lasting, supported state: an install that never reaches a
     -- shared store never learns an identity, so no startup gate fills it and
@@ -1021,22 +1017,6 @@ entity Task {
     -- Surfaced on the card by UnprovisionedIndicator in dispatch.allium.
     is_unprovisioned: worktree = null and current_window = null
                       and status in {running, review}
-    -- May THIS install act on the task's worktree and tmux window? True when
-    -- no machine holds a worktree for it — there is nothing to conflict over —
-    -- and true when the machine holding it is this one.
-    --
-    -- `local_host()` is the single Host row of this install (see entity Host
-    -- above); the derivation is written against it rather than against a
-    -- stored "is mine" flag so the answer cannot drift from the host field it
-    -- is about.
-    --
-    -- On a single-machine install every task satisfies this: the host is
-    -- either null or this machine, so every precondition built on it is a
-    -- no-op. That is the point. The gates it feeds (dispatch.allium:
-    -- ResumeTask, RetryResume, RetryFresh) cost nothing on one machine and are the
-    -- difference between a correct and an actively destructive board the
-    -- moment a second machine shares one.
-    is_locally_owned: host = null or host = local_host()
 
     -- A phoenix task sitting in done is one whose respawn did not land.
     -- PhoenixRespawn (tasks.allium) clears the flag exactly when the successor
@@ -1505,9 +1485,9 @@ entity LearningVerdict {
 -- A row is claimed once and, deliberately, never expires and never
 -- renews. This is not an oversight: the people sharing a board are collaborators, not unreliable
 -- infrastructure a watchdog needs to route around, so a claim stays valid
--- for as long as it is useful. Only an epic-scope row can be moved, and only
--- by an explicit human action — see feeds.allium: OverrideFeedOwner. A
--- task-scope row has no override. A task WITH a worktree never gets a row
+-- for as long as it is useful. Only an epic-scope row can be moved: an epic
+-- edit that sets a new feed command takes it over (feeds.allium:
+-- OverrideFeedOwner). A task-scope row has no override. A task WITH a worktree never gets a row
 -- here: `task.host` already answers "who owns this?" unambiguously and for
 -- free, and duplicating that answer in a second table is a second place for
 -- it to disagree.
@@ -1521,7 +1501,7 @@ entity PollOwner {
 
     @guidance
         -- Claiming (first host to see an eligible scope with no row) and
-        -- overriding (a human reassigning an existing epic-scope row) are
+        -- overriding (an epic edit that moves an existing epic-scope row) are
         -- specified where they are consumed, not here: PollPrStatus in
         -- pr-workflow.allium for the task scope, FeedTick and
         -- OverrideFeedOwner in feeds.allium for the epic scope.
@@ -1950,9 +1930,8 @@ invariant DefaultSubStatusPerStatus {
 --
 -- Hosts is a registry once a second machine shares a store, so the claim is
 -- not that there is one row but that exactly one row is THIS machine, which
--- keeps local_host() a total function and Task.is_locally_owned an answer
--- rather than a guess. A rule that counted hosts to decide anything would be
--- wrong; no rule does.
+-- keeps local_host() a total function. A rule that counted hosts to decide
+-- anything would be wrong; no rule does.
 --
 -- The row's existence and the label's presence are separate guarantees. This
 -- invariant gives the first unconditionally; the second is a startup gate,

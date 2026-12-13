@@ -1941,8 +1941,8 @@ surface OrchestratorSessionPrompt {
         --     work landed elsewhere, or it is obsolete), with task_update,
         --     status done and a reason, and names each task it closes, with
         --     its agent name, and a one-line reason in its reply; that the
-        --     store refuses to close a task with a live agent or a PR, or one
-        --     on another machine (OrchestratorClosesATask, D6), so it raises
+        --     store refuses to close a task with a live agent or a PR
+        --     (OrchestratorClosesATask, D6), so it raises
         --     a waiting item for such a task instead;
         --   the epic's description, and its plan path when it has one;
         --   the operator's rules for orchestrators (orchestrator-rules.allium:

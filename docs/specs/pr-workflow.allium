@@ -27,9 +27,8 @@ use "./feeds.allium" as feeds
 
 -- How the module answered one report_pr_status call (ReportPrStatus).
 -- accepted: the module took the report (it may have changed nothing).
--- refused: the module rejected it (an unknown state or review decision, or
---   a caller that does not own the host it names); the host counts any
---   refusal as a permanent read failure.
+-- refused: the module rejected it (an unknown state or review decision); the
+--   host counts any refusal as a permanent read failure.
 -- unanswered: the call failed in transport; the host counts it as a
 --   transient read failure.
 enum PrReportReply { accepted | refused | unanswered }
@@ -255,29 +254,22 @@ rule PollPrStatus {
     -- task with no poll state has never failed, so only the interval gates
     -- it.
     --
-    -- The host clause admits two shapes of task, deliberately not one: a task
-    -- WITH a worktree (task.host = core/local_host()) and every host-less task
-    -- (task.host = null), whoever runs this tick. The second shape is
-    -- ADMITTED, not yet DECIDED — every host's tick sees every host-less due
-    -- task, and `owns` below (not this filter) is what narrows that to the
-    -- one host actually allowed to act. Narrowing here instead, with a
-    -- `PollOwner` lookup in the filter itself, is not available: `where`
-    -- predicates cannot bind the `let` this rule needs to also read
-    -- `poll_owner` inside `ensures`.
+    -- Every due task is admitted, whoever runs this tick. For a host-less
+    -- task `owns` below (not this filter) narrows that to the one host
+    -- allowed to act. Narrowing here instead, with a `PollOwner` lookup in
+    -- the filter itself, is not available: `where` predicates cannot bind
+    -- the `let` this rule needs to also read `poll_owner` inside `ensures`.
     for task in core/Tasks
         where status = review
           and url != null
           and url.url_type = pr
-          and pr_poll_due(task)
-          and (task.host = null or task.host = core/local_host()):
+          and pr_poll_due(task):
 
-        -- A task WITH a worktree is already unambiguously owned by the
-        -- machine holding it (core/Task.host, core/HostTracksWorktree) — no
-        -- PollOwner row is ever created or consulted for it, since a second
-        -- answer to "who owns this?" is a second place for it to disagree
-        -- with the first. Only a host-less task (an "open PRs"-style feed
-        -- upserted it straight into review with no dispatch, so it never got
-        -- a worktree — see feeds.allium: UpsertFeedTasks) needs one.
+        -- No PollOwner row is ever created or consulted for a task WITH a
+        -- worktree. Only a host-less task (an "open
+        -- PRs"-style feed upserted it straight into review with no dispatch,
+        -- so it never got a worktree — see feeds.allium: UpsertFeedTasks)
+        -- needs one.
         let poll_owner = if task.host = null: core/PollOwner{scope: task, scope_id: task.id} else: null
         let owns = task.host != null or not exists poll_owner or poll_owner.host = core/local_host()
         -- Read BEFORE the report: an accepted merge clears the window in the
@@ -444,17 +436,15 @@ rule PollPrStatus {
         --
         -- == Host scoping ==
         --
-        -- On a shared board every teammate's tick would otherwise run this
-        -- rule for the same task, independently: the merge/close outcome converges
-        -- (harmless), but consecutive_permanent_failures,
-        -- consecutive_transient_failures and next_poll_at are per-attempt
-        -- counters two hosts polling at their own cadence would race, and a
-        -- give-up's UserInformed could fire on several machines for the one
-        -- task. `owns` above closes this: for a worktree-backed task the
-        -- worktree's own host already answers it for free; for a host-less
-        -- one (see feeds.allium: UpsertFeedTasks for where those come from)
-        -- core/PollOwner gives it a single, explicit, permanent owner
-        -- instead. A single doubled poll at the exact instant two hosts
+        -- Without `owns` two hosts' ticks would both run this rule for the same
+        -- host-less task: the merge/close outcome converges (harmless), but
+        -- consecutive_permanent_failures, consecutive_transient_failures and
+        -- next_poll_at are per-attempt counters two hosts polling at their
+        -- own cadence would race. `owns` above closes this: a worktree-backed
+        -- task is polled by whichever board runs the tick; a host-less one
+        -- (see feeds.allium: UpsertFeedTasks for where those come from) gets
+        -- a single, explicit, permanent owner from core/PollOwner. A single
+        -- doubled poll at the exact instant two hosts
         -- both see a fresh, unclaimed host-less task for the first time is
         -- possible (whichever claim the store serialises first wins; the
         -- loser's next tick sees the winner's row and stands down) and is not
@@ -648,15 +638,13 @@ rule ReportPrStatus {
         -- the task is running or review). Only RequestCloseTask fails open
         -- rows, because it writes a close row of its own.
         -- The host that polls a host-less task is chosen by core/PollOwner;
-        -- the module does not check ownership of the poll, only
-        -- that the caller owns the host it names.
+        -- the module does not check ownership of the poll.
         -- A closed PR overrides conflict: it is the stronger
         -- signal. An open one never does.
 }
 
 rule ReportPrUnreadable {
     when: PrUnreadableReported(task, host, reason)
-
 
     -- The task as the report finds it, before this write.
     let in_review_with_pr = task.status = review and task.url.url_type = pr
@@ -923,11 +911,10 @@ rule WrapUpPr {
     requires: action = pr
     -- Applies only to a request the module accepts: store-split.allium's
     -- RequestWrapUp owns acceptance and every refusal (a review-tagged task,
-    -- another owner, an open session request). The three requires below are
-    -- the ones this rule's guidance leans on, not the whole set.
+    -- an open session request). The two requires below are the ones this
+    -- rule's guidance leans on, not the whole set.
     requires: task.status = review or task.status = running
     requires: task.worktree != null
-    requires: task.host = host
 
     @guidance
         -- This rule deliberately has no ensures clause: session_wrap-up(action="pr")
@@ -990,7 +977,6 @@ rule WrapUpDone {
     -- RequestWrapUp owns acceptance and every refusal.
     requires: task.status = review or task.status = running
     requires: task.worktree != null
-    requires: task.host = host
 
     @guidance
         -- This rule deliberately has no ensures clause: session_wrap-up(action="done")

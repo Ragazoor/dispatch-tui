@@ -322,7 +322,7 @@ rule EnterPackage {
         -- card's colour, not an epic view's PURPLE. An epic view entered
         -- from a package is still an epic view and keeps PURPLE.
         -- A refresh in which the open package no longer exists (deleted on
-        -- another machine, or by an agent) returns to the main board, from
+        -- another board, or by an agent) returns to the main board, from
         -- the package view and from any epic view entered from it.
 }
 

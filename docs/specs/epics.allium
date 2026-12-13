@@ -208,14 +208,13 @@ rule EditEpic {
         let model = edited.orchestrator_model
         if accepted and model != opened.orchestrator_model:
             epic.orchestrator_model = model
-        -- Feed-ownership take-over offer: only when this edit actually
-        -- CHANGES feed_command to a non-empty value (not a clear, not an
-        -- edit that left it untouched), and only when a core/PollOwner row
-        -- already names a host other than this one. The row is read after
-        -- the store accepts the write, so the board already holds that write's
-        -- rows (sync.allium: AnAcceptanceArrivesAfterItsRows). See @guidance for the
-        -- prompt this sits behind and feeds.allium: OverrideFeedOwner for
-        -- what accepting it does.
+        -- Feed-ownership take-over: only when this edit actually CHANGES
+        -- feed_command to a non-empty value (not a clear, not an edit that
+        -- left it untouched), and only when a core/PollOwner row already
+        -- names a host other than this one. The row is read after the store
+        -- accepts the write, so the board already holds that write's rows
+        -- (sync.allium: AnAcceptanceArrivesAfterItsRows). The board then takes
+        -- the claim over without asking (feeds.allium: OverrideFeedOwner).
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
         -- flag is sent, in the same call as the fields above, and it applies
         -- only when the whole call is accepted.
@@ -225,7 +224,7 @@ rule EditEpic {
         if accepted and feed_command != null and feed_command != opened.feed_command:
             let existing_owner = core/PollOwner{scope: epic, scope_id: epic.id}
             if exists existing_owner and existing_owner.host != core/local_host():
-                FeedOwnerTakeoverOffered(epic: epic, current_owner: existing_owner.host)
+                FeedOwnerTakeoverDue(epic: epic, current_owner: existing_owner.host)
 
     @guidance
         -- Unlike EditTask, the epic editor does not expose status.
@@ -240,19 +239,15 @@ rule EditEpic {
         -- live at a time — a second edit while an editor is already
         -- open is a no-op with a status message.
         --
-        -- == Feed-ownership take-over prompt ==
+        -- == Feed-ownership take-over ==
         --
-        -- FeedOwnerTakeoverOffered is presented as a y/n status-bar
-        -- confirmation, the same shape tasks.allium's ConfirmDone /
-        -- dispatch.allium's ConfirmTrustRepo already use: "This feed is
-        -- currently owned by <current_owner's host label> — take over
-        -- polling? [y/N]". Accepting emits feeds.allium:
-        -- OverrideFeedOwner(epic); declining emits nothing further. Either
-        -- way the feed_command edit above has ALREADY been applied and
-        -- saved by this point — the prompt only decides ownership, never
-        -- whether the edit itself takes effect.
+        -- FeedOwnerTakeoverDue asks no question: the board moves the epic's
+        -- poll claim to this host at once (feeds.allium: OverrideFeedOwner)
+        -- and says so on the status line. The feed_command edit above has
+        -- ALREADY been applied and saved by this point; the take-over only
+        -- moves who polls.
         --
-        -- No prompt at all in the common cases: a brand-new feed epic (no
+        -- No take-over in the common cases: a brand-new feed epic (no
         -- PollOwner row yet — the next FeedTick claims it normally), an
         -- edit that leaves feed_command unchanged or clears it, or an epic
         -- this host already owns.

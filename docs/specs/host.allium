@@ -14,11 +14,9 @@
 --           adopting a UserIdentity offered by a shared store, confirming an
 --           unchanged one, and refusing a changed one.
 -- Excludes: the Host entity's own shape and the ExactlyOneLocalHost invariant
---           (see core.allium); Task.host, the HostTracksWorktree invariant and
---           the is_locally_owned derivation (also core.allium); the locality gates
---           that consume them (see dispatch.allium: DispatchTask,
---           DispatchResearchTask, ResumeTask, RetryResume, RetryFresh); the
---           worktree-release clears (see tasks.allium: DeleteTask). Also
+--           (see core.allium); Task.host and the HostTracksWorktree
+--           invariant (also core.allium); the worktree-release clears (see
+--           tasks.allium: DeleteTask). Also
 --           excluded: the connection that offers a UserIdentity in the first
 --           place, what subscribing means, and what the board does while the
 --           store is unreachable — all of that is sync.allium, which supplies
@@ -157,9 +155,7 @@ rule MintHostIdentity {
         --
         -- Fires once, at installation, before any rule can read a Host. This
         -- is what makes core/Host's ExactlyOneLocalHost invariant safe to
-        -- state without an "or zero" arm, and what lets Task.is_locally_owned be
-        -- written as a total function rather than one that has to handle a
-        -- missing local host.
+        -- state without an "or zero" arm.
         --
         -- THE ID IS GENERATED, NOT DERIVED. Nothing about the machine feeds
         -- it: not the hostname, not a MAC address, not a disk serial, not a
@@ -335,8 +331,7 @@ rule AdoptUserIdentity {
         -- honest question is only ever "do we already know who we are?".
         --
         -- WHAT THIS DOES NOT TOUCH. Not the host id: a person acquiring a name
-        -- does not change which disk holds a worktree, and every locality gate
-        -- keeps comparing machine against machine (core/Task.is_locally_owned).
+        -- does not change which disk holds a worktree.
         -- Not the label: that is the machine's display name and is answered by
         -- a human, not by a store. Not any other Host row: a colleague's
         -- machine is owned by a colleague, and this rule cannot reach it.

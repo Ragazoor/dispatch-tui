@@ -576,7 +576,7 @@ rule BoardOrchestratorAnswersAnItem {
     requires: item.waits_for_operator
     requires: cites_a_rule(rule_cited)
 
-    -- The store's write checks the rule, the own item and the host again
+    -- The store's write checks the rule and the own item again
     -- (orchestrators.allium: OperatorAnswersAWaitingItem) and stamps
     -- answered_by and answer_rule.
     ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board, board.host)
@@ -590,8 +590,8 @@ rule BoardOrchestratorAnswersAnItem {
         -- orchestrator is woken by it as by the operator's answer
         -- (agent-health.allium: OrchestratorWakeEvents), relays it, records
         -- it and resolves it. Each refusal says why: "waiting item <id> is
-        -- the board orchestrator's own: the operator answers it", "waiting item <id> is of
-        -- another machine", "an answer by the board orchestrator cites a
+        -- the board orchestrator's own: the operator answers it", "an answer
+        -- by the board orchestrator cites a
         -- rule as <file>:<line> with its text quoted". The floor (B5) is
         -- its prompt's, not the store's: a rule cited is no proof the item
         -- is outside the floor. No notification (B17).

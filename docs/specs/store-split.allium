@@ -21,9 +21,8 @@
 --           dispatch request row and its lifecycle, the session request row
 --           (wrap-up, exit-session and close) and its lifecycle,
 --           task_update's done-path close and its close row, the feed
---           request row (a refresh asked of an epic's poll owner, a teardown
---           asked of the host holding a feed task the stale delete removed)
---           and its lifecycle, the host-scoped setting writes,
+--           request row (a refresh asked of an epic's poll owner; the
+--           teardown kind no rule writes any more) and its lifecycle, the host-scoped setting writes,
 --           the identities every write takes from the caller
 --           (StoreWriteChecks: IdentitiesAreTheCallers), and the details
 --           still undecided.
@@ -109,10 +108,8 @@
 --   - D2, the flow. Any client calls the request reducer. The module claims
 --     the task atomically (backlog -> running, so DispatchClaimExclusive
 --     holds: a second request for a claimed task is refused) and writes the
---     row. The row's host is ALWAYS THE REQUESTING HOST, never the task's:
---     you request work on a task, you provision it on your own machine, so
---     the module refuses a task whose worktree is on another machine. The
---     host's board claims the row (requested -> provisioning), provisions the
+--     row. The row's host is ALWAYS THE REQUESTING HOST, never the task's.
+--     The host's board claims the row (requested -> provisioning), provisions the
 --     worktree, tmux window and agent, and reports either dispatched (the
 --     module writes the task's worktree, window and host) or failed (the
 --     module releases the claim conditionally).
@@ -611,15 +608,16 @@ entity SessionRequest {
 -- afterwards as history until it is pruned (FeedRequestRowsArePruned). Stored as
 -- the module's feed_requests table: one table, two kinds. A refresh row asks
 -- an epic's poll owner to run one feed cycle (a manual "r" pressed on another
--- host, RequestFeedRefresh); a teardown row asks the host holding a feed
--- task's worktree and window to release them after the stale delete removed
--- the task (StaleDeleteRequestsTeardownOnTheHoldingHost). An absent optional
+-- host, RequestFeedRefresh). A teardown row asked a host to release a removed
+-- feed task's worktree and window; no rule writes one any more, and a board
+-- still serves an old open one. An absent optional
 -- field below is stored as "" (a row reference as 0) rather than as an
 -- Option; that is storage, not behaviour.
 entity FeedRequest {
     kind: FeedRequestKind
     -- The machine that serves the row. On a refresh row the epic's poll
-    -- owner; on a teardown row the removed task's host. Its board's
+    -- owner, or the requester when the epic has none; on a teardown row the
+    -- removed task's host. Its board's
     -- subscription delivers the row (sync.allium:
     -- SubscribeToThisHostsFeedRequests).
     host: core/Host
@@ -659,10 +657,9 @@ entity FeedRequest {
     is_open: state in {requested, running}
 
     -- NO DEADLINE AND NO BACKSTOP TIMER, unlike DispatchRequest and
-    -- SessionRequest. A teardown row must outlive its host being offline:
-    -- the worktree and window it names sit on that machine until its board
-    -- next runs, whenever that is, and a timer that failed the row would
-    -- strand them for good. A refresh row is bounded instead by the prune
+    -- SessionRequest. An old open teardown row waits until a board serves
+    -- it: a timer that failed the row would strand its worktree for good. A
+    -- refresh row is bounded instead by the prune
     -- (config.stale_refresh_request_window, FeedRequestRowsArePruned).
 }
 
@@ -743,10 +740,6 @@ rule RequestDispatch {
     when: DispatchRequested(task, requester, origin, mode?)
 
     requires: task.status = backlog
-    -- The claimability check: the request is provisioned on the
-    -- requester's own machine (D2), so a task whose worktree is on another
-    -- machine is refused rather than given a second worktree here.
-    requires: task.host = null or task.host = requester
     -- Redundant with the backlog check while nothing else moves the task, and
     -- not otherwise: a manual move back to backlog during provisioning leaves
     -- the old request open until its host's teardown has reported
@@ -813,8 +806,8 @@ rule RequestDispatch {
         --
         -- A refusal is ORDINARY: it is how a caller learns that another entry
         -- point claimed the task first.
-        -- The refusal names why (not backlog, owned by another machine, an
-        -- open request already exists, the history-only epic_chain origin, a
+        -- The refusal names why (not backlog, an open request already
+        -- exists, the history-only epic_chain origin, a
         -- schedule-origin request for a task that is not due, an epic at its
         -- limit), and nothing was written. The limit's refusal reads "epic
         -- <id> already runs <n> of <limit> tasks", naming the orchestrated
@@ -837,7 +830,6 @@ rule RequestDispatch {
 rule HostClaimsDispatch {
     when: DispatchRequestDelivered(request)
 
-    requires: request.host = core/local_host()
     requires: request.state = requested
 
     ensures: request.state = provisioning
@@ -868,7 +860,6 @@ rule HostClaimsDispatch {
 rule HostReportsDispatched {
     when: DispatchProvisioned(request, reporter, worktree, tmux_window, reused_worktree)
 
-    requires: reporter = request.host
     requires: request.state = provisioning
     -- A dispatched report names the worktree it made; an empty one is refused.
     requires: worktree != ""
@@ -1049,7 +1040,6 @@ rule HandMoveReleasesAWindowTheBoardDidNotSee {
 rule HostRepeatsDispatchedReport {
     when: DispatchProvisioned(request, reporter, worktree, tmux_window, reused_worktree)
 
-    requires: reporter = request.host
     requires: request.state = dispatched
     requires: request.worktree = worktree
     requires: request.tmux_window = tmux_window
@@ -1068,7 +1058,6 @@ rule HostRepeatsDispatchedReport {
 rule HostReportsDispatchFailed {
     when: DispatchProvisioningFailed(request, reporter, reason)
 
-    requires: reporter = request.host
     requires: request.state = provisioning
 
     ensures: request.state = failed
@@ -1241,10 +1230,6 @@ rule RequestWrapUp {
     -- "release-please", as every tag column does. The module keeps its own
     -- copy of the review set, so a new review tag is added there too.
     requires: not task.is_review_tagged
-    -- The rebase runs where the worktree is, so the row names the task's own
-    -- host, and only that host may ask (the MCP endpoint an agent reaches is
-    -- its own machine's board).
-    requires: task.host = host
     -- W1: at most one open session request per task, of any kind.
     requires: not SessionRequests.any(r => r.task = task and r.is_open)
 
@@ -1282,8 +1267,8 @@ rule RequestWrapUp {
         -- the calling board's own host, as the store handle carries it.
         --
         -- A refusal names why (not running or review, no worktree, a
-        -- review-tagged task, the worktree is on another machine, an open
-        -- session request already exists) and writes nothing; the tool returns it as an
+        -- review-tagged task, an open session request already exists) and
+        -- writes nothing; the tool returns it as an
         -- INVALID_PARAMS error.
         --
         -- No task field is written here. The Conflict clear waits for the
@@ -1300,7 +1285,6 @@ rule RequestWrapUp {
 rule HostClaimsSessionRequest {
     when: SessionRequestDelivered(request)
 
-    requires: request.host = core/local_host()
     requires: request.state = requested
     -- The host enforces the deadline (W7), so a row past it is not started:
     -- the claim is refused, and the backstop fails the row.
@@ -1342,7 +1326,6 @@ rule HostClaimsSessionRequest {
 rule HostReportsSessionRequestDone {
     when: SessionRequestDone(request, reporter)
 
-    requires: reporter = request.host
     requires: request.state = running
     -- As D4: a rebase reported done after the row's deadline, by the module's
     -- clock, is too late, and issues no token. A teardown (an exit_session
@@ -1374,7 +1357,6 @@ rule HostReportsSessionRequestDone {
 rule HostRepeatsSessionRequestDone {
     when: SessionRequestDone(request, reporter)
 
-    requires: reporter = request.host
     requires: request.state = done
     -- Only a row this host claimed and reported; a wrap_up row written done
     -- had no report to repeat.
@@ -1389,7 +1371,6 @@ rule HostRepeatsSessionRequestDone {
 rule HostReportsSessionRequestFailed {
     when: SessionRequestFailed(request, reporter, reason, conflict)
 
-    requires: reporter = request.host
     requires: request.state = running
     -- Only a rebase can conflict.
     requires: conflict implies request.kind = wrap_up
@@ -1598,12 +1579,8 @@ rule DeletingATaskDeletesItsRequestRows {
         -- rows are history about a task that no longer exists, and every
         -- board downloads every row on connect.
         --
-        -- NOT FEED TEARDOWN ROWS. A FeedRequest names no task
-        -- row, only a task_id for logs, and a teardown row exists to clean up
-        -- AFTER its task is gone. The stale delete inside ingest_feed writes
-        -- it once this rule has removed the task's own request rows
-        -- (StaleDeleteRequestsTeardownOnTheHoldingHost), so it is never swept
-        -- with them.
+        -- NOT FEED REQUEST ROWS. A FeedRequest names no task row, only a
+        -- task_id for logs, so this rule never sweeps one.
 }
 
 rule RequestRowsArePruned {
@@ -1692,45 +1669,41 @@ rule FeedRequestRowsArePruned {
                 not exists request
 
     @guidance
-        -- Emitted by the two feed writers, before the new row is written:
-        -- RequestFeedRefresh, and the stale delete when it writes a teardown
-        -- row (StaleDeleteRequestsTeardownOnTheHoldingHost). It sweeps
-        -- feed_requests for every epic and every host. The dispatch and
+        -- Emitted by the one feed writer, RequestFeedRefresh, before the new
+        -- row is written. It sweeps feed_requests for every epic and every
+        -- host. The dispatch and
         -- wrap-up writes do not run it (an open question below).
         --
         -- A FeedRequest has no timer, so the open-row rule bends once: a
         -- refresh its poll owner never picked up is stale after
         -- config.stale_refresh_request_window. A running refresh row is kept
-        -- (its board may yet report), and an open teardown row is kept for as
-        -- long as its host stays away, because the worktree it names is still
-        -- on that machine.
+        -- (its board may yet report), and an old open teardown row is kept
+        -- until a board serves it.
         --
         -- Implementation: spacetime/module/src/feed_request.rs::prune_feed_requests.
 }
 
--- == Feed requests: a refresh asked of the poll owner, a teardown asked of the holding host ==
+-- == Feed requests: a refresh asked of the poll owner ==
 
 rule RequestFeedRefresh {
     when: FeedRefreshRequested(epic, host)
 
+    -- An epic that does not exist is refused, as is one with no feed command.
     requires: epic.feed_command != null
     let owner = core/PollOwner{scope: epic, scope_id: epic.id}
-    -- No owner yet: refused ("no poll owner yet"). The asking board then
-    -- claims and runs the cycle itself (feeds.allium: ManualFeedTrigger).
-    requires: exists owner
-    -- The owner runs its own refresh; it never asks itself.
-    requires: owner.host != host
+    -- The row is for the poll owner's host when the epic has an owner, and
+    -- for the requester's host when it has none.
+    let serving_host = if exists owner: owner.host else: host
 
     let already_requested = FeedRequests.any(r =>
-        r.kind = refresh and r.epic = epic and r.host = owner.host
-            and r.state = requested)
+        r.kind = refresh and r.epic = epic and r.state = requested)
 
     ensures:
         if not already_requested:
             PruneFeedRequestRows(at: now)
             FeedRequest.created(
                 kind: refresh,
-                host: owner.host,
+                host: serving_host,
                 epic: epic,
                 requested_by: caller(),
                 state: requested,
@@ -1742,12 +1715,12 @@ rule RequestFeedRefresh {
         -- "r" on a host that is not the epic's poll owner (feeds.allium:
         -- ManualFeedTrigger). A refusal names why and writes nothing.
         --
-        -- IDEMPOTENT while the row waits. A refresh row for the epic on the
-        -- owner's host is still requested: nothing is written and the call
-        -- succeeds, so a second "r" (from this host or another) adds nothing the owner's next cycle would not already
-        -- cover (OneRequestedRefreshRequestPerEpic). Once the owner has
-        -- claimed that row it read the feed before this ask, so the ask
-        -- writes a new row of its own.
+        -- IDEMPOTENT while the row waits. A refresh row for the epic is still
+        -- requested, for any host: nothing is written and the call succeeds,
+        -- so a second "r" adds nothing the next cycle would not already cover
+        -- (OneRequestedRefreshRequestPerEpic). Once a board has claimed that
+        -- row it read the feed before this ask, so the ask writes a new row
+        -- of its own.
         --
         -- No deadline and no timer (FeedRequest). The poll owner serves the
         -- row on its next poll tick (feeds.allium: ServeFeedRefreshRequest);
@@ -1758,7 +1731,7 @@ rule RequestFeedRefresh {
 rule HostClaimsFeedRequest {
     when: FeedRequestDelivered(request, host)
 
-    requires: request.host = host
+    -- Any open row may be claimed by the caller, whatever host it names.
     -- requested, or running: a running row was left by a board that died
     -- mid-serve, and both kinds of work are idempotent, so it is served
     -- again rather than failed. But only once config.feed_request_reclaim_grace
@@ -1804,7 +1777,6 @@ rule HostClaimsFeedRequest {
 rule HostReportsFeedRequestDone {
     when: FeedRequestDone(request, reporter)
 
-    requires: reporter = request.host
     requires: request.state = running
 
     ensures: request.state = done
@@ -1818,7 +1790,6 @@ rule HostReportsFeedRequestDone {
 rule HostReportsFeedRequestFailed {
     when: FeedRequestFailed(request, reporter, reason)
 
-    requires: reporter = request.host
     requires: request.state = running
 
     ensures: request.state = failed
@@ -1832,55 +1803,6 @@ rule HostReportsFeedRequestFailed {
         -- epic's tasks as the failed cycle left them (feeds.allium:
         -- FeedCommandFailure), and a failed teardown leaves what it could not
         -- remove on disk.
-}
-
-rule StaleDeleteRequestsTeardownOnTheHoldingHost {
-    when: feeds/FeedTaskRemovedAsStale(task, ingest_host)
-
-    -- The task as it was BEFORE the delete, in the same transaction.
-    requires: task.host != null
-    requires: task.host != ingest_host
-    requires: task.worktree != null or current_agent(task).tmux_window != null
-
-    ensures: PruneFeedRequestRows(at: now)
-    ensures:
-        FeedRequest.created(
-            kind: teardown,
-            host: task.host,
-            task_id: task.id,
-            repo_path: task.repo_path,
-            worktree: task.worktree,
-            tmux_window: current_agent(task).tmux_window,
-            requested_by: caller(),
-            state: requested,
-            requested_at: now
-        )
-
-    @guidance
-        -- Inside the stale delete of ingest_feed (feeds.allium:
-        -- IngestFeedEmission, UpsertFeedTasks, RoleRoutedFeedSync), once per
-        -- removed task that qualifies, in the SAME transaction as the delete
-        -- and written AFTER DeletingATaskDeletesItsRequestRows has removed
-        -- the task's own request rows, so the new row is not swept with them.
-        -- ingest_host is ingest_feed's host argument.
-        --
-        -- WHO GETS A ROW. A task whose host is the ingesting host gets none:
-        -- that board tears it down in the cycle, before notifying
-        -- (NoDoubleTeardown). A task with no host was never dispatched and
-        -- has nothing to tear down. A task that held neither a worktree nor a
-        -- window owes nothing.
-        --
-        -- THE WINDOW is the current agent's, read BEFORE the delete: the task
-        -- row's own window column is always blank (agents.allium: the session
-        -- facts live on the agent), and the delete removes the agent rows.
-        -- A task holding a window but no worktree owes a row too.
-        --
-        -- Writing the row first sweeps the finished feed_requests rows
-        -- (FeedRequestRowsArePruned), as RequestFeedRefresh does.
-        --
-        -- The row needs no deadline: the holding host's board serves it
-        -- whenever it next runs (feeds.allium: ServeFeedTeardownRequest), and
-        -- the prune never removes it while open.
 }
 
 -- == The done-path close: close_task and update_task's close row ==
@@ -2195,18 +2117,16 @@ invariant EveryExitSessionHadAWrapUp {
             and r.wrap_up_request.task = r.task)
 }
 
--- An epic holds at most one REQUESTED
--- refresh request per serving host. RequestFeedRefresh writes nothing while one
--- waits to be claimed, because the owner reads the feed after that ask. A
--- running row does not count: its owner read the feed before this ask, so the
--- ask needs a cycle of its own. Scoped to the host because the coalescing check
--- reads the current poll owner's rows: a row left requested on a host the poll
--- has since moved away from does not block a new one for the new owner.
+-- An epic holds at most one REQUESTED refresh request, for any host.
+-- RequestFeedRefresh writes nothing while one waits to be claimed, because
+-- the serving board reads the feed after that ask. A running row does not
+-- count: its board read the feed before this ask, so the ask needs a cycle of
+-- its own.
 invariant OneRequestedRefreshRequestPerEpic {
     for a in FeedRequests:
         for b in FeedRequests:
             a != b and a.kind = refresh and b.kind = refresh
-                and a.epic = b.epic and a.host = b.host
+                and a.epic = b.epic
                 implies not (a.state = requested and b.state = requested)
 }
 
@@ -2242,22 +2162,11 @@ invariant CloseRowsCarryNoToken {
 -- finished after its row timed out issues no token. Not an expression because
 -- it constrains the order of writes, not any single state.
 
--- FeedTeardownRequestsAreForTheHoldingHost:
--- A teardown row names the host that held the removed task's
--- worktree or window, and is written only when that host is not the
--- one that ran the ingest, held by a host the caller owns, and only
--- when the task held something
--- (StaleDeleteRequestsTeardownOnTheHoldingHost). Not an expression
--- because the task it describes no longer exists to quantify over.
-
--- NoDoubleTeardown:
--- No teardown row is written for a task whose host is the ingesting
--- host: that host tears its own removed tasks down in the cycle
--- itself, before notifying (feeds.allium: RoleRoutedFeedSync's
--- teardown fan-out), so a row would tear the same worktree down
--- twice. Every removed task with a worktree or window is torn down by
--- exactly one of the two paths. Not an expression for the same reason
--- as above.
+-- NoNewFeedTeardownRows:
+-- No rule writes a teardown row. The board that ran the ingest tears
+-- every removed task down itself, in the cycle, before notifying
+-- (feeds.allium: RoleRoutedFeedSync's teardown fan-out). The kind stays
+-- so a board still serves an old open row.
 
 -- OnlyTheClaimedFeedRequestIsServed:
 -- As OnlyTheClaimedSessionRequestIsServed, with one difference: a
@@ -2322,7 +2231,7 @@ open question "Window left alive (W5, W7, W8): an exit_session or close row the 
 
 open question "Seeing other machines' requests: a board's subscription delivers only request rows naming its own host. Another host's board that shows the same task cannot see the request, so its UnprovisionedIndicator falls back to the claim stamp. Should boards also receive the open requests of every task they show?"
 
-open question "Feed request prune emitters: FeedRequestRowsArePruned runs only from request_feed_refresh and from the stale delete that writes a teardown row, not from request_dispatch or request_wrap_up. A person who dispatches and wraps up but whose feed epics only run on one host therefore prunes finished teardown rows only when a stale delete writes the next one. Should every request write sweep all three tables, or is the sweep at the two feed writers acceptable?"
+open question "Feed request prune emitters: FeedRequestRowsArePruned runs only from request_feed_refresh, not from request_dispatch or request_wrap_up. A person who never asks for a refresh therefore never prunes finished feed rows. Should every request write sweep all three tables, or is the sweep at the one feed writer acceptable?"
 
 open question "task_update's done path when close_task gets NO ANSWER: the board treats a no-answer like a refusal and the tool replies that the task could NOT be moved to done and is still in its previous status. The close may in fact have landed. A retry is a done -> done re-close (no restamp, no respawn), but for a task with a pr-typed url it writes a second close row and runs gh pr close again. Should the tool settle a no-answer by re-reading the task, as session_exit settles its own no-answer by looking for the row (mcp-task-tools.allium: ExitSessionViaMcp), or is the 'try again' reply acceptable?"
 

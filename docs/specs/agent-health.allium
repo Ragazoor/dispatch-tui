@@ -43,7 +43,7 @@ config {
 rule ClassifyAgentActivity {
     -- Derives sub_status for running tasks from hook event timestamps.
     when: core/Tick()
-    for task in core/Tasks where status = running and current_window != null and is_locally_owned and sub_status not in {crashed, conflict}:
+    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}:
         ensures:
             if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at > current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
@@ -168,7 +168,6 @@ rule DetectCrashedAgent {
     let agent = current_agent(task)
 
     requires: task.status = running
-    requires: task.is_locally_owned
     requires: exists agent
     requires: agent.tmux_window = window
     requires: agent.window_launch = launch
@@ -185,13 +184,6 @@ rule DetectCrashedAgent {
             )
 
     @guidance
-        -- This host's tasks only. A task hosted on another machine has its
-        -- window there, never in this tmux server, so a board neither checks
-        -- its window (no BatchCheckWindows entry) nor reclassifies its
-        -- sub_status, and a stray WindowGone for it is ignored. The owning
-        -- host's board is the only one that may mark it crashed. A task with
-        -- no host counts as local, as core/Task.host says.
-        --
         -- Clears every SubagentEntry for the agent and resets live_subagents
         -- to 0 without the drain path, even if stop_pending was set
         -- (VoidSubagentsAndPendingStop). This rule already assigns sub_status
@@ -261,7 +253,6 @@ rule ForgetWindowOfStoppedAgent {
     let agent = current_agent(task)
 
     requires: task.status != running
-    requires: task.is_locally_owned
     requires: exists agent
     requires: agent.tmux_window = window
     requires: agent.window_launch = launch
@@ -634,7 +625,7 @@ rule HookStop {
 -- operator something in plain text while such work runs.
 rule ExpireBackgroundWait {
     when: core/Tick()
-    for task in core/Tasks where status = running and is_locally_owned:
+    for task in core/Tasks where status = running:
         let agent = current_agent(task)
         ensures:
             if exists agent
@@ -1271,7 +1262,6 @@ rule UndeliveredPeerMessage {
         if target != null:
             if target.status in {running, review, done}
                and target.worktree != null
-               and target.is_locally_owned
                and current_agent(target).tmux_window = null
                and path_exists_on_disk(target.worktree):
                 SenderToldToResume(sender: sender, target: target, agent: current_agent(target))
@@ -1293,8 +1283,8 @@ rule UndeliveredPeerMessage {
         -- SenderToldWhyNotResumable gives the one reason, from the same
         -- checks task_resume refuses on but worded for the sender (no
         -- task_dispatch advice): a task that never ran (backlog), no
-        -- worktree, a worktree on another machine, or a worktree gone from
-        -- disk. It never suggests a fresh dispatch: a fresh agent has none of
+        -- worktree, or a worktree gone from disk. It never suggests a fresh
+        -- dispatch: a fresh agent has none of
         -- the old conversation, so starting one is the operator's decision.
         -- The one reason task_resume does not have is a task whose window
         -- the board still holds open: the send failed, so the session in it
@@ -1682,8 +1672,8 @@ surface OrchestratorWakeEvents {
         -- due. A task agent or the operator writes to it. A WaitingItem of
         -- the epic raised on this machine is answered (orchestrators.allium:
         -- OperatorAnswersAWaitingItem; the wake names the item, its task and
-        -- the answer; another machine's item is its orchestrator's), or a
-        -- WaitingItem of the epic is resolved. The epic finishes (the summary ask,
+        -- the answer), or a WaitingItem of the epic is resolved. The epic
+        -- finishes (the summary ask,
         -- orchestrators.allium: BoardWaitsForTheSummary).
 
     @guarantee QuietOtherwise

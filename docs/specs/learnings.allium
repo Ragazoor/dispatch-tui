@@ -177,7 +177,6 @@ rule WrapUpRateLearningNudge {
     when: split/WrapUpRequested(task, host, action)
 
     requires: action = pr
-    requires: task.host = host
 
     ensures: RateLearningNudged(task: task)
 

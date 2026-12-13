@@ -249,7 +249,6 @@ contract KeybindingDriftGate {
 --   board_confirm_detach_tmux             board.confirm.detach_tmux  (also the prompt a hide raises:
 --                                                                  board-layout.allium:
 --                                                                  AskToDetachNewlyHiddenAgents)
---   board_confirm_override_feed_owner     board.confirm.override_feed_owner
 --   board_confirm_move_to_epic            board.confirm.move_to_epic
 --   board_confirm_reparent_epic           board.confirm.reparent_epic
 --   board_confirm_delete_repo_path        board.confirm.delete_repo_path
@@ -461,7 +460,7 @@ enum KeyNamespace {
     board_picker_work_package |
     board_confirm_quit | board_confirm_delete_task | board_confirm_batch_delete |
     board_confirm_delete_epic | board_confirm_done | board_confirm_retry |
-    board_confirm_detach_tmux | board_confirm_override_feed_owner |
+    board_confirm_detach_tmux |
     board_confirm_move_to_epic | board_confirm_reparent_epic |
     board_confirm_delete_repo_path | board_confirm_trust_repo |
     board_confirm_trust_repo_quick_dispatch |
@@ -589,8 +588,6 @@ enum KeyReceiver { dispatch | tmux }
 -- each literal holds only when none above it does). "Window" means the task
 -- has an agent tmux window; "stuck" is the third rung of the windowless
 -- ladder, not a status:
---   task_on_other_machine     "on a task held by another        activate_unavailable
---                              machine"
 --   task_pinned_in_split      "on the task shown in the split   jump_to_tmux (focuses
 --                              pane"  (split view open, this    the pane)
 --                              task pinned, the pane present)
@@ -651,7 +648,7 @@ enum KeyContext {
     on_orchestrator_card | on_epic_card | on_work_package_card | on_task_card | on_flattened_task_card |
     on_unflattened_task_card | off_epic_card |
     on_directory | on_file |
-    task_on_other_machine | task_pinned_in_split | task_window_split_open |
+    task_pinned_in_split | task_window_split_open |
     task_with_window | backlog_task | stuck_task | task_dispatching |
     task_with_worktree | task_without_worktree |
     detail_zoomed

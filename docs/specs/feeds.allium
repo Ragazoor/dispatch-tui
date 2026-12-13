@@ -1312,7 +1312,7 @@ rule FeedTick {
                         FeedCycleRequested(epic: epic)
                     -- else: another host owns this epic's feed. This tick
                     -- does no exec and emits no FeedCycleRequested for it —
-                    -- until a human reassigns ownership
+                    -- until the poll claim moves
                     -- (OverrideFeedOwner below) — but last_run IS bumped
                     -- regardless of which arm above ran, same as it already
                     -- is for a dropped SerialisedFeedCycle request. Without
@@ -1327,7 +1327,8 @@ rule FeedTick {
     -- host (store-split.allium: FeedRequest) that this process has not
     -- already taken up, whatever the epic's interval and last_run say: a
     -- refresh because a person pressed "r" on another of their hosts and is
-    -- waiting, a teardown because a removed task's worktree is still here.
+    -- waiting, a teardown row an older board left open (no rule writes new
+    -- ones).
     -- An open row includes a running one a board that died mid-serve left
     -- behind, so the first ticks after a start catch up everything left open
     -- while this board was down. See ServeFeedRefreshRequest and
@@ -1382,13 +1383,12 @@ rule FeedTick {
         --
         -- == Host scoping ==
         --
-        -- Exactly one host per epic runs its command: without the claim N
-        -- subscribed teammates would make N upstream calls for the one script,
-        -- and race each other. ONLY THE POLL OWNER RECONCILES AN EPIC,
-        -- whoever asked: a manual "r" on another host becomes a refresh
-        -- request the owner serves (ManualFeedTrigger, ServeFeedRefreshRequest),
-        -- because two hosts reconciling one epic could let an
-        -- older emission delete what the other just wrote (SerialisedFeedCycle).
+        -- Exactly one host per epic runs its command, so two cycles never
+        -- race on one epic. ONLY THE POLL OWNER RECONCILES AN EPIC: a manual
+        -- "r" on a host that is not the owner becomes a refresh request the
+        -- owner serves (ManualFeedTrigger, ServeFeedRefreshRequest), because
+        -- two hosts reconciling one epic could let an older emission delete
+        -- what the other just wrote (SerialisedFeedCycle).
         --
         -- == Claim then run ==
         --
@@ -1412,15 +1412,12 @@ rule FeedTick {
 }
 
 rule OverrideFeedOwner {
-    when: OverrideFeedOwner(epic)
+    when: epics/FeedOwnerTakeoverDue(epic, current_owner)
 
-    -- Moves the epic's core/PollOwner row to this host — unconditionally,
-    -- even when a different host already holds it. The only way a feed
-    -- epic's poll ownership ever moves, since FeedTick's own claim only ever
-    -- fills an ABSENT row. The store does the reassignment and its checks
-    -- (OverridePollOwner, which refuses unless this host
-    -- is registered to the caller, the caller sees the epic and this host's
-    -- owner set the command).
+    -- An epic edit changed feed_command to a non-empty value while another
+    -- host holds the epic's poll claim (epics.allium: EditEpic). The board
+    -- takes the claim over without asking. The store does the reassignment
+    -- (OverridePollOwner).
     ensures:
         PollOwnerOverridden(scope: epic, scope_id: epic.id, host: core/local_host())
 
@@ -1430,11 +1427,9 @@ rule OverrideFeedOwner {
 
     @guidance
         -- Implementation: src/runtime/epics.rs::exec_override_feed_owner.
-        -- The one entry is the yes answer to epics.allium's
-        -- FeedOwnerTakeoverOffered (FeedBoardKeys), offered by EditEpic when a
-        -- human sets or changes feed_command and an existing PollOwner names a
-        -- different host. Declining leaves feed_command changed but ownership
-        -- untouched. There is no MCP tool for it.
+        -- The only way a feed epic's poll ownership moves, since FeedTick's
+        -- own claim only ever fills an ABSENT row. There is no key and no
+        -- MCP tool for it.
         --
         -- No `requires` on epic.status: every feed epic runs cycles whatever
         -- its status, so there is no status in which ownership is moot.
@@ -1522,7 +1517,7 @@ rule SerialisedFeedCycle {
     -- A FEED CYCLE is the whole sequence a feed request performs for one epic:
     -- exec the feed command, parse its stdout, apply the two degraded-emission
     -- guards, post the emission (IngestFeedEmission), and tear down the worktrees of any task the sync
-    -- removed that this host holds. Exactly THREE surfaces request one, all on
+    -- removed. Exactly THREE surfaces request one, all on
     -- the epic's poll owner: FeedTick (per eligible epic, above),
     -- ManualFeedRefresh (the "r" key, when this host is the owner or claims
     -- it) and ServeFeedRefreshRequest (an "r" pressed on another host). The
@@ -1556,13 +1551,11 @@ rule SerialisedFeedCycle {
     -- in-flight work per epic at one cycle regardless of how many requests
     -- arrive while it runs.
     --
-    -- == Scope across hosts ==
+    -- == One cycle per epic ==
     --
-    -- The claim registry is per PROCESS. Two hosts of the one person who set
-    -- the command may both run it, so two hosts could reconcile one epic and
-    -- an older emission from one could delete what the other just wrote.
-    -- ONLY THE EPIC'S POLL OWNER RECONCILES IT, so the per-process claim is
-    -- enough: every cycle for an epic runs in one process.
+    -- The claim registry is per PROCESS. ONLY THE EPIC'S POLL OWNER
+    -- RECONCILES IT, so the per-process claim is enough: every cycle for an
+    -- epic runs in one process.
     --   - FeedTick runs a cycle only on the owner, and claims an unowned epic
     --     BEFORE running it (claim then run, under FeedTick).
     --   - A manual "r" on the owner runs the cycle there. On a host with
@@ -1574,9 +1567,6 @@ rule SerialisedFeedCycle {
     --     same per-process claim (ServeFeedRefreshRequest), so a request
     --     arriving while the owner's own cycle runs is dropped like any
     --     other, and the row is reported done.
-    -- A removed task held by another host is not left behind: the ingest
-    -- writes a teardown request for that host (store-split.allium:
-    -- StaleDeleteRequestsTeardownOnTheHoldingHost, ServeFeedTeardownRequest).
     --
     -- == Scope: this closes the feed-vs-feed race ONLY ==
     --
@@ -1780,9 +1770,7 @@ rule IngestFeedEmission {
     -- TaskTeardown those confirmed gone from its own view afterward (see the
     -- shared-store paragraph under UpsertFeedTasks). A task MOVED between
     -- role sub-epics survives and is never reported. An additive call reports
-    -- nothing. A removed task another host holds is not torn down here: the
-    -- module writes a teardown request for that host in the same transaction
-    -- (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost).
+        -- nothing.
     --
     -- NOTIFICATIONS. After a successful sync, whether or not any task
     -- changed, the board sends one BoardEvent::EpicChanged per affected epic
@@ -2091,7 +2079,6 @@ rule UpsertFeedTasks {
                     if task.status = backlog and not task.left_feed:
                         not exists task
                         tasks/TaskRowDeleted(task: task)
-                        FeedTaskRemovedAsStale(task: task, ingest_host: host)
                         -- and performs tasks.allium's TaskTeardown on it
                     else if not (task.status in {running, review} and task.external_id in held):
                         -- A held running or review task gets nothing
@@ -2142,14 +2129,8 @@ rule UpsertFeedTasks {
         -- src/store/mod.rs::FeedIngestOutcome, and the feed cycle passes them
         -- to src/feed/mod.rs::cleanup_removed_feed_tasks — see the TaskTeardown
         -- fan-out paragraph under RoleRoutedFeedSync for the whole path.
-        -- HOST: a removed row carries the host that dispatched it
-        -- (RemovedFeedTask.host = Task.host), because its worktree and window
-        -- exist only there. src/feed/mod.rs::split_removed_by_host hands the
-        -- cleanup only rows this host owns (or that were never dispatched); a
-        -- row another host owns is left for that host, which gets a teardown
-        -- request written by the module in the delete's own transaction
-        -- (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost) and serves it
-        -- whenever its board next runs (ServeFeedTeardownRequest).
+        -- HOST: the board that ran the ingest tears down every removed row
+        -- itself, whatever host the row names.
         --
         -- HOW THE REPORT IS BUILT. The delete itself is unconditional (every
         -- stale row is removed whether or not it is reported). A reducer
@@ -2267,9 +2248,7 @@ rule KeepWorkedOnFeedTask {
         -- write a hand move makes: it stamps completed_at, voids a deferred
         -- Stop, runs the epic rollup, cancels a launch still waiting for its
         -- host (store-split.allium: GivingUpTheLaunchCancelsTheDispatch), and
-        -- a phoenix task respawns (tasks.allium: PhoenixRespawn). A window on a host the caller does not own is left
-        -- to that host, as for a hand move: clearing it with no kill would
-        -- orphan it.
+        -- a phoenix task respawns (tasks.allium: PhoenixRespawn).
         --
         -- The board's removal report (see UpsertFeedTasks, "HOW THE REPORT IS
         -- BUILT") reports only rows confirmed gone, so a kept task is never
@@ -2769,7 +2748,6 @@ rule RoleRoutedFeedSync {
                     if task.status = backlog and not task.left_feed:
                         not exists task
                         tasks/TaskRowDeleted(task: task)
-                        FeedTaskRemovedAsStale(task: task, ingest_host: host)
                         -- and performs tasks.allium's TaskTeardown on it
                     else if not (task.status in {running, review} and task.external_id in held):
                         FeedTaskLeftFeed(task: task, ingest_host: host)
@@ -2791,7 +2769,6 @@ rule RoleRoutedFeedSync {
             for task in core/Tasks where task.epic = epic and task.external_id != null:
                 not exists task
                 tasks/TaskRowDeleted(task: task)
-                FeedTaskRemovedAsStale(task: task, ingest_host: host)
                 -- and performs tasks.allium's TaskTeardown on it
 
         -- Recalculate bottom-up through all three levels: repo-group sub-epics
@@ -2878,19 +2855,10 @@ rule RoleRoutedFeedSync {
         -- resource leak.
         --
         -- Teardown-vs-notification ordering is NORMATIVE and the same on both
-        -- feed paths: the teardown of every removed row THIS HOST HOLDS (its
-        -- host is the ingesting host, or it has none) completes BEFORE the
+        -- feed paths: the teardown of every removed row completes BEFORE the
         -- notification for that cycle is sent. So a notification means
-        -- reconciled AND cleaned up here, and this board never shows a row
-        -- gone while its worktree is still being removed.
-        --
-        -- A removed row ANOTHER host holds is not waited on.
-        -- Its teardown is a request row the module wrote in the ingest's own
-        -- transaction (store-split.allium:
-        -- StaleDeleteRequestsTeardownOnTheHoldingHost), served by that host's
-        -- board whenever it next runs (ServeFeedTeardownRequest), which may be
-        -- long after this cycle notifies. Its worktree outlives the row on
-        -- that machine until then; nothing on this board shows it.
+        -- reconciled AND cleaned up, and this board never shows a row gone
+        -- while its worktree is still being removed.
         --
         -- Both paths share this ordering because both run the one shared
         -- cycle (src/feed/cycle.rs::FeedCycle::run, which owns the teardown
@@ -3849,7 +3817,7 @@ rule ManualFeedTrigger {
     -- What the operator sees for each outcome is FeedRefreshStatusLine's.
     --
     -- WHERE IT RUNS. Only the epic's poll owner reconciles it
-    -- (SerialisedFeedCycle, scope across hosts):
+    -- (SerialisedFeedCycle, one cycle per epic):
     --   - this host is the poll owner: the cycle runs here, as below;
     --   - no poll owner yet: this host claims first and runs the cycle only
     --     once the claim is answered and the owner read back is this host,
@@ -3964,8 +3932,7 @@ rule ServeFeedRefreshRequest {
         -- (silent on failure, FeedCommandFailure). The cycle's own
         -- notification refreshes every board that sees the epic.
         --
-        -- The cycle tears down the removed tasks this host holds before it
-        -- notifies, and leaves teardown requests for the rest
+        -- The cycle tears down every removed task before it notifies
         -- (RoleRoutedFeedSync's teardown fan-out), exactly as an auto-poll
         -- cycle does.
 }
@@ -3986,8 +3953,8 @@ rule ServeFeedTeardownRequest {
         )
 
     @guidance
-        -- The same teardown the ingesting host performs for its own removed
-        -- tasks in the cycle (tasks.allium: TaskTeardown, via
+        -- The same teardown the ingesting board performs for removed tasks
+        -- in the cycle (tasks.allium: TaskTeardown, via
         -- src/feed/mod.rs::cleanup_removed_feed_tasks): the tmux window
         -- killed, the git worktree removed, the branch (derived from the
         -- worktree) deleted, best effort and warn-logged. Rows of one repo
@@ -4001,8 +3968,9 @@ rule ServeFeedTeardownRequest {
         -- HostReportsFeedRequestFailed). A worktree or window already gone
         -- counts as torn down, so serving a row again after a crash is safe.
         --
-        -- No deadline: a host offline for days serves the row when its board
-        -- next starts, and the row is never pruned while open.
+        -- No rule writes new teardown rows any more: the board that runs the
+        -- ingest tears every removed task down itself. A board still serves
+        -- an old open row. No deadline: the row is never pruned while open.
 }
 
 ------------------------------------------------------------
@@ -4064,9 +4032,8 @@ surface PollOwnerReducers {
         PollOwnerOverridden(scope, scope_id, host)
 }
 
--- The board keys this spec owns. The "r" key reaches ManualFeedTrigger and
--- the yes answer to epics.allium's feed-ownership take-over prompt reaches
--- OverrideFeedOwner; neither listens to keybindings.allium's KeyActionRun.
+-- The board keys this spec owns. The "r" key reaches ManualFeedTrigger; it
+-- does not listen to keybindings.allium's KeyActionRun.
 surface FeedBoardKeys {
     facing _: core/Operator
 
@@ -4075,10 +4042,6 @@ surface FeedBoardKeys {
         -- card highlighted on the board, or focused inside the Epic view. On
         -- a non-feed epic the key has no effect.
         ManualFeedRefresh(epic)
-        -- [y] or [Y] on epics.allium's FeedOwnerTakeoverOffered prompt ("This
-        -- feed is currently owned by host <host> — take over polling? [y/N]").
-        -- Any other answer emits nothing.
-        OverrideFeedOwner(epic)
 }
 
 -- The status line the "r" key answers with: ManualFeedTrigger's outcome as

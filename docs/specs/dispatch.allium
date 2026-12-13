@@ -853,10 +853,6 @@ rule DispatchTask {
     -- routes to a dedicated agent).
     requires: task.has_plan = true
               or task.tag != research
-    -- Same gate as ResumeTask, RetryResume and RetryFresh, and it costs
-    -- nothing here: see the guidance below for why this rule's "it can
-    -- legitimately create the first worktree" case passes it anyway.
-    requires: task.is_locally_owned
 
     -- This rule only ASKS. The claim (backlog ->
     -- running, the seeded stamp, the subagent reset) and the request row are
@@ -864,44 +860,10 @@ rule DispatchTask {
     -- request names this machine as its host, always. The worktree, the tmux
     -- window and the launch follow when this host's board claims the row
     -- (ProvisionDispatch below). The requires above are checked again by
-    -- the module, which is what makes them hold across machines.
+    -- the module.
     ensures: split/DispatchRequested(task: task, requester: core/local_host(), origin: user, mode: dispatch)
 
     @guidance
-        -- WHY THE LOCALITY GATE IS FREE HERE, despite this being the one
-        -- dispatch rule that can legitimately create a task's first worktree.
-        --
-        -- The reading that argues against the gate is that the other three
-        -- rules act on an EXISTING worktree, so refusing an unowned task is
-        -- obviously right there, whereas this rule would be refusing a task
-        -- that has nothing to own yet. That reading does not survive contact
-        -- with core/Task's HostTracksWorktree invariant, which pairs host and
-        -- worktree in both directions. Enumerate the cases:
-        --
-        --   worktree = null  -> host = null by the invariant
-        --                    -> is_locally_owned holds by its first arm.
-        --                       A never-dispatched task always passes.
-        --   worktree != null, host = this machine
-        --                    -> passes by the second arm. This covers the
-        --                       ordinary case of a worktree deleted off-board:
-        --                       the row still names this host, so the gate has
-        --                       no opinion and the reuse path runs as before.
-        --   worktree != null, host = another machine
-        --                    -> refused. This is the whole point.
-        --
-        -- So the gate refuses exactly one state, and it is the state that
-        -- would otherwise be silently destructive: re-dispatching a task
-        -- another machine owns takes the reuse-worktree path against a
-        -- directory that is not on this disk, fails to find it, provisions a
-        -- fresh one, and stamps task.host with the local host -- transferring
-        -- ownership of work somebody else may still be running, with no
-        -- signal to either side. Backlog is reachable for such a task because
-        -- MoveTaskBackward preserves the worktree (see HostTracksWorktree).
-        --
-        -- The module enforces the same gate inside the claim
-        -- (store-split.allium: RequestDispatch's task.host check), because a
-        -- request is always provisioned on the machine that made it.
-        --
         -- MCP task_dispatch emits DispatchRequested without a mode and lets
         -- the module derive it; this rule and DispatchResearchTask name theirs.
 }
@@ -911,8 +873,9 @@ rule ProvisionDispatch {
 
     let task = request.task
 
-    -- Only the board whose claim of the row was accepted gets here, and the
-    -- row names its own host (store-split.allium: HostClaimsDispatch).
+    -- Only the board whose claim of the row was accepted gets here
+    -- (store-split.allium: HostClaimsDispatch), and the row names its own
+    -- host.
     requires: request.host = core/local_host()
     -- A task with no repo_path has nothing to make a worktree from
     -- (ProvisioningNeedsARepoPath).
@@ -973,8 +936,7 @@ rule ProvisionDispatch {
     -- launched and the worktree is a real directory: a failed read leaves the
     -- only two options both bad — withhold the write and orphan a provisioned
     -- worktree, or record task.worktree with task.host null, which
-    -- HostTracksWorktree forbids and which is_locally_owned then reads as
-    -- "unowned" rather than "owned by this machine".
+    -- HostTracksWorktree forbids.
     --
     -- The host is a field of the request row, written by
     -- the module when the request is made, and the module stamps task.host
@@ -1121,11 +1083,6 @@ rule DispatchResearchTask {
     requires: task.status = backlog
     requires: task.has_plan = false
     requires: task.tag = research
-    -- As in DispatchTask, and free for the same reason: HostTracksWorktree
-    -- makes this hold automatically for a task with no worktree, and refuse
-    -- only a worktree another machine owns. See DispatchTask's case
-    -- enumeration.
-    requires: task.is_locally_owned
 
     -- As in DispatchTask, this only asks; the claim and the row are the
     -- module's (store-split.allium: RequestDispatch), and the provisioning is
@@ -1163,10 +1120,6 @@ rule ResumeTask {
     requires: task.status in {running, review, done}
     requires: task.worktree != null
     requires: current_agent(task).tmux_window = null
-    -- The worktree is on ONE machine's disk (core/Task: HostTracksWorktree),
-    -- and this rule reattaches to it. See the guidance below for why the other
-    -- three preconditions do not already imply this one.
-    requires: task.is_locally_owned
     -- No dispatch of this task is in flight on this board: it is not a
     -- DispatchingFeedback member (a pending ask, or an open request row).
     -- See "== Not while a dispatch is in flight ==" below.
@@ -1259,38 +1212,6 @@ rule ResumeTask {
         -- then (mcp-task-tools.allium: ResumeTaskViaMcp), so the status line
         -- is where the drop is reported.
         --
-        -- == Why the host gate, when the other preconditions look sufficient ==
-        -- They are sufficient on one machine and dangerous on two, and the
-        -- failure is silent rather than loud.
-        --
-        -- Without the gate this rule asks only: is the status resumable, is
-        -- task.worktree non-null, and is current_agent(task).tmux_window null? On a board
-        -- shared between machines, a task a TEAMMATE dispatched satisfies all
-        -- three on YOUR machine. Its status is running. Its worktree field is
-        -- non-null — it names a path, but a path on their disk, which means
-        -- nothing on yours. Its tmux_window is null, or goes null the moment
-        -- their window closes. The live has_window() re-check below does not
-        -- save it either: that check asks the LOCAL tmux server, which
-        -- correctly and truthfully reports no window, because the window is on
-        -- the owner's machine. Every signal this rule reads says "detached,
-        -- resume me", and all of them are answers about the wrong machine.
-        --
-        -- The result is an agent launched into a directory that does not
-        -- exist, on a task somebody else is actively working. That is worth a
-        -- precondition of its own rather than a defensive check inside the
-        -- launch, because the launch is where it would be far too late: the
-        -- claim, the status write and the window creation would all have
-        -- happened first.
-        --
-        -- On a single-machine install the gate is a no-op. Every task's host
-        -- is either null or this machine (core/Task: is_locally_owned), so it
-        -- never refuses anything that works today. It costs nothing now and is
-        -- the difference between correct and destructive later.
-        --
-        -- A refusal is not an error state to recover from: the task is fine,
-        -- it is simply not this machine's to resume. Nothing is written and
-        -- nothing is torn down.
-        --
         -- Resuming launches an agent, so it writes the same per-task MCP
         -- configuration a provisioning launch does — see
         -- AgentLaunchCommand: AgentCarriesItsOwnCallerIdentity. Resume is the one
@@ -1338,10 +1259,6 @@ rule RetryResume {
 
     requires: task.status = running
     requires: task.worktree != null
-    -- Same gate, same reason as ResumeTask: this kills a tmux window and
-    -- relaunches an agent inside an existing worktree, both of which are
-    -- machine-local acts on a directory that belongs to exactly one machine.
-    requires: task.is_locally_owned
 
     ensures:
         if current_agent(task).tmux_window != null:
@@ -1363,15 +1280,6 @@ rule RetryResume {
         -- The kill is conditional because a crashed task has no window
         -- reference left: DetectCrashedAgent (agent-health.allium) clears
         -- tmux_window when it observes the window is gone.
-        --
-        -- The host gate matters slightly differently here than in ResumeTask.
-        -- This rule does not merely fail to find what it is looking for on a
-        -- foreign task — its first act is a DESTRUCTIVE one. Without the
-        -- gate, a retry pressed on a teammate's task would kill whatever local
-        -- window happens to answer to the window name it recorded, which on a shared board is
-        -- as likely to be an unrelated session of the operator's own as
-        -- nothing at all, and would then relaunch an agent in a directory that
-        -- is not on this disk. See ResumeTask's guidance for the full reading.
 }
 
 -- The write that clears the worktree also ends the task's current agent as
@@ -1381,9 +1289,6 @@ rule RetryFresh {
     when: RetryFresh(task)
 
     requires: task.status = running
-    -- Same gate, same reason as ResumeTask, and the highest stakes of the
-    -- three: this rule DESTROYS a worktree. See the guidance below.
-    requires: task.is_locally_owned
 
     -- Destroys existing worktree, resets to backlog, then re-dispatches
     ensures:
@@ -1426,18 +1331,6 @@ rule RetryFresh {
         -- handles both has_plan = true (review-and-implement) and
         -- has_plan = false (spec-first) variants without any branch in this
         -- rule.
-        --
-        -- The host gate is the least optional of the three. ResumeTask's
-        -- ungated failure is an agent launched into a directory that is not
-        -- there; this rule's would be a `git worktree remove --force` and a
-        -- branch deletion aimed at a path this machine does not hold. Locally
-        -- that either deletes nothing or deletes the wrong thing, and in
-        -- either case the task's row is stripped of the worktree, host and
-        -- window that its real owner is still using — so the owning machine's
-        -- board stops being able to find work that is still running on it.
-        -- One operator pressing retry on a card they did not dispatch is all
-        -- it takes. See ResumeTask's guidance for why the surrounding
-        -- preconditions do not already prevent this.
         --
         -- The teardown of the old worktree and window is finished before the
         -- re-dispatch request is written, so provisioning never meets the
