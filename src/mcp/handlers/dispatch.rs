@@ -761,6 +761,27 @@ orchestrator's own log is orchestrator-log_search.",
             }
         };
 
+    async write "orchestrator-switch_set" => board_orchestrator::handle_switch_set,
+        "The board orchestrator's switch of this machine's orchestrator of an epic. on=true \
+switches on a candidate (board-orchestrator_read lists them, oldest ready first) while a slot \
+is free; when the limit is full it raises a limit-full item for the operator instead. on=false \
+switches off a finished epic once its closing summary is recorded, or an unfinished one as part \
+of a restructuring move (restructure=true), followed by a switch-on on the same path. When the \
+epic has open items on this machine, or finished with no summary, it raises an item for the \
+operator instead. reason is required and goes to your log. A hidden epic is refused. The reply \
+says whether it switched, raised an item or found one already waiting. Only the board \
+orchestrator calls it.",
+        {
+            "type": "object",
+            "properties": {
+                "epic_id": {"type": "integer", "description": "The epic to switch"},
+                "on": {"type": "boolean", "description": "true switches on, false switches off"},
+                "reason": {"type": "string", "description": "Why, for your log: the ready work, or the move"},
+                "restructure": {"type": "boolean", "description": "Switch-off only: true when this is part of a restructuring move along the epic's path. Defaults to false."}
+            },
+            "required": ["epic_id", "on", "reason"]
+        };
+
     async idempotent "board-orchestrator_open" => board_orchestrator::handle_open,
         "Open this machine's board orchestrator, as its board key does: its session starts at \
 the board's next check when it is not running, with a fresh restart allowance, and it stays \
@@ -1431,6 +1452,8 @@ pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "waiting-item_resolve",
     "orchestrator-rule_propose",
     "orchestrator-rule_write",
+    "orchestrator-switch_set",
+    "orchestrator_restart",
 ];
 
 /// Whether a board orchestrator caller may call `tool_name`.

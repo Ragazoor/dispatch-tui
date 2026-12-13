@@ -1,4 +1,5 @@
 mod board_orchestrator;
+mod board_switch;
 mod context;
 mod epics;
 mod hooks;
@@ -1615,6 +1616,10 @@ async fn every_tool_with_args_rejects_unknown_field() {
         (
             "board-orchestrator-item_create",
             json!({"about": "a", "tried": "t", "options": []}),
+        ),
+        (
+            "orchestrator-switch_set",
+            json!({"epic_id": 1, "on": true, "reason": "r"}),
         ),
     ];
 

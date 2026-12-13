@@ -11,8 +11,8 @@ use crate::models::{orchestrator_state, BoardLogEntry};
 
 use super::orchestrator_memory::write_err;
 use super::types::{
-    deserialize_optional_flexible_i64, deserialize_optional_limit, parse_args,
-    service_err_to_response, JsonRpcResponse,
+    deserialize_flexible_i64, deserialize_optional_flexible_i64, deserialize_optional_limit,
+    parse_args, service_err_to_response, JsonRpcResponse, INVALID_PARAMS,
 };
 
 #[derive(Deserialize)]
@@ -111,6 +111,11 @@ pub(super) async fn handle_read(
         ));
     }
     out.push(String::new());
+    let slots = slots_here(state, &host, &epics, &tasks, &hide_list).await;
+    out.push(format!(
+        "{slots} of {} slots taken (orchestrator-switch_set switches on while one is free).",
+        crate::models::BOARD_MAX_ORCHESTRATORS
+    ));
     out.push(
         "Candidates: epics with a task marked ready that no switch of this machine covers, oldest ready first:"
             .to_string(),
@@ -129,6 +134,35 @@ pub(super) async fn handle_read(
     }
     out.extend(notes);
     text(id, out.join("\n"))
+}
+
+/// `board-orchestrator.allium: slots_taken(host)`, as the status bar counts
+/// it: the limit reads it.
+async fn slots_here(
+    state: &McpState,
+    host: &str,
+    epics: &[crate::models::Epic],
+    tasks: &[crate::models::Task],
+    hide_list: &super::hidden::HiddenHere,
+) -> usize {
+    let (orchestrations, orchestrators, items) = tokio::join!(
+        state.db.list_epic_orchestrations(),
+        state.db.list_orchestrators(),
+        state.db.list_waiting_items()
+    );
+    let board = crate::models::OrchestrationBoard {
+        orchestrations: orchestrations
+            .into_iter()
+            .filter(|o| o.host == host)
+            .collect(),
+        orchestrators,
+        open_items: items
+            .into_iter()
+            .filter(|i| i.host == host && i.is_open())
+            .collect(),
+        ..Default::default()
+    };
+    crate::models::slots_taken(&board, epics, tasks, host, &|e| hide_list.epic_is_hidden(e))
 }
 
 /// `board-orchestrator.allium: is_candidate`, read from the store, with a
@@ -170,6 +204,135 @@ async fn candidates(
     (
         crate::models::candidate_epics(&marked, &switched, &hidden, epics),
         notes,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SwitchSetArgs {
+    #[serde(deserialize_with = "deserialize_flexible_i64")]
+    epic_id: i64,
+    on: bool,
+    reason: String,
+    #[serde(default)]
+    restructure: bool,
+}
+
+/// The open own items of `host` that name `epic` (`epic_label`).
+fn own_items_naming(
+    items: &[crate::models::WaitingItem],
+    host: &str,
+    epic: crate::models::EpicId,
+) -> Vec<crate::models::WaitingItem> {
+    let label = format!("epic #{} (", epic.0);
+    items
+        .iter()
+        .filter(|i| i.host == host && i.is_open() && i.is_own_item() && i.about.contains(&label))
+        .cloned()
+        .collect()
+}
+
+/// `mcp-task-tools.allium: SetOrchestratorSwitchViaMcp`.
+pub(super) async fn handle_switch_set(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    if !matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            "only the board orchestrator calls orchestrator-switch_set; the operator switches on the epic's edit form or with epic_update",
+        );
+    }
+    let a = match parse_args::<SwitchSetArgs>(&id, args) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    if a.on && a.restructure {
+        return JsonRpcResponse::err(id, INVALID_PARAMS, "restructure is for a switch-off only");
+    }
+    let host = state.db.host_id().to_string();
+    let epic = crate::models::EpicId(a.epic_id);
+    let before: std::collections::HashSet<i64> =
+        own_items_naming(&state.db.list_waiting_items().await, &host, epic)
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+    let written = if a.on {
+        let hide_list = super::hidden::HiddenHere::load(state).await;
+        if let Some(why) = hide_list.start_refusal() {
+            return JsonRpcResponse::err(id, INVALID_PARAMS, why);
+        }
+        if hide_list.epic_is_hidden(epic) {
+            return JsonRpcResponse::err(
+                id,
+                INVALID_PARAMS,
+                format!("epic {} is hidden on this machine", epic.0),
+            );
+        }
+        let (epics, tasks) = tokio::join!(state.db.list_epics(), state.db.list_all());
+        let slots = slots_here(state, &host, &epics, &tasks, &hide_list).await;
+        let limit_full = slots >= crate::models::BOARD_MAX_ORCHESTRATORS;
+        state
+            .db
+            .board_switch_orchestrator_on(epic, &a.reason, limit_full)
+            .await
+    } else {
+        state
+            .db
+            .board_switch_orchestrator_off(epic, a.restructure, &a.reason)
+            .await
+    };
+    if let Err(e) = written {
+        return service_err_to_response(id, e.into());
+    }
+    state.notify_epic_changed(epic);
+    let after = own_items_naming(&state.db.list_waiting_items().await, &host, epic);
+    if let Some(new) = after.iter().find(|i| !before.contains(&i.id)) {
+        return text(
+            id,
+            format!(
+                "Raised item #{} for the operator: {}. They answer it on the board; act on their answer, then resolve it with waiting-item_resolve.",
+                new.id, new.about
+            ),
+        );
+    }
+    let switched_now = state
+        .db
+        .list_epic_orchestrations()
+        .await
+        .iter()
+        .any(|o| o.host == host && o.epic_id == epic);
+    if switched_now != a.on {
+        let this_direction =
+            |i: &&crate::models::WaitingItem| i.about.starts_with("limit full") == a.on;
+        return match after.iter().find(this_direction) {
+            Some(waiting) => text(
+                id,
+                format!(
+                    "Item #{} already waits for the operator: {}. Nothing was switched.",
+                    waiting.id, waiting.about
+                ),
+            ),
+            None => JsonRpcResponse::err(
+                id,
+                super::types::INTERNAL_ERROR,
+                format!(
+                    "the store took the switch of epic {} but this machine's switch did not change and no item waits; board-orchestrator_read shows where it stands",
+                    epic.0
+                ),
+            ),
+        };
+    }
+    let done = if a.on { "on" } else { "off" };
+    text(
+        id,
+        format!(
+            "Switched this machine's orchestrator of epic {} {done}; the reason is in your log.",
+            epic.0
+        ),
     )
 }
 

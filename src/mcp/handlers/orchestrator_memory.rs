@@ -462,6 +462,28 @@ pub(super) async fn handle_item_resolve(
         Err(resp) => return resp,
     };
     if let CallerIdentity::BoardOrchestrator(_) = identity {
+        let of_an_epic = state
+            .db
+            .list_waiting_items()
+            .await
+            .into_iter()
+            .find(|i| i.id == a.waiting_item_id && i.is_keeps_dying_item())
+            .and_then(|i| i.epic_id);
+        if let Some(epic) = of_an_epic {
+            return match state.db.board_resolve_down_item(a.waiting_item_id).await {
+                Ok(()) => {
+                    state.notify_epic_changed(epic);
+                    text(
+                        id,
+                        format!(
+                            "Resolved waiting item #{}: the orchestrator of epic {} works again after your restart.",
+                            a.waiting_item_id, epic.0
+                        ),
+                    )
+                }
+                Err(e) => write_err(id, e),
+            };
+        }
         return match state
             .db
             .board_orchestrator_resolve_item(a.waiting_item_id)
@@ -516,7 +538,7 @@ struct RestartArgs {
 pub(super) async fn handle_orchestrator_restart(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let a = match parse_args::<RestartArgs>(&id, args) {
@@ -586,6 +608,22 @@ pub(super) async fn handle_orchestrator_restart(
                 o.name, covering.id.0, hider.0
             ),
         );
+    }
+    if matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        return match state.db.board_restart_orchestrator(o.id).await {
+            Ok(()) => {
+                state.notify_epic_changed(covering.id);
+                text(
+                    id,
+                    format!(
+                        "Restarted orchestrator {} of {} once more: the board starts its session at its next check. Once it completes a turn, resolve its keeps-dying item with waiting-item_resolve; if it dies again, pass the item on with waiting-item_pass.",
+                        o.name,
+                        covering.reference()
+                    ),
+                )
+            }
+            Err(e) => write_err(id, e),
+        };
     }
     match state.db.restart_orchestrator(o.id, &host).await {
         Ok(()) => {

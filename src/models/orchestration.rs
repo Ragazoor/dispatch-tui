@@ -118,6 +118,9 @@ define_str_enum!(AnsweredBy, "answerer" {
     OperatorInBoardChat => "operator_in_board_chat",
 });
 
+/// The about text the store gives an orchestrator's keeps-dying item.
+pub const KEEPS_DYING_ABOUT: &str = "the orchestrator's session died twice in a row";
+
 impl WaitingItem {
     pub fn is_open(&self) -> bool {
         self.resolved_at.is_none()
@@ -131,6 +134,12 @@ impl WaitingItem {
     /// `core.allium: WaitingItem.is_own_item`: the board orchestrator's own.
     pub fn is_own_item(&self) -> bool {
         self.epic_id.is_none()
+    }
+
+    /// `orchestrators.allium: OrchestratorThatKeepsDyingWaitsForTheOperator`'s
+    /// item: epic-wide, about [`KEEPS_DYING_ABOUT`].
+    pub fn is_keeps_dying_item(&self) -> bool {
+        self.epic_id.is_some() && self.task_id.is_none() && self.about == KEEPS_DYING_ABOUT
     }
 
     /// The option numbered `number`, counted from 1.
