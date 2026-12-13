@@ -533,10 +533,9 @@ rule SecondMachinesLeftoversGo {
         -- orchestrator whose switch stays, the waiting items (open or
         -- resolved), the orchestrator log and the board log all stay, and
         -- show once the host filters go. A host row stays while anything
-        -- names it, because a write that names an unregistered host is
-        -- refused until the ownership checks go. With no owned host (a
-        -- fresh store) every identity would own no host, so no profile or
-        -- mark goes. A profile comes back when its identity connects again,
+        -- names it, so a kept host column still names a row. With no owned
+        -- host (a fresh store) every identity would own no host, so no
+        -- profile or mark goes. A profile comes back when its identity connects again,
         -- the connecting identity's own included: when it owns no host, the
         -- profile its connection just registered goes too.
         -- Decided with the operator on 2026-12-13 (epic 69750, step 2).

@@ -1478,8 +1478,7 @@ fn store_connection_status(
 }
 
 /// Show the board a connection whose identity could not be published: the
-/// store answered, but this install's stored identity could not be read, so
-/// a write is refused until the next connection settles it.
+/// store answered, but this install's stored identity could not be read.
 fn report_settle(settled: anyhow::Result<()>, tx: &tokio::sync::mpsc::UnboundedSender<Message>) {
     if let Err(e) = settled {
         notify(

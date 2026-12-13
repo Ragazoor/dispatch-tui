@@ -490,9 +490,10 @@ entity Install {
 
 -- Host is a row of the hosts table, which older boards wrote to register
 -- their machine. The table stays because the store cannot drop a table that
--- holds rows; no rule writes it, reads it or compares a row's host with it
--- (ADR 0007). A restore still loads it (spacetime-seed.allium), so an old
--- dump keeps its rows.
+-- holds rows, and no board writes it (ADR 0007). Only two rules touch it: a
+-- restore loads it (spacetime-seed.allium), so an old dump keeps its rows,
+-- and the one-time clean-up (orchestrators.allium: SecondMachinesLeftoversGo)
+-- reads it and deletes rows from it.
 entity Host {
     id: String       -- the opaque id an older board minted for its machine. Task.host and the other kept host columns may still name it
     label: String    -- the machine name an older board's operator typed; "" when none

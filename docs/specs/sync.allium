@@ -1310,8 +1310,9 @@ rule ASubscriptionTheStoreRefusesIsAnOutage {
         --
         -- ONCE UP, THE BOARD READS THE IDENTITY AGAIN to stamp its writes
         -- with (src/runtime/tasks.rs::step_shared_store). A failure there
-        -- leaves the connection up: the operator sees it once, writes stay
-        -- unstamped, and the next connection reads it afresh.
+        -- leaves the connection up and the operator sees it once. Writes keep
+        -- the identity an earlier connection of this run settled, or stay
+        -- unstamped on the first; the next connection reads it afresh.
         --
         -- CLOSED, NOT MERELY MARKED DOWN. The connection the store accepted is
         -- closed and whatever it had already delivered is discarded, exactly
