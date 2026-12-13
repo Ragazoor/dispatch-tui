@@ -471,6 +471,8 @@ mod agents;
 mod archive_records;
 #[path = "memory_caller_conformance/board_orchestrators.rs"]
 mod board_orchestrators;
+#[path = "memory_caller_conformance/board_switch.rs"]
+mod board_switch;
 #[path = "memory_caller_conformance/bookmarks.rs"]
 mod bookmarks;
 #[path = "memory_caller_conformance/close_and_managed_epics.rs"]

@@ -204,6 +204,49 @@ impl super::super::OrchestratorStore for Store {
             .applied()
     }
 
+    async fn board_switch_orchestrator_on(
+        &self,
+        epic: EpicId,
+        reason: &str,
+        limit_full: bool,
+    ) -> Result<()> {
+        self.caller
+            .board_switch_orchestrator_on(epic.0, self.host.clone(), reason.to_string(), limit_full)
+            .await?
+            .applied()
+    }
+
+    async fn board_switch_orchestrator_off(
+        &self,
+        epic: EpicId,
+        restructure: bool,
+        reason: &str,
+    ) -> Result<()> {
+        self.caller
+            .board_switch_orchestrator_off(
+                epic.0,
+                self.host.clone(),
+                restructure,
+                reason.to_string(),
+            )
+            .await?
+            .applied()
+    }
+
+    async fn board_restart_orchestrator(&self, id: i64) -> Result<()> {
+        self.caller
+            .board_restart_orchestrator(id, self.host.clone())
+            .await?
+            .applied()
+    }
+
+    async fn board_resolve_down_item(&self, id: i64) -> Result<()> {
+        self.caller
+            .board_resolve_down_item(id, self.host.clone())
+            .await?
+            .applied()
+    }
+
     async fn orchestrator_log_of_epic(&self, epic: EpicId) -> Vec<OrchestratorLogEntry> {
         self.log_where(|e| e.epic_id == epic.0 && e.host == self.host)
     }

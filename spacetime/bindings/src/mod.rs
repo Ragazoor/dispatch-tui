@@ -20,6 +20,10 @@ pub mod board_log_entry_type;
 pub mod board_orchestrator_resolve_item_reducer;
 pub mod board_orchestrator_turn_completed_reducer;
 pub mod board_orchestrator_type;
+pub mod board_resolve_down_item_reducer;
+pub mod board_restart_orchestrator_reducer;
+pub mod board_switch_orchestrator_off_reducer;
+pub mod board_switch_orchestrator_on_reducer;
 pub mod bookmark_type;
 pub mod burn_id_sequence_reducer;
 pub mod change_epic_note_reducer;
@@ -265,6 +269,10 @@ pub use board_log_entry_type::BoardLogEntry;
 pub use board_orchestrator_resolve_item_reducer::board_orchestrator_resolve_item;
 pub use board_orchestrator_turn_completed_reducer::board_orchestrator_turn_completed;
 pub use board_orchestrator_type::BoardOrchestrator;
+pub use board_resolve_down_item_reducer::board_resolve_down_item;
+pub use board_restart_orchestrator_reducer::board_restart_orchestrator;
+pub use board_switch_orchestrator_off_reducer::board_switch_orchestrator_off;
+pub use board_switch_orchestrator_on_reducer::board_switch_orchestrator_on;
 pub use bookmark_type::Bookmark;
 pub use burn_id_sequence_reducer::burn_id_sequence;
 pub use change_epic_note_reducer::change_epic_note;
@@ -538,6 +546,26 @@ pub enum Reducer {
     },
     BoardOrchestratorTurnCompleted {
         name: String,
+    },
+    BoardResolveDownItem {
+        id: i64,
+        host: String,
+    },
+    BoardRestartOrchestrator {
+        id: i64,
+        host: String,
+    },
+    BoardSwitchOrchestratorOff {
+        epic_id: i64,
+        host: String,
+        restructure: bool,
+        reason: String,
+    },
+    BoardSwitchOrchestratorOn {
+        epic_id: i64,
+        host: String,
+        reason: String,
+        limit_full: bool,
     },
     BurnIdSequence {
         table: String,
@@ -1120,6 +1148,10 @@ impl __sdk::Reducer for Reducer {
             Reducer::BatchPatchSubStatus { .. } => "batch_patch_sub_status",
             Reducer::BoardOrchestratorResolveItem { .. } => "board_orchestrator_resolve_item",
             Reducer::BoardOrchestratorTurnCompleted { .. } => "board_orchestrator_turn_completed",
+            Reducer::BoardResolveDownItem { .. } => "board_resolve_down_item",
+            Reducer::BoardRestartOrchestrator { .. } => "board_restart_orchestrator",
+            Reducer::BoardSwitchOrchestratorOff { .. } => "board_switch_orchestrator_off",
+            Reducer::BoardSwitchOrchestratorOn { .. } => "board_switch_orchestrator_on",
             Reducer::BurnIdSequence { .. } => "burn_id_sequence",
             Reducer::ChangeEpicNote { .. } => "change_epic_note",
             Reducer::ChangeOrchestratorSettings { .. } => "change_orchestrator_settings",
@@ -1322,6 +1354,42 @@ Reducer::BatchDelete{
                 name,
 }             => __sats::bsatn::to_vec(&board_orchestrator_turn_completed_reducer::BoardOrchestratorTurnCompletedArgs {
                 name: name.clone(),
+}),
+            Reducer::BoardResolveDownItem{
+                id,
+                host,
+}             => __sats::bsatn::to_vec(&board_resolve_down_item_reducer::BoardResolveDownItemArgs {
+                id: id.clone(),
+                host: host.clone(),
+}),
+            Reducer::BoardRestartOrchestrator{
+                id,
+                host,
+}             => __sats::bsatn::to_vec(&board_restart_orchestrator_reducer::BoardRestartOrchestratorArgs {
+                id: id.clone(),
+                host: host.clone(),
+}),
+            Reducer::BoardSwitchOrchestratorOff{
+                epic_id,
+                host,
+                restructure,
+                reason,
+}             => __sats::bsatn::to_vec(&board_switch_orchestrator_off_reducer::BoardSwitchOrchestratorOffArgs {
+                epic_id: epic_id.clone(),
+                host: host.clone(),
+                restructure: restructure.clone(),
+                reason: reason.clone(),
+}),
+            Reducer::BoardSwitchOrchestratorOn{
+                epic_id,
+                host,
+                reason,
+                limit_full,
+}             => __sats::bsatn::to_vec(&board_switch_orchestrator_on_reducer::BoardSwitchOrchestratorOnArgs {
+                epic_id: epic_id.clone(),
+                host: host.clone(),
+                reason: reason.clone(),
+                limit_full: limit_full.clone(),
 }),
             Reducer::BurnIdSequence{
                 table,

@@ -906,6 +906,26 @@ pub trait OrchestratorStore: Send + Sync {
     async fn board_orchestrator_turn_completed(&self, name: &str) -> Result<()>;
     /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator` on this machine.
     async fn raise_board_orchestrator_down_item(&self) -> Result<()>;
+    /// `BoardOrchestratorSwitchesOn` on this machine. `limit_full`: the
+    /// board found `slots_taken` at the limit, so the store raises the
+    /// limit-full item instead.
+    async fn board_switch_orchestrator_on(
+        &self,
+        epic: EpicId,
+        reason: &str,
+        limit_full: bool,
+    ) -> Result<()>;
+    /// `BoardOrchestratorSwitchesOff` on this machine.
+    async fn board_switch_orchestrator_off(
+        &self,
+        epic: EpicId,
+        restructure: bool,
+        reason: &str,
+    ) -> Result<()>;
+    /// `BoardOrchestratorRestartsAnOrchestrator`.
+    async fn board_restart_orchestrator(&self, id: i64) -> Result<()>;
+    /// `BoardOrchestratorResolvesTheDownItem`.
+    async fn board_resolve_down_item(&self, id: i64) -> Result<()>;
     /// This machine's log of `epic`, oldest first (`core.allium:
     /// OrchestratorLogEntry`; `orchestrators.allium`, O20).
     async fn orchestrator_log_of_epic(

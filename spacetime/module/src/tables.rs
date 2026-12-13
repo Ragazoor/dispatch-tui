@@ -931,6 +931,10 @@ pub struct Orchestrator {
     pub restarted_once: bool,
     pub session_died: bool,
     pub last_turn_at: String,
+    /// The board orchestrator restarted it once more after its one restart
+    /// (`board-orchestrator.allium`, B10).
+    #[default(false)]
+    pub board_restarted: bool,
 }
 
 /// One line of an orchestrated epic's log (`core.allium:

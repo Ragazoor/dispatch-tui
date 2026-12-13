@@ -1547,6 +1547,34 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                 other_mem.ensure_orchestrator(epic, a.clone()).await,
             ),
             (
+                "board switch on",
+                other_real
+                    .board_switch_orchestrator_on(epic.0, a.clone(), "r".into(), false)
+                    .await,
+                other_mem
+                    .board_switch_orchestrator_on(epic.0, a.clone(), "r".into(), false)
+                    .await,
+            ),
+            (
+                "board switch off",
+                other_real
+                    .board_switch_orchestrator_off(epic.0, a.clone(), true, "r".into())
+                    .await,
+                other_mem
+                    .board_switch_orchestrator_off(epic.0, a.clone(), true, "r".into())
+                    .await,
+            ),
+            (
+                "board restart",
+                other_real.board_restart_orchestrator(id, a.clone()).await,
+                other_mem.board_restart_orchestrator(id, a.clone()).await,
+            ),
+            (
+                "board resolve down item",
+                other_real.board_resolve_down_item(id, a.clone()).await,
+                other_mem.board_resolve_down_item(id, a.clone()).await,
+            ),
+            (
                 "turn completed",
                 other_real
                     .orchestrator_turn_completed(o_real.name.clone())

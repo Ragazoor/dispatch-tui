@@ -471,6 +471,42 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::Named("triage_wait_ran_out"))
     }
 
+    async fn board_switch_orchestrator_on(
+        &self,
+        _epic_id: i64,
+        _host: String,
+        _reason: String,
+        _limit_full: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("board_switch_orchestrator_on"))
+    }
+
+    async fn board_switch_orchestrator_off(
+        &self,
+        _epic_id: i64,
+        _host: String,
+        _restructure: bool,
+        _reason: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("board_switch_orchestrator_off"))
+    }
+
+    async fn board_restart_orchestrator(
+        &self,
+        _id: i64,
+        _host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("board_restart_orchestrator"))
+    }
+
+    async fn board_resolve_down_item(
+        &self,
+        _id: i64,
+        _host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("board_resolve_down_item"))
+    }
+
     async fn orchestrator_request_dispatch(
         &self,
         _task: TaskId,

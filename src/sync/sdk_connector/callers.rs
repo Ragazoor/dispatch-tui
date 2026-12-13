@@ -23,13 +23,15 @@ use crate::spacetime::bindings::{
     adopt_repo_path as _, answer_waiting_item as _, apply_learning_verdicts as _,
     archive_stale_learnings as _, batch_delete as _, batch_patch_sub_status as _,
     board_orchestrator_resolve_item as _, board_orchestrator_turn_completed as _,
-    change_epic_note as _, change_orchestrator_settings as _, check_deletable as _,
-    claim_dispatch_request as _, claim_feed_request as _, claim_poll_owner as _,
-    claim_session_request as _, clear_ready_mark as _, clear_setting as _, close_task as _,
-    create_epic as _, create_learning as _, create_task as _, create_task_signalled as _,
-    create_work_package as _, create_work_package_with_links as _, delete_epic as _,
-    delete_learning as _, delete_repo_path as _, delete_task as _, delete_work_package as _,
-    edit_epic as _, end_board_orchestrator_session as _, end_orchestrator_session as _,
+    board_resolve_down_item as _, board_restart_orchestrator as _,
+    board_switch_orchestrator_off as _, board_switch_orchestrator_on as _, change_epic_note as _,
+    change_orchestrator_settings as _, check_deletable as _, claim_dispatch_request as _,
+    claim_feed_request as _, claim_poll_owner as _, claim_session_request as _,
+    clear_ready_mark as _, clear_setting as _, close_task as _, create_epic as _,
+    create_learning as _, create_task as _, create_task_signalled as _, create_work_package as _,
+    create_work_package_with_links as _, delete_epic as _, delete_learning as _,
+    delete_repo_path as _, delete_task as _, delete_work_package as _, edit_epic as _,
+    end_board_orchestrator_session as _, end_orchestrator_session as _,
     ensure_board_orchestrator as _, ensure_managed_epics as _, ensure_orchestrator as _,
     expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
@@ -472,6 +474,58 @@ impl ReducerCaller for SdkReducerCaller {
 
     async fn triage_wait_ran_out(&self, id: i64, host: String) -> anyhow::Result<ReducerOutcome> {
         answered_call!(self, "the triage wait", triage_wait_ran_out_then(id, host))
+    }
+
+    async fn board_switch_orchestrator_on(
+        &self,
+        epic_id: i64,
+        host: String,
+        reason: String,
+        limit_full: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the board orchestrator's switch-on",
+            board_switch_orchestrator_on_then(epic_id, host, reason, limit_full)
+        )
+    }
+
+    async fn board_switch_orchestrator_off(
+        &self,
+        epic_id: i64,
+        host: String,
+        restructure: bool,
+        reason: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the board orchestrator's switch-off",
+            board_switch_orchestrator_off_then(epic_id, host, restructure, reason)
+        )
+    }
+
+    async fn board_restart_orchestrator(
+        &self,
+        id: i64,
+        host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the board orchestrator's restart",
+            board_restart_orchestrator_then(id, host)
+        )
+    }
+
+    async fn board_resolve_down_item(
+        &self,
+        id: i64,
+        host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the board orchestrator's resolve of the keeps-dying item",
+            board_resolve_down_item_then(id, host)
+        )
     }
 
     async fn start_orchestrator_session(

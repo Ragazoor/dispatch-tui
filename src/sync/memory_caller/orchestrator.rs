@@ -122,7 +122,7 @@ impl MemoryReducerCaller {
         }
     }
 
-    fn write_orchestrator(&self, tables: &mut Tables, row: module::Orchestrator) {
+    pub(super) fn write_orchestrator(&self, tables: &mut Tables, row: module::Orchestrator) {
         tables.orchestrators.insert(row.id, row.clone());
         self.rows.upsert_orchestrator(&row.mirror());
     }

@@ -5,6 +5,7 @@ mod agents;
 mod archived_tasks;
 mod board_orchestrator_items;
 mod board_orchestrator_sessions;
+mod board_switch;
 mod bookmarks;
 mod close_task;
 mod data_rules;

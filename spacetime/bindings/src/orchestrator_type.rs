@@ -16,6 +16,7 @@ pub struct Orchestrator {
     pub restarted_once: bool,
     pub session_died: bool,
     pub last_turn_at: String,
+    pub board_restarted: bool,
 }
 
 impl __sdk::InModule for Orchestrator {
@@ -35,6 +36,7 @@ pub struct OrchestratorCols {
     pub restarted_once: __sdk::__query_builder::Col<Orchestrator, bool>,
     pub session_died: __sdk::__query_builder::Col<Orchestrator, bool>,
     pub last_turn_at: __sdk::__query_builder::Col<Orchestrator, String>,
+    pub board_restarted: __sdk::__query_builder::Col<Orchestrator, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for Orchestrator {
@@ -50,6 +52,7 @@ impl __sdk::__query_builder::HasCols for Orchestrator {
             restarted_once: __sdk::__query_builder::Col::new(table_name, "restarted_once"),
             session_died: __sdk::__query_builder::Col::new(table_name, "session_died"),
             last_turn_at: __sdk::__query_builder::Col::new(table_name, "last_turn_at"),
+            board_restarted: __sdk::__query_builder::Col::new(table_name, "board_restarted"),
         }
     }
 }

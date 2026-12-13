@@ -36,6 +36,7 @@ fn orchestrator_row() -> bindings::Orchestrator {
         restarted_once: false,
         session_died: false,
         last_turn_at: String::new(),
+        board_restarted: false,
     }
 }
 

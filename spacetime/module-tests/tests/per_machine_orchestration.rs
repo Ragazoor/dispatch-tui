@@ -334,6 +334,7 @@ fn the_shared_switches_move_to_the_machines_that_ran_them() {
         restarted_once: false,
         session_died: false,
         last_turn_at: String::new(),
+        board_restarted: false,
     });
     for epic in [ran, never_ran] {
         db.epic_notes().insert(EpicNote {

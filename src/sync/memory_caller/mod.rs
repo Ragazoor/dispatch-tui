@@ -56,6 +56,7 @@ use super::writes::{DrainReadBack, ReducerCaller, ReducerOutcome};
 mod agent_state;
 mod agents;
 mod board_orchestrator;
+mod board_switch;
 mod bookmark;
 mod change_record;
 mod config;
@@ -616,6 +617,34 @@ impl ReducerCaller for MemoryReducerCaller {
 
     async fn triage_wait_ran_out(&self, id: i64, host: String) -> Result<ReducerOutcome> {
         self.apply_triage_wait_ran_out(id, host)
+    }
+
+    async fn board_switch_orchestrator_on(
+        &self,
+        epic_id: i64,
+        host: String,
+        reason: String,
+        limit_full: bool,
+    ) -> Result<ReducerOutcome> {
+        self.apply_board_switch_orchestrator_on(epic_id, host, reason, limit_full)
+    }
+
+    async fn board_switch_orchestrator_off(
+        &self,
+        epic_id: i64,
+        host: String,
+        restructure: bool,
+        reason: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_board_switch_orchestrator_off(epic_id, host, restructure, reason)
+    }
+
+    async fn board_restart_orchestrator(&self, id: i64, host: String) -> Result<ReducerOutcome> {
+        self.apply_board_restart_orchestrator(id, host)
+    }
+
+    async fn board_resolve_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome> {
+        self.apply_board_resolve_down_item(id, host)
     }
 
     async fn orchestrator_request_dispatch(

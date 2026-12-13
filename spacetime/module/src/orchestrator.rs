@@ -49,10 +49,11 @@ pub fn check_ensure_orchestrator(
         restarted_once: false,
         session_died: false,
         last_turn_at: String::new(),
+        board_restarted: false,
     }))
 }
 
-fn own_orchestrator(r: &impl StoreReads, id: i64, host: &str) -> Result<Orchestrator, String> {
+pub(crate) fn own_orchestrator(r: &impl StoreReads, id: i64, host: &str) -> Result<Orchestrator, String> {
     let row = r
         .orchestrator(id)
         .ok_or_else(|| format!("orchestrator {id} does not exist"))?;
@@ -146,7 +147,8 @@ pub fn check_orchestrator_turn(row: Orchestrator) -> Result<Orchestrator, String
 }
 
 /// `OperatorRestartsADownOrchestrator`: the row once the operator has asked
-/// for a down orchestrator to start again, which gives it a fresh restart.
+/// for a down orchestrator to start again, which gives it a fresh restart,
+/// the board orchestrator's included.
 pub fn check_restart_orchestrator(
     r: &impl StoreReads,
     id: i64,
@@ -158,6 +160,7 @@ pub fn check_restart_orchestrator(
     }
     Ok(Orchestrator {
         restarted_once: false,
+        board_restarted: false,
         ..row
     })
 }

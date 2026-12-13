@@ -158,6 +158,7 @@ pins_view_updates!(
         restarted_once: false,
         session_died: false,
         last_turn_at: String::new(),
+        board_restarted: false,
     },
     |rows: &SharedRows| rows
         .orchestrators()
