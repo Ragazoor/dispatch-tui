@@ -533,7 +533,8 @@ rule SwitchesMoveToTheirMachines {
 -- one with an owner, then the lowest id. Null when the store has no host.
 -- other_hosts() is every core/Host but kept_host().
 -- is_named(h) holds while a task, an agent, a saved repo path, a setting, a
--- request row, or a row of h this rule keeps names h.
+-- request row, or a row of h this rule keeps names h. A dead table, which
+-- nothing reads (filter presets), does not count.
 -- copies(n) holds when kept_host() keeps a core/EpicNote of n's epic with
 -- n's text, done and written_at, as SwitchesMoveToTheirMachines wrote them.
 -- copies(s) holds when kept_host() has a core/EpicOrchestration of s's epic
@@ -584,7 +585,9 @@ rule SecondMachinesLeftoversGo {
         -- names it, because a write that names an unregistered host is
         -- refused until the ownership checks go. With no owned host (a
         -- fresh store) every identity would own no host, so no profile or
-        -- mark goes. A profile comes back when its identity connects again.
+        -- mark goes. A profile comes back when its identity connects again,
+        -- the connecting identity's own included: when it owns no host, the
+        -- profile its connection just registered goes too.
         -- Decided with the operator on 2026-12-13 (epic 69750, step 2).
         -- Idempotent: a second run finds nothing left to delete.
 }
