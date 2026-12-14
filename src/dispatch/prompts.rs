@@ -990,16 +990,14 @@ pub fn effective_review_command(saved: Option<String>) -> String {
 /// the hand-written-fix steps, so the agent never reads a branch that cannot
 /// apply.
 fn cve_runbook(fix_pr_linked: bool) -> String {
-    let steps = if fix_pr_linked {
-        render_template(
-            include_str!("prompts/cve/fix-pr.md"),
-            &[("REQUIRED_CHECKS", REQUIRED_CHECKS.trim_end())],
-        )
-    } else {
-        include_str!("prompts/cve/patch.md")
-            .trim_end_matches('\n')
-            .to_string()
-    };
+    let steps = render_template(
+        if fix_pr_linked {
+            include_str!("prompts/cve/fix-pr.md")
+        } else {
+            include_str!("prompts/cve/patch.md")
+        },
+        &[("REQUIRED_CHECKS", REQUIRED_CHECKS.trim_end())],
+    );
     render_template(include_str!("prompts/cve.md"), &[("STEPS", &steps)])
 }
 

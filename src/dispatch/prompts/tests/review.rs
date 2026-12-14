@@ -1297,20 +1297,7 @@ fn a_missing_required_check_takes_each_runbooks_non_green_terminal() {
         review.contains("every check passed and no required check is missing"),
         "got: {review}"
     );
-    let release_ctx = PromptContext {
-        tag: Some(TaskTag::ReleasePlease),
-        pr_url: Some("https://github.com/o/r/pull/77"),
-        bot_logins: &bots,
-        ..PromptContext::default()
-    };
-    let release = build_prompt(
-        TaskId(42),
-        "chore(master): release 1.2.3",
-        "",
-        None,
-        None,
-        &release_ctx,
-    );
+    let release = release_prompt(&bots);
     let stop = release.find("STOP AND REPORT:").expect("stop terminal");
     assert!(
         release[stop..].contains("a missing required check"),
@@ -1330,4 +1317,8 @@ fn a_missing_required_check_takes_each_runbooks_non_green_terminal() {
         cve.contains("no required check may be missing"),
         "got: {cve}"
     );
+}
+
+fn release_prompt(bots: &BotLogins) -> String {
+    super::release_please::release_please_prompt_with(Some("https://github.com/o/r/pull/77"), bots)
 }

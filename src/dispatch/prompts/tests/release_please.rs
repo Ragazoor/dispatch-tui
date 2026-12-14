@@ -225,7 +225,7 @@ fn the_release_runbook_ignores_an_attached_plan() {
     );
 }
 
-fn release_please_prompt_with(pr_url: Option<&str>, bots: &BotLogins) -> String {
+pub(super) fn release_please_prompt_with(pr_url: Option<&str>, bots: &BotLogins) -> String {
     let ctx = PromptContext {
         tag: Some(TaskTag::ReleasePlease),
         pr_url,
