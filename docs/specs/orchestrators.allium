@@ -1717,7 +1717,8 @@ surface OrchestratorIdentity {
     @guarantee ANameLikeAnAgents
         -- Its name comes from the pool task agents draw from and is unique
         -- across both (OrchestratorNamesAreUnique). Its session carries the
-        -- name, so ListAgents shows it and a message to the name reaches it.
+        -- name, so agent-message_send reaches it by the name, from a Claude
+        -- or a Codex agent (mcp-task-tools.allium: SendAgentMessageViaMcp).
 
     @guarantee TheNameResolvesToItsEpic
         -- Where a tool takes a task id or an agent name, an orchestrator's
@@ -1910,7 +1911,9 @@ surface OrchestratorPrompt {
         -- item carries: GivesTheOperatorTheContextToDecide), the start rule
         -- and the limit, and the trouble rules with their one retry (O10). It names
         -- tasks to the operator by agent name first (dispatch-prompt.allium:
-        -- TasksAreNamedByTheirAgentName).
+        -- TasksAreNamedByTheirAgentName). It reaches a task's agent, on
+        -- Claude Code or Codex, by its agent name with agent-message_send
+        -- (mcp-task-tools.allium: SendAgentMessageViaMcp).
         -- It carries the operator's rules for orchestrators, read when the
         -- session starts (orchestrator-rules.allium:
         -- OrchestratorRulesLoading).
@@ -1981,9 +1984,8 @@ surface TaskAgentUnderAnOrchestrator {
         -- When no orchestrator is live for the task, the agent asks the
         -- operator, as an agent without one does.
         -- The prompt is fixed when the session starts, so the agent checks
-        -- when it asks: an orchestrator missing from the agent list, or a
-        -- message that comes back undelivered, is not live. A harness
-        -- without cross-session messaging takes this fallback immediately.
+        -- when it asks: a message to the orchestrator that comes back
+        -- undelivered means it is not live.
 
     @guarantee MarksReadyOnlyWhatIsWanted
         -- O5. Task-creating guidance says: create a task as ready only when
