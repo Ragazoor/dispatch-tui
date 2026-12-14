@@ -238,12 +238,11 @@ impl OrchestratorHost {
         };
         let sessions = self.sessions.clone();
         let name = b.name.clone();
-        let sent = tokio::task::spawn_blocking(move || {
-            super::super::orchestrator_inbox::send(&sessions, &name, &line)
-        })
-        .await
-        .map_err(anyhow::Error::from)
-        .and_then(|r| r);
+        let sent =
+            tokio::task::spawn_blocking(move || crate::claude_inbox::send(&sessions, &name, &line))
+                .await
+                .map_err(anyhow::Error::from)
+                .and_then(|r| r);
         let commit = match sent {
             Ok(()) => true,
             Err(e) => {
@@ -252,7 +251,7 @@ impl OrchestratorHost {
                     "Could not wake board orchestrator {}: {e:#}",
                     b.name
                 ));
-                super::super::orchestrator_inbox::may_still_arrive(&e)
+                crate::claude_inbox::may_still_arrive(&e)
             }
         };
         if commit {

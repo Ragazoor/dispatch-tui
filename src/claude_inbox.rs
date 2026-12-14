@@ -1,6 +1,8 @@
-//! Claude Code's inbox for one session (`agent-health.allium:
-//! WakeGoesToTheInbox`): the board sends a wake to the session registered
-//! under the orchestrator's name, never through its window's keys.
+//! Claude Code's inbox for one session: the board sends a line to the session
+//! registered under a name, never through its window's keys. The orchestrator
+//! wake (`agent-health.allium: WakeGoesToTheInbox`) and `message_send`
+//! (`mcp-task-tools.allium: MessageReachesAClaudeSessionThroughItsInbox`)
+//! both send through it.
 
 use std::path::{Path, PathBuf};
 
@@ -31,7 +33,7 @@ struct Registered {
 
 /// Send `text` to the inbox of the session named `name` in Claude Code's
 /// session registry `sessions` (`<claude dir>/sessions`).
-pub(super) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
+pub(crate) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
     let session = newest_named(sessions, name)?;
     match session.peer_protocol {
         Some(PEER_PROTOCOL) => {}
@@ -84,7 +86,7 @@ pub(super) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
 /// message, and may deliver it later or drop it without telling the board
 /// (`agent-health.allium: WakeGoesToTheInbox`).
 #[derive(Debug)]
-pub(super) struct Held {
+pub(crate) struct Held {
     cause: String,
 }
 
@@ -101,7 +103,7 @@ impl std::error::Error for Held {}
 /// delivers, so the message may arrive later or never
 /// (`agent-health.allium: WakeGoesToTheInbox`).
 #[derive(Debug)]
-pub(super) struct NoAnswer;
+pub(crate) struct NoAnswer;
 
 impl std::fmt::Display for NoAnswer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -113,7 +115,7 @@ impl std::error::Error for NoAnswer {}
 
 /// Whether a failed send's message may still reach the session: it was held,
 /// or the session gave no answer.
-pub(super) fn may_still_arrive(e: &anyhow::Error) -> bool {
+pub(crate) fn may_still_arrive(e: &anyhow::Error) -> bool {
     e.downcast_ref::<Held>().is_some() || e.downcast_ref::<NoAnswer>().is_some()
 }
 
@@ -199,13 +201,13 @@ fn newest_named(sessions: &Path, name: &str) -> Result<Registered> {
 /// A Claude Code session as its registry entry and inbox show it, for the
 /// tests of this module and of the orchestrator host.
 #[cfg(test)]
-pub(super) mod fake {
+pub(crate) mod fake {
     use std::io::BufRead;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
 
     /// Write `entry` as session `pid`'s registry entry.
-    pub(in crate::runtime) fn register(sessions: &Path, pid: u32, entry: serde_json::Value) {
+    pub(crate) fn register(sessions: &Path, pid: u32, entry: serde_json::Value) {
         std::fs::create_dir_all(sessions).unwrap();
         std::fs::write(sessions.join(format!("{pid}.json")), entry.to_string()).unwrap();
     }
@@ -213,16 +215,16 @@ pub(super) mod fake {
     /// The message contents an inbox received. It records each before it
     /// closes the connection, and `send` returns only once the connection is
     /// closed, so a sent line is here by the time `send` returns.
-    pub(in crate::runtime) type Inbox = Arc<Mutex<Vec<String>>>;
+    pub(crate) type Inbox = Arc<Mutex<Vec<String>>>;
 
     /// A live session named `name` whose inbox accepts every message.
-    pub(in crate::runtime) fn session(sessions: &Path, name: &str) -> Inbox {
+    pub(crate) fn session(sessions: &Path, name: &str) -> Inbox {
         serve(sessions, name, Some(""))
     }
 
     /// A live session named `name` whose inbox holds every message: it
     /// records each and answers it with a `peer_message_hold` line.
-    pub(in crate::runtime) fn holding_session(sessions: &Path, name: &str) -> Inbox {
+    pub(crate) fn holding_session(sessions: &Path, name: &str) -> Inbox {
         serve(
             sessions,
             name,
@@ -232,7 +234,7 @@ pub(super) mod fake {
 
     /// A live session named `name` whose inbox records every message and
     /// keeps its connection open without a word.
-    pub(in crate::runtime) fn silent_session(sessions: &Path, name: &str) -> Inbox {
+    pub(crate) fn silent_session(sessions: &Path, name: &str) -> Inbox {
         serve(sessions, name, None)
     }
 

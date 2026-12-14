@@ -16,6 +16,7 @@ pub mod app_log;
 pub mod atomic_write;
 pub mod backoff;
 pub mod board_event;
+pub(crate) mod claude_inbox;
 pub(crate) mod claude_paths;
 pub mod cli;
 pub mod clock;

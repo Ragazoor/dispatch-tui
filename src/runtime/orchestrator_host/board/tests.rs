@@ -359,8 +359,8 @@ async fn an_open_as_its_window_goes_starts_it_again_and_shows_it() {
 /// what changed, ids only.
 #[tokio::test]
 async fn a_live_board_orchestrator_is_woken_with_ids_only() {
+    use crate::claude_inbox::fake;
     use crate::process::MockProcessRunner;
-    use crate::runtime::orchestrator_inbox::fake;
     let db = crate::runtime::tests::test_db().await;
     db.ensure_board_orchestrator().await.unwrap();
     db.open_board_orchestrator().await.unwrap();

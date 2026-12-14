@@ -691,9 +691,7 @@ impl OrchestratorHost {
     ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
         let sessions = self.sessions.clone();
         let name = o.name.clone();
-        tokio::task::spawn_blocking(move || {
-            super::orchestrator_inbox::send(&sessions, &name, &line)
-        })
+        tokio::task::spawn_blocking(move || crate::claude_inbox::send(&sessions, &name, &line))
     }
 
     /// Turn a send's outcome into an error on the board.
@@ -707,7 +705,7 @@ impl OrchestratorHost {
             Err(e) => {
                 tracing::error!(orchestrator = %o.name, "could not wake the orchestrator: {e:#}");
                 self.tell_error(format!("Could not wake orchestrator {}: {e:#}", o.name));
-                if super::orchestrator_inbox::may_still_arrive(&e) {
+                if crate::claude_inbox::may_still_arrive(&e) {
                     Sent::MayStillArrive
                 } else {
                     Sent::No
@@ -1538,7 +1536,7 @@ mod tests {
 
     /// An inbox socket registered in `sessions` under `name`, as Claude
     /// Code registers a live session.
-    use crate::runtime::orchestrator_inbox::fake::{self, Inbox};
+    use crate::claude_inbox::fake::{self, Inbox};
 
     fn inbox(sessions: &std::path::Path, name: &str) -> Inbox {
         fake::session(sessions, name)
