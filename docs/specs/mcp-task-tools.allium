@@ -159,8 +159,9 @@ rule SendAgentMessageViaMcp {
         -- (board-orchestrator.allium: AnotherKindOfAgent): its send to a
         -- task's agent is refused, and it reaches epic orchestrators.
         --
-        -- A "[message from" inside the text is quoted as "[quoted message
-        -- from", so a body cannot pose as a message from someone else.
+        -- A "[message from" inside the text, in any case or spacing, is
+        -- quoted as "[quoted message from", so a body cannot pose as a
+        -- message from someone else.
 }
 
 -- A Claude Code recipient: the message goes to the session's inbox socket,

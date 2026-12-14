@@ -9,6 +9,10 @@ use crate::mcp::McpState;
 use crate::models::{AgentState, Harness, MessageDestination, TaskId, TaskModel};
 use crate::service::ServiceError;
 
+/// A "[message from" in any case or spacing, the header a body could fake.
+static FAKE_HEADER: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| crate::patterns::hardcoded_regex(r"(?i)\[\s*(message\s+from)"));
+
 use super::types::{parse_args, tool_error, JsonRpcResponse, INVALID_PARAMS};
 
 /// `mcp-task-tools.allium: config.agent_message_max_chars`.
@@ -214,10 +218,8 @@ async fn sender(state: &McpState, identity: &CallerIdentity) -> Sender {
     }
 }
 
-/// The text a recipient reads. A "[message from" inside the body is quoted, so
-/// a body cannot pass itself off as a message from someone else.
 fn message_line(sender: &Sender, text: &str) -> String {
-    let text = text.replace("[message from", "[quoted message from");
+    let text = FAKE_HEADER.replace_all(text, "[quoted $1");
     match &sender.answer_to {
         Some(name) => format!(
             "[message from {}; answer with message_send to {name}] {text}",
