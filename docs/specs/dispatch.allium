@@ -1245,9 +1245,9 @@ rule ResumeNeedsASessionOfTheModelsHarness {
         -- session when there is none. A worktree is one task's, so its
         -- newest session is this task's.
         --
-        -- Refused, the resume launches nothing: it reports ResumeFailed, the
-        -- half-created window is killed as for any failed resume, and the
-        -- status line reads "<task>: no <Claude Code|Codex> session in this
+        -- Refused, the resume launches nothing and opens no window (the
+        -- check runs before the window is created): it reports ResumeFailed,
+        -- and the status line reads "<task>: no <Claude Code|Codex> session in this
         -- worktree to resume; its model may have changed harness. Retry
         -- fresh to start a new session." RetryFresh dispatches a new agent
         -- on the model's harness. Without the refusal a Claude resume
