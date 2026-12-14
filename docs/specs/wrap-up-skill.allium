@@ -163,7 +163,7 @@ config {
     unnamed_branch_message: String = "This branch doesn't follow the dispatch naming convention ({id}-{slug}). Cannot determine task ID."
     -- The base branch when task_search prints none.
     default_base_branch: String = "main"
-    -- At or above this many changed source lines the skill runs simplify.
+    -- At or above this many changed source lines the skill reviews the diff.
     simplify_threshold_lines: Integer = 100
 }
 
@@ -275,12 +275,12 @@ rule SimplifyLargeChange {
         -- The count is source lines added plus removed, committed and not
         -- (`git diff {base_branch}..HEAD --numstat` and `git diff
         -- --numstat`). Docs, configs, snapshots and lock files do not count.
-        -- At config.simplify_threshold_lines or more the skill runs the
-        -- simplify skill and commits its changes in the commit step; under
-        -- it the step is skipped, because review sub-agents rarely find
-        -- anything on a diff that small (SimplifyOnlyForLargeChanges). The
-        -- simplify summary is not a stopping point: the skill goes straight
-        -- on to settling the path (PresetAnswerIsNotAPause).
+        -- Below config.simplify_threshold_lines skip review. At or above
+        -- the threshold, Codex reviews the diff for reuse, clarity and
+        -- efficiency and fixes issues directly. Claude Code runs its built-in
+        -- simplify skill (SimplifyOnlyForLargeChanges). Both continue straight
+        -- to settling the path (PresetAnswerIsNotAPause) and include any
+        -- fixes in the commit step.
 }
 
 -- == Step 4: settle the path ==

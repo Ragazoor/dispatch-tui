@@ -63,6 +63,22 @@ fn wrap_up_step3_section() -> String {
         .unwrap_or_else(|| panic!("wrap-up skill must have a Step 3 for simplify"))
 }
 
+#[test]
+fn wrap_up_step3_gives_codex_a_direct_review() {
+    let section = wrap_up_step3_section();
+    let (_, instructions) = section
+        .split_once("on Codex")
+        .expect("Codex review in Step 3");
+    let (review, claude) = instructions
+        .split_once("On Claude Code")
+        .expect("Claude Code instructions");
+    for term in ["review", "reuse", "clarity", "efficiency", "fix"] {
+        assert!(review.contains(term), "Codex review must cover {term}");
+    }
+    assert!(!review.contains("simplify"));
+    assert!(claude.contains(r#"skill: "simplify""#));
+}
+
 /// Task #4973: retrospective analysis of ~30 sessions found `simplify`
 /// found real fixes (a test that couldn't fail, an O(n log n) sort-key
 /// bug, a blocking call on the TUI's frame loop) almost exclusively on
