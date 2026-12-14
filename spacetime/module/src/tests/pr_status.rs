@@ -167,3 +167,23 @@ fn the_new_sub_statuses_fit_review_only() {
         assert!(validate_sub_status("running", sub_status).is_err(), "{sub_status}");
     }
 }
+
+#[test]
+fn a_first_request_after_a_conversation_comment_is_not_a_re_request() {
+    let activity = format!("{AUTHOR}comment sam MEMBER\nrequested sam");
+    assert_eq!(open("REVIEW_REQUIRED", &activity), "awaiting_review");
+}
+
+#[test]
+fn a_reviewers_approval_retires_their_earlier_comments() {
+    let review = format!("{AUTHOR}review sam MEMBER COMMENTED\nreview sam MEMBER APPROVED");
+    assert_eq!(open("REVIEW_REQUIRED", &review), "awaiting_review");
+    let comment = format!("{AUTHOR}review sam MEMBER APPROVED\ncomment sam MEMBER");
+    assert_eq!(open("REVIEW_REQUIRED", &comment), "awaiting_review");
+}
+
+#[test]
+fn a_deleted_account_reads_as_ghost() {
+    let activity = format!("{AUTHOR}review ghost NONE COMMENTED\ncomment ghost NONE");
+    assert_eq!(open("REVIEW_REQUIRED", &activity), "awaiting_review");
+}

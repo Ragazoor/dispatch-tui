@@ -171,9 +171,11 @@ impl<'a> PrActivity<'a> {
             .any(|(login, state)| state == "CHANGES_REQUESTED" && !self.is_requested(login))
     }
 
+    /// Only a review proves a re-request: GitHub clears a pending request
+    /// when the reviewer submits a review, not when they comment.
     fn has_rerequested_reviewer(&self) -> bool {
         self.reviewer_lines()
-            .any(|(login, _)| self.is_requested(login))
+            .any(|(login, state)| state.is_some() && self.is_requested(login))
     }
 
     fn has_approving_reviewer(&self) -> bool {
@@ -182,9 +184,16 @@ impl<'a> PrActivity<'a> {
             .any(|(_, state)| state == "APPROVED")
     }
 
+    /// A COMMENTED review or a comment from a reviewer the PR does not ask to
+    /// review and who has no decisive review: a decision or a pending request
+    /// says more about them than their comments.
     fn has_reviewer_comment(&self) -> bool {
-        self.reviewer_lines()
-            .any(|(_, state)| state.is_none_or(|s| s == "COMMENTED"))
+        let decisive = self.decisive_states();
+        self.reviewer_lines().any(|(login, state)| {
+            state.is_none_or(|s| s == "COMMENTED")
+                && !self.is_requested(login)
+                && !decisive.iter().any(|(l, _)| l.eq_ignore_ascii_case(login))
+        })
     }
 }
 

@@ -153,10 +153,11 @@ pub struct RawPrStatus {
 
 /// The `--jq` filter for [`check_pr_status`]: the state, the review decision,
 /// then one activity line per fact in the shape `pr-workflow.allium:
-/// ReportPrStatus` names. A team review request has no login and is left out.
-const PR_STATUS_JQ: &str = r#"[.state, .reviewDecision, "author \(.author.login)"]
-  + [.reviews[] | "review \(.author.login) \(.authorAssociation) \(.state)"]
-  + [.comments[] | "comment \(.author.login) \(.authorAssociation)"]
+/// ReportPrStatus` names. A team review request has no login and is left out;
+/// a deleted account has none either and reads as GitHub's `ghost`.
+const PR_STATUS_JQ: &str = r#"[.state, .reviewDecision, "author \(.author.login // "ghost")"]
+  + [.reviews[] | "review \(.author.login // "ghost") \(.authorAssociation // "NONE") \(.state)"]
+  + [.comments[] | "comment \(.author.login // "ghost") \(.authorAssociation // "NONE")"]
   + [.reviewRequests[] | select(.login != null) | "requested \(.login)"]
   | join("\n")"#;
 

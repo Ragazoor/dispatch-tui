@@ -571,12 +571,16 @@ rule ReportPrStatus {
     -- A reviewer whose decisive review asks for changes and whom the PR does
     -- not ask to review again.
     let changes_open = has_open_change_request(activity)
-    -- A user the PR asks to review now who has a reviewer line: the author
-    -- asked them to look again.
+    -- A user the PR asks to review now who has a review: the author asked
+    -- them to look again. GitHub clears a pending request when the reviewer
+    -- submits a review, not when they comment, so a comment alone does not
+    -- prove an earlier request.
     let rerequested = has_rerequested_reviewer(activity)
     -- A reviewer whose decisive review approves.
     let reviewer_approved = has_approving_reviewer(activity)
-    -- A reviewer line that is a COMMENTED review or a comment.
+    -- A COMMENTED review or a comment from a reviewer with no decisive
+    -- review whom the PR does not ask to review: a decision or a pending
+    -- request says more about them than their comments.
     let reviewer_commented = has_reviewer_comment(activity)
 
     -- The task as the report finds it, before this write.
@@ -641,7 +645,12 @@ rule ReportPrStatus {
         --
         -- commented is not derived on a review-tagged task: there the
         -- comments are the user's own. review_rerequested is, and renders
-        -- under the derived rerequested_from_me section (core.allium).
+        -- under the derived rerequested_from_me section (core.allium). The
+        -- module does not know who the user is, so that section also holds a
+        -- review task whose author re-requested a different reviewer.
+        --
+        -- A deleted account has no login; the host reads it as GitHub's
+        -- ghost, so the line stays well formed.
 }
 
 rule ReportPrUnreadable {
