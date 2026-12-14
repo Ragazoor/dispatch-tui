@@ -104,6 +104,7 @@ pub use bot_logins::BotLogins;
 pub(crate) use build_jobs::cargo_config_sets_jobs;
 pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGNATURE};
 pub(crate) use codex::newest_thread as newest_codex_thread;
+pub(crate) use codex::rollout_results as codex_rollouts;
 pub use codex::{codex_home, CODEX_HOME_ENV_VAR};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{

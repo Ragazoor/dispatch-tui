@@ -253,6 +253,11 @@ fn user_threads<'a>(
 
 /// Every `rollout-*.jsonl` under `<codex_home>/sessions`, at any depth.
 fn rollouts(codex_home: &Path) -> impl Iterator<Item = PathBuf> {
+    rollout_results(codex_home).flatten()
+}
+
+/// Keep discovery errors for the board's Codex availability indicator.
+pub(crate) fn rollout_results(codex_home: &Path) -> impl Iterator<Item = std::io::Result<PathBuf>> {
     let mut pending = vec![codex_home.join("sessions")];
     let mut files = Vec::new().into_iter();
     std::iter::from_fn(move || loop {
@@ -260,16 +265,25 @@ fn rollouts(codex_home: &Path) -> impl Iterator<Item = PathBuf> {
             return Some(path);
         }
         let dir = pending.pop()?;
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Some(Err(e)),
         };
         let mut found = Vec::new();
-        for entry in entries.flatten() {
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    found.push(Err(e));
+                    continue;
+                }
+            };
             let path = entry.path();
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 pending.push(path);
             } else if is_rollout(&path) {
-                found.push(path);
+                found.push(Ok(path));
             }
         }
         files = found.into_iter();

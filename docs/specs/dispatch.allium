@@ -2687,6 +2687,23 @@ surface TokenBudgetIndicator {
         seven_day
         stale
         visible
+    -- The bindings above describe Claude. Codex is independent of its file.
+    @guarantee CodexAccountWindows
+        -- At the same startup and periodic refresh, off the event loop,
+        -- use the newest timestamped Codex account token_count reading in
+        -- bounded tails of recently modified local Codex session rollouts.
+        -- Match 300 and 10080 minute windows by duration, independently.
+        -- Apply the same percent, reset, colour and age rules using event
+        -- time. No store writes, model changes or extra redraw on equal data.
+    @guarantee CodexAvailability
+        -- No rollouts means no Codex badge. Without a usable reading show
+        -- "Codex !" for unreadable data or "Codex —" for no limits.
+        -- A partial final line does not invalidate a preceding reading.
+    @guarantee IndependentProviderLabels
+        -- Label Codex even alone. Prefix Claude windows with Claude when
+        -- both appear. Drop countdowns then weekly windows across both,
+        -- then fall back to the original Claude row when both cannot fit.
+        -- The active model still gives way first. Claude alone is unchanged.
     @guarantee WindowsRenderedWithPercentAndReset
         -- each present window renders as "<label> <pct>% ·<countdown>"
     @guarantee ColourByThreshold
@@ -2722,7 +2739,7 @@ surface TokenBudgetIndicator {
     @guarantee PassiveNotNavigable
         -- display-only; not selectable, focusable, or a navigation target
     @guarantee AgentsReadTheSameWindows
-        -- agents read the same snapshot through usage-limit_read
+        -- agents read the Claude snapshot through usage-limit_read
         -- (mcp-task-tools.allium: ReadUsageLimitViaMcp)
     @guidance -- rendered by render_top_indicators, prepended so it sits left of
               -- the bell; the status bar was rejected as a site because its

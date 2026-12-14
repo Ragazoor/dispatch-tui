@@ -318,6 +318,7 @@ pub(in crate::tui::ui) fn render_top_indicators(frame: &mut Frame, app: &App, ar
     // `@guarantee DegradesWhenRowTooNarrow`.
     let indicators_width_budget = (area.width as usize).saturating_sub(used_width + 1);
     let indicators = super::model_indicator::top_row_spans(
+        &app.codex_budget,
         app.budget.as_ref(),
         chrono::Utc::now().timestamp(),
         crate::models::budget::BUDGET_STALE_AFTER,

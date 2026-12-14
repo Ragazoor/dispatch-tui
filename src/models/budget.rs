@@ -1,4 +1,4 @@
-//! Claude subscription rate-limit windows and the active model — the data
+//! Subscription rate-limit windows and the active model — the data
 //! behind the top-row budget and model indicators (see docs/specs/
 //! dispatch.allium: TokenBudgetIndicator, ActiveModelIndicator).
 //!
@@ -38,6 +38,16 @@ impl BudgetWindow {
             resets_at: value.get("resets_at")?.as_i64()?,
         })
     }
+}
+
+/// Availability of account limits in local Codex sessions.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum CodexBudget {
+    #[default]
+    Absent,
+    Unreported,
+    Unreadable,
+    Reading(BudgetSnapshot),
 }
 
 /// Latest-wins snapshot of the account-global budget windows and active model.

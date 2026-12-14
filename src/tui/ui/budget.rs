@@ -5,7 +5,7 @@
 //! state is testable without sleeping (docs/conventions.md: no sleeping in
 //! tests).
 
-use crate::models::budget::{BudgetSnapshot, BudgetWindow};
+use crate::models::budget::{BudgetSnapshot, BudgetWindow, CodexBudget};
 use crate::palette::{GREEN, MUTED, RED, YELLOW};
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -46,32 +46,71 @@ fn window_text(label: &str, window: &BudgetWindow, now: i64, with_countdown: boo
     if with_countdown {
         format!(
             "{label} {pct:.0}% \u{00B7}{}",
-            format_countdown(window.resets_at - now)
+            format_countdown(window.resets_at.saturating_sub(now))
         )
     } else {
         format!("{label} {pct:.0}%")
     }
 }
 
-/// Build the indicator's spans, degrading to fit `width_budget`.
-///
-/// Degradation order, per the spec: drop the countdown suffixes, then the
-/// seven-day window, then the indicator entirely. Pre-existing badges in the row
-/// are never sacrificed to make room for this one — it is the newest and least
-/// critical occupant.
+/// Keep both accounts visible through the same degradation steps before
+/// falling back to the original Claude-only layout.
 pub(in crate::tui::ui) fn budget_spans(
-    snapshot: Option<&BudgetSnapshot>,
+    claude: Option<&BudgetSnapshot>,
+    codex: &CodexBudget,
     now: i64,
     stale_after: Duration,
     width_budget: usize,
 ) -> Vec<Span<'static>> {
-    let Some(snapshot) = snapshot else {
-        return Vec::new();
-    };
-    if !snapshot.has_windows() {
-        return Vec::new();
+    let claude = claude.filter(|s| s.has_windows());
+    for provider in [codex, &CodexBudget::Absent] {
+        for (countdown, weekly) in [(true, true), (false, true), (false, false)] {
+            let mut spans = Vec::new();
+            if let Some(snapshot) = claude {
+                let windows = window_spans(snapshot, now, stale_after, countdown, weekly);
+                if windows.is_empty() {
+                    continue;
+                }
+                if *provider != CodexBudget::Absent {
+                    spans.push(Span::raw("Claude "));
+                }
+                spans.extend(windows);
+            }
+            match provider {
+                CodexBudget::Absent => {}
+                CodexBudget::Unreadable => {
+                    spans.push(Span::styled("Codex !  ", Style::default().fg(RED)))
+                }
+                CodexBudget::Unreported => {
+                    spans.push(Span::styled("Codex —  ", Style::default().fg(MUTED)))
+                }
+                CodexBudget::Reading(snapshot) => {
+                    let windows = window_spans(snapshot, now, stale_after, countdown, weekly);
+                    if windows.is_empty() {
+                        continue;
+                    }
+                    spans.push(Span::raw("Codex "));
+                    spans.extend(windows);
+                }
+            }
+            if super::shared::spans_width(&spans) <= width_budget {
+                return spans;
+            }
+        }
+        if *provider == CodexBudget::Absent {
+            break;
+        }
     }
+    Vec::new()
+}
 
+fn window_spans(
+    snapshot: &BudgetSnapshot,
+    now: i64,
+    stale_after: Duration,
+    with_countdown: bool,
+    with_seven_day: bool,
+) -> Vec<Span<'static>> {
     let stale = snapshot.windows_stale(now, stale_after);
     let age_suffix = if stale {
         format!(" ({}m old)", snapshot.windows_age(now) / 60)
@@ -79,49 +118,43 @@ pub(in crate::tui::ui) fn budget_spans(
         String::new()
     };
 
-    // Try each degradation level in order and take the first that fits.
-    for (with_countdown, with_seven_day) in [(true, true), (false, true), (false, false)] {
-        let mut spans: Vec<Span<'static>> = Vec::new();
-        if let Some(w) = snapshot.five_hour.as_ref() {
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    if let Some(w) = snapshot.five_hour.as_ref() {
+        let style = if stale {
+            Style::default().fg(MUTED)
+        } else {
+            window_style(w.clamped_percentage())
+        };
+        spans.push(Span::styled(
+            window_text("5h", w, now, with_countdown),
+            style,
+        ));
+    }
+    if with_seven_day {
+        if let Some(w) = snapshot.seven_day.as_ref() {
+            if !spans.is_empty() {
+                spans.push(Span::raw("  "));
+            }
             let style = if stale {
                 Style::default().fg(MUTED)
             } else {
                 window_style(w.clamped_percentage())
             };
             spans.push(Span::styled(
-                window_text("5h", w, now, with_countdown),
+                window_text("7d", w, now, with_countdown),
                 style,
             ));
         }
-        if with_seven_day {
-            if let Some(w) = snapshot.seven_day.as_ref() {
-                if !spans.is_empty() {
-                    spans.push(Span::raw("  "));
-                }
-                let style = if stale {
-                    Style::default().fg(MUTED)
-                } else {
-                    window_style(w.clamped_percentage())
-                };
-                spans.push(Span::styled(
-                    window_text("7d", w, now, with_countdown),
-                    style,
-                ));
-            }
-        }
-        if spans.is_empty() {
-            return Vec::new();
-        }
-        if !age_suffix.is_empty() {
-            spans.push(Span::styled(age_suffix.clone(), Style::default().fg(MUTED)));
-        }
-        spans.push(Span::raw("  "));
-
-        if super::shared::spans_width(&spans) <= width_budget {
-            return spans;
-        }
     }
-    Vec::new()
+    if spans.is_empty() {
+        return Vec::new();
+    }
+    if !age_suffix.is_empty() {
+        spans.push(Span::styled(age_suffix.clone(), Style::default().fg(MUTED)));
+    }
+    spans.push(Span::raw("  "));
+
+    spans
 }
 
 // `budget_spans` is `pub(in crate::tui::ui)` — narrower than the
@@ -133,6 +166,21 @@ pub(in crate::tui::ui) fn budget_spans(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn budget_spans(
+        snapshot: Option<&BudgetSnapshot>,
+        now: i64,
+        stale_after: Duration,
+        width_budget: usize,
+    ) -> Vec<Span<'static>> {
+        super::budget_spans(
+            snapshot,
+            &CodexBudget::Absent,
+            now,
+            stale_after,
+            width_budget,
+        )
+    }
 
     const STALE: Duration = Duration::from_secs(600);
     const WIDE: usize = 200;
@@ -294,5 +342,25 @@ mod tests {
     fn degrades_to_nothing_when_hopeless() {
         let snap = full(23.0, 41.0, 0);
         assert!(budget_spans(Some(&snap), 0, STALE, 3).is_empty());
+    }
+
+    #[test]
+    fn codex_degrades_with_claude_and_ages_independently() {
+        let claude = full(10., 20., 1000);
+        let codex = CodexBudget::Reading(full(55., 9., 0));
+        let render = |width| {
+            text_of(&super::budget_spans(
+                Some(&claude),
+                &codex,
+                1000,
+                STALE,
+                width,
+            ))
+        };
+        assert_eq!(render(200).matches("old").count(), 1);
+        assert_eq!(render(44), "Claude 5h 10%  Codex 5h 55% (16m old)  ");
+        assert_eq!(render(10), "5h 10%  ");
+        let alone = text_of(&super::budget_spans(None, &codex, 0, STALE, 200));
+        assert!(alone.starts_with("Codex 5h 55%"));
     }
 }

@@ -7,7 +7,7 @@
 //! than wall-clock reads for the same testability reason `budget.rs` takes
 //! them (docs/conventions.md: no sleeping in tests).
 
-use crate::models::budget::BudgetSnapshot;
+use crate::models::budget::{BudgetSnapshot, CodexBudget};
 use crate::palette::MUTED;
 use ratatui::style::Style;
 use ratatui::text::Span;
@@ -46,12 +46,13 @@ pub(in crate::tui::ui) fn model_spans(
 /// `width_budget`. Pre-existing badges in the row are never sacrificed for
 /// either — that is the caller's job, via the `width_budget` it hands in.
 pub(in crate::tui::ui) fn top_row_spans(
+    codex: &CodexBudget,
     snapshot: Option<&BudgetSnapshot>,
     now: i64,
     stale_after: Duration,
     width_budget: usize,
 ) -> Vec<Span<'static>> {
-    let budget = super::budget::budget_spans(snapshot, now, stale_after, width_budget);
+    let budget = super::budget::budget_spans(snapshot, codex, now, stale_after, width_budget);
     let model = model_spans(snapshot, now, stale_after);
 
     let mut spans = Vec::new();
@@ -163,7 +164,13 @@ mod tests {
         #[test]
         fn model_precedes_budget_when_both_fit() {
             let snap = full_snapshot(Some("Sonnet 5"));
-            let text = text_of(&top_row_spans(Some(&snap), 0, STALE, 100));
+            let text = text_of(&top_row_spans(
+                &CodexBudget::Absent,
+                Some(&snap),
+                0,
+                STALE,
+                100,
+            ));
             assert!(text.starts_with("Sonnet 5"), "got {text:?}");
             assert!(text.contains("5h 23%"), "got {text:?}");
             assert!(text.contains("7d 41%"), "got {text:?}");
@@ -177,7 +184,13 @@ mod tests {
             // be dropped, and budget must render at full fidelity (still
             // with its countdown) rather than degrade itself instead.
             let snap = full_snapshot(Some("Sonnet 5"));
-            let text = text_of(&top_row_spans(Some(&snap), 0, STALE, 30));
+            let text = text_of(&top_row_spans(
+                &CodexBudget::Absent,
+                Some(&snap),
+                0,
+                STALE,
+                30,
+            ));
             assert!(
                 !text.contains("Sonnet 5"),
                 "model must be dropped: {text:?}"
@@ -193,7 +206,13 @@ mod tests {
         #[test]
         fn no_model_renders_budget_only() {
             let snap = full_snapshot(None);
-            let text = text_of(&top_row_spans(Some(&snap), 0, STALE, 100));
+            let text = text_of(&top_row_spans(
+                &CodexBudget::Absent,
+                Some(&snap),
+                0,
+                STALE,
+                100,
+            ));
             assert!(text.contains("5h 23%"), "got {text:?}");
             assert!(!text.contains("Sonnet"), "got {text:?}");
         }

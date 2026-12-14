@@ -279,7 +279,7 @@ async fn dispatch_budget_refresh_reports_a_corrupt_snapshot_naming_the_file() {
     .await;
 
     match h.next_msg().await {
-        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Err(error))) => {
+        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Err(error), _)) => {
             assert!(error.contains(&path.display().to_string()), "{error}");
         }
         other => panic!("expected an unreadable snapshot, got {other:?}"),
@@ -304,7 +304,7 @@ async fn dispatch_budget_refresh_reads_the_snapshot_file_off_the_event_loop() {
     .await;
 
     match h.next_msg().await {
-        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Ok(Some(snapshot)))) => {
+        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Ok(Some(snapshot)), _)) => {
             assert_eq!(snapshot.captured_at, 900);
             assert_eq!(
                 snapshot.five_hour.map(|w| w.used_percentage),
@@ -348,4 +348,64 @@ async fn dispatch_keep_awake_release_drops_the_hold_and_ends_the_helper() {
         ),
         "dropping the hold must end the helper"
     );
+}
+
+#[tokio::test]
+async fn codex_budget_refresh_renders_both_accounts_from_local_files() {
+    let mut h = quiet_harness().await;
+    let home = tempfile::tempdir().unwrap();
+    h.rt.runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(home.path()));
+    h.rt.budget_snapshot_path = home.path().join("claude.json");
+    std::fs::write(
+        &h.rt.budget_snapshot_path,
+        r#"{"five_hour":{"used_percentage":42,"resets_at":1000},"captured_at":900}"#,
+    )
+    .unwrap();
+    let dir = home.path().join("sessions/2026/12");
+    std::fs::create_dir_all(&dir).unwrap();
+    let event = r#"{"timestamp":"2026-01-01T10:00:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"window_minutes":10080,"used_percent":9,"resets_at":123},"secondary":{"window_minutes":300,"used_percent":55,"resets_at":456}}}}"#;
+    std::fs::write(dir.join("rollout-a.jsonl"), format!("{event}\n{{")).unwrap();
+    std::fs::write(
+        dir.join("rollout-b.jsonl"),
+        event.replace("10:00", "09:00").replace("55", "77"),
+    )
+    .unwrap();
+    let text = budget_row(&mut h).await;
+    for badge in ["Claude 5h 42%", "Codex 5h 55%", "7d 9%"] {
+        assert!(text.contains(badge), "missing {badge}: {}", text);
+    }
+}
+
+async fn budget_row(h: &mut Harness) -> String {
+    h.dispatch(Command::Budget(
+        crate::tui::commands::BudgetCommand::Refresh,
+    ))
+    .await;
+    let msg = h.next_msg().await;
+    h.app.update(msg);
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(200, 24)).unwrap();
+    term.draw(|frame| crate::tui::ui::render(frame, &mut h.app))
+        .unwrap();
+    term.backend()
+        .buffer()
+        .content
+        .iter()
+        .take(200)
+        .map(|c| c.symbol())
+        .collect()
+}
+
+#[tokio::test]
+async fn codex_budget_distinguishes_absent_unreported_and_unreadable() {
+    let mut h = quiet_harness().await;
+    let home = tempfile::tempdir().unwrap();
+    h.rt.runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(home.path()));
+    assert!(!budget_row(&mut h).await.contains("Codex"));
+    let dir = home.path().join("sessions");
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("rollout-test.jsonl");
+    std::fs::write(&file, "{}\n").unwrap();
+    assert!(budget_row(&mut h).await.contains("Codex —"));
+    std::fs::write(file, "bad data\n").unwrap();
+    assert!(budget_row(&mut h).await.contains("Codex !"));
 }

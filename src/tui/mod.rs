@@ -280,6 +280,7 @@ pub struct App {
     /// when absent or unreadable — the steady state for non-subscription auth.
     /// Derived live, never persisted (dispatch.allium: TokenBudgetIndicator).
     pub(in crate::tui) budget: Option<crate::models::budget::BudgetSnapshot>,
+    pub(in crate::tui) codex_budget: crate::models::budget::CodexBudget,
     /// The snapshot read's error last shown.
     pub(in crate::tui) budget_error: Option<String>,
     /// The address of the store this board is connected to, drawn on the top
@@ -416,6 +417,7 @@ impl App {
             schedule_unfireable_shown: HashSet::new(),
             spinner_tick: 0,
             budget: None,
+            codex_budget: Default::default(),
             budget_error: None,
             store_server: None,
             store_connection: None,
