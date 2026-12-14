@@ -43,7 +43,8 @@ config {
 rule ClassifyAgentActivity {
     -- Derives sub_status for running tasks from hook event timestamps.
     when: core/Tick()
-    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}:
+    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}
+                             and core/harness_of(task.model ?? opus) = claude_code:
         ensures:
             if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at > current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
@@ -159,6 +160,26 @@ rule ClassifyAgentActivity {
         -- counts are what the latest Stop saw, not a live count: a shell
         -- that started mid-turn shows from the turn's Stop on, and one that
         -- woke the agent drops out at the next Stop.
+}
+
+-- A Codex agent sends no hooks yet, so the board has nothing to classify it
+-- from. Its running card says so instead of guessing.
+rule CodexActivityIsUnknown {
+    when: core/Tick()
+    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}
+                             and core/harness_of(task.model ?? opus) = codex:
+        ensures: task.sub_status = task.sub_status
+
+    @guidance
+        -- ClassifyAgentActivity skips the task, so its sub_status stays the
+        -- active its launch set (DispatchTask, ResumeTask) and it sits in
+        -- the Active section, while its card reads "status unknown" where a
+        -- Claude agent's reads "running" or "stale · Xm". Classifying it from
+        -- hook timestamps that never come would turn every Codex agent stale
+        -- after active_threshold, a guess that reads as a fault.
+        -- WindowGone still applies: a Codex window that closes under a
+        -- running task is DetectCrashedAgent's, as for Claude.
+        -- Codex hooks are a later task (docs/adr/0008-codex-is-the-second-harness.md).
 }
 
 rule DetectCrashedAgent {

@@ -1105,7 +1105,7 @@ rule ResumeTask {
     ensures: current_agent(task).last_pre_tool_use_at = now
     ensures:
         if not window_alive:
-            AgentLaunched(task: task, mode: resume)
+            ResumeLaunchRequested(task: task)
 
     @guidance
         -- legacy_task_window(task) is "task-" + task.id, the name task windows
@@ -1213,6 +1213,51 @@ rule ResumeTask {
         -- done -> running in core.allium). So a done task still satisfies
         -- worktree != null and tmux_window = null and can be resumed straight
         -- back to running like any Running/Review task.
+}
+
+-- A resume continues the session the agent left in its worktree, with the
+-- harness of the task's model. When the worktree holds no session of that
+-- harness, typically because the model moved the task to the other harness
+-- while it was paused, the resume is refused rather than started.
+rule ResumeNeedsASessionOfTheModelsHarness {
+    when: ResumeLaunchRequested(task)
+    let harness = harness_of(task.model ?? opus)
+
+    requires: holds_a_session(dir: task.worktree, harness: harness)
+
+    ensures: AgentLaunched(task: task, mode: resume)
+
+    @guidance
+        -- ResumeLaunchRequested is ResumeTask's (and RetryResume's) launch
+        -- step: no live window was found, so an agent is about to be
+        -- launched. A reattach to a live window launches nothing and is not
+        -- judged.
+        --
+        -- holds_a_session reads the harness's own session store on this
+        -- machine. Claude Code keeps a directory's conversations under
+        -- ~/.claude/projects/<the directory with every character that is
+        -- not a letter or a digit replaced by '-'>/, one .jsonl file each,
+        -- the same test the orchestrator relaunch uses. Codex keeps
+        -- sessions under $CODEX_HOME/sessions (default ~/.codex/sessions),
+        -- one rollout-*.jsonl file each, whose first line records the cwd
+        -- the session ran in; `codex resume --last` picks the newest whose
+        -- cwd is exactly the current directory, and silently starts a new
+        -- session when there is none. A worktree is one task's, so its
+        -- newest session is this task's.
+        --
+        -- Refused, the resume launches nothing: it reports ResumeFailed, the
+        -- half-created window is killed as for any failed resume, and the
+        -- status line reads "<task>: no <Claude Code|Codex> session in this
+        -- worktree to resume; its model may have changed harness. Retry
+        -- fresh to start a new session." RetryFresh dispatches a new agent
+        -- on the model's harness. Without the refusal a Claude resume
+        -- would end at once (`--continue` with nothing to continue) and a
+        -- Codex one would start an empty session that looks resumed.
+        --
+        -- A board told no location for Claude Code's configuration (a
+        -- launch with no claude.json) cannot look, and launches without the
+        -- check, as AgentCarriesItsOwnCallerIdentity launches without the
+        -- configuration it could not write.
 }
 
 -- == Retry ==
@@ -1661,7 +1706,11 @@ surface AgentLaunchCommand {
     facing _: core/DispatchedAgent
 
     @guarantee EveryTaskAgentLaunchesOnItsModel
-        -- Every task-agent launch passes `--model <alias>`, where alias is
+        -- Every task-agent launch starts the harness of the task's model
+        -- (core/ModelPicksTheHarness) and names the model to it: a Claude
+        -- model as `claude --model <alias>`, a Codex model as
+        -- `codex -m <model>` (CodexAgentLaunch).
+        -- For Claude Code: the launch passes `--model <alias>`, where alias is
         -- task.model, or opus when task.model is null (core/TaskModel).
         -- This holds for DispatchTask, DispatchResearchTask, quick dispatch
         -- and ResumeTask alike — the flag is part of the launch flags every
@@ -1675,7 +1724,7 @@ surface AgentLaunchCommand {
         -- (PromptIsSeparatedFromTheLaunchFlags).
 
     @guarantee EveryTaskAgentLaunchesInAutoMode
-        -- Every task-agent launch starts Claude in auto mode — i.e.
+        -- Every Claude Code task-agent launch starts Claude in auto mode — i.e.
         -- with no --permission-mode flag at all — with no exceptions.
         -- This holds for DispatchTask, DispatchResearchTask, quick
         -- dispatch and ResumeTask alike: an agent edits files without a
@@ -1694,6 +1743,68 @@ surface AgentLaunchCommand {
         -- approval dialog for work the research prompt already forbids, and
         -- a session that must ask before every read is slower without being
         -- safer. The instruction carries the whole constraint.
+
+    @guarantee CodexAgentLaunch
+        -- A task whose model runs on Codex (core/ModelPicksTheHarness)
+        -- launches `codex`, interactive, in the task's tmux window and
+        -- worktree, from the same seams a Claude launch uses: the launch
+        -- environment, the prompt file and the window. DispatchTask,
+        -- DispatchResearchTask, quick dispatch and RetryFresh launch it as
+        -- `codex <flags> -- "$prompt"`; ResumeTask and RetryResume as
+        -- `codex resume --last <flags>`, with `-- "$message"` when the
+        -- resume carries a message. <flags> are, in order:
+        --
+        --   -m <model>                       the task's model, always named
+        --   the approval level               CodexApprovalLevel
+        --   -c projects={"<repo>"={trust_level="trusted"}}
+        --                                    the task's repository, so the
+        --                                    agent never stops on Codex's
+        --                                    "trust this folder?" screen; a
+        --                                    worktree takes its main
+        --                                    repository's trust
+        --   -c mcp_servers.dispatch.url="<url>"
+        --   -c mcp_servers.dispatch.http_headers={"X-Caller-Task-Id"="<id>"}
+        --                                    the dispatch MCP server with the
+        --                                    task's caller identity
+        --
+        -- The prompt is the first message of the session: Codex takes it as
+        -- its positional argument, after `--`, read from the prompt file and
+        -- never typed into the pane. So no keys are typed into Codex and no
+        -- wait before Enter is needed. None of Claude Code's flags (plugin
+        -- dir, settings, --name, --mcp-config) reach codex.
+        --
+        -- The MCP url is the url of the operator's own dispatch entry, the
+        -- one AgentCarriesItsOwnCallerIdentity derives Claude's per-task
+        -- configuration from, and the header is the same fixed
+        -- `X-Caller-Task-Id: <task.id>`. So a Codex agent calls the dispatch
+        -- tools as its own task, as a Claude agent does. Best-effort the same
+        -- way: with no dispatch entry to read, the launch goes ahead without
+        -- the two mcp_servers overrides, and the failure is warn-logged.
+        -- Codex splits a -c key on every '.', so no -c key ever holds a path
+        -- or a url: those go in the TOML value, quoted as TOML strings.
+        --
+        -- The binary is `codex` on PATH. A missing binary is a failed launch
+        -- in the window, as a missing `claude` is (CLAUDE.md, "External
+        -- Dependencies"): a Codex task never falls back to Claude Code.
+        --
+        -- Out of scope for now: Codex hooks, skills, agent messaging, the
+        -- usage badge and prompt text written for both harnesses. The prompt
+        -- is the one a Claude agent gets.
+
+    @guarantee CodexApprovalLevel
+        -- A Codex agent runs with Codex's approval reviewer: `--approve-for-me`
+        -- (an on-request approval policy, the workspace-write sandbox, and
+        -- Codex's reviewer model deciding each request to step outside it)
+        -- plus `-c sandbox_workspace_write.network_access=true`, so builds,
+        -- `gh` and fetches reach the network. This is the operator's
+        -- choice, the nearest Codex level to the auto mode a Claude agent runs
+        -- in (EveryTaskAgentLaunchesInAutoMode): unattended, with a model
+        -- judging risky steps. Every Codex launch takes these flags from one
+        -- place.
+        --
+        -- The workspace-write sandbox keeps a linked worktree's git
+        -- directory read-only, so every git write (a commit, a rebase) asks
+        -- the reviewer. That is accepted: the level is one place to change.
 
     @guarantee AgentCarriesItsOwnCallerIdentity
         -- Every agent launch hands Claude Code a per-task MCP configuration

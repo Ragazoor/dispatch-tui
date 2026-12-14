@@ -454,16 +454,37 @@ enum RetrievalSource { prompt_injection | procedural | query_learnings }
 --   done   — close without any git operations; task moves to Done directly
 enum WrapUpMode { rebase | pr | done }
 
--- TaskModel is the Claude model a task's agent runs on. Each literal is a
--- Claude Code model alias, passed verbatim as `claude --model <alias>`, so it
--- always names the latest model of that family rather than a pinned version.
+-- TaskModel is the model a task's agent runs on, and through it the harness
+-- that runs the agent (ModelPicksTheHarness): the operator picks a model,
+-- never a harness (docs/adr/0008-codex-is-the-second-harness.md).
+-- haiku, sonnet, opus and fable are Claude Code model aliases, passed
+-- verbatim as `claude --model <alias>`, so each always names the latest model
+-- of that family rather than a pinned version. gpt_6_3_astra is OpenAI's
+-- Codex model, spelled `gpt-6.3-astra` everywhere outside this file (the
+-- store, the board, MCP, `codex -m`); it was Codex CLI's default model when
+-- it was added (the first model of Codex's own model list, 2026-12-14).
 -- A task with no model set runs on opus (dispatch.allium:
 -- EveryTaskAgentLaunchesOnItsModel): opus is the default everywhere, for a
 -- task made in the wizard, over MCP or by a feed alike. The one exception is a reviews_parent feed, which
 -- sets the model on insert by role (feeds.allium: ReviewTaskModelIsSetByRole).
--- An epic's orchestrator takes the same aliases (Epic.orchestrator_model), but
--- with none set it passes no model at all rather than opus.
-enum TaskModel { haiku | sonnet | opus | fable }
+-- An epic's orchestrator takes the Claude aliases only
+-- (Epic.orchestrator_model, epics.allium: OrchestratorModelIsAKnownAlias),
+-- and with none set it passes no model at all rather than opus.
+enum TaskModel { haiku | sonnet | opus | fable | gpt_6_3_astra }
+
+-- The program that runs a task's agent in its tmux window.
+enum Harness { claude_code | codex }
+
+-- Which harness runs a model. Every Claude alias launches Claude Code and
+-- every OpenAI model launches Codex CLI; there is no other way to choose a
+-- harness. A null model is opus, so it launches Claude Code.
+invariant ModelPicksTheHarness {
+    harness_of(haiku) = claude_code
+        and harness_of(sonnet) = claude_code
+        and harness_of(opus) = claude_code
+        and harness_of(fable) = claude_code
+        and harness_of(gpt_6_3_astra) = codex
+}
 
 -- == Agents (agents.allium) ==
 
@@ -1176,7 +1197,7 @@ entity Epic {
     feed_role: FeedRole = none      -- routing role within a feed hierarchy; `none` for ordinary epics (see feeds.allium: Signal)
     next_step_item: WaitingItem?   -- system-assigned: the next-step item the store raised for this ongoing epic since its tasks last ran out (orchestrators.allium: OngoingEpicAsksForTheNextStep); null while it has open work, is not ongoing or is done. Never settable via MCP
     ongoing: Boolean = false   -- an epic for ongoing iteration: it does not go to done when its tasks run out (epics.allium: RecalculateEpicStatus), and its orchestrator asks the operator for the next step instead (orchestrators.allium: OngoingEpicAsksForTheNextStep). Set at creation and by epic_update or the epic editor; it ends when the operator clears it or moves the epic to done by hand
-    orchestrator_model: TaskModel?  -- the model this epic's own orchestrator session launches on; null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
+    orchestrator_model: TaskModel?  -- the Claude model this epic's own orchestrator session launches on (never a Codex one: orchestrators stay on Claude Code); null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
     origin: EpicOrigin = manual    -- system-assigned; never settable via MCP
     created_by: UserIdentity?  -- who created this epic; stamped once and never rewritten. The epic twin of Task.created_by: it names the creator, and no view narrows by it. Null when no creator is recorded: every write but the operator path stamps the caller, a feed host included, and nothing fills it in later.
     feed_command_set_by: UserIdentity?  -- who last set feed_command: a history stamp nothing compares (feeds.allium: FeedCommandAuthority). Stamped by the store with the caller whenever feed_command is created or changed; null when no setter is recorded, and the command then counts as set by created_by. Never client-named.

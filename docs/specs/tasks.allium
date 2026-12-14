@@ -460,8 +460,11 @@ rule CreateTask {
         -- ModelPicker. model is set at the InputModel step, the form's last
         -- step, or via the MCP task_create tool. InputModel is a
         -- single-keypress picker like InputTag: h -> haiku, s -> sonnet,
-        -- o -> opus, f -> fable (EveryKeyInItsName: each key is the first
-        -- letter of the alias it picks). Enter means "no explicit pick" and
+        -- o -> opus, f -> fable, g -> gpt-6.3-astra (EveryKeyInItsName: each
+        -- key is the first letter of the model it picks). Picking a Codex
+        -- model is how the operator runs the task on Codex CLI
+        -- (core/ModelPicksTheHarness); the picker shows the model, never the
+        -- harness. Enter means "no explicit pick" and
         -- keeps the draft (EnterKeepsTheDraft), so for the manual form,
         -- whose draft holds null, Enter leaves model null — which launches on
         -- opus (core/TaskModel). Esc cancels creation. Any other key is
@@ -505,12 +508,16 @@ rule SetModel {
     @guidance
         -- Sets or clears the model an existing task's agent launches on.
         -- Raised by the task editor's MODEL section (EditTask) and by MCP
-        -- task_update(model: "haiku"|"sonnet"|"opus"|"fable"|null). model = null clears it, and the
-        -- task launches on opus again (core/TaskModel).
+        -- task_update(model: "haiku"|"sonnet"|"opus"|"fable"|"gpt-6.3-astra"|null).
+        -- model = null clears it, and the task launches on opus again
+        -- (core/TaskModel).
         -- No status precondition, like SetWrapUpMode. The change reaches the
         -- agent at its next launch: a running agent keeps the model it was
         -- launched on, and a resume (dispatch.allium: ResumeTask) or a
-        -- re-dispatch picks up the new one.
+        -- re-dispatch picks up the new one. A change that moves the task to
+        -- the other harness (core/ModelPicksTheHarness) is not refused here;
+        -- the resume that would continue the old harness's session is
+        -- (dispatch.allium: ResumeNeedsASessionOfTheModelsHarness).
 }
 
 rule SetWrapUpMode {
@@ -2739,7 +2746,7 @@ rule ModelIsAKnownAlias {
         --
         -- Refused, not repaired: the write leaves the task as it was and
         -- reads "task <id>: unknown model '<alias>' (valid: haiku, sonnet,
-        -- opus, fable)", which reaches an MCP caller as invalid params. The
+        -- opus, fable, gpt-6.3-astra)", which reaches an MCP caller as invalid params. The
         -- empty value is null, and always passes. An unchanged stored value
         -- is not re-judged, so a row stored before the rule stays writable;
         -- a phoenix successor copies its predecessor's model, so a
