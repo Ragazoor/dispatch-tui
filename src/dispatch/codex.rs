@@ -175,6 +175,11 @@ pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<String> {
             if meta.get("cwd").and_then(|c| c.as_str()).map(Path::new) != Some(dir) {
                 continue;
             }
+            // Codex's approval reviewer writes its own rollouts in the same
+            // cwd; only the session the operator's window runs takes messages.
+            if meta.get("thread_source").is_some_and(|s| s != "user") {
+                continue;
+            }
             let Some(id) = meta.get("id").and_then(|i| i.as_str()) else {
                 continue;
             };
@@ -241,6 +246,16 @@ mod tests {
             Path::new("/w/43"),
         );
         rollout(home.path(), "notes.jsonl", "d", dir);
+        let reviewer = serde_json::json!({"payload": {
+            "id": "e", "cwd": dir, "thread_source": "guardian_review",
+            "source": {"subagent": {"other": "guardian"}},
+        }});
+        std::fs::write(
+            home.path()
+                .join("sessions/2026/12/rollout-2026-12-14T13-00-00-e.jsonl"),
+            format!("{reviewer}\n"),
+        )
+        .unwrap();
         assert_eq!(newest_thread(home.path(), dir).as_deref(), Some("b"));
         assert_eq!(newest_thread(home.path(), Path::new("/w/44")), None);
     }

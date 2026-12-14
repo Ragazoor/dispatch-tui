@@ -1200,8 +1200,8 @@ rule HookInterrupt {
 }
 rule HookPeerMessageSent {
     -- Fires when a task's agent calls Claude Code's native `SendMessage`
-    -- tool. Dispatch never performs this delivery itself —
-    -- agents message each other directly, addressed by the agent name
+    -- tool. Dispatch does not perform this delivery — Claude Code does,
+    -- addressed by the agent name
     -- dispatch gives the session at launch (agents.allium:
     -- AgentSessionIsNamedAfterTheAgent; `task-<id>` for a session started
     -- before agents and not resumed since) — this rule only observes the

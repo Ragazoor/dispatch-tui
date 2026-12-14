@@ -73,6 +73,16 @@ task_search shows each task's agent name."
         CallerIdentity::Orchestrator(own) | CallerIdentity::BoardOrchestrator(own) => own == to,
         CallerIdentity::Session => false,
     };
+    if matches!(identity, CallerIdentity::BoardOrchestrator(_)) && recipient.task.is_some() {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            format!(
+                "'{to}' is a task's agent: the board orchestrator messages no task agent. Pass \
+it to the epic's orchestrator instead."
+            ),
+        );
+    }
     if is_self {
         return JsonRpcResponse::err(
             id,
@@ -81,6 +91,10 @@ task_search shows each task's agent name."
         );
     }
     let line = message_line(&sender(state, identity).await, &args.text);
+    let queued = matches!(
+        recipient.destination,
+        MessageDestination::CodexWorktree { .. }
+    );
     match state
         .task_svc
         .deliver_message(recipient.destination, line)
@@ -93,10 +107,16 @@ task_search shows each task's agent name."
                     tracing::warn!(to, "message_send: cannot stamp the message flash: {e}");
                 }
             }
+            let reached = if queued {
+                "Queued for {to}: Codex hands it over when its current turn ends."
+            } else {
+                "Delivered to {to}."
+            };
+            let reached = reached.replace("{to}", to);
             JsonRpcResponse::ok(
                 id,
                 json!({"content": [{"type": "text", "text": format!(
-                    "Delivered to {to}. An answer arrives as a message that starts \"[message from {to}\"."
+                    "{reached} An answer arrives as a message that starts \"[message from {to}\"."
                 )}]}),
             )
         }
@@ -194,7 +214,10 @@ async fn sender(state: &McpState, identity: &CallerIdentity) -> Sender {
     }
 }
 
+/// The text a recipient reads. A "[message from" inside the body is quoted, so
+/// a body cannot pass itself off as a message from someone else.
 fn message_line(sender: &Sender, text: &str) -> String {
+    let text = text.replace("[message from", "[quoted message from");
     match &sender.answer_to {
         Some(name) => format!(
             "[message from {}; answer with message_send to {name}] {text}",

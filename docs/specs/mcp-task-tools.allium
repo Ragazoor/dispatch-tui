@@ -140,8 +140,10 @@ rule SendAgentMessageViaMcp {
         -- orchestrator <name>" for the board orchestrator; a plain session
         -- reads "a session" and is not offered an answer address.
         --
-        -- The answer is "delivered to <name>" or an error naming why the push
-        -- failed (MessageReachesAClaudeSessionThroughItsInbox,
+        -- The answer is "Delivered to <name>" for a Claude session, "Queued
+        -- for <name>" for a Codex one (codex queue accepts the message, and
+        -- the session reads it once its current turn ends), or an error
+        -- naming why the push failed (MessageReachesAClaudeSessionThroughItsInbox,
         -- MessageReachesACodexSessionThroughItsQueue). There is no retry and
         -- no fallback to typing into the recipient's window: a failed push
         -- is an error the sender sees. Each send, delivered or not, is one
@@ -149,7 +151,16 @@ rule SendAgentMessageViaMcp {
         --
         -- A send from a task's agent to a task's agent stamps the two
         -- message-flash times as an observed native SendMessage does
-        -- (agent-health.allium: HookPeerMessageSent).
+        -- (agent-health.allium: HookPeerMessageSent). Dispatch's own relay
+        -- is this tool; a native SendMessage is still delivered by Claude
+        -- Code alone.
+        --
+        -- The board orchestrator messages no task agent
+        -- (board-orchestrator.allium: AnotherKindOfAgent): its send to a
+        -- task's agent is refused, and it reaches epic orchestrators.
+        --
+        -- A "[message from" inside the text is quoted as "[quoted message
+        -- from", so a body cannot pose as a message from someone else.
 }
 
 -- A Claude Code recipient: the message goes to the session's inbox socket,
@@ -194,7 +205,9 @@ rule MessageReachesACodexSessionThroughItsQueue {
         -- HOST-SIDE. codex_thread_of reads the session the worktree's
         -- `codex resume --last` would continue: the newest rollout under
         -- `<codex home>/sessions` whose first line records the worktree as
-        -- its cwd, by the session id that line carries (the same files as
+        -- its cwd and whose thread_source, when it has one, is "user" (Codex's
+        -- approval reviewer writes rollouts of its own in the same cwd), by
+        -- the session id that line carries (the same files as
         -- dispatch.allium: ResumeNeedsASessionOfTheModelsHarness). The push
         -- runs `codex queue --thread <id> --message <line>` with a timeout;
         -- a non-zero exit or the timeout is a failed push whose error carries
