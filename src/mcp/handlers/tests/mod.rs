@@ -522,7 +522,7 @@ async fn initialize_returns_capabilities() {
 
 /// ServerInstructionsStateDispatchConventions: initialize carries the
 /// cross-tool conventions — agent names stand in for task ids, agents are
-/// reached by name with ListAgents/SendMessage, epic tasks are siblings.
+/// shown by name in listings, epic tasks are siblings.
 #[tokio::test]
 async fn initialize_carries_server_instructions_on_agent_names() {
     let state = test_state().await;
@@ -531,7 +531,17 @@ async fn initialize_carries_server_instructions_on_agent_names() {
     let text = result["instructions"]
         .as_str()
         .unwrap_or_else(|| panic!("initialize must carry instructions: {result}"));
-    for needle in ["agent name", "task id", "ListAgents", "SendMessage", "epic"] {
+    for forbidden in [
+        "Claude",
+        "ListAgents",
+        "SendMessage",
+        "AskUserQuestion",
+        "Skill",
+        "auto mode",
+    ] {
+        assert!(!text.contains(forbidden), "{text}");
+    }
+    for needle in ["agent name", "task id", "listings", "epic"] {
         assert!(
             text.contains(needle),
             "instructions must mention {needle:?}: {text}"

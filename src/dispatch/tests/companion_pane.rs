@@ -699,7 +699,7 @@ fn spec_first_instruction_stays_compact() {
 
 #[test]
 fn epic_preamble_returns_empty_strings_for_none() {
-    let (id_line, section) = epic_preamble(None);
+    let (id_line, section) = epic_preamble(None, crate::models::Harness::ClaudeCode);
     assert!(id_line.is_empty());
     assert!(section.is_empty());
 }
@@ -712,11 +712,10 @@ fn epic_preamble_returns_id_line_and_section_for_some() {
         under_cve_feed: false,
         orchestrator: None,
     };
-    let (id_line, section) = epic_preamble(Some(&ctx));
+    let (id_line, section) = epic_preamble(Some(&ctx), crate::models::Harness::ClaudeCode);
     assert!(id_line.contains("EpicId: 5"));
     assert!(section.contains("Auth Rework"));
-    // How to reach a sibling (ListAgents/SendMessage by agent name) is the MCP
-    // server instructions' to say, not the prompt's.
+    // How to reach a sibling (ListAgents/SendMessage by agent name) is in the shared task block.
     assert!(
         section.contains("sibling") && !section.contains("task-<id>"),
         "should invite asking a sibling's agent, got: {section}"

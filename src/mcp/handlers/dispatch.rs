@@ -976,7 +976,7 @@ status=backlog plus task_dispatch, which starts a NEW agent that has none of the
 The optional message is delivered as the first input after the session resumes; use it to say why \
 the agent was woken. Returns once the board has been asked to resume, not when the session is \
 up. Errors with 'no resumable session' when the task has no worktree or is in backlog (use \
-task_dispatch for those); errors when its agent is already attached (use SendMessage).",
+task_dispatch for those); errors when its agent is already attached (contact it directly if messaging is available).",
         {
             "type": "object",
             "properties": {
@@ -1406,11 +1406,9 @@ Review and sets the PR url. The action must match the one passed to session_wrap
 /// policy and per-task rules stay in the prompt — see
 /// `InstructionsCoverOnlyConventionsNoSchemaStates` in
 /// `docs/specs/mcp-task-tools.allium`.
-const SERVER_INSTRUCTIONS: &str = "Each dispatched task runs a Claude Code agent with its own \
-agent name, shown in the task's details and in task listings. Wherever these tools take a task \
-id, that agent name works too. The agent's session carries the same name, so reach another \
-task's agent with ListAgents and SendMessage by its agent name. Tasks in the same epic are \
-siblings.";
+const SERVER_INSTRUCTIONS: &str = "Task details and listings show each agent name. Wherever \
+these tools take a task id, that agent name works too. Direct messaging by name requires both \
+sessions to support it. Tasks in the same epic are siblings.";
 
 /// The `"initialize"` arm of [`handle_mcp`]. Per spec: if the client offers a
 /// version we support, echo it back to use that version for the session;

@@ -2100,7 +2100,7 @@ rule ResumeTaskViaMcp {
         -- continues the old conversation (and can deliver a message), dispatch
         -- starts a new agent. A refusal that dispatch would answer (never
         -- ran, no worktree) names task_dispatch; one for an attached agent
-        -- names ListAgents and SendMessage.
+        -- suggests direct contact only where messaging is available.
         -- task_resume wakes a detached (paused) agent, or the kept agent
         -- of a done task, WITH its context. It
         -- reattaches the task's worktree and starts `claude --continue`, so
@@ -2126,7 +2126,7 @@ rule ResumeTaskViaMcp {
         -- plain words: the task has no worktree (it never ran, so there is
         -- no session to resume; dispatch it); its status is not running,
         -- review or done (backlog tasks are dispatched, not resumed); an agent
-        -- is already attached to it (ListAgents/SendMessage reach it); its
+        -- is already attached to it (contact it if messaging is available); its
         -- worktree directory is gone from disk (the agent is no longer
         -- there). "No resumable session" is the
         -- umbrella: the tool never starts a fresh agent as a fallback.
@@ -3000,10 +3000,9 @@ surface McpContextResources {
         --   * the name of one of a task's agents works wherever a tool takes
         --     a task id (TaskRefAcceptsAgentName; agents.allium:
         --     AgentNameResolvesToTask);
-        --   * an agent's Claude Code session carries that name, so another
-        --     agent is reached with the harness's ListAgents and SendMessage
-        --     by it, and each task's details and listing show it
-        --     (agents.allium: PromptNamesTheAgent);
+        --   * task details and listings show agent names. Direct contact by
+        --     name depends on both sessions supporting it. Shared instructions
+        --     and task_resume guidance name no harness-specific tools;
         --   * tasks in the same epic are siblings.
         --
         -- It says nothing else. It is identity-free like the rest of the

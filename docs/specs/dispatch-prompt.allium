@@ -776,15 +776,27 @@ surface AgentPrompt {
         -- safe direction, and the board shows the unreadable row
         -- (observability.allium: UnreadableRowsIndicator).
 
+    @guarantee TaskGuidanceMatchesTheLaunchHarness
+        -- Standard (including review), quick and research prompts use the
+        -- launch model's harness. Claude Code explains contact by agent name
+        -- with ListAgents and SendMessage where supported. Codex names no
+        -- Claude-only tools or auto mode in generated guidance. It asks the
+        -- operator in chat when cross-session messaging is unavailable,
+        -- explains to covered tasks that only orchestrators raise waiting
+        -- items, consults task_search for sibling context and reads Dispatch skills
+        -- through context_read at skill://<name>/SKILL.md. Other named skills
+        -- are workflows to follow from available instructions. Supplied task
+        -- content and configured commands remain verbatim.
+
     @guarantee ARefusedCallIsReportedNotWorkedAround
         -- Every task-agent prompt, in every mode and on every review runbook,
-        -- ends the shared task block with one line: when auto mode refuses
+        -- ends the shared task block with one line: when the harness refuses
         -- a tool call the agent needs and no other way gets the work done,
         -- it stops trying variants, and says which call was refused and why
         -- it needs it. Who decides is the rest of the prompt's to say: the
         -- covering orchestrator (CoveredTaskAsksItsOrchestrator) or the
         -- operator.
-        -- Why: every agent runs in auto mode (dispatch.allium:
+        -- Why: Claude Code agents run in auto mode (dispatch.allium:
         -- EveryTaskAgentLaunchesInAutoMode), where a refused call ends no
         -- turn and raises no notification. An agent that keeps working
         -- around refusals reads as active on the board, and one that stops
@@ -848,21 +860,9 @@ surface AgentPrompt {
         -- under-trigger, and a skill listing carries a description, not a
         -- nudge to invoke it.
         --
-        -- {epic sibling-communication} falls under the same rule. It does not
-        -- tell the agent to call task_search with the epic id, which would
-        -- restate task_search's epic_id filter. The section keeps only what is
-        -- about this task: the epic's id and title. That a sibling agent is
-        -- reachable with ListAgents/SendMessage by its agent name is
-        -- dispatch's convention for every task alike, so it is in the MCP
-        -- server instructions (mcp-task-tools.allium:
-        -- ServerInstructionsStateDispatchConventions), which every session
-        -- connected to dispatch loads.
-        --
-        -- The section also invites coordination: when the agent needs help,
-        -- or a running sibling in the epic works on a similar problem, it
-        -- should message that sibling rather than work alone. Agents default
-        -- to working alone; the invitation is the one behavioural nudge here,
-        -- and no schema carries it.
+        -- The epic section invites sibling coordination where supported.
+        -- TaskGuidanceMatchesTheLaunchHarness supplies contact instructions
+        -- and the fallback for a session without direct messaging.
         --
         -- The agent's own name is a line in the shared task block ("Your agent
         -- name: <name>"), for every mode, epic or not.

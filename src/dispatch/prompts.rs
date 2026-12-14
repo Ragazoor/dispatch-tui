@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::models::{EpicId, FeedRole, Task, TaskId, TaskTag};
+use crate::models::{EpicId, FeedRole, Harness, Task, TaskId, TaskTag};
 use crate::store;
 
 use crate::claude_paths::{
@@ -185,7 +185,22 @@ impl EpicContext {
         }
     }
 
-    pub(super) fn prompt_section(&self) -> String {
+    pub(super) fn prompt_section(&self, harness: Harness) -> String {
+        if harness == Harness::Codex {
+            let mut section = format!(
+                "\n\nThis task is part of epic #{}: {}\nUse task_search for sibling context.",
+                self.epic_id, self.epic_title
+            );
+            if let Some(name) = &self.orchestrator {
+                section.push_str(&format!(
+                    "\n\n{name} covers this epic. Dispatch waiting items are for orchestrators. You cannot message {name} directly. \
+                     For questions and plan confirmations, ask the operator in chat. Include \
+                     your plan, options, recommendation and evidence. Include findings for \
+                     later tasks in your final report for the operator to relay to {name}."
+                ));
+            }
+            return section;
+        }
         let mut section = format!(
             "\n\nThis task is part of epic #{}: {}\n\
             If you need help, or a sibling task's agent is working on a similar problem, ask \
@@ -289,9 +304,9 @@ pub(super) fn pr_rebase_preamble(branch: &str) -> String {
 }
 
 /// Returns `(epic_id_line, epic_section)` for embedding in agent prompts.
-pub(super) fn epic_preamble(epic: Option<&EpicContext>) -> (String, String) {
+pub(super) fn epic_preamble(epic: Option<&EpicContext>, harness: Harness) -> (String, String) {
     let id_line = epic.map_or(String::new(), |e| format!("\n  EpicId: {}", e.epic_id));
-    let section = epic.map_or(String::new(), |e| e.prompt_section());
+    let section = epic.map_or(String::new(), |e| e.prompt_section(harness));
     (id_line, section)
 }
 
@@ -303,25 +318,31 @@ user) — in a reply, a question, a waiting item, an outcome report or a summary
 orchestrator relays — name it by its agent name first, then its id, as in \"ifeoma3 (#99472)\", \
 never by its id alone.";
 
-/// What an agent does when auto mode refuses a call it needs
-/// (`ARefusedCallIsReportedNotWorkedAround` in
-/// `docs/specs/dispatch-prompt.allium`).
-const REFUSED_CALL: &str = "If auto mode refuses a tool call you need and no other way gets \
-the work done, stop trying variants of it: say which call was refused and why you need it, \
-and let whoever you report to decide.";
+const CLAUDE_GUIDANCE: &str = "Use ListAgents and SendMessage by agent name to contact \
+other sessions that support them.";
+
+const CODEX_GUIDANCE: &str = "Ask questions in chat. For Dispatch skills named here or in \
+other skills, use context_read with skill://<name>/SKILL.md (drop any slash and dispatch: \
+prefix) and follow the instructions. For other workflows, follow available local skill files \
+or ask the operator if instructions are missing.";
 
 /// Standard task identification block shared by all task agent prompts.
 ///
 /// `agent_name` is the agent's own name (`PromptNamesTheAgent`); a block built
 /// without one omits the line rather than print an empty name.
 pub(super) fn task_block(
+    ctx: &PromptContext<'_>,
     task_id: TaskId,
-    agent_name: &str,
     title: &str,
     description: &str,
     epic: Option<&EpicContext>,
 ) -> String {
-    let (epic_id_line, epic_section) = epic_preamble(epic);
+    let agent_name = ctx.agent_name;
+    let (epic_id_line, epic_section) = epic_preamble(epic, ctx.harness);
+    let (guidance, approval) = match ctx.harness {
+        Harness::ClaudeCode => (CLAUDE_GUIDANCE, "auto mode"),
+        Harness::Codex => (CODEX_GUIDANCE, "approval review"),
+    };
     let agent_line = if agent_name.is_empty() {
         String::new()
     } else {
@@ -329,7 +350,10 @@ pub(super) fn task_block(
     };
     format!(
         "Task:\n  ID: {task_id}{agent_line}\n  Title: {title}\n  Description: {description}\
-         {epic_id_line}{epic_section}\n\n{NAME_TASKS_BY_AGENT}\n\n{REFUSED_CALL}"
+         {epic_id_line}{epic_section}\n\n{NAME_TASKS_BY_AGENT}\n\n{guidance}\n\n\
+         If {approval} refuses a tool call you need and no other way gets the work done, \
+         stop trying variants of it: say which call was refused and why you need it, \
+         and let whoever you report to decide."
     )
 }
 
@@ -826,7 +850,7 @@ confirm it. Make no changes until they do."
         ))
     };
 
-    let block = task_block(task_id, ctx.agent_name, title, description, epic);
+    let block = task_block(ctx, task_id, title, description, epic);
     render_task_prompt(
         "Your task is:",
         IntroSpacing::SingleNewline,
@@ -1166,7 +1190,7 @@ Then, before making any changes:\n\
         },
     );
 
-    let block = task_block(task_id, ctx.agent_name, title, description, epic);
+    let block = task_block(ctx, task_id, title, description, epic);
     render_task_prompt(
         "You are working interactively with the user.",
         IntroSpacing::BlankLine,
@@ -1198,7 +1222,7 @@ When you have gathered sufficient information, present your findings clearly to 
 and wait for further instructions; this session is for investigation, so code changes and \
 wrapping up are the user's call once they have read what you found.";
 
-    let block = task_block(task_id, ctx.agent_name, title, description, epic);
+    let block = task_block(ctx, task_id, title, description, epic);
     render_task_prompt(
         RESEARCH_AGENT_INTRO,
         IntroSpacing::BlankLine,
@@ -1212,6 +1236,7 @@ wrapping up are the user's call once they have read what you found.";
 /// every `build_*_prompt` so individual builders never grow more positional
 /// parameters when a new context source lands.
 pub struct PromptContext<'a> {
+    pub harness: Harness,
     /// The agent's own name, which the prompt tells it (`PromptNamesTheAgent`
     /// in `docs/specs/dispatch-prompt.allium`). Empty only in a context built
     /// without the store, such as a prompt-wording test.
@@ -1259,6 +1284,7 @@ static NO_BOTS: BotLogins = BotLogins::NONE;
 impl Default for PromptContext<'_> {
     fn default() -> Self {
         Self {
+            harness: Harness::ClaudeCode,
             agent_name: "",
             tag: None,
             auto_run_plan: false,

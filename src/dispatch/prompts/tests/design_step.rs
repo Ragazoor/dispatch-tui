@@ -51,16 +51,16 @@ fn epic_section_names_no_mcp_tool() {
         under_cve_feed: false,
         orchestrator: None,
     };
-    let text = epic.prompt_section();
+    let text = epic.prompt_section(crate::models::Harness::ClaudeCode);
     assert!(
         text.contains("#7") && text.contains("My Epic"),
         "got: {text}"
     );
-    // How to reach a sibling is the MCP server instructions' to say
-    // (ServerInstructionsStateDispatchConventions), not each prompt's.
+    // How to reach a sibling is the shared task block's to say
+    // for the launch harness.
     assert!(
         !text.contains("ListAgents") && !text.contains("SendMessage"),
-        "the epic section must leave reaching siblings to the server instructions, got: {text}"
+        "the epic section must leave contact tools to the task block, got: {text}"
     );
     assert!(
         text.contains("need help") && text.contains("similar problem"),

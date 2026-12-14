@@ -100,7 +100,7 @@ fn ctx(orchestrator: Option<&str>) -> EpicContext {
 
 #[test]
 fn the_covered_section_sends_questions_to_the_orchestrator_in_one_shape() {
-    let text = ctx(Some("zlata")).prompt_section();
+    let text = ctx(Some("zlata")).prompt_section(crate::models::Harness::ClaudeCode);
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     for needle in [
         "zlata",
@@ -127,6 +127,6 @@ fn the_covered_section_sends_questions_to_the_orchestrator_in_one_shape() {
 
 #[test]
 fn an_uncovered_section_says_nothing_of_an_orchestrator() {
-    let text = ctx(None).prompt_section();
+    let text = ctx(None).prompt_section(crate::models::Harness::ClaudeCode);
     assert!(!text.to_lowercase().contains("orchestrator"), "got: {text}");
 }

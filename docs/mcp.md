@@ -107,7 +107,7 @@ The agent port rejects (HTTP 403) any request whose `Host` or `Origin` is not `1
 
 ## Server instructions
 
-`initialize` returns an identity-free `instructions` string (`SERVER_INSTRUCTIONS` in `src/mcp/handlers/dispatch.rs`), which Claude Code loads into every connected session's system prompt. It holds only conventions that span several tools: an agent name works wherever a task id does, agents are reached with `ListAgents`/`SendMessage` by agent name, and epic tasks are siblings. Repository policy and per-task rules stay in the dispatch prompt. See `ServerInstructionsStateDispatchConventions` in `docs/specs/mcp-task-tools.allium`.
+`initialize` returns an identity-free `instructions` string (`SERVER_INSTRUCTIONS` in `src/mcp/handlers/dispatch.rs`), which Claude Code loads into every connected session's system prompt. It holds only conventions that span several tools: an agent name works wherever a task id does, direct messaging by name depends on both sessions supporting it, and epic tasks are siblings. Repository policy and per-task rules stay in the dispatch prompt. See `InstructionsCoverOnlyConventionsNoSchemaStates` in `docs/specs/mcp-task-tools.allium`.
 
 ## Context resources
 

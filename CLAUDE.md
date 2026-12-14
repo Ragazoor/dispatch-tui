@@ -16,7 +16,7 @@ cargo test
 cargo run -- tui
 ```
 
-**This repo has a verify command every dispatched agent must run green before a rebase or pr wrap-up — read it from `task_search`'s *Verify command* line, never from this file.** You run it, not dispatch: `session_wrap-up` neither runs nor checks it. How it is stored and surfaced: [docs/reference.md](docs/reference.md) ("Verify Command"). **If it fails for a reason your change did not cause, including a broken `main`, do not wrap up past it alone and do not just stop.** Coordinate with the other agents and the board: look for a task already fixing it (`task_search`, `ListAgents`), and if there is none, propose a fix or create and dispatch a task for it. Use judgement; there is no fixed procedure.
+**This repo has a verify command every dispatched agent must run green before a rebase or pr wrap-up — read it from `task_search`'s *Verify command* line, never from this file.** You run it, not dispatch: `session_wrap-up` neither runs nor checks it. How it is stored and surfaced: [docs/reference.md](docs/reference.md) ("Verify Command"). **If it fails for a reason your change did not cause, including a broken `main`, do not wrap up past it alone and do not just stop.** Coordinate with the other agents and the board: look for a task already fixing it (use `task_search` and your session’s messaging tools if available), and if there is none, propose a fix or create and dispatch a task for it. Use judgement; there is no fixed procedure.
 
 **Dispatch-spawned sessions do not run under Claude Code's sandbox** — see `SandboxDisabledForDockerAndUnixSockets` in `docs/specs/dispatch.allium`. If you've enabled the sandbox yourself outside of dispatch, see "Sandbox (historical)" in [docs/reference.md](docs/reference.md).
 

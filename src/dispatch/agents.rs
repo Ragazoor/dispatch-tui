@@ -758,6 +758,7 @@ pub fn dispatch_agent_with_review_command(
         agent_name,
         || {
             let ctx = PromptContext {
+                harness: task.launch_model().harness(),
                 agent_name,
                 tag: task.tag,
                 auto_run_plan: task.auto_run_plan,
@@ -806,6 +807,7 @@ pub fn research_agent(
                 &task.description,
                 epic,
                 &PromptContext {
+                    harness: task.launch_model().harness(),
                     agent_name,
                     ..PromptContext::default()
                 },
@@ -829,6 +831,7 @@ pub fn quick_dispatch_agent(
         agent_name,
         || {
             let ctx = PromptContext {
+                harness: task.launch_model().harness(),
                 agent_name,
                 has_allium_specs: repo_has_allium_specs(&task.repo_path),
                 fix_pr_linked: task.labels.iter().any(|l| l == "fix-pr"),

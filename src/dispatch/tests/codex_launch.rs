@@ -236,3 +236,39 @@ fn a_claude_resume_with_no_claude_conversation_in_the_worktree_is_refused() {
         "{why}"
     );
 }
+
+#[test]
+fn codex_prompts_explain_available_tools_in_every_mode() {
+    let epic = EpicContext {
+        epic_id: EpicId(7),
+        epic_title: "Harness".into(),
+        under_cve_feed: false,
+        orchestrator: Some("atlas2".into()),
+    };
+    for launch in [dispatch_agent, quick_dispatch_agent, research_agent] {
+        let (_dir, repo, worktree) = make_test_repo_with_worktree("42-fix-bug");
+        let mock = DispatchScript::dispatch().runner();
+        launch(&codex_task(&repo), "atlas", &mock, &mock, Some(&epic)).unwrap();
+        let prompt = std::fs::read_to_string(worktree.join(".claude-prompt")).unwrap();
+        for forbidden in [
+            "ListAgents",
+            "SendMessage",
+            "AskUserQuestion",
+            "Skill",
+            "auto mode",
+        ] {
+            assert!(!prompt.contains(forbidden), "{prompt}");
+        }
+        for required in [
+            "cannot message atlas2 directly",
+            "waiting items are for orchestrators",
+            "task_search",
+            "ask the operator in chat",
+            "context_read",
+            "skill://<name>/SKILL.md",
+            "approval",
+        ] {
+            assert!(prompt.contains(required), "missing {required}: {prompt}");
+        }
+    }
+}
