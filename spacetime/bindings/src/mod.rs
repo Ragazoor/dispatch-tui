@@ -808,6 +808,7 @@ pub enum Reducer {
         task_id: i64,
         state: String,
         review_decision: String,
+        activity: String,
     },
     ReportPrUnreadable {
         task_id: i64,
@@ -1736,10 +1737,12 @@ Reducer::RaiseBoardOrchestratorItem{
                 task_id,
                 state,
                 review_decision,
+                activity,
 }             => __sats::bsatn::to_vec(&report_pr_status_reducer::ReportPrStatusArgs {
                 task_id: task_id.clone(),
                 state: state.clone(),
                 review_decision: review_decision.clone(),
+                activity: activity.clone(),
 }),
             Reducer::ReportPrUnreadable{
                 task_id,

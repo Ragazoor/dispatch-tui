@@ -644,8 +644,14 @@ use super::*;
 /// board on the old rules subscribes to views that no longer exist and is
 /// refused.
 ///
+/// Bumped: `report_pr_status` takes the PR's activity (its reviews,
+/// comments, review requests and author) and derives two more review
+/// sub_statuses from it, `commented` and `review_rerequested`
+/// (`pr-workflow.allium: ReportPrStatus`). A board on the old rules calls
+/// the reducer without the activity and is refused.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 111;
+pub const RULES_VERSION: i64 = 112;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows
@@ -709,6 +715,8 @@ fn sub_status_is_legal(status: &str, sub_status: &str) -> bool {
             "awaiting_review"
                 | "changes_requested"
                 | "approved"
+                | "commented"
+                | "review_rerequested"
                 | "conflict"
                 | "pr_closed"
                 | "pr_unreachable"

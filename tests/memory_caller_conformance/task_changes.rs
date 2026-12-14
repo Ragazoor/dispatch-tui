@@ -399,7 +399,7 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
                 .applied()
                 .unwrap();
             caller
-                .report_pr_status(task, "MERGED".into(), String::new())
+                .report_pr_status(task, "MERGED".into(), String::new(), String::new())
                 .await
                 .unwrap()
                 .applied()

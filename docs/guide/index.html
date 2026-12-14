@@ -396,7 +396,7 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
     <p>You rarely set a status by hand. Hooks tell the board when an agent starts, stops or gets blocked. The Running and Review columns are split into sections, called sub-statuses, so the cards that need you sit at the top:</p>
     <ul>
       <li><b>Running</b>: conflict, crashed, stale (no activity for a while), needs input (the agent is waiting for you), active.</li>
-      <li><b>Review</b>: conflict, pr closed, pr unreachable, changes requested, approved, awaiting review, then parked, changes requested by me and approved by me.</li>
+      <li><b>Review</b>: conflict, pr closed, pr unreachable, changes requested, commented, re-requested from me, approved, review re-requested, awaiting review, then parked, changes requested by me and approved by me.</li>
     </ul>
     <p><kbd>z</kbd> folds a section away when you do not want to see it.</p>
 
@@ -574,11 +574,12 @@ function packageDone(p) {
 // ------------------------------------------------------------------ sections
 const SECTIONS = {
   running: ["conflict", "crashed", "stale", "needs_input", "active"],
-  review: ["conflict", "pr_closed", "pr_unreachable", "changes_requested", "approved", "awaiting_review", "parked", "changes_requested_by_me", "approved_by_me"],
+  review: ["conflict", "pr_closed", "pr_unreachable", "changes_requested", "commented", "rerequested_from_me", "approved", "review_rerequested", "awaiting_review", "parked", "changes_requested_by_me", "approved_by_me"],
 };
 const SECTION_TONE = {
   conflict: "bad", crashed: "bad", pr_closed: "bad", pr_unreachable: "bad",
   stale: "warn", needs_input: "warn", changes_requested: "warn",
+  commented: "warn", rerequested_from_me: "warn",
   approved: "good",
 };
 const REVIEWS_SOMEONE_ELSE = new Set(["pr-review", "dependabot", "release_please"]);
@@ -587,6 +588,7 @@ function taskSection(t) {
   if (t.status === "review" && t.worktree && !t.window && !t.pr) return "parked";
   if (REVIEWS_SOMEONE_ELSE.has(t.tag) && t.sub === "changes_requested") return "changes_requested_by_me";
   if (REVIEWS_SOMEONE_ELSE.has(t.tag) && t.sub === "approved") return "approved_by_me";
+  if (REVIEWS_SOMEONE_ELSE.has(t.tag) && t.sub === "review_rerequested") return "rerequested_from_me";
   return t.sub === "none" ? null : t.sub;
 }
 function epicSection(epicId, status) {
@@ -1011,6 +1013,9 @@ function describe(t) {
     awaiting_review: "A pull request is open and nobody has reviewed it yet.",
     changes_requested: "A reviewer asked for changes on this pull request.",
     approved: "The pull request is approved and ready to merge.",
+    commented: "A reviewer commented without approving or asking for changes. Answer, then re-request their review.",
+    review_rerequested: "You asked a reviewer to look again. The ball is with them.",
+    rerequested_from_me: "The author of someone else's pull request asked you to look again.",
     parked: "The agent session ended and there is no pull request. Space resumes it in the same worktree.",
     changes_requested_by_me: "You asked for changes on someone else's pull request. The ball is with them.",
     approved_by_me: "You approved someone else's pull request. Nothing is waiting on you.",

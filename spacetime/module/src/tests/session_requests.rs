@@ -891,7 +891,7 @@ fn pr_task(sub_status: &str) -> Task {
 
 #[test]
 fn a_merged_pr_takes_the_task_to_done() {
-    let done = apply_pr_status(pr_task("approved"), "MERGED", "APPROVED", LATER).unwrap().unwrap();
+    let done = apply_pr_status(pr_task("approved"), "MERGED", "APPROVED", "", LATER).unwrap().unwrap();
     assert_eq!(done.status, "done");
     assert_eq!(done.sub_status, "none");
     assert_eq!(done.completed_at, LATER);
@@ -900,9 +900,9 @@ fn a_merged_pr_takes_the_task_to_done() {
 
 #[test]
 fn gh_letter_case_does_not_matter() {
-    assert!(validate_pr_status_report("merged", "approved").is_ok());
+    assert!(validate_pr_status_report("merged", "approved", "").is_ok());
     assert_eq!(
-        apply_pr_status(pr_task("approved"), "merged", "", LATER)
+        apply_pr_status(pr_task("approved"), "merged", "", "", LATER)
             .unwrap()
             .unwrap()
             .status,
@@ -913,12 +913,12 @@ fn gh_letter_case_does_not_matter() {
 #[test]
 fn a_closed_pr_marks_pr_closed_and_overrides_conflict() {
     for from in ["awaiting_review", "conflict"] {
-        let closed = apply_pr_status(pr_task(from), "CLOSED", "", LATER).unwrap().unwrap();
+        let closed = apply_pr_status(pr_task(from), "CLOSED", "", "", LATER).unwrap().unwrap();
         assert_eq!(closed.status, "review", "{from}");
         assert_eq!(closed.sub_status, "pr_closed", "{from}");
         assert_eq!(closed.updated_at, LATER);
     }
-    assert!(apply_pr_status(pr_task("pr_closed"), "CLOSED", "", LATER).unwrap().is_none());
+    assert!(apply_pr_status(pr_task("pr_closed"), "CLOSED", "", "", LATER).unwrap().is_none());
 }
 
 #[test]
@@ -929,15 +929,15 @@ fn an_open_pr_follows_the_review_decision() {
         ("REVIEW_REQUIRED", "awaiting_review"),
         ("", "awaiting_review"),
     ] {
-        let got = apply_pr_status(pr_task("pr_unreachable"), "OPEN", decision, LATER).unwrap().unwrap();
+        let got = apply_pr_status(pr_task("pr_unreachable"), "OPEN", decision, "", LATER).unwrap().unwrap();
         assert_eq!(got.sub_status, expected, "{decision:?}");
     }
-    assert!(apply_pr_status(pr_task("approved"), "OPEN", "APPROVED", LATER).unwrap().is_none());
+    assert!(apply_pr_status(pr_task("approved"), "OPEN", "APPROVED", "", LATER).unwrap().is_none());
 }
 
 #[test]
 fn an_open_pr_never_overwrites_conflict() {
-    assert!(apply_pr_status(pr_task("conflict"), "OPEN", "APPROVED", LATER).unwrap().is_none());
+    assert!(apply_pr_status(pr_task("conflict"), "OPEN", "APPROVED", "", LATER).unwrap().is_none());
 }
 
 #[test]
@@ -947,21 +947,21 @@ fn a_report_for_a_task_outside_review_or_without_a_pr_changes_nothing() {
         sub_status: "active".into(),
         ..pr_task("")
     };
-    assert!(apply_pr_status(running, "MERGED", "", LATER).unwrap().is_none());
+    assert!(apply_pr_status(running, "MERGED", "", "", LATER).unwrap().is_none());
     let issue = Task {
         url_type: "issue".into(),
         ..pr_task("awaiting_review")
     };
-    assert!(apply_pr_status(issue, "MERGED", "", LATER).unwrap().is_none());
+    assert!(apply_pr_status(issue, "MERGED", "", "", LATER).unwrap().is_none());
 }
 
 #[test]
 fn unknown_raw_strings_are_refused() {
-    assert!(validate_pr_status_report("DRAFT", "").is_err());
-    assert!(validate_pr_status_report("", "").is_err());
-    assert!(validate_pr_status_report("OPEN", "MAYBE").is_err());
-    assert!(validate_pr_status_report("OPEN", "").is_ok());
-    assert!(apply_pr_status(pr_task("awaiting_review"), "OPEN", "MAYBE", LATER).is_err());
+    assert!(validate_pr_status_report("DRAFT", "", "").is_err());
+    assert!(validate_pr_status_report("", "", "").is_err());
+    assert!(validate_pr_status_report("OPEN", "MAYBE", "").is_err());
+    assert!(validate_pr_status_report("OPEN", "", "").is_ok());
+    assert!(apply_pr_status(pr_task("awaiting_review"), "OPEN", "MAYBE", "", LATER).is_err());
 }
 
 #[test]

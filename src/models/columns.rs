@@ -14,7 +14,7 @@ use crate::define_str_enum;
 /// section header names, and the thing a user's decision to collapse a section
 /// is recorded against.
 ///
-/// Deliberately not the same set as [`SubStatus`]. Three values are derived
+/// Deliberately not the same set as [`SubStatus`]. Four values are derived
 /// from the task row at render time and never persisted (see [`Self::for_task`]).
 ///
 /// See "Column Sections" in `docs/specs/core.allium`.
@@ -28,7 +28,10 @@ pub enum ColumnSection {
     Stale,
     NeedsInput,
     ChangesRequested,
+    Commented,
+    RerequestedFromMe,
     Approved,
+    ReviewRerequested,
     Active,
     AwaitingReview,
     Parked,
@@ -51,7 +54,10 @@ impl ColumnSection {
         ColumnSection::Stale,
         ColumnSection::NeedsInput,
         ColumnSection::ChangesRequested,
+        ColumnSection::Commented,
+        ColumnSection::RerequestedFromMe,
         ColumnSection::Approved,
+        ColumnSection::ReviewRerequested,
         ColumnSection::Active,
         ColumnSection::AwaitingReview,
         ColumnSection::Parked,
@@ -71,11 +77,12 @@ impl ColumnSection {
             return Some(Self::Parked);
         }
         if task.tag.is_some_and(|t| t.is_review()) {
-            // The two sub-statuses that record a review *decision*. On a task
-            // that reviews someone else's PR, that decision was the user's own.
+            // On a task that reviews someone else's PR, a review decision was
+            // the user's own, and a re-request asks the user.
             match task.sub_status {
                 SubStatus::ChangesRequested => return Some(Self::ChangesRequestedByMe),
                 SubStatus::Approved => return Some(Self::ApprovedByMe),
+                SubStatus::ReviewRerequested => return Some(Self::RerequestedFromMe),
                 _ => {}
             }
         }
@@ -128,11 +135,23 @@ impl ColumnSection {
                 priority: PRIORITY_CHANGES_REQUESTED,
                 header_label: "changes requested",
             },
+            Self::Commented => ColumnSectionProperties {
+                priority: PRIORITY_COMMENTED,
+                header_label: "commented",
+            },
+            Self::RerequestedFromMe => ColumnSectionProperties {
+                priority: PRIORITY_RE_REQUESTED_FROM_ME,
+                header_label: "re-requested from me",
+            },
             // An approved PR is one keystroke from merging, so it outranks a PR
             // that is merely awaiting a decision and needs nothing from anyone.
             Self::Approved => ColumnSectionProperties {
                 priority: PRIORITY_APPROVED,
                 header_label: "approved",
+            },
+            Self::ReviewRerequested => ColumnSectionProperties {
+                priority: PRIORITY_REVIEW_REREQUESTED,
+                header_label: "review re-requested",
             },
             // Active and AwaitingReview share a sort slot: neither signals
             // urgency the way Conflict/Crashed/Stale do, and they belong to
@@ -169,7 +188,10 @@ define_str_enum!(ColumnSection, "column-section" {
     Stale => "stale",
     NeedsInput => "needs_input",
     ChangesRequested => "changes_requested",
+    Commented => "commented",
+    RerequestedFromMe => "rerequested_from_me",
     Approved => "approved",
+    ReviewRerequested => "review_rerequested",
     Active => "active",
     AwaitingReview => "awaiting_review",
     Parked => "parked",
@@ -197,7 +219,10 @@ const PRIORITY_CRASHED: u8 = 10;
 const PRIORITY_STALE: u8 = 20;
 const PRIORITY_NEEDS_INPUT: u8 = 30;
 const PRIORITY_CHANGES_REQUESTED: u8 = 40;
+const PRIORITY_COMMENTED: u8 = 42;
+const PRIORITY_RE_REQUESTED_FROM_ME: u8 = 43;
 const PRIORITY_APPROVED: u8 = 45;
+const PRIORITY_REVIEW_REREQUESTED: u8 = 48;
 const PRIORITY_ACTIVE_SLOT: u8 = 50;
 
 // The three derived sections. All sit under every named sub-status slot — none
@@ -320,7 +345,10 @@ mod column_section_tests {
             (ColumnSection::Stale, 20),
             (ColumnSection::NeedsInput, 30),
             (ColumnSection::ChangesRequested, 40),
+            (ColumnSection::Commented, 42),
+            (ColumnSection::RerequestedFromMe, 43),
             (ColumnSection::Approved, 45),
+            (ColumnSection::ReviewRerequested, 48),
             (ColumnSection::Active, 50),
             (ColumnSection::AwaitingReview, 50),
             (ColumnSection::Parked, 51),
@@ -428,6 +456,7 @@ mod sectioned_columns_tests {
                     ColumnSection::Parked,
                     ColumnSection::ChangesRequestedByMe,
                     ColumnSection::ApprovedByMe,
+                    ColumnSection::RerequestedFromMe,
                 ]);
             }
             for a in &sections {

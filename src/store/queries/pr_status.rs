@@ -30,10 +30,16 @@ impl PrStatusStore for Store {
         task: TaskId,
         state: &str,
         review_decision: &str,
+        activity: &str,
     ) -> Result<bool> {
         Ok(won_logged(
             self.caller
-                .report_pr_status(task, state.to_string(), review_decision.to_string())
+                .report_pr_status(
+                    task,
+                    state.to_string(),
+                    review_decision.to_string(),
+                    activity.to_string(),
+                )
                 .await?,
             "PR status report",
             task,

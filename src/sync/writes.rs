@@ -766,13 +766,14 @@ pub trait ReducerCaller: Send + Sync {
         conflict: bool,
     ) -> Result<ReducerOutcome>;
     /// `ReportPrStatus`: post what `gh pr view` printed, raw. The module parses
-    /// it and writes the task; a state or review decision it does not know is
-    /// refused.
+    /// it and writes the task; a state, review decision or activity line it
+    /// does not know is refused.
     async fn report_pr_status(
         &self,
         task: TaskId,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> Result<ReducerOutcome>;
     /// `ReportPrUnreadable`: the host gave up reading the task's PR.
     async fn report_pr_unreadable(&self, task: TaskId, reason: String) -> Result<ReducerOutcome>;

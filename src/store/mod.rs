@@ -634,13 +634,15 @@ pub trait FeedRequestStore: Send + Sync {
 /// write, so reachable from the service layer only.
 #[async_trait::async_trait]
 pub trait PrStatusStore: Send + Sync {
-    /// `ReportPrStatus`: the raw `state` and `reviewDecision` strings. `false`
-    /// is a refusal (a string the module does not know), logged.
+    /// `ReportPrStatus`: the raw `state` and `reviewDecision` strings and the
+    /// activity lines. `false` is a refusal (a string the module does not
+    /// know), logged.
     async fn report_pr_status(
         &self,
         task: TaskId,
         state: &str,
         review_decision: &str,
+        activity: &str,
     ) -> Result<bool>;
     /// `ReportPrUnreadable`: the host gave up on the task's PR.
     async fn report_pr_unreadable(&self, task: TaskId, reason: &str) -> Result<bool>;

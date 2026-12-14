@@ -8,6 +8,11 @@ mod task_rows;
 #[cfg(test)]
 mod rules;
 
+/// The open-PR review state (`pr-workflow.allium: ReportPrStatus`), from the
+/// reviews, comments and review requests the host read.
+#[cfg(test)]
+mod pr_status;
+
 /// The dispatch-request rules of store-split.allium (D1-D12), as
 /// the pure functions the reducers call (`dispatch_request.rs`).
 ///

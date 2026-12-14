@@ -108,7 +108,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
         wait_for!(rows_real.bookmarked_task_ids() == vec![task]);
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
-                .report_pr_status(task, "MERGED".into(), String::new())
+                .report_pr_status(task, "MERGED".into(), String::new(), String::new())
                 .await
                 .unwrap()
                 .applied()

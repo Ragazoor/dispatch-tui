@@ -199,6 +199,7 @@ fn raw(state: &str, review_decision: &str) -> RawPrStatus {
     RawPrStatus {
         state: state.into(),
         review_decision: review_decision.into(),
+        activity: String::new(),
     }
 }
 
@@ -218,6 +219,13 @@ fn check_pr_status_returns_gh_output_raw() {
         ),
         // Not interpreted here: the module decides what a state means.
         (b"draft\n", raw("draft", "")),
+        (
+            b"OPEN\n\nauthor me\nreview sam MEMBER COMMENTED\nrequested sam\n",
+            RawPrStatus {
+                activity: "author me\nreview sam MEMBER COMMENTED\nrequested sam".into(),
+                ..raw("OPEN", "")
+            },
+        ),
     ] {
         let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(stdout)]);
         let result = check_pr_status("https://github.com/org/repo/pull/42", &mock).unwrap();

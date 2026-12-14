@@ -1209,9 +1209,10 @@ impl ReducerCaller for MemoryReducerCaller {
         task: TaskId,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("report_pr_status", || {
-            self.apply_report_pr_status(task, state, review_decision)
+            self.apply_report_pr_status(task, state, review_decision, activity)
         })
     }
 

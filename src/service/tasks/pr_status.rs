@@ -16,10 +16,11 @@ impl TaskService {
         task_id: TaskId,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> Result<bool, ServiceError> {
         Ok(self
             .db
-            .report_pr_status(task_id, &state, &review_decision)
+            .report_pr_status(task_id, &state, &review_decision, &activity)
             .await?)
     }
 

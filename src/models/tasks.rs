@@ -217,6 +217,8 @@ pub enum SubStatus {
     AwaitingReview,
     ChangesRequested,
     Approved,
+    Commented,
+    ReviewRerequested,
     PrClosed,
     PrUnreachable,
 }
@@ -243,14 +245,17 @@ impl SubStatus {
         SubStatus::AwaitingReview,
         SubStatus::ChangesRequested,
         SubStatus::Approved,
+        SubStatus::Commented,
+        SubStatus::ReviewRerequested,
         SubStatus::PrClosed,
         SubStatus::PrUnreachable,
     ];
 
     /// Sub-statuses advertised by the `task_update` MCP tool's schema.
-    /// Excludes `pr_closed` and `pr_unreachable`: both are derived from GitHub
-    /// PR polling (`PollPrStatus` / `PrPollGaveUp`), not values an agent
-    /// should set by hand.
+    /// Excludes `pr_closed`, `pr_unreachable`, `commented` and
+    /// `review_rerequested`: all are derived from GitHub PR polling
+    /// (`PollPrStatus` / `PrPollGaveUp` / `ReportPrStatus`), not values an
+    /// agent should set by hand.
     /// Advertisement-only — the handler still accepts any of the three if a
     /// caller sends it anyway, same as any other
     /// `SubStatus` valid for the effective status (mcp-task-tools.allium:
@@ -293,6 +298,8 @@ impl SubStatus {
             SubStatus::AwaitingReview => Some(ColumnSection::AwaitingReview),
             SubStatus::ChangesRequested => Some(ColumnSection::ChangesRequested),
             SubStatus::Approved => Some(ColumnSection::Approved),
+            SubStatus::Commented => Some(ColumnSection::Commented),
+            SubStatus::ReviewRerequested => Some(ColumnSection::ReviewRerequested),
             SubStatus::PrClosed => Some(ColumnSection::PrClosed),
             SubStatus::PrUnreachable => Some(ColumnSection::PrUnreachable),
         }
@@ -324,6 +331,8 @@ define_str_enum!(SubStatus, "sub-status" {
     AwaitingReview => "awaiting_review",
     ChangesRequested => "changes_requested",
     Approved => "approved",
+    Commented => "commented",
+    ReviewRerequested => "review_rerequested",
     PrClosed => "pr_closed",
     PrUnreachable => "pr_unreachable",
 });

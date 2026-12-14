@@ -1667,11 +1667,12 @@ impl ReducerCaller for SdkReducerCaller {
         task: TaskId,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the PR status report",
-            report_pr_status_then(task.0, state, review_decision)
+            report_pr_status_then(task.0, state, review_decision, activity)
         )
     }
 

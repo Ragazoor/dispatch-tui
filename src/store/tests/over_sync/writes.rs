@@ -111,7 +111,7 @@ enum Sent {
     ClaimSessionRequest(i64),
     ReportSessionRequestDone(i64),
     ReportSessionRequestFailed(i64, String, bool),
-    ReportPrStatus(i64, String, String),
+    ReportPrStatus(i64, String, String, String),
     ReportPrUnreadable(i64, String),
     RequestExitSession(TaskId, i64, String, String),
     CloseTask(TaskId),
@@ -1192,8 +1192,14 @@ impl ReducerCaller for RecordingCaller {
         task: TaskId,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ReportPrStatus(task.0, state, review_decision))
+        self.answer(Sent::ReportPrStatus(
+            task.0,
+            state,
+            review_decision,
+            activity,
+        ))
     }
 
     async fn report_pr_unreadable(

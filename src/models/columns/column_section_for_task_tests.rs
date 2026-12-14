@@ -193,12 +193,14 @@ fn a_non_review_tagged_decision_keeps_the_model_label() {
     }
 }
 
-/// The override is scoped to the two review *decisions*: a review-tagged
-/// task in any other sub-status keeps the model's own label.
+/// The override is scoped to the two review *decisions* and a re-request: a
+/// review-tagged task in any other sub-status keeps the model's own label.
 #[test]
 fn review_tag_does_not_affect_other_sub_statuses() {
     for &ss in SubStatus::ALL {
-        if BY_ME.iter().any(|&(decision, _, _)| decision == ss) {
+        if ss == SubStatus::ReviewRerequested
+            || BY_ME.iter().any(|&(decision, _, _)| decision == ss)
+        {
             continue;
         }
         let t = with_pr(ss, Some(TaskTag::PrReview));
@@ -230,6 +232,56 @@ fn review_section_order_is_urgent_first() {
             "{:?} should sort above {:?}",
             task_header_label(above),
             task_header_label(below)
+        );
+    }
+}
+
+// --- commented and review re-requested (pr-workflow.allium: ReportPrStatus) ---
+
+#[test]
+fn the_new_review_sub_statuses_have_their_own_sections() {
+    for (sub_status, section, label) in [
+        (SubStatus::Commented, ColumnSection::Commented, "commented"),
+        (
+            SubStatus::ReviewRerequested,
+            ColumnSection::ReviewRerequested,
+            "review re-requested",
+        ),
+    ] {
+        let t = with_pr(sub_status, None);
+        assert_eq!(ColumnSection::for_task(&t), Some(section), "{sub_status:?}");
+        assert_eq!(task_header_label(&t), label, "{sub_status:?}");
+    }
+}
+
+#[test]
+fn a_re_request_on_someone_elses_pr_is_rerequested_from_me() {
+    let t = with_pr(SubStatus::ReviewRerequested, Some(TaskTag::PrReview));
+    assert_eq!(
+        ColumnSection::for_task(&t),
+        Some(ColumnSection::RerequestedFromMe)
+    );
+    assert_eq!(task_header_label(&t), "re-requested from me");
+}
+
+/// core.allium's ColumnSection order for the review column.
+#[test]
+fn review_sections_sort_in_the_specs_order() {
+    let order = [
+        ColumnSection::ChangesRequested,
+        ColumnSection::Commented,
+        ColumnSection::RerequestedFromMe,
+        ColumnSection::Approved,
+        ColumnSection::ReviewRerequested,
+        ColumnSection::AwaitingReview,
+        ColumnSection::Parked,
+    ];
+    for pair in order.windows(2) {
+        assert!(
+            pair[0].column_priority() < pair[1].column_priority(),
+            "{:?} must sort above {:?}",
+            pair[0],
+            pair[1]
         );
     }
 }

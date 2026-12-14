@@ -140,15 +140,25 @@ pub use worktree::{branch_from_worktree, teardown_task, TeardownFailure};
 // plugin/skills/wrap-up/SKILL.md and the WrapUpPr rule in
 // docs/specs/pr-workflow.allium. Dispatch only reads PR status here.
 
-/// What `gh pr view` printed, untouched: the state word and the review
-/// decision (empty for a repo without branch protection). The board does not
-/// interpret either; the module parses them and writes the task
-/// (`pr-workflow.allium: ReportPrStatus`).
+/// What `gh pr view` printed, untouched: the state word, the review
+/// decision (empty for a repo without branch protection) and the activity
+/// lines. The board interprets none of them; the module parses them and
+/// writes the task (`pr-workflow.allium: ReportPrStatus`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawPrStatus {
     pub state: String,
     pub review_decision: String,
+    pub activity: String,
 }
+
+/// The `--jq` filter for [`check_pr_status`]: the state, the review decision,
+/// then one activity line per fact in the shape `pr-workflow.allium:
+/// ReportPrStatus` names. A team review request has no login and is left out.
+const PR_STATUS_JQ: &str = r#"[.state, .reviewDecision, "author \(.author.login)"]
+  + [.reviews[] | "review \(.author.login) \(.authorAssociation) \(.state)"]
+  + [.comments[] | "comment \(.author.login) \(.authorAssociation)"]
+  + [.reviewRequests[] | select(.login != null) | "requested \(.login)"]
+  | join("\n")"#;
 
 // ---------------------------------------------------------------------------
 // PR functions
@@ -243,9 +253,9 @@ pub fn check_pr_status(
                 "view",
                 pr_url,
                 "--json",
-                "state,reviewDecision",
+                "state,reviewDecision,author,reviews,comments,reviewRequests",
                 "-q",
-                r#"[.state, .reviewDecision] | join("\n")"#,
+                PR_STATUS_JQ,
             ],
             crate::process::SUBPROCESS_TIMEOUT,
         )
@@ -271,10 +281,12 @@ pub fn check_pr_status(
         .to_string();
     // review_decision is optional — repos without branch-protection rules omit it.
     let review_decision = lines.next().unwrap_or("").trim().to_string();
+    let activity = lines.collect::<Vec<_>>().join("\n").trim().to_string();
 
     Ok(RawPrStatus {
         state,
         review_decision,
+        activity,
     })
 }
 

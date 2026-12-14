@@ -10,6 +10,7 @@ pub(super) struct ReportPrStatusArgs {
     pub task_id: i64,
     pub state: String,
     pub review_decision: String,
+    pub activity: String,
 }
 
 impl From<ReportPrStatusArgs> for super::Reducer {
@@ -18,6 +19,7 @@ impl From<ReportPrStatusArgs> for super::Reducer {
             task_id: args.task_id,
             state: args.state,
             review_decision: args.review_decision,
+            activity: args.activity,
         }
     }
 }
@@ -42,8 +44,9 @@ pub trait report_pr_status {
         task_id: i64,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> __sdk::Result<()> {
-        self.report_pr_status_then(task_id, state, review_decision, |_, _| {})
+        self.report_pr_status_then(task_id, state, review_decision, activity, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `report_pr_status` to run as soon as possible,
@@ -57,6 +60,7 @@ pub trait report_pr_status {
         task_id: i64,
         state: String,
         review_decision: String,
+        activity: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -70,6 +74,7 @@ impl report_pr_status for super::RemoteReducers {
         task_id: i64,
         state: String,
         review_decision: String,
+        activity: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -80,6 +85,7 @@ impl report_pr_status for super::RemoteReducers {
                 task_id,
                 state,
                 review_decision,
+                activity,
             },
             callback,
         )

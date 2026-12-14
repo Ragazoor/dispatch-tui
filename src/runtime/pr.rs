@@ -122,7 +122,12 @@ impl PrReporter {
             .is_some_and(|task| task.sub_status == crate::models::SubStatus::PrClosed);
         match self
             .task_svc
-            .report_pr_status(id, status.state.clone(), status.review_decision.clone())
+            .report_pr_status(
+                id,
+                status.state.clone(),
+                status.review_decision.clone(),
+                status.activity.clone(),
+            )
             .await
         {
             Ok(true) => match status.state.to_uppercase().as_str() {

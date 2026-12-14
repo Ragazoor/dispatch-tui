@@ -483,7 +483,8 @@ macro_rules! task_service_api {
                 &self,
                 task_id: $crate::models::TaskId,
                 state: String,
-                review_decision: String
+                review_decision: String,
+                activity: String
             ) -> Result<bool, $crate::service::ServiceError>;
 
             /// `pr-workflow.allium: ReportPrUnreadable`: the host gave up

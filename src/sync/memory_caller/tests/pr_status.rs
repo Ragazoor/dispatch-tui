@@ -38,10 +38,45 @@ async fn report(
     state: &str,
     decision: &str,
 ) -> ReducerOutcome {
+    report_with(caller, task, state, decision, "").await
+}
+
+async fn report_with(
+    caller: &MemoryReducerCaller,
+    task: TaskId,
+    state: &str,
+    decision: &str,
+    activity: &str,
+) -> ReducerOutcome {
     caller
-        .report_pr_status(task, state.into(), decision.into())
+        .report_pr_status(task, state.into(), decision.into(), activity.into())
         .await
         .unwrap()
+}
+
+/// pr-workflow.allium: ReportPrStatus reads the activity the module's pure
+/// function reads: a reviewer comment, then a re-request of that reviewer.
+#[tokio::test]
+async fn an_open_report_reads_comments_and_re_requests() {
+    let (caller, rows) = caller();
+    let task = review_task(&caller, "awaiting_review").await;
+    let commented = "author me\nreview sam MEMBER COMMENTED";
+    assert!(
+        report_with(&caller, task, "OPEN", "REVIEW_REQUIRED", commented)
+            .await
+            .won()
+    );
+    assert_eq!(rows.task(task).unwrap().sub_status, SubStatus::Commented);
+    let rerequested = format!("{commented}\nrequested sam");
+    assert!(
+        report_with(&caller, task, "OPEN", "REVIEW_REQUIRED", &rerequested)
+            .await
+            .won()
+    );
+    assert_eq!(
+        rows.task(task).unwrap().sub_status,
+        SubStatus::ReviewRerequested
+    );
 }
 
 #[tokio::test]
@@ -106,7 +141,7 @@ async fn a_host_the_caller_does_not_own_is_answered() {
     let (caller, _rows) = caller();
     let task = review_task(&caller, "awaiting_review").await;
     let outcome = caller
-        .report_pr_status(task, "MERGED".into(), "".into())
+        .report_pr_status(task, "MERGED".into(), "".into(), "".into())
         .await
         .unwrap();
     assert!(outcome.won(), "{outcome:?}");

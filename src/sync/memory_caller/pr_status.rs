@@ -27,17 +27,19 @@ impl MemoryReducerCaller {
         task: TaskId,
         state: String,
         review_decision: String,
+        activity: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
             let mut tables = self.lock();
-            module::validate_pr_status_report(&state, &review_decision)?;
+            module::validate_pr_status_report(&state, &review_decision, &activity)?;
             let Some(row) = tables.tasks.get(&task.0).cloned() else {
                 return Ok(());
             };
             let prior_status = row.status.clone();
             let epic_id = row.epic_id;
             let stamp = self.now();
-            let Some(mut next) = module::apply_pr_status(row, &state, &review_decision, &stamp)?
+            let Some(mut next) =
+                module::apply_pr_status(row, &state, &review_decision, &activity, &stamp)?
             else {
                 return Ok(());
             };

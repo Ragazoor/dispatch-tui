@@ -75,26 +75,31 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
             async move { create_task_both(real, mem, rows_real, rows_mem, row).await }
         };
         // Both sides, one report, one outcome.
-        let report = |task: TaskId, state: &'static str, decision: &'static str| {
-            let real = &real;
-            let mem = &mem;
-            async move {
-                let r = real
-                    .report_pr_status(task, state.into(), decision.into())
-                    .await
-                    .unwrap();
-                let m = mem
-                    .report_pr_status(task, state.into(), decision.into())
-                    .await
-                    .unwrap();
-                match (r, m) {
-                    (ReducerOutcome::Applied(_), ReducerOutcome::Applied(_)) => {}
-                    (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
-                        assert_eq!(r, m, "both sides must refuse in the same words")
+        let report_with =
+            |task: TaskId, state: &'static str, decision: &'static str, activity: &'static str| {
+                let real = &real;
+                let mem = &mem;
+                async move {
+                    let r = real
+                        .report_pr_status(task, state.into(), decision.into(), activity.into())
+                        .await
+                        .unwrap();
+                    let m = mem
+                        .report_pr_status(task, state.into(), decision.into(), activity.into())
+                        .await
+                        .unwrap();
+                    match (r, m) {
+                        (ReducerOutcome::Applied(_), ReducerOutcome::Applied(_)) => {}
+                        (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
+                            assert_eq!(r, m, "both sides must refuse in the same words")
+                        }
+                        other => panic!("the two sides disagree: {other:?}"),
                     }
-                    other => panic!("the two sides disagree: {other:?}"),
                 }
-            }
+            };
+
+        let report = |task: TaskId, state: &'static str, decision: &'static str| {
+            report_with(task, state, decision, "")
         };
 
         let task = create("awaiting_review").await;
@@ -110,6 +115,25 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
         // An unknown string is refused in the same words and writes nothing.
         report(task, "DRAFT", "").await;
         report(task, "OPEN", "MAYBE").await;
+        report_with(task, "OPEN", "", "bogus sam").await;
+        same_task(task);
+
+        // A reviewer's comment, then a re-request of that reviewer.
+        report_with(task, "OPEN", "", "author me\nreview sam MEMBER COMMENTED").await;
+        wait_for!(rows_real
+            .task(task)
+            .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::Commented));
+        same_task(task);
+        report_with(
+            task,
+            "OPEN",
+            "",
+            "author me\nreview sam MEMBER COMMENTED\nrequested sam",
+        )
+        .await;
+        wait_for!(rows_real
+            .task(task)
+            .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::ReviewRerequested));
         same_task(task);
 
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
