@@ -814,12 +814,14 @@ fn the_codex_model_is_spelled_as_codex_names_it() {
 
 #[test]
 fn every_model_runs_on_the_harness_the_spec_names() {
-    for &model in TaskModel::ALL {
-        let expected = match model.as_str() {
-            "gpt-6.3-astra" => Harness::Codex,
-            _ => Harness::ClaudeCode,
-        };
-        assert_eq!(model.harness(), expected, "{model}");
+    assert_eq!(TaskModel::Gpt63Astra.harness(), Harness::Codex);
+    for model in [
+        TaskModel::Haiku,
+        TaskModel::Sonnet,
+        TaskModel::Opus,
+        TaskModel::Fable,
+    ] {
+        assert_eq!(model.harness(), Harness::ClaudeCode, "{model}");
     }
 }
 

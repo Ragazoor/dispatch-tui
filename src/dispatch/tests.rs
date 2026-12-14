@@ -158,8 +158,6 @@ pub(crate) fn make_test_repo_with_worktree(
 /// the pointer's shape changes.
 pub(crate) use crate::worktree_admin::tests::make_linked_worktree;
 
-/// A `~/.claude.json` holding exactly the entry the startup configuration
-/// check writes.
 /// A Claude Code conversation kept for `worktree`, under the config home
 /// [`claude_json_with_dispatch_entry`] puts in `dir`, so a resume there has
 /// one to continue (`ResumeNeedsASessionOfTheModelsHarness`).
@@ -173,6 +171,8 @@ pub(crate) fn claude_conversation_in(dir: &std::path::Path, worktree: &str) {
     std::fs::write(projects.join("session.jsonl"), "{}\n").unwrap();
 }
 
+/// A `~/.claude.json` holding exactly the entry the startup configuration
+/// check writes.
 pub(crate) fn claude_json_with_dispatch_entry(dir: &std::path::Path) -> std::path::PathBuf {
     let path = dir.join("claude.json");
     std::fs::write(

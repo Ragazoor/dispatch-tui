@@ -8,8 +8,7 @@ use ratatui::{
 };
 
 use crate::models::{
-    format_age, BackgroundWork, Epic, EpicSubstatus, Harness, Staleness, SubStatus, Task,
-    TaskStatus,
+    format_age, BackgroundWork, Epic, EpicSubstatus, Staleness, SubStatus, Task, TaskStatus,
 };
 use crate::tui::types::EpicMarks;
 use crate::tui::{App, EpicStatsMap};
@@ -181,7 +180,7 @@ fn classify_card_indicator(
     if status == TaskStatus::Running && task.sub_status == SubStatus::NeedsInput {
         return CardIndicator::Blocked;
     }
-    if status == TaskStatus::Running && task.launch_model().harness() == Harness::Codex {
+    if status == TaskStatus::Running && !task.launch_model().harness().reports_activity() {
         return CardIndicator::StatusUnknown;
     }
     if status == TaskStatus::Running {

@@ -118,10 +118,11 @@ pub(super) fn launch_command(codex: &str, flags: &[String]) -> String {
 /// A resume of the worktree's newest Codex session, with the message as its
 /// next input when there is one.
 pub(super) fn resume_command(codex: &str, flags: &[String], with_message: bool) -> String {
+    let resume = format!("{codex} resume --last {}", quoted(flags));
     if with_message {
-        format!("{PROMPT_SCRIPT} {codex} resume --last {}", quoted(flags))
+        format!("{PROMPT_SCRIPT} {resume}")
     } else {
-        format!("{codex} resume --last {}", quoted(flags))
+        resume
     }
 }
 
@@ -137,7 +138,7 @@ pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 pending.push(path);
             } else if is_rollout(&path) && session_cwd(&path).as_deref() == Some(dir) {
                 return true;

@@ -784,9 +784,7 @@ fn the_stores_model_aliases_are_the_boards_task_models() {
 /// board's Claude models.
 #[test]
 fn the_stores_orchestrator_models_are_the_boards_claude_models() {
-    let board: Vec<&str> = crate::models::TaskModel::ALL
-        .iter()
-        .filter(|m| m.harness() == crate::models::Harness::ClaudeCode)
+    let board: Vec<&str> = crate::models::TaskModel::orchestrator_models()
         .map(|m| m.as_str())
         .collect();
     assert_eq!(

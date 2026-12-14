@@ -1035,6 +1035,15 @@ impl Harness {
             Harness::Codex => "Codex",
         }
     }
+
+    /// Whether the harness's agent reports its activity through dispatch's
+    /// hooks (`agent-health.allium: CodexActivityIsUnknown`).
+    pub fn reports_activity(self) -> bool {
+        match self {
+            Harness::ClaudeCode => true,
+            Harness::Codex => false,
+        }
+    }
 }
 
 impl TaskModel {
