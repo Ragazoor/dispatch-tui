@@ -1246,8 +1246,11 @@ rule ResumeNeedsASessionOfTheModelsHarness {
         -- newest session is this task's.
         --
         -- Refused, the resume launches nothing and opens no window (the
-        -- check runs before the window is created): it reports ResumeFailed,
-        -- and the status line reads "<task>: no <Claude Code|Codex> session in this
+        -- check runs before the window is created): it reports ResumeFailed.
+        -- ResumeTask's and RetryResume's window, status and sub_status writes
+        -- land only when the launch reports Resumed, so a refused resume
+        -- leaves the task as it was (after RetryResume's kill of its old
+        -- window). The status line reads "<task>: no <Claude Code|Codex> session in this
         -- worktree to resume; its model may have changed harness. Retry
         -- fresh to start a new session." RetryFresh dispatches a new agent
         -- on the model's harness. Without the refusal a Claude resume
@@ -1274,7 +1277,7 @@ rule RetryResume {
     ensures: task.sub_status = active
     ensures: current_agent(task).last_pre_tool_use_at = now
     ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: current_agent(task).name)
-    ensures: AgentLaunched(task: task, mode: resume)
+    ensures: ResumeLaunchRequested(task: task)
 
     @guidance
         -- If the task still references a tmux window (e.g. a stale session

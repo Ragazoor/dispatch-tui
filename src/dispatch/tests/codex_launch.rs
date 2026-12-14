@@ -150,6 +150,25 @@ fn a_codex_resume_continues_the_last_session_in_the_worktree() {
 }
 
 #[test]
+fn a_codex_resume_from_a_linked_worktree_trusts_the_main_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree_path, _admin) = make_linked_worktree(dir.path(), "42-fix-bug");
+    let codex_home = codex_home_with_a_session_in(&worktree_path);
+    let script = DispatchScript::resume();
+    let mock = script.runner().with_codex_home(codex_home.path());
+
+    resume_codex(&mock, &worktree_path, None).unwrap();
+
+    let calls = mock.recorded_calls();
+    let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
+    let trust = crate::process::shell_quote(&format!(
+        "projects={{\"{}\"={{trust_level=\"trusted\"}}}}",
+        dir.path().display()
+    ));
+    assert!(launch.contains(&trust), "missing {trust}: {launch}");
+}
+
+#[test]
 fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
     let (_dir, worktree_path) = make_test_repo();
     let codex_home = codex_home_with_a_session_in(&worktree_path);

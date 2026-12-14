@@ -173,6 +173,66 @@ fn session_cwd(path: &Path) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    /// Runs `cmd` through a real shell in a directory holding the prompt file,
+    /// with `codex` a stub that prints each argument on its own line.
+    fn run_through_a_shell(cmd: impl Fn(&str) -> String) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let codex = dir.path().join("co dex");
+        crate::test_exec::write_executable(&codex, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+        std::fs::write(dir.path().join(".claude-prompt"), "it's \"done\"\nnext").unwrap();
+        let line = cmd(&crate::process::shell_quote(&codex.to_string_lossy()));
+        let out = std::process::Command::new("sh")
+            .args(["-c", &line])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{line}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            !dir.path().join(".claude-prompt").exists(),
+            "the prompt file is consumed"
+        );
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn awkward_flags() -> Vec<String> {
+        vec![
+            "-c".to_string(),
+            r#"projects={"/a b/it's"={trust_level="trusted"}}"#.to_string(),
+        ]
+    }
+
+    #[test]
+    fn a_launch_reaches_codex_with_every_flag_whole_and_the_prompt_last() {
+        let argv = run_through_a_shell(|codex| launch_command(codex, &awkward_flags()));
+        let mut want = awkward_flags();
+        want.extend([
+            "--".to_string(),
+            "it's \"done\"".to_string(),
+            "next".to_string(),
+        ]);
+        assert_eq!(argv, want);
+    }
+
+    #[test]
+    fn a_resume_with_a_message_reaches_codex_with_the_message_as_its_prompt() {
+        let argv = run_through_a_shell(|codex| resume_command(codex, &awkward_flags(), true));
+        let mut want = vec!["resume".to_string(), "--last".to_string()];
+        want.extend(awkward_flags());
+        want.extend([
+            "--".to_string(),
+            "it's \"done\"".to_string(),
+            "next".to_string(),
+        ]);
+        assert_eq!(argv, want);
+    }
+
     #[test]
     fn a_toml_string_escapes_quotes_and_backslashes() {
         assert_eq!(toml_string("/a b/c"), r#""/a b/c""#);
