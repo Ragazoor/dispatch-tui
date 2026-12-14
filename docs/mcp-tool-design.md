@@ -58,7 +58,9 @@ and the checklist.
    the agent already meets, such as Claude Code's own messages, not from an
    internal code name: the Claude subscription windows are `usage-limit_read`
    ("usage limit" is what Claude Code says), not `budget_read` after the <!-- allow-phantom-symbol: a name deliberately not used -->
-   `BudgetSnapshot` type, which reads as a spend budget. The rule and the
+   `BudgetSnapshot` type, which reads as a spend budget. Drop a qualifier
+   every caller already implies: the operator chose `message_send` over
+   `agent-message_send`, since every message goes to an agent. The rule and the
    rename table are in [ADR 0002](adr/0002-mcp-tool-names-are-noun-verb.md).
 7. **Declare an access class.** `read_only`, `write`, `idempotent` or
    `destructive` goes next to the name in `mcp_tools!`. It becomes the MCP
