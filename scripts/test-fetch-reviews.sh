@@ -77,6 +77,7 @@ if [[ "$args" == *"api graphql"* ]]; then
     [PR_4]=SUCCESS
     [PR_5]=ERROR
     [PR_7]=EXPECTED
+    [PR_10]=SUCCESS
   )
   # The user's latest OPINIONATED review per node id. PR_5 is CHANGES_REQUESTED
   # to prove that is not read as an approval; the ids with exact-equality
@@ -91,11 +92,17 @@ if [[ "$args" == *"api graphql"* ]]; then
   # id (ARequiredCheckThatNeverReportedIsPendingNotPassed). PR_4 has TWO such
   # rules, so the union is tested; PR_2 FAILS with a required check missing,
   # to prove only a pass is checked against the requirements.
-  declare -A BASE=([PR_1]=main [PR_2]=hotfix [PR_4]=release)
-  declare -A RULES=([PR_1]='[["build"]]' [PR_2]='[["gha-scala/build"]]' [PR_4]='[["build"],["gha-scala/build"]]')
+  # PR_10 shares main with PR_1, so main must still be read once. PR_3
+  # (PENDING) and PR_9 (no rollup) also miss a required check, and keep the
+  # label their rollup gives.
+  declare -A BASE=([PR_1]=main [PR_2]=hotfix [PR_4]=release [PR_10]=main)
+  declare -A RULES=([PR_1]='[["build"]]' [PR_2]='[["gha-scala/build"]]' [PR_4]='[["build"],["gha-scala/build"]]'
+    [PR_3]='[["gha-scala/build"]]' [PR_9]='[["gha-scala/build"]]')
+  [[ "${STUB_REQ_CASE:-}" == nothing_required ]] && RULES[PR_1]='[]'
   # The checks that reported: check runs by name, plus PR_1's "lint" as a
   # commit status, which reports a context instead of a name.
-  declare -A REPORTED=([PR_1]='[{"name":"build"},{"context":"lint"}]')
+  declare -A REPORTED=([PR_1]='[{"name":"build"},{"context":"lint"}]' [PR_10]='[{"name":"build"},{"name":"lint"}]')
+  [[ "${STUB_REQ_CASE:-}" == unknown_state ]] && STATE[PR_1]=SOMETHING_NEW
   default_reported='[{"name":"build"}]'
   nodes=""
   for tok in $args; do
@@ -167,6 +174,7 @@ if [[ "$args" == "api repos/"*"/branches/"* ]]; then
   if [[ "$args" == "api repos/testorg/repo/branches/main"* ]]; then
     contexts='["lint"]'
     [[ "${STUB_REQ_CASE:-}" == classic_extra ]] && contexts='["lint","deploy"]'
+    [[ "${STUB_REQ_CASE:-}" == nothing_required ]] && contexts='[]'
   fi
   jq -nc --argjson c "$contexts" '{name: "b", protected: true,
     protection: {enabled: true, required_status_checks: {enforcement_level: "everyone", contexts: $c}}}'
@@ -582,6 +590,8 @@ assert "PR4 (SUCCESS, required check missing) carries ci:pending" \
 assert "PR4 does not carry ci:pass" \
   'map(select(.url | endswith("/pull/4"))) | .[0].labels | index("ci:pass") == null'
 # PR2 also misses a required check, but its rollup failed: the label stays fail.
+assert "PR10 (SUCCESS, every required check reported) carries ci:pass" \
+  'map(select(.url | endswith("/pull/10"))) | .[0].labels | index("ci:pass")'
 assert "PR2 (FAILURE, required check missing) keeps ci:fail" \
   'map(select(.url | endswith("/pull/2"))) | .[0].labels | index("ci:fail")'
 
@@ -671,7 +681,9 @@ grep -q "gh api user failed" "$WORKDIR/no-user.err" ||
 # --- A failed CI fetch degrades to no ci label, never a wrong one ----------
 
 : >"$WORKDIR/gh-graphql.log"
-ci_fail_output="$(STUB_CI_FAIL=1 PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>/dev/null)"
+ci_fail_output="$(STUB_CI_FAIL=1 PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>"$WORKDIR/ci-fail.err")"
+grep -q "gh api graphql (pr state) failed" "$WORKDIR/ci-fail.err" ||
+  fail "a failed CI fetch must write a diagnostic to stderr"
 printf '%s' "$ci_fail_output" | jq -e 'length == 8' >/dev/null 2>&1 ||
   fail "a failed CI fetch must not cost the emission its items"
 printf '%s' "$ci_fail_output" |
@@ -697,6 +709,10 @@ pr1_ci() {
 }
 [[ "$(pr1_ci classic_extra)" == '["ci:pending"]' ]] ||
   fail "a classic-protection context that never reported must make PR1 ci:pending"
+[[ "$(pr1_ci nothing_required)" == '["ci:pass"]' ]] ||
+  fail "a base branch that requires nothing must leave PR1 ci:pass"
+[[ "$(pr1_ci unknown_state)" == '[]' ]] ||
+  fail "a rollup state outside CiLabel must leave PR1 with no ci label"
 for case in branch_fail contexts_paged rules_paged no_base; do
   [[ "$(pr1_ci "$case")" == '[]' ]] ||
     fail "$case: requirements that cannot be read in full must leave PR1 with no ci label"

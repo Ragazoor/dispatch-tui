@@ -599,7 +599,7 @@ check_required_checks() {
     [.[] | .req // empty | select(.rules == null or .reported == null)
      | "\(.repo) \(.base)"] | unique[]')
   for pair in ${unreadable[@]+"${unreadable[@]}"}; do
-    echo "fetch-reviews: cannot read the required checks of $pair in full; its passing PRs get no ci label" >&2
+    echo "fetch-reviews: cannot read the required checks of $pair in full for some of its passing PRs; those get no ci label" >&2
   done
 
   mapfile -t pairs < <(printf '%s' "$acc" | jq -r '
@@ -614,6 +614,7 @@ check_required_checks() {
     pair="${pairs[k]}"
     repo="${pair%% *}"
     base="${pair#* }"
+    base=$(jq -rn --arg b "$base" '$b | @uri')
     { gh api "repos/$repo/branches/$base" >"$dir/$k" 2>/dev/null || rm -f "$dir/$k"; } &
     if (((k + 1) % CLASSIC_PARALLEL == 0)); then wait; fi
   done
