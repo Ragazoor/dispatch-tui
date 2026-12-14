@@ -40,13 +40,13 @@ A preset mode is the user's earlier answer, not a pause. Run everything from her
 
 Count the source lines added plus removed, committed and not (`git diff {base_branch}..HEAD --numstat` and `git diff --numstat`). Docs, configs, snapshots and lock files do not count.
 
-Under **100** changed lines, skip (task #4973's retrospective: review sub-agents rarely find anything on a diff that small). At 100 or more, run `Skill({ skill: "simplify" })`; its changes are committed in Step 6. Its summary is not a stopping point: go straight on to Step 4.
+Under **100** changed lines, skip (task #4973's retrospective: review sub-agents rarely find anything on a diff that small). At 100 or more, on Codex review the diff for reuse, clarity and efficiency and fix issues found. On Claude Code run `Skill({ skill: "simplify" })`; its changes are committed in Step 6. Its summary is not a stopping point: go straight on to Step 4.
 
 ## Step 4: Ask which path
 
 Skip this step if an argument or `Wrap-up mode` already gave the action. A task created in a repository with a default wrap-up mode carries that default as its `Wrap-up mode`.
 
-Otherwise ask and wait. When your task's prompt names an orchestrator, send it this question as a message and wait for its answer; it answers only when the task or the epic states a preferred path, and passes the question on to the operator otherwise. Without one, or when it is not running, use `AskUserQuestion`. Rebase fast-forwards a shared branch, the PR path opens a PR under the user's identity, and done integrates nothing; even work that looks like a PR may want a rebase. Ask:
+Otherwise ask and wait. When your task's prompt names an orchestrator, send it this question as a message and wait for its answer; it answers only when the task or the epic states a preferred path, and passes the question on to the operator otherwise. Without one, or when it is not running, use `AskUserQuestion` on Claude Code or ask in chat on Codex. Rebase fast-forwards a shared branch, the PR path opens a PR under the user's identity, and done integrates nothing; even work that looks like a PR may want a rebase. Ask:
 
 > Wrap up task #{id} (`{title}`):
 > **(r)** rebase onto `{base_branch}` — dispatch fast-forwards `{base_branch}` and kills this tmux window
@@ -58,7 +58,7 @@ On cancel, exit without calling any tool.
 
 ## Step 5: Run the retro
 
-Run `Skill({ skill: "retro" })` and tell it which action you are wrapping up with. It runs after the action is settled (on `done` a fix would be stranded, so retro files a task instead) and before the commit (so its fixes travel with your work). Leave the follow-up tasks it files alone.
+On Codex, use `context_read` to read and follow `skill://retro/SKILL.md`. On Claude Code, run `Skill({ skill: "retro" })`. In either case, give the retro your chosen action. It runs after the action is settled (on `done` a fix would be stranded, so retro files a task instead) and before the commit (so its fixes travel with your work). Leave the follow-up tasks it files alone.
 
 ## Step 6: Verify, then commit
 

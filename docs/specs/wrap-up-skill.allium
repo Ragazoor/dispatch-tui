@@ -833,7 +833,8 @@ surface WrapUpSession {
         -- The simplify skill runs only when the changed source lines, committed
         -- and not, reach the threshold (100). Docs, configs, snapshots and lock
         -- files do not count, so a change to them alone skips the step whatever
-        -- its size (SimplifyLargeChange).
+        -- its size (SimplifyLargeChange). On Codex the equivalent step
+        -- reviews reuse, clarity and efficiency and fixes issues directly.
 
     @guarantee RetroRunsBetweenTheChoiceAndTheCommit
         -- The retro runs exactly once, after the path is settled (on done a fix

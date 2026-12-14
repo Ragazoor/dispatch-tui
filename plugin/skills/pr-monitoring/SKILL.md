@@ -67,7 +67,7 @@ After you answer a comment, ask whether it shows something the next agent should
 
 ## Watching
 
-Check once now, then wait on the harness, not in a tight loop. Use a `Monitor` whose script polls every five minutes or more and prints a line when something changes, an edit included, for example:
+Check once now, then wait on the harness, not in a tight loop. On Codex, wait at least five minutes between checks and repeat until a stopping condition applies. On Claude Code use a `Monitor` whose script polls every five minutes or more and prints a line when something changes, an edit included, for example:
 
 ```bash
 prev=""; fails=0

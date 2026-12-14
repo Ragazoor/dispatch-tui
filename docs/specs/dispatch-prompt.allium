@@ -787,7 +787,13 @@ surface AgentPrompt {
         -- SendMessage. Codex names no other Claude-only tools or auto mode in
         -- generated guidance. It asks the operator in chat, consults
         -- task_search for sibling context and reads Dispatch skills
-        -- through context_read at skill://<name>/SKILL.md. Other named skills
+        -- through context_read at skill://<name>/SKILL.md. Codex sees the
+        -- sorted built-in skill names and the reference URI pattern. It
+        -- fetches instructions on demand, without installing a plugin.
+        -- In shared instructions Codex asks in chat and waits for confirmation,
+        -- uses fresh subagents for delegated work and timed waits for polling.
+        -- The PR editor and loop prompt are available as skill references
+        -- with the same contents as the original plugin files. Other named skills
         -- are workflows to follow from available instructions. Supplied task
         -- content and configured commands remain verbatim.
 

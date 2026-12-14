@@ -9,6 +9,8 @@ description: >-
 
 # Decompose Review
 
+On Codex, ask in chat wherever this workflow calls for `AskUserQuestion` and wait for the answer.
+
 Convert code review findings into actionable dispatch work packages. Each work
 package becomes a subtask in an epic, with a plan file attached.
 

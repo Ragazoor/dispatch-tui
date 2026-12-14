@@ -310,10 +310,24 @@ const MESSAGING_GUIDANCE: &str = "To reach another agent or an orchestrator, use
 with its agent name. Messages from others arrive starting \"[message from\"; answer them the same \
 way.";
 
-const CODEX_GUIDANCE: &str = "Ask questions in chat. For Dispatch skills named here or in \
-other skills, use context_read with skill://<name>/SKILL.md (drop any slash and dispatch: \
-prefix) and follow the instructions. For other workflows, follow available local skill files \
-or ask the operator if instructions are missing.";
+fn codex_guidance() -> String {
+    let mut names: Vec<_> = crate::setup::built_in_skills_dir()
+        .into_iter()
+        .flat_map(|root| root.dirs())
+        .filter_map(|dir| dir.path().file_name()?.to_str())
+        .collect();
+    names.sort_unstable();
+    format!(
+        "Available Dispatch skills: {}. Use context_read with skill://<name>/SKILL.md \
+         (drop any slash and dispatch: prefix) and skill://<name>/references/<file>.md \
+         for references. Follow the instructions using Codex tools. Ask questions in chat \
+         and wait for confirmation when required. For delegation use a fresh subagent \
+         with the specified instructions. For polling use a timed wait between checks \
+         at the stated interval. For other workflows, follow available local skill files \
+         or ask the operator if instructions are missing.",
+        names.join(", ")
+    )
+}
 
 /// Standard task identification block shared by all task agent prompts.
 ///
@@ -331,7 +345,7 @@ pub(super) fn task_block(
     let (guidance, approval) = match ctx.harness {
         Harness::ClaudeCode => (MESSAGING_GUIDANCE.to_string(), "auto mode"),
         Harness::Codex => (
-            format!("{MESSAGING_GUIDANCE}\n\n{CODEX_GUIDANCE}"),
+            format!("{MESSAGING_GUIDANCE}\n\n{}", codex_guidance()),
             "approval review",
         ),
     };

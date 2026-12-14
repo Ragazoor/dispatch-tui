@@ -266,9 +266,20 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
             "task_search",
             "context_read",
             "skill://<name>/SKILL.md",
+            "skill://<name>/references/<file>.md",
+            "fresh subagent",
+            "timed wait",
             "approval",
         ] {
             assert!(prompt.contains(required), "missing {required}: {prompt}");
         }
+        let mut names: Vec<_> = crate::setup::built_in_skills_dir()
+            .unwrap()
+            .dirs()
+            .filter(|dir| dir.files().any(|file| file.path().ends_with("SKILL.md")))
+            .map(|dir| dir.path().file_name().unwrap().to_str().unwrap())
+            .collect();
+        names.sort();
+        assert!(prompt.contains(&names.join(", ")), "{prompt}");
     }
 }

@@ -12,6 +12,8 @@ allowed-tools: ["Read", "Write", "Bash", "Agent", "AskUserQuestion"]
 
 # Allium Spec-First Loop
 
+On Codex, ask in chat wherever this workflow calls for `AskUserQuestion` and wait for the answer.
+
 This skill drives the Allium spec-first convergence loop (Loop A) from a design/spec document
 toward converged spec, tests, and code. It is the spec-first sibling of `allium-weed-loop`. It is
 language- and stack-agnostic: it never assumes a particular test runner or toolchain.
@@ -72,7 +74,7 @@ rebase/tend/implement/verify/weed work itself.
    multiplies across the whole loop; sonnet is the default because the iteration agent's own work
    is mechanical. The spec steps are not affected — see step 2 of the prompt file.
 
-7. **Read the prompt file** at
+7. **Read the prompt file** from `references/prompt.md` on Codex. In Claude Code read it at
    `~/.claude/plugins/local/dispatch/skills/allium-loop/prompt.md`.
 
 8. **Create the loop state file** directly at `.claude/allium-loop-state.local.md` using the
@@ -100,6 +102,10 @@ started_at: "TIMESTAMP"
    immediately (see "Each Iteration" below).
 
 ### Each Iteration
+
+On Codex, use a fresh subagent without inherited history and wait for its result.
+For a named Allium role, supply the corresponding local instructions. If the
+requested model or role is unavailable, ask before substituting.
 
 1. Substitute `{{DESIGN_DOC}}`, `{{VERIFY_COMMAND}}`, `{{BASE_BRANCH}}`, and
    `{{ITERATION_NUMBER}}` into the prompt content read in kickoff step 7. The iteration number is

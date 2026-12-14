@@ -440,3 +440,22 @@ fn wrap_up_references_cite_only_steps_the_skill_has() {
         }
     }
 }
+
+#[test]
+fn codex_can_read_delegation_instructions_as_skill_references() {
+    for (skill, file, original) in [
+        (
+            "pull-request",
+            "pr-body-editor.md",
+            "agents/pr-body-editor.md",
+        ),
+        ("allium-loop", "prompt.md", "skills/allium-loop/prompt.md"),
+    ] {
+        let path = format!("skills/{skill}/references/{file}");
+        assert_eq!(
+            PLUGIN_DIR.get_file(&path).unwrap().contents(),
+            PLUGIN_DIR.get_file(original).unwrap().contents()
+        );
+        assert!(skill_body(skill).contains(&format!("references/{file}")));
+    }
+}
