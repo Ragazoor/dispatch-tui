@@ -33,6 +33,9 @@ mod string_enum;
 
 pub mod hex;
 
+mod message;
+pub use message::MessageDestination;
+
 mod paths;
 pub use paths::{
     expand_tilde, extract_github_repo, repo_name_from_path, repo_name_from_url,

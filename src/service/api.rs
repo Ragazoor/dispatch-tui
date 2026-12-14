@@ -342,6 +342,16 @@ macro_rules! task_service_api {
                 id: $crate::models::TaskId
             ) -> Result<bool, $crate::service::ServiceError>;
 
+            /// Push one line into a running agent session: a Claude Code
+            /// inbox or a Codex session's queue (`mcp-task-tools.allium:
+            /// SendAgentMessageViaMcp`). The error says why it was not
+            /// delivered.
+            async fn deliver_message(
+                &self,
+                to: $crate::models::MessageDestination,
+                line: String
+            ) -> Result<(), $crate::service::ServiceError>;
+
             /// Stamp an observed native `SendMessage` tool call on the
             /// sender's row, and on the target's when the name resolves to a
             /// task that still exists. Only a missing *sender* is an error.

@@ -148,9 +148,43 @@ pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
     false
 }
 
-/// The id of the session `codex resume --last` would continue in `dir`.
-pub(crate) fn newest_thread(_codex_home: &Path, _dir: &Path) -> Option<String> {
-    None
+/// The id of the newest Codex session that ran in `dir`: the rollout with the
+/// latest file name (Codex names them `rollout-<start time>-<id>.jsonl`) among
+/// those whose first line records `dir` as its cwd. `codex queue` takes it
+/// as `--thread` (`mcp-task-tools.allium:
+/// MessageReachesACodexSessionThroughItsQueue`).
+pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<String> {
+    let mut newest: Option<(std::ffi::OsString, String)> = None;
+    let mut pending = vec![codex_home.join("sessions")];
+    while let Some(next) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                pending.push(path);
+                continue;
+            }
+            if !is_rollout(&path) {
+                continue;
+            }
+            let Some(meta) = session_meta(&path) else {
+                continue;
+            };
+            if meta.get("cwd").and_then(|c| c.as_str()).map(Path::new) != Some(dir) {
+                continue;
+            }
+            let Some(id) = meta.get("id").and_then(|i| i.as_str()) else {
+                continue;
+            };
+            let name = entry.file_name();
+            if newest.as_ref().is_none_or(|(n, _)| name > *n) {
+                newest = Some((name, id.to_string()));
+            }
+        }
+    }
+    newest.map(|(_, id)| id)
 }
 
 fn is_rollout(path: &Path) -> bool {
@@ -161,6 +195,12 @@ fn is_rollout(path: &Path) -> bool {
 
 /// The cwd a rollout file's first line records, if it can be read.
 fn session_cwd(path: &Path) -> Option<PathBuf> {
+    session_meta(path)?.get("cwd")?.as_str().map(PathBuf::from)
+}
+
+/// The session meta (`payload`) of a rollout file's first line, if it can be
+/// read.
+fn session_meta(path: &Path) -> Option<serde_json::Value> {
     use std::io::BufRead;
     let Ok(file) = std::fs::File::open(path) else {
         return None;
@@ -169,10 +209,10 @@ fn session_cwd(path: &Path) -> Option<PathBuf> {
     if std::io::BufReader::new(file).read_line(&mut first).is_err() {
         return None;
     }
-    let Ok(meta) = serde_json::from_str::<serde_json::Value>(&first) else {
+    let Ok(mut meta) = serde_json::from_str::<serde_json::Value>(&first) else {
         return None;
     };
-    meta.get("payload")?.get("cwd")?.as_str().map(PathBuf::from)
+    Some(meta.get_mut("payload")?.take())
 }
 
 #[cfg(test)]

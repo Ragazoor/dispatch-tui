@@ -98,15 +98,6 @@ config {
 -- Agent messaging (ADR 0009)
 ------------------------------------------------------------
 
--- Who a message goes to: a task's live agent, an epic's orchestrator or this
--- machine's board orchestrator, each named by its agent name and nothing
--- else: a task id is no address.
-value MessageRecipient {
-    name: String           -- the name the recipient's session carries
-    harness: core/Harness
-    worktree: core/Worktree?  -- a task agent's worktree; null for an orchestrator
-}
-
 -- Any MCP caller sends one message to one recipient. The board, which serves
 -- MCP on this machine, pushes it into the recipient's running session at
 -- once; nothing is stored and nothing is retried.
@@ -127,14 +118,19 @@ rule SendAgentMessageViaMcp {
     )
 
     @guidance
+        -- A recipient is a task's live agent, an epic's orchestrator or this
+        -- machine's board orchestrator, each named by its agent name and
+        -- nothing else: a task id is no address. It carries the name its
+        -- session carries, its harness, and a task agent's worktree.
+        --
         -- message_recipient(to) resolves an agent name, in order: a task's
         -- agent that is live (core/Agent.is_live), with
         -- harness_of(task.model ?? opus); an epic orchestrator's name; the
         -- board orchestrator's name. Orchestrators run on Claude Code
         -- (ADR 0008), so their harness is claude_code. A name of nothing, a
         -- task id, an agent that is not live, a blank or too long
-        -- text, and a message to oneself are refused with -32602 and a text
-        -- that says which, naming the recipient. A plain session cannot be
+        -- text, and a message to oneself are refused as a tool error whose
+        -- text says which, naming the recipient. A plain session cannot be
         -- addressed: it has no name.
         --
         -- message_line puts the sender first, so the recipient can answer:
@@ -163,7 +159,7 @@ rule MessageReachesAClaudeSessionThroughItsInbox {
 
     requires: recipient.harness = claude_code
 
-    ensures: core/ClaudeInboxLineSent(session_name: recipient.name, text: line)
+    ensures: ClaudeInboxLineSent(session_name: recipient.name, text: line)
 
     @guidance
         -- HOST-SIDE. The session registered under recipient.name in
@@ -190,7 +186,7 @@ rule MessageReachesACodexSessionThroughItsQueue {
 
     ensures:
         if thread != null:
-            core/CodexQueueLineSent(thread: thread, text: line)
+            CodexQueueLineSent(thread: thread, text: line)
         else:
             AgentMessageNotPushed(recipient: recipient, reason: "no Codex session in its worktree")
 
@@ -3118,9 +3114,12 @@ surface McpContextResources {
         --   * the name of one of a task's agents works wherever a tool takes
         --     a task id (TaskRefAcceptsAgentName; agents.allium:
         --     AgentNameResolvesToTask);
-        --   * task details and listings show agent names. Direct contact by
-        --     name depends on both sessions supporting it. Shared instructions
-        --     and task_resume guidance name no harness-specific tools;
+        --   * task details and listings show agent names, and a message
+        --     reaches a task's agent, an epic orchestrator or the board
+        --     orchestrator by that name, whichever harness runs it. The text
+        --     names no tool: message_send's description does
+        --     (SendAgentMessageViaMcp). Shared instructions and task_resume
+        --     guidance name no harness-specific tools;
         --   * tasks in the same epic are siblings.
         --
         -- It says nothing else. It is identity-free like the rest of the

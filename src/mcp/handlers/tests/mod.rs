@@ -542,7 +542,13 @@ async fn initialize_carries_server_instructions_on_agent_names() {
     ] {
         assert!(!text.contains(forbidden), "{text}");
     }
-    for needle in ["agent name", "task id", "listings", "epic", "message_send"] {
+    for needle in [
+        "agent name",
+        "task id",
+        "listings",
+        "epic",
+        "A message reaches an agent",
+    ] {
         assert!(
             text.contains(needle),
             "instructions must mention {needle:?}: {text}"
@@ -1582,6 +1588,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("review-command_read", json!({})),
         ("review-command_set", json!({"command": "/c"})),
         ("usage-limit_read", json!({})),
+        ("message_send", json!({"to": "ada", "text": "hi"})),
         (
             "session_exit",
             json!({"task_id": 1, "token": "t", "action": "rebase"}),

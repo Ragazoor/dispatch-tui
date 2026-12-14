@@ -20,6 +20,7 @@ use super::epics;
 use super::keybindings;
 use super::learnings;
 use super::managed_feeds;
+use super::message;
 use super::orchestrator_memory;
 use super::people;
 use super::review_command;
@@ -1327,6 +1328,30 @@ Review and sets the PR url. The action must match the one passed to session_wrap
         }
 ;
 
+    async write "message_send" => message::handle_message_send,
+        "Send a message to another agent by its agent name: a task's agent, an epic's \
+orchestrator or the board orchestrator, whether it runs on Claude Code or Codex. The message goes \
+straight into that agent's running session, which reads it at once when idle or right after its \
+current turn, and it starts with your name so the agent can answer you the same way. Use it to ask \
+a question, report an outcome or pass on an answer; task_search shows each task's agent name. It \
+returns whether the message was delivered, and nothing is kept: a message that was not delivered \
+is an error, and no one retries it.",
+        {
+            "type": "object",
+            "properties": {
+                "to": {
+                    "type": "string",
+                    "description": "The agent name of the recipient, as task details, task listings or your prompt show it. A task id is not accepted."
+                },
+                "text": {
+                    "type": "string",
+                    "maxLength": 16000,
+                    "description": "The message, at most 16000 characters. Write it so the recipient can act on it without reading anything else."
+                }
+            },
+            "required": ["to", "text"]
+        };
+
     async read_only "context_read" => context::handle_context_read,
         "Return the text of one dispatch context resource, the same text the resources/read method gives for that URI. Pass skill://<name>/SKILL.md for an agent-facing skill or skill://<name>/references/<file>.md for a reference file beside it, dispatch://learnings/<id> for a validated learning from the knowledge base, dispatch://task/self for your own task, or dispatch://task/<id> for any task by id, exactly as task_search renders it with task_id. Use it to pull a skill, a reference or a learning into your context when you only have its URI; it does not search, and it does not list what exists. An unknown URI is refused with an error naming it.",
         {
@@ -1407,8 +1432,9 @@ Review and sets the PR url. The action must match the one passed to session_wrap
 /// `InstructionsCoverOnlyConventionsNoSchemaStates` in
 /// `docs/specs/mcp-task-tools.allium`.
 const SERVER_INSTRUCTIONS: &str = "Task details and listings show each agent name. Wherever \
-these tools take a task id, that agent name works too. Direct messaging by name requires both \
-sessions to support it. Tasks in the same epic are siblings.";
+these tools take a task id, that agent name works too. A message reaches an agent, an epic \
+orchestrator or the board orchestrator by that name, whichever harness runs it. Tasks in the same \
+epic are siblings.";
 
 /// The `"initialize"` arm of [`handle_mcp`]. Per spec: if the client offers a
 /// version we support, echo it back to use that version for the session;
@@ -1461,6 +1487,7 @@ pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "task_update",
     "task_dispatch",
     "task_resume",
+    "message_send",
 ];
 
 /// Whether a board orchestrator caller may call `tool_name`.

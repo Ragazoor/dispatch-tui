@@ -170,8 +170,8 @@ fn refusal_text(task: &str, why: &Unresumable) -> String {
              task_dispatch it to start a new agent."
         ),
         Unresumable::Attached => format!(
-            "{task} already has an agent attached; contact it directly if \
-             messaging is available."
+            "{task} already has an agent attached; reach it with message_send \
+             by its agent name instead of resuming it."
         ),
         Unresumable::WorktreeGone(worktree) => format!(
             "{task} has no resumable session: its worktree {worktree} is no longer on \

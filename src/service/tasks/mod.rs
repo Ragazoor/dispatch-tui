@@ -4,6 +4,7 @@
 
 mod crud;
 mod dispatch;
+mod message;
 mod params;
 mod pr_status;
 mod session;

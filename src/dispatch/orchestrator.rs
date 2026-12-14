@@ -380,7 +380,10 @@ pub fn build_orchestrator_prompt(
          waiting-item_create first, so the board shows it while the operator is away.\n",
     );
     p.push_str(super::prompts::NAME_TASKS_BY_AGENT);
-    p.push('\n');
+    p.push_str(
+        "\nReach a task's agent with message_send by its agent name, whether it runs on Claude \
+         Code or Codex; its answer arrives as a message that starts \"[message from\".\n",
+    );
     let rule = match orchestration.start_rule {
         StartRule::MarkedOnly => "only backlog tasks marked ready",
         StartRule::Everything => "every backlog task",

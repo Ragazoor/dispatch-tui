@@ -48,12 +48,8 @@ async fn send(state: &Arc<McpState>, who: CallerIdentity, to: &str, text: &str) 
 }
 
 fn refused(resp: &JsonRpcResponse) -> String {
-    let err = resp
-        .error
-        .as_ref()
-        .unwrap_or_else(|| panic!("expected a refusal, got {resp:?}"));
-    assert_eq!(err.code, -32602, "{}", err.message);
-    err.message.clone()
+    assert!(is_error(resp), "expected a refusal, got {resp:?}");
+    error_message(resp)
 }
 
 #[tokio::test]
@@ -92,6 +88,11 @@ async fn a_message_reaches_an_epic_orchestrator_by_its_name() {
         .await
         .unwrap()
         .id;
+    state
+        .db_write()
+        .switch_orchestrator_on(epic, None, None)
+        .await
+        .unwrap();
     state.db_write().ensure_orchestrator(epic).await.unwrap();
     let name = state.db.list_orchestrators().await.remove(0).name;
     let inbox = fake::session(&sessions(&home), &name);
@@ -117,6 +118,11 @@ async fn a_message_reaches_the_board_orchestrator_by_its_name() {
         .await
         .unwrap()
         .id;
+    state
+        .db_write()
+        .switch_orchestrator_on(epic, None, None)
+        .await
+        .unwrap();
     state.db_write().ensure_orchestrator(epic).await.unwrap();
     let from = state.db.list_orchestrators().await.remove(0).name;
 

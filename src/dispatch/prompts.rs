@@ -186,27 +186,15 @@ impl EpicContext {
     }
 
     pub(super) fn prompt_section(&self, harness: Harness) -> String {
-        if harness == Harness::Codex {
-            let mut section = format!(
-                "\n\nThis task is part of epic #{}: {}\nUse task_search for sibling context.",
-                self.epic_id, self.epic_title
-            );
-            if let Some(name) = &self.orchestrator {
-                section.push_str(&format!(
-                    "\n\n{name} covers this epic. Dispatch waiting items are for orchestrators. You cannot message {name} directly. \
-                     For questions and plan confirmations, ask the operator in chat. Include \
-                     your plan, options, recommendation and evidence. Include findings for \
-                     later tasks in your final report for the operator to relay to {name}."
-                ));
-            }
-            return section;
-        }
         let mut section = format!(
             "\n\nThis task is part of epic #{}: {}\n\
             If you need help, or a sibling task's agent is working on a similar problem, ask \
             that agent.",
             self.epic_id, self.epic_title
         );
+        if harness == Harness::Codex {
+            section.push_str(" Use task_search for sibling context.");
+        }
         if let Some(name) = &self.orchestrator {
             section.push_str(&format!(
                 "\n\nAn orchestrator covers this epic: {name}. Send your questions to {name}, plan \
@@ -214,9 +202,8 @@ impl EpicContext {
                 skill says to ask the user, ask {name}. Write each question as what you plan, the \
                 question, the options, the one you recommend, and where in the code or the spec the \
                 evidence is. Tell {name} what you learn that later tasks of the epic need, and send \
-                it a short outcome report when your task finishes. If {name} is not in the agent \
-                list, or your message to it comes back undelivered, ask the operator as you would \
-                without an orchestrator."
+                it a short outcome report when your task finishes. If your message to {name} comes \
+                back undelivered, ask the operator as you would without an orchestrator."
             ));
         }
         section
@@ -318,8 +305,10 @@ user) — in a reply, a question, a waiting item, an outcome report or a summary
 orchestrator relays — name it by its agent name first, then its id, as in \"ifeoma3 (#99472)\", \
 never by its id alone.";
 
-const CLAUDE_GUIDANCE: &str = "Use ListAgents and SendMessage by agent name to contact \
-other sessions that support them.";
+/// How every task agent reaches another agent (`TaskGuidanceMatchesTheLaunchHarness`).
+const MESSAGING_GUIDANCE: &str = "To reach another agent or an orchestrator, use message_send \
+with its agent name. Messages from others arrive starting \"[message from\"; answer them the same \
+way.";
 
 const CODEX_GUIDANCE: &str = "Ask questions in chat. For Dispatch skills named here or in \
 other skills, use context_read with skill://<name>/SKILL.md (drop any slash and dispatch: \
@@ -340,8 +329,11 @@ pub(super) fn task_block(
     let agent_name = ctx.agent_name;
     let (epic_id_line, epic_section) = epic_preamble(epic, ctx.harness);
     let (guidance, approval) = match ctx.harness {
-        Harness::ClaudeCode => (CLAUDE_GUIDANCE, "auto mode"),
-        Harness::Codex => (CODEX_GUIDANCE, "approval review"),
+        Harness::ClaudeCode => (MESSAGING_GUIDANCE.to_string(), "auto mode"),
+        Harness::Codex => (
+            format!("{MESSAGING_GUIDANCE}\n\n{CODEX_GUIDANCE}"),
+            "approval review",
+        ),
     };
     let agent_line = if agent_name.is_empty() {
         String::new()

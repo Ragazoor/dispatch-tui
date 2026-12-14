@@ -12,6 +12,7 @@ mod hooks;
 mod keybindings;
 mod learnings;
 mod managed_feeds;
+mod message;
 mod orchestration;
 mod orchestrator_memory;
 mod people;
