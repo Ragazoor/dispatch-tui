@@ -615,18 +615,24 @@ check_required_checks() {
     repo="${pair%% *}"
     base="${pair#* }"
     base=$(jq -rn --arg b "$base" '$b | @uri')
-    { gh api "repos/$repo/branches/$base" >"$dir/$k" 2>/dev/null || rm -f "$dir/$k"; } &
+    {
+      if gh api "repos/$repo/branches/$base" >"$dir/$k" 2>"$dir/$k.err"; then
+        echo 0 >"$dir/$k.rc"
+      else
+        echo "$?" >"$dir/$k.rc"
+      fi
+    } &
     if (((k + 1) % CLASSIC_PARALLEL == 0)); then wait; fi
   done
   wait
 
   for ((k = 0; k < ${#pairs[@]}; k++)); do
     pair="${pairs[k]}"
-    if [[ -f "$dir/$k" ]] &&
+    if [[ "$(cat "$dir/$k.rc")" == 0 ]] &&
       raw=$(jq -c '.protection.required_status_checks.contexts // []' "$dir/$k"); then
       classic=$(jq -nc --argjson c "$classic" --arg k "$pair" --argjson v "$raw" '$c + {($k): $v}')
     else
-      echo "fetch-reviews: cannot read the required checks of $pair (branch protection); its passing PRs get no ci label" >&2
+      echo "fetch-reviews: cannot read the required checks of $pair (branch protection); its passing PRs get no ci label: $(cat "$dir/$k.err")" >&2
     fi
   done
   rm -rf "$dir"

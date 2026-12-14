@@ -718,6 +718,9 @@ for case in branch_fail contexts_paged rules_paged no_base; do
     fail "$case: requirements that cannot be read in full must leave PR1 with no ci label"
   grep -q "required checks" "$WORKDIR/req.err" ||
     fail "$case: an unreadable requirement must write a stderr line"
+  if grep -q "No such file" "$WORKDIR/req.err"; then
+    fail "$case: stderr must carry the reason, not a missing-file error: $(cat "$WORKDIR/req.err")"
+  fi
 done
 # A failed classic read costs the succeeded PRs their label, not the others.
 : >"$WORKDIR/gh-branches.log"
