@@ -391,7 +391,8 @@ rule NameTheDesignStep {
 -- == The CVE runbook ==
 
 rule RenderCveRunbook {
-    -- What the agent is owed: AgentPrompt (CveRemediationSkipsTheDesignStep).
+    -- What the agent is owed: AgentPrompt (CveRemediationSkipsTheDesignStep,
+    -- ARequiredCheckThatNeverReportedIsMissingNotPassed).
 
     when: dispatch/AgentLaunched(task, mode)
 
@@ -468,7 +469,8 @@ rule RenderDependencyBumpRunbook {
     -- OnlyStepsWhoseInputsTheTaskAlreadyCarriesMoveToTheHarness,
     -- TheRunbookStatesThePolicyNotItsMechanics, TheAppsVerdictGatesTheMerge,
     -- EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots,
-    -- TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData, AnUnreadableBotsConfRefusesTheLaunch).
+    -- TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData, AnUnreadableBotsConfRefusesTheLaunch,
+    -- ARequiredCheckThatNeverReportedIsMissingNotPassed).
 
     when: BumpClassified(task, bump)
 
@@ -484,7 +486,8 @@ rule RenderDependencyBumpRunbook {
         -- above. Its shared steps are: identify the PR and record its url,
         -- judge whether the PR changes only dependency manifests and
         -- lockfiles (see TheRunbookStatesThePolicyNotItsMechanics above), and
-        -- check CI. Its shared terminals are approve + squash auto-merge, and
+        -- check CI (ARequiredCheckThatNeverReportedIsMissingNotPassed). Its
+        -- shared terminals are approve + squash auto-merge, and
         -- ask the user (one direct question, plus sub_status = needs_input).
         -- When `--auto` is refused because the PR is already mergeable, the
         -- merge terminal merges it directly with the same squash merge and
@@ -509,7 +512,8 @@ rule RenderPrReviewRunbook {
     -- APrReviewRunbookStatesThePrItWasHanded, APrReviewMayMergeABotPr,
     -- AnOperatorAnswerMayComeThroughTheOrchestrator,
     -- EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots,
-    -- TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData, AnUnreadableBotsConfRefusesTheLaunch).
+    -- TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData, AnUnreadableBotsConfRefusesTheLaunch,
+    -- ARequiredCheckThatNeverReportedIsMissingNotPassed).
 
     when: dispatch/AgentLaunched(task, mode)
 
@@ -546,7 +550,8 @@ rule RenderReleasePrRunbook {
     -- What the agent is owed: AgentPrompt (AReleasePrMergesOnlyOnGreenCi,
     -- EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots, ABreakingReleaseIsNeverMerged,
     -- TheReleaseRunbookTreatsPrTextAsUntrustedData,
-    -- TheReleaseAgentNeverAuthorsThePr, AnUnreadableBotsConfRefusesTheLaunch).
+    -- TheReleaseAgentNeverAuthorsThePr, AnUnreadableBotsConfRefusesTheLaunch,
+    -- ARequiredCheckThatNeverReportedIsMissingNotPassed).
 
     when: dispatch/AgentLaunched(task, mode)
 
@@ -1165,7 +1170,9 @@ surface AgentPrompt {
         -- agent reviews and merges that PR instead of writing a fix: confirm
         -- the PR lands on a version in the advisory's fixed set, that a
         -- dependency bot opened it and it changes only dependency files, that
-        -- CI passes and that Kognic's GitHub App approved it; then approve it
+        -- CI passes with no required check missing
+        -- (ARequiredCheckThatNeverReportedIsMissingNotPassed) and that Kognic's
+        -- GitHub App approved it; then approve it
         -- and merge it with `gh pr merge --squash --auto --match-head-commit`
         -- pinned to the head commit it reviewed, so a push landing after the
         -- review cannot ride the approval into main; and wrap up on the path
@@ -1590,7 +1597,9 @@ surface AgentPrompt {
         -- is one of the bots this host configured to open dependency bumps
         -- or releases (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots); the review
         -- left no findings to fix; it is not a major version bump or a major
-        -- or breaking release; and `gh pr checks` shows every check passed.
+        -- or breaking release; and `gh pr checks` shows every check passed
+        -- with no required check missing
+        -- (ARequiredCheckThatNeverReportedIsMissingNotPassed).
         -- Approval with `gh pr review --approve`, then `gh pr merge --squash`. Otherwise it waits for the user, as
         -- before. A human's PR is never merged by its reviewer.
         --
@@ -1636,12 +1645,15 @@ surface AgentPrompt {
         --   2. Check the PR's CI.
         --
         --   - CI is green — the state the feed's "ci:pass" label names (the
-        --     head commit's check rollup succeeded): approve the PR and merge
+        --     head commit's check rollup succeeded), and no check the base
+        --     branch requires is missing
+        --     (ARequiredCheckThatNeverReportedIsMissingNotPassed): approve the PR and merge
         --     it. The approval may cite the changelog summary. The task is
         --     then auto-cleaned when its PR merges, like every feed-created
         --     review task.
-        --   - CI failed, is still pending, or has no checks at all (the three
-        --     states the feed renders as "ci:fail", "ci:pending" and no label):
+        --   - CI failed, is still pending, has no checks at all (the three
+        --     states the feed renders as "ci:fail", "ci:pending" and no label),
+        --     or a required check is missing:
         --     do NOT approve and do NOT merge. Stop and report to the user:
         --     the CI state, the failing or pending checks where there are any,
         --     and the changelog summary. Set sub_status = needs_input so the
@@ -1714,6 +1726,41 @@ surface AgentPrompt {
         -- buys a check whose list the prompt itself shows, so the tag's auto
         -- mode rule can hold the merge to that same list (dispatch.allium:
         -- TheTagFileAllowsApprovingAndMergingItsOwnBotPr).
+
+    @guarantee ARequiredCheckThatNeverReportedIsMissingNotPassed
+        -- The dependency, release, PR review and CVE fix-PR runbooks gate a
+        -- merge on CI, and `gh pr checks` lists only the checks that
+        -- reported. A check the base branch requires but that never ran (a
+        -- workflow whose `pull_request` `paths:` filter the PR misses) is
+        -- not in that list, so "every listed check passed" is not green. Each
+        -- of these runbooks therefore also reads, in its CI step, the checks
+        -- the base branch requires:
+        --   - the base branch: `gh pr view <PR> --json baseRefName,mergeStateStatus`;
+        --   - every `required_status_checks` rule that applies to it:
+        --     `gh api repos/<owner>/<repo>/rules/branches/<base>`, which any
+        --     reader of the repo may call;
+        --   - classic branch protection: the `protection` object of
+        --     `gh api repos/<owner>/<repo>/branches/<base>`, which a
+        --     non-admin token reads, where the `.../protection` endpoint
+        --     needs admin.
+        -- Owner and repo come from the PR URL; `gh api` takes no PR URL.
+        -- A required check (matched by name) that `gh pr checks` does not
+        -- list is MISSING, not passed. A read that fails leaves the required
+        -- set unknown, and is treated as a missing check, never as "nothing
+        -- is required". A missing check takes the runbook's own non-green
+        -- terminal and is named there: ASK THE USER (dependency), STOP AND
+        -- REPORT (release), wait for the user's instructions (PR review),
+        -- tell the user and stop (CVE fix-PR).
+        --
+        -- `mergeStateStatus` BLOCKED is supporting evidence only. At the CI
+        -- step the agent has not approved yet, so a branch that requires a
+        -- review reads BLOCKED on a healthy PR too; the gate is the set
+        -- difference, not the merge state.
+        --
+        -- The text is one shared fragment (prompts/required-checks.md), so
+        -- the four runbooks cannot drift apart. The tag settings files' merge
+        -- policies (dispatch.allium: TheTagFileAllowsApprovingAndMergingItsOwnBotPr)
+        -- say the same: every check passed and no required check is missing.
 
     @guarantee AnUnreadableBotsConfRefusesTheLaunch
         -- The dispatching host reads `<data_dir>/scripts/bots.conf` when it

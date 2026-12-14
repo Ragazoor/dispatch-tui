@@ -1225,3 +1225,109 @@ fn a_covered_review_task_prompt_names_its_orchestrator() {
         );
     }
 }
+
+/// `ARequiredCheckThatNeverReportedIsMissingNotPassed`: every runbook that
+/// gates a merge on CI reads the checks the base branch requires, because
+/// `gh pr checks` lists only the checks that reported.
+#[test]
+fn every_ci_gated_runbook_reads_the_required_checks() {
+    let bots = bots();
+    let release = PromptContext {
+        tag: Some(TaskTag::ReleasePlease),
+        pr_url: Some("https://github.com/o/r/pull/77"),
+        bot_logins: &bots,
+        ..PromptContext::default()
+    };
+    let mut runbooks = vec![
+        ("pr review", pr_review_prompt_with(&bots)),
+        (
+            "release",
+            build_prompt(
+                TaskId(42),
+                "chore(master): release 1.2.3",
+                "",
+                None,
+                None,
+                &release,
+            ),
+        ),
+        ("cve fix pr", cve_runbook(true)),
+    ];
+    for title in [
+        "Bump foo from 1.0.0 to 1.0.1",
+        "Bump foo from 1.0.0 to 1.1.0",
+        "fix(deps): update dependency foo to v9",
+        "fix(deps): update python (non-major)",
+        "chore: something else",
+    ] {
+        runbooks.push((title, dependabot_prompt(title)));
+    }
+    for (name, text) in runbooks {
+        for needle in [
+            "gh pr checks",
+            "--json baseRefName,mergeStateStatus",
+            "gh api repos/<owner>/<repo>/rules/branches/<base>",
+            "required_status_checks",
+            "gh api repos/<owner>/<repo>/branches/<base>",
+            "missing, not passed",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{name}: the CI step must read the required checks ({needle:?}), got: {text}"
+            );
+        }
+        assert!(
+            !text.contains("{{REQUIRED_CHECKS}}") && !text.contains("{required_checks}"),
+            "{name}: the fragment must be rendered, got: {text}"
+        );
+    }
+}
+
+/// A missing required check takes each runbook's own non-green terminal.
+#[test]
+fn a_missing_required_check_takes_each_runbooks_non_green_terminal() {
+    let bots = bots();
+    let dependabot = dependabot_prompt("Bump foo from 1.0.0 to 1.0.1");
+    assert!(
+        dependabot.contains("a missing required check goes to ASK THE USER, naming it"),
+        "got: {dependabot}"
+    );
+    let review = pr_review_prompt_with(&bots);
+    assert!(
+        review.contains("every check passed and no required check is missing"),
+        "got: {review}"
+    );
+    let release_ctx = PromptContext {
+        tag: Some(TaskTag::ReleasePlease),
+        pr_url: Some("https://github.com/o/r/pull/77"),
+        bot_logins: &bots,
+        ..PromptContext::default()
+    };
+    let release = build_prompt(
+        TaskId(42),
+        "chore(master): release 1.2.3",
+        "",
+        None,
+        None,
+        &release_ctx,
+    );
+    let stop = release.find("STOP AND REPORT:").expect("stop terminal");
+    assert!(
+        release[stop..].contains("a missing required check"),
+        "the stop terminal must list a missing required check as a reason, got: {release}"
+    );
+    let breaking = release.find("breaking").expect("breaking named");
+    let required = release
+        .find("/rules/branches/")
+        .expect("required checks read");
+    let merge = release.find("gh pr merge").expect("merge named");
+    assert!(
+        breaking < required && required < merge,
+        "the required-checks read sits in the CI step, got: {release}"
+    );
+    let cve = cve_runbook(true);
+    assert!(
+        cve.contains("no required check may be missing"),
+        "got: {cve}"
+    );
+}

@@ -948,12 +948,17 @@ fn pr_review_addendum(review_command: &str, pr_url: Option<&str>, bots: &BotLogi
             "{bots}",
             &bot_list(bots_named, "no bot is configured in bots.conf"),
         )
+        .replace("{required_checks}", REQUIRED_CHECKS.trim_end())
         .replace("{relayed_answer}", RELAYED_ANSWER.trim_end())
 }
 
 /// The review runbooks' one line on an operator answer the epic's
 /// orchestrator relays (`AnOperatorAnswerMayComeThroughTheOrchestrator`).
 const RELAYED_ANSWER: &str = include_str!("prompts/relayed-answer.md");
+
+/// The CI-gated runbooks' one read of the checks the base branch requires
+/// (`ARequiredCheckThatNeverReportedIsMissingNotPassed`).
+const REQUIRED_CHECKS: &str = include_str!("prompts/required-checks.md");
 
 /// What a `pr_review` task runs when the host has no `review_command`
 /// setting (`config.default_review_command` in `docs/specs/settings.allium`).
@@ -986,14 +991,16 @@ pub fn effective_review_command(saved: Option<String>) -> String {
 /// apply.
 fn cve_runbook(fix_pr_linked: bool) -> String {
     let steps = if fix_pr_linked {
-        include_str!("prompts/cve/fix-pr.md")
+        render_template(
+            include_str!("prompts/cve/fix-pr.md"),
+            &[("REQUIRED_CHECKS", REQUIRED_CHECKS.trim_end())],
+        )
     } else {
         include_str!("prompts/cve/patch.md")
+            .trim_end_matches('\n')
+            .to_string()
     };
-    render_template(
-        include_str!("prompts/cve.md"),
-        &[("STEPS", steps.trim_end_matches('\n'))],
-    )
+    render_template(include_str!("prompts/cve.md"), &[("STEPS", &steps)])
 }
 
 /// Whether this prompt takes the CVE branch: the task hangs under the managed
@@ -1066,6 +1073,7 @@ fn dependabot_review_addendum(
             ("BOTS", &bots_named),
             ("DECISION", decision.trim_end()),
             ("MERGE", &merge),
+            ("REQUIRED_CHECKS", REQUIRED_CHECKS.trim_end()),
             ("RELAYED_ANSWER", RELAYED_ANSWER.trim_end()),
         ],
     )
@@ -1087,6 +1095,7 @@ fn release_please_addendum(task_id: TaskId, pr_url: Option<&str>, bots: &BotLogi
             ("TASK_ID", &task_id_str),
             ("PR", &pr),
             ("BOTS", &bots_named),
+            ("REQUIRED_CHECKS", REQUIRED_CHECKS.trim_end()),
             ("RELAYED_ANSWER", RELAYED_ANSWER.trim_end()),
         ],
     )
