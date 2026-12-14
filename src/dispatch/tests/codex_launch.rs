@@ -32,7 +32,7 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
 
     assert!(launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex "), "got: {launch}");
     assert!(
-        launch.contains(" codex -m gpt-6.3-astra --approve-for-me -c sandbox_workspace_write.network_access=true -c "),
+        launch.contains(" codex -m gpt-6.3-astra --no-daemon --approve-for-me -c sandbox_workspace_write.network_access=true -c "),
         "got: {launch}"
     );
     let trust = crate::process::shell_quote(&format!(
@@ -143,7 +143,9 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with("codex resume 0199aaaa-bbbb -m gpt-6.3-astra --approve-for-me "),
+        launch.starts_with(
+            "codex resume 0199aaaa-bbbb -m gpt-6.3-astra --no-daemon --approve-for-me "
+        ),
         "got: {launch}"
     );
     assert!(!launch.contains("--continue"), "got: {launch}");

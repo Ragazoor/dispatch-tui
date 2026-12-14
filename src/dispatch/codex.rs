@@ -38,6 +38,9 @@ pub(super) fn codex_flags(
     runner: &dyn ProcessRunner,
 ) -> Vec<String> {
     let mut flags = vec!["-m".to_string(), model.as_str().to_string()];
+    // Per-task -c overrides require embedded mode. Select it explicitly
+    // so Codex does not report a fallback from the shared server.
+    flags.push("--no-daemon".to_owned());
     flags.extend(APPROVAL_LEVEL.iter().map(|f| f.to_string()));
     flags.push("-c".to_string());
     flags.push(format!(

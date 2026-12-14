@@ -1787,6 +1787,9 @@ surface AgentLaunchCommand {
         -- tools as its own task, as a Claude agent does. Best-effort the same
         -- way: with no dispatch entry to read, the launch goes ahead without
         -- the two mcp_servers overrides, and the failure is warn-logged.
+        -- Launch and resume explicitly select embedded mode with
+        -- `--no-daemon`. The per-task -c settings require that mode, so
+        -- Codex need not warn about falling back from the shared server.
         -- Codex splits a -c key on every '.', so no -c key ever holds a path
         -- or a url: those go in the TOML value, quoted as TOML strings.
         --
