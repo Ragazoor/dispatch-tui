@@ -503,9 +503,11 @@ contract FetchReviews {
         -- ci_label_text(label) in its labels when its head commit's check
         -- rollup has one of the CiLabel states, and no ci label at all when
         -- it has no checks, an upstream status outside CiLabel, or the
-        -- status fetch failed. ci_label_text is "ci:pass", "ci:fail" or
-        -- "ci:pending"; a card colours exactly these (board-visuals.allium:
-        -- "Card label badges").
+        -- status fetch failed. A pass is first held to the base branch's
+        -- required checks (ARequiredCheckThatNeverReportedIsPendingNotPassed),
+        -- which can turn it into "ci:pending" or no label. ci_label_text is
+        -- "ci:pass", "ci:fail" or "ci:pending"; a card colours exactly these
+        -- (board-visuals.allium: "Card label badges").
 
     @invariant ARequiredCheckThatNeverReportedIsPendingNotPassed
         -- A succeeded rollup earns "ci:pass" only when every check the base

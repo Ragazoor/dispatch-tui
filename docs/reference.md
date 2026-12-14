@@ -559,7 +559,8 @@ is enforced in dispatch, not in the script, precisely so it holds for a
 base branch requires that never reported (a path filter the PR misses) makes it
 `[ci:pending]`, not `[ci:pass]`, as GitHub shows it. This one
 *does* come from the script (`fetch-reviews.sh` resolves it in a batched
-`gh api graphql` call after dedup), so a `scripts/local/` copy predating the
+`gh api graphql` call after dedup, plus one branch-protection read per repo
+and base branch of the passing PRs), so a `scripts/local/` copy predating the
 feature keeps working but shows no CI labels until you re-copy the template.
 
 Managed epics are identified by **role**, not title: rename `My Reviews` to

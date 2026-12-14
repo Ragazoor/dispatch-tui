@@ -83,8 +83,9 @@
 #   distinct from all three and must not be collapsed into "pass". `gh search
 #   prs --json` exposes no check field at all, so this is a separate request —
 #   ONE batched `gh api graphql` per poll over every deduped PR, not one call
-#   per PR. A failed fetch degrades to no ci label, never a wrong one, and
-#   never fails the emission.
+#   per PR. A passing PR then needs its base branch's classic protection, one
+#   REST read per distinct (repo, base) among the passing PRs. A failed fetch
+#   degrades to no ci label, never a wrong one, and never fails the emission.
 #
 #   That SAME batched request also resolves where your own review of each PR
 #   stands, and appends one more signal:
@@ -156,6 +157,9 @@ RELEASE_BOT_AUTHORS=()
 # 50 leaves headroom and keeps the argument list well inside any command-line
 # limit. Raising it reduces calls per poll, never correctness.
 CI_BATCH=50
+
+# Branch-protection reads in flight at once (check_required_checks).
+CLASSIC_PARALLEL=8
 
 # Per-repo cap on the bot-author pass. Applied to each (repo x author) call
 # individually — see search_bot_prs for why it is not one capped multi-repo
@@ -594,23 +598,37 @@ check_required_checks() {
   mapfile -t unreadable < <(printf '%s' "$acc" | jq -r '
     [.[] | .req // empty | select(.rules == null or .reported == null)
      | "\(.repo) \(.base)"] | unique[]')
-  for pair in "${unreadable[@]}"; do
+  for pair in ${unreadable[@]+"${unreadable[@]}"}; do
     echo "fetch-reviews: cannot read the required checks of $pair in full; its passing PRs get no ci label" >&2
   done
 
   mapfile -t pairs < <(printf '%s' "$acc" | jq -r '
     [.[] | .req // empty | select(.rules != null and .reported != null)
      | "\(.repo) \(.base)"] | unique[]')
-  for pair in "${pairs[@]}"; do
+
+  # One gh call takes seconds and a poll can need dozens, so they run
+  # CLASSIC_PARALLEL at a time to keep the cycle inside the feed timeout.
+  local dir k
+  dir=$(mktemp -d)
+  for ((k = 0; k < ${#pairs[@]}; k++)); do
+    pair="${pairs[k]}"
     repo="${pair%% *}"
     base="${pair#* }"
-    if raw=$(gh api "repos/$repo/branches/$base") &&
-      raw=$(printf '%s' "$raw" | jq -c '.protection.required_status_checks.contexts // []'); then
+    { gh api "repos/$repo/branches/$base" >"$dir/$k" 2>/dev/null || rm -f "$dir/$k"; } &
+    if (((k + 1) % CLASSIC_PARALLEL == 0)); then wait; fi
+  done
+  wait
+
+  for ((k = 0; k < ${#pairs[@]}; k++)); do
+    pair="${pairs[k]}"
+    if [[ -f "$dir/$k" ]] &&
+      raw=$(jq -c '.protection.required_status_checks.contexts // []' "$dir/$k"); then
       classic=$(jq -nc --argjson c "$classic" --arg k "$pair" --argjson v "$raw" '$c + {($k): $v}')
     else
       echo "fetch-reviews: cannot read the required checks of $pair (branch protection); its passing PRs get no ci label" >&2
     fi
   done
+  rm -rf "$dir"
 
   printf '%s' "$acc" | jq -c --argjson classic "$classic" '
     map_values(
