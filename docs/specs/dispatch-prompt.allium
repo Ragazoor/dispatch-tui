@@ -1644,8 +1644,8 @@ surface AgentPrompt {
         --      consulted.
         --   2. Check the PR's CI.
         --
-        --   - CI is green — the state the feed's "ci:pass" label names (the
-        --     head commit's check rollup succeeded), and no check the base
+        --   - CI is green — the state the feed's "ci:pass" label names: the
+        --     head commit's check rollup succeeded, and no check the base
         --     branch requires is missing
         --     (ARequiredCheckThatNeverReportedIsMissingNotPassed): approve the PR and merge
         --     it. The approval may cite the changelog summary. The task is

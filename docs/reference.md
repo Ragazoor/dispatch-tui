@@ -555,7 +555,9 @@ is enforced in dispatch, not in the script, precisely so it holds for a
 `scripts/local/` copy you edited months ago.
 
 **CI status shows as a card label** — `[ci:pass]` green, `[ci:fail]` red,
-`[ci:pending]` yellow, and no label at all when the PR has no checks. This one
+`[ci:pending]` yellow, and no label at all when the PR has no checks. A check the
+base branch requires that never reported (a path filter the PR misses) makes it
+`[ci:pending]`, not `[ci:pass]`, as GitHub shows it. This one
 *does* come from the script (`fetch-reviews.sh` resolves it in a batched
 `gh api graphql` call after dedup), so a `scripts/local/` copy predating the
 feature keeps working but shows no CI labels until you re-copy the template.

@@ -399,6 +399,14 @@ contract FetchSecurity {
 -- "unknown", costs a card row of attention to say nothing, and the one outcome
 -- that must never be guessed is a green badge on a red PR.
 --
+-- A SUCCEEDED ROLLUP IS NOT YET A PASS. The rollup lists only the checks that
+-- reported, so a check the base branch requires but whose workflow never ran
+-- (a path filter the PR misses) is simply absent, and GitHub shows the PR as
+-- BLOCKED under a green rollup. The batched query therefore also reads the
+-- base branch's rules and the reported check names. Classic branch
+-- protection is invisible to GraphQL for a non-admin, so it is one REST read
+-- per distinct (repo, base branch) among the succeeded PRs, not per PR.
+--
 -- The resolution deliberately does not fetch the PR's pending-reviewer list:
 -- "a review is requested from me" is already direct_request and team_request
 -- (feeds.allium: "WHY THE RESCUE IS THE REQUEST SIGNALS AND NOT A FETCHED
@@ -498,6 +506,24 @@ contract FetchReviews {
         -- status fetch failed. ci_label_text is "ci:pass", "ci:fail" or
         -- "ci:pending"; a card colours exactly these (board-visuals.allium:
         -- "Card label badges").
+
+    @invariant ARequiredCheckThatNeverReportedIsPendingNotPassed
+        -- A succeeded rollup earns "ci:pass" only when every check the base
+        -- branch requires is among the checks that reported on the head
+        -- commit, matched by name (a check run's name or a status's
+        -- context). The required checks are the union of the base branch's
+        -- required-status-check rules and its classic branch protection's
+        -- required contexts; an empty union requires nothing.
+        --   - A required check that did not report: "ci:pending", the state
+        --     GitHub shows such a check in ("Expected").
+        --   - The required checks or the reported ones cannot be read in
+        --     full (a failed read, a missing base branch, a list longer
+        --     than one page): no ci label, with a stderr line.
+        -- A failed, pending or absent rollup keeps the label the rollup
+        -- gives; only a pass is checked against the requirements. The
+        -- runbooks read the same requirements live
+        -- (dispatch-prompt.allium:
+        -- ARequiredCheckThatNeverReportedIsMissingNotPassed).
 
     @invariant ReviewItemShape
         -- external_id "review:<owner>/<repo>#<n>"; title "#<n> <title>";

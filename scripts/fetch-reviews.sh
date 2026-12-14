@@ -73,9 +73,12 @@
 #   "[bot]" (Renovate/Dependabot), "author-me" when the author is the gh user.
 #
 #   A FINAL pass, after dedup, attaches each PR's CI status as a label:
-#     - "ci:pass"    the head commit's check rollup succeeded
+#     - "ci:pass"    the head commit's check rollup succeeded and every check
+#                    the base branch requires reported
 #     - "ci:fail"    the rollup failed or errored
-#     - "ci:pending" the rollup is running, or expected but not started
+#     - "ci:pending" the rollup is running, or expected but not started — which
+#                    includes a required check that never reported (a path
+#                    filter the PR misses), as GitHub shows it
 #   A PR with NO checks gets NO ci label: absence means "nothing ran", which is
 #   distinct from all three and must not be collapsed into "pass". `gh search
 #   prs --json` exposes no check field at all, so this is a separate request —
@@ -475,7 +478,13 @@ search_bot_prs() {
 # The CI half of the selection, shared by both queries below so a change to how
 # the rollup is read happens in ONE place. The queries differ only in whether
 # they also ask for the review state.
-PR_CI_FIELDS='id commits(last:1){nodes{commit{statusCheckRollup{state}}}}'
+#
+# A succeeded rollup is not yet a pass: it lists only the checks that
+# reported, so a check the base branch requires whose workflow never ran is
+# absent from it. The base branch's rules and the reported check names come
+# along for check_required_checks. One page each; a longer list cannot be
+# compared in full and gets no label.
+PR_CI_FIELDS='id baseRefName repository{nameWithOwner} baseRef{rules(first:100){pageInfo{hasNextPage} nodes{parameters{... on RequiredStatusChecksParameters{requiredStatusChecks{context}}}}}} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage} nodes{... on CheckRun{name} ... on StatusContext{context}}}}}}}'
 
 PR_STATE_QUERY="query(\$ids:[ID!]!,\$login:String!){nodes(ids:\$ids){... on PullRequest{${PR_CI_FIELDS}reviews(last:1,author:\$login,states:[APPROVED,CHANGES_REQUESTED]){nodes{state}}}}}"
 
@@ -539,9 +548,29 @@ fetch_pr_state() {
               signals: (
                 if (.reviews.nodes[0].state // "") == "APPROVED"
                 then ["approved"] else [] end
+              ),
+              # What check_required_checks compares a pass against; null
+              # where a list cannot be read in full.
+              req: (
+                (.commits.nodes[0].commit.statusCheckRollup.contexts) as $ctx
+                | {
+                    repo: .repository.nameWithOwner,
+                    base: .baseRefName,
+                    rules: (
+                      if .baseRef == null or .baseRef.rules.pageInfo.hasNextPage
+                      then null
+                      else [.baseRef.rules.nodes[] | (.parameters.requiredStatusChecks? // [])[].context]
+                      end
+                    ),
+                    reported: (
+                      if $ctx == null or $ctx.pageInfo.hasNextPage then null
+                      else [$ctx.nodes[] | .name // .context] end
+                    )
+                  }
               )
             }
           }
+        | if .value.ci != "ci:pass" then del(.value.req) else . end
         # Keep the map SPARSE. A node that resolved to neither a ci label nor a
         # signal is indistinguishable to the consumer from one that is absent,
         # and acc is re-serialised and re-parsed once per batch.
@@ -550,7 +579,51 @@ fetch_pr_state() {
     ')
   done
 
-  printf '%s' "$acc"
+  check_required_checks "$acc"
+}
+
+# Downgrade each "ci:pass" in the state map on $1 whose base branch requires
+# a check that did not report: to "ci:pending" when the requirement is known
+# to be unmet, to no label when it cannot be read in full. Classic branch
+# protection is invisible to GraphQL for a non-admin, so it is one REST read
+# per distinct (repo, base) among the passing PRs. Strips the transient req.
+check_required_checks() {
+  local acc="$1" classic='{}' pair repo base raw
+  local -a pairs=() unreadable=()
+
+  mapfile -t unreadable < <(printf '%s' "$acc" | jq -r '
+    [.[] | .req // empty | select(.rules == null or .reported == null)
+     | "\(.repo) \(.base)"] | unique[]')
+  for pair in "${unreadable[@]}"; do
+    echo "fetch-reviews: cannot read the required checks of $pair in full; its passing PRs get no ci label" >&2
+  done
+
+  mapfile -t pairs < <(printf '%s' "$acc" | jq -r '
+    [.[] | .req // empty | select(.rules != null and .reported != null)
+     | "\(.repo) \(.base)"] | unique[]')
+  for pair in "${pairs[@]}"; do
+    repo="${pair%% *}"
+    base="${pair#* }"
+    if raw=$(gh api "repos/$repo/branches/$base") &&
+      raw=$(printf '%s' "$raw" | jq -c '.protection.required_status_checks.contexts // []'); then
+      classic=$(jq -nc --argjson c "$classic" --arg k "$pair" --argjson v "$raw" '$c + {($k): $v}')
+    else
+      echo "fetch-reviews: cannot read the required checks of $pair (branch protection); its passing PRs get no ci label" >&2
+    fi
+  done
+
+  printf '%s' "$acc" | jq -c --argjson classic "$classic" '
+    map_values(
+      if .req then
+        .req as $r
+        | $classic["\($r.repo) \($r.base)"] as $c
+        | if $r.rules == null or $r.reported == null or $c == null then .ci = null
+          elif ((($r.rules + $c) | unique) - $r.reported | length) > 0 then .ci = "ci:pending"
+          else . end
+        | del(.req)
+      else . end
+    )
+    | with_entries(select(.value.ci != null or (.value.signals | length) > 0))'
 }
 
 # Run every search, then dedup by URL MERGING the signal arrays (a PR matched

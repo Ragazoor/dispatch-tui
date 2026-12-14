@@ -87,16 +87,38 @@ if [[ "$args" == *"api graphql"* ]]; then
     [PR_2]=APPROVED
     [PR_5]=CHANGES_REQUESTED
   )
+  # The base branch and what its required-status-check rules name, per node
+  # id (ARequiredCheckThatNeverReportedIsPendingNotPassed). PR_4 has TWO such
+  # rules, so the union is tested; PR_2 FAILS with a required check missing,
+  # to prove only a pass is checked against the requirements.
+  declare -A BASE=([PR_1]=main [PR_2]=hotfix [PR_4]=release)
+  declare -A RULES=([PR_1]='[["build"]]' [PR_2]='[["gha-scala/build"]]' [PR_4]='[["build"],["gha-scala/build"]]')
+  # The checks that reported: check runs by name, plus PR_1's "lint" as a
+  # commit status, which reports a context instead of a name.
+  declare -A REPORTED=([PR_1]='[{"name":"build"},{"context":"lint"}]')
+  default_reported='[{"name":"build"}]'
   nodes=""
   for tok in $args; do
     [[ "$tok" == ids\[\]=* ]] || continue
     id="${tok#ids[]=}"
     st="${STATE[$id]:-}"
     if [[ -n "$st" ]]; then
-      rollup="{\"state\":\"$st\"}"
+      contexts_more=false
+      [[ "${STUB_REQ_CASE:-}" == contexts_paged && "$id" == PR_1 ]] && contexts_more=true
+      rollup="$(jq -nc --arg st "$st" --argjson reported "${REPORTED[$id]:-$default_reported}" --argjson more "$contexts_more" '
+        {state: $st, contexts: {pageInfo: {hasNextPage: $more}, nodes: $reported}}')"
     else
       rollup="null"
     fi
+    rules_more=false
+    [[ "${STUB_REQ_CASE:-}" == rules_paged && "$id" == PR_1 ]] && rules_more=true
+    base_ref="$(jq -nc --argjson rules "${RULES[$id]:-[]}" --argjson more "$rules_more" '
+      {rules: {pageInfo: {hasNextPage: $more}, nodes: (
+        [{type: "PULL_REQUEST", parameters: {}}]
+        + [$rules[] | {type: "REQUIRED_STATUS_CHECKS",
+                       parameters: {requiredStatusChecks: [.[] | {context: .}]}}]
+        + [{type: "DELETION", parameters: null}])}}')"
+    [[ "${STUB_REQ_CASE:-}" == no_base && "$id" == PR_1 ]] && base_ref=null
     # The review state is returned ONLY when the script sent a login — which
     # it does only when `gh api user` succeeded. That is what lets the
     # STUB_NO_USER case assert the resolution is skipped rather than guessed.
@@ -107,8 +129,11 @@ if [[ "$args" == *"api graphql"* ]]; then
     else
       reviews="-"
     fi
-    node="$(jq -nc --arg id "$id" --argjson rollup "$rollup" --arg reviews "$reviews" '
-      {id: $id, commits: {nodes: [{commit: {statusCheckRollup: $rollup}}]}}
+    node="$(jq -nc --arg id "$id" --argjson rollup "$rollup" --arg reviews "$reviews" \
+      --arg base "${BASE[$id]:-main}" --argjson base_ref "$base_ref" '
+      {id: $id, baseRefName: $base, baseRef: $base_ref,
+       repository: {nameWithOwner: (if $id == "PR_7" then "otherorg/repo" else "testorg/repo" end)},
+       commits: {nodes: [{commit: {statusCheckRollup: $rollup}}]}}
       + (if $reviews == "-" then {}
          elif $reviews == "" then {reviews: {nodes: []}}
          else {reviews: {nodes: [{state: $reviews}]}} end)
@@ -125,6 +150,26 @@ if [[ "$args" == *"api user"* ]]; then
     exit 1
   fi
   printf '%s\n' "ragge"
+  exit 0
+fi
+
+# Classic branch protection of a base branch, read once per distinct
+# (repo, base) among the succeeded PRs. testorg/repo's main requires "lint",
+# which PR_1 reports; STUB_REQ_CASE=classic_extra adds "deploy", which nobody
+# reports.
+if [[ "$args" == "api repos/"*"/branches/"* ]]; then
+  printf '%s\n' "$args" >>"$(dirname "$0")/gh-branches.log"
+  if [[ "${STUB_REQ_CASE:-}" == branch_fail ]]; then
+    echo "stub: HTTP 502" >&2
+    exit 1
+  fi
+  contexts='[]'
+  if [[ "$args" == "api repos/testorg/repo/branches/main"* ]]; then
+    contexts='["lint"]'
+    [[ "${STUB_REQ_CASE:-}" == classic_extra ]] && contexts='["lint","deploy"]'
+  fi
+  jq -nc --argjson c "$contexts" '{name: "b", protected: true,
+    protection: {enabled: true, required_status_checks: {enforcement_level: "everyone", contexts: $c}}}'
   exit 0
 fi
 
@@ -529,6 +574,25 @@ assert "PR5 (ERROR) carries ci:fail" \
 assert "PR7 (EXPECTED) carries ci:pending" \
   'map(select(.url | endswith("/pull/7"))) | .[0].labels | index("ci:pending")'
 
+# A succeeded rollup with a required check that never reported is pending,
+# not passed (ARequiredCheckThatNeverReportedIsPendingNotPassed). PR4's base
+# has two required-status-check rules; "gha-scala/build" never reported.
+assert "PR4 (SUCCESS, required check missing) carries ci:pending" \
+  'map(select(.url | endswith("/pull/4"))) | .[0].labels | index("ci:pending")'
+assert "PR4 does not carry ci:pass" \
+  'map(select(.url | endswith("/pull/4"))) | .[0].labels | index("ci:pass") == null'
+# PR2 also misses a required check, but its rollup failed: the label stays fail.
+assert "PR2 (FAILURE, required check missing) keeps ci:fail" \
+  'map(select(.url | endswith("/pull/2"))) | .[0].labels | index("ci:fail")'
+
+# Classic protection is read once per distinct (repo, base) among the
+# succeeded PRs (PR1 on main, PR4 on release), not per PR and not for PR2's
+# failed one.
+sort "$WORKDIR/gh-branches.log" | cut -d' ' -f2 >"$WORKDIR/branches.sorted"
+printf '%s\n' repos/testorg/repo/branches/main repos/testorg/repo/branches/release |
+  diff - "$WORKDIR/branches.sorted" >/dev/null ||
+  fail "expected one classic-protection read per succeeded (repo, base), got: $(cat "$WORKDIR/branches.sorted")"
+
 # A PR with NO checks gets NO ci label — absence means "nothing ran", which
 # must not be collapsed into pass.
 assert "PR9 (no rollup) carries no ci label" \
@@ -620,6 +684,31 @@ printf '%s' "$ci_fail_output" | jq -e 'all(has("_pr_id") | not)' >/dev/null 2>&1
 printf '%s' "$ci_fail_output" |
   jq -e 'all(.signals | index("approved") == null)' >/dev/null 2>&1 ||
   fail "a failed batched fetch must yield NO approved signal rather than a wrong one"
+
+# --- Required checks: what cannot be read in full is no ci label -----------
+
+# PR1's rollup succeeded and every requirement is met by default. Each case
+# changes one input, and the label must follow.
+pr1_ci() {
+  local case="$1"
+  : >"$WORKDIR/gh-branches.log"
+  STUB_REQ_CASE="$case" PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>"$WORKDIR/req.err" |
+    jq -c 'map(select(.url | endswith("/pull/1"))) | [.[0].labels[] | select(startswith("ci:"))]'
+}
+[[ "$(pr1_ci classic_extra)" == '["ci:pending"]' ]] ||
+  fail "a classic-protection context that never reported must make PR1 ci:pending"
+for case in branch_fail contexts_paged rules_paged no_base; do
+  [[ "$(pr1_ci "$case")" == '[]' ]] ||
+    fail "$case: requirements that cannot be read in full must leave PR1 with no ci label"
+  grep -q "required checks" "$WORKDIR/req.err" ||
+    fail "$case: an unreadable requirement must write a stderr line"
+done
+# A failed classic read costs the succeeded PRs their label, not the others.
+: >"$WORKDIR/gh-branches.log"
+branch_fail_output="$(STUB_REQ_CASE=branch_fail PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>/dev/null)"
+printf '%s' "$branch_fail_output" |
+  jq -e 'map(select(.url | endswith("/pull/2"))) | .[0].labels | index("ci:fail")' >/dev/null 2>&1 ||
+  fail "a failed classic-protection read must not cost a failed PR its ci:fail"
 
 # --- Bot-author pass is inert without bots.conf ----------------------------
 
