@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{AgentState, Harness, MessageDestination, TaskId, TaskModel};
+use crate::models::{Harness, MessageDestination, TaskId, TaskModel};
 use crate::service::ServiceError;
 
 /// A "[message from" in any case or spacing, the header a body could fake.
@@ -58,7 +58,7 @@ pub(super) async fn handle_message_send(
             format!("text is {chars} characters; a message carries at most {MESSAGE_MAX_CHARS}"),
         );
     }
-    if to.parse::<i64>().is_ok() {
+    if super::task_refs::is_id(to) {
         return JsonRpcResponse::err(
             id,
             INVALID_PARAMS,
@@ -72,11 +72,6 @@ task_search shows each task's agent name."
         Ok(r) => r,
         Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why),
     };
-    let is_self = match identity {
-        CallerIdentity::Task(own) => recipient.task == Some(*own),
-        CallerIdentity::Orchestrator(own) | CallerIdentity::BoardOrchestrator(own) => own == to,
-        CallerIdentity::Session => false,
-    };
     if matches!(identity, CallerIdentity::BoardOrchestrator(_)) && recipient.task.is_some() {
         return JsonRpcResponse::err(
             id,
@@ -87,6 +82,11 @@ it to the epic's orchestrator instead."
             ),
         );
     }
+    let is_self = match identity {
+        CallerIdentity::Task(own) => recipient.task == Some(*own),
+        CallerIdentity::Orchestrator(own) | CallerIdentity::BoardOrchestrator(own) => own == to,
+        CallerIdentity::Session => false,
+    };
     if is_self {
         return JsonRpcResponse::err(
             id,
@@ -112,11 +112,10 @@ it to the epic's orchestrator instead."
                 }
             }
             let reached = if queued {
-                "Queued for {to}: Codex hands it over when its current turn ends."
+                format!("Queued for {to}: Codex hands it over when its current turn ends.")
             } else {
-                "Delivered to {to}."
+                format!("Delivered to {to}.")
             };
-            let reached = reached.replace("{to}", to);
             JsonRpcResponse::ok(
                 id,
                 json!({"content": [{"type": "text", "text": format!(
@@ -148,7 +147,7 @@ async fn resolve(state: &McpState, name: &str) -> Result<Recipient, String> {
     };
     let agents = state.db.list_agents().await;
     if let Some(agent) = agents.iter().find(|a| a.name == name) {
-        if agent.state != AgentState::Current || agent.tmux_window.is_none() {
+        if !agent.is_live() {
             return Err(format!(
                 "{name}'s agent is not running, so it cannot take a message. Resume it with \
 task_resume, or ask the operator."
@@ -173,10 +172,9 @@ task_resume, or ask the operator."
             },
         };
     }
-    if let Ok(Some(_)) = state.db.orchestrator_named(name).await {
-        return Ok(claude(None));
-    }
-    if let Ok(Some(_)) = state.db.board_orchestrator_named(name).await {
+    if matches!(state.db.orchestrator_named(name).await, Ok(Some(_)))
+        || matches!(state.db.board_orchestrator_named(name).await, Ok(Some(_)))
+    {
         return Ok(claude(None));
     }
     Err(format!(

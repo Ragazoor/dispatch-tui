@@ -105,8 +105,7 @@ async fn a_body_cannot_pose_as_a_message_from_someone_else() {
 #[tokio::test]
 async fn the_board_orchestrator_messages_no_task_agent() {
     let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
-    state.db.ensure_board_orchestrator().await.unwrap();
-    let board = state.db.board_orchestrator().await.unwrap().unwrap().name;
+    let board = super::board_orchestrator(&state).await;
     let id = create_running_task_with_window(&state).await;
     let name = agent_name(&state, id).await;
 
@@ -153,8 +152,7 @@ async fn a_message_reaches_an_epic_orchestrator_by_its_name() {
 #[tokio::test]
 async fn a_message_reaches_the_board_orchestrator_by_its_name() {
     let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
-    state.db.ensure_board_orchestrator().await.unwrap();
-    let name = state.db.board_orchestrator().await.unwrap().unwrap().name;
+    let name = super::board_orchestrator(&state).await;
     let inbox = fake::session(&sessions(&home), &name);
     let epic = state
         .db_write()

@@ -73,7 +73,7 @@ impl UnknownTaskRef {
 }
 
 /// Is `s` an id, as the id deserializers read one (digits)?
-fn is_id(s: &str) -> bool {
+pub(super) fn is_id(s: &str) -> bool {
     s.trim().parse::<i64>().is_ok()
 }
 

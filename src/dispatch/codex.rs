@@ -131,21 +131,7 @@ pub(super) fn resume_command(codex: &str, flags: &[String], with_message: bool) 
 /// records `dir` as its cwd. That is the session `codex resume --last`
 /// continues there.
 pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
-    let mut pending = vec![codex_home.join("sessions")];
-    while let Some(next) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&next) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                pending.push(path);
-            } else if is_rollout(&path) && session_cwd(&path).as_deref() == Some(dir) {
-                return true;
-            }
-        }
-    }
-    false
+    rollouts(codex_home).any(|path| session_cwd(&path).as_deref() == Some(dir))
 }
 
 /// The id of the newest Codex session that ran in `dir`: the rollout with the
@@ -154,42 +140,47 @@ pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
 /// as `--thread` (`mcp-task-tools.allium:
 /// MessageReachesACodexSessionThroughItsQueue`).
 pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<String> {
-    let mut newest: Option<(std::ffi::OsString, String)> = None;
-    let mut pending = vec![codex_home.join("sessions")];
-    while let Some(next) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&next) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                pending.push(path);
-                continue;
-            }
-            if !is_rollout(&path) {
-                continue;
-            }
-            let Some(meta) = session_meta(&path) else {
-                continue;
-            };
-            if meta.get("cwd").and_then(|c| c.as_str()).map(Path::new) != Some(dir) {
-                continue;
+    rollouts(codex_home)
+        .filter_map(|path| {
+            let meta = session_meta(&path)?;
+            if meta.get("cwd")?.as_str().map(Path::new) != Some(dir) {
+                return None;
             }
             // Codex's approval reviewer writes its own rollouts in the same
             // cwd; only the session the operator's window runs takes messages.
             if meta.get("thread_source").is_some_and(|s| s != "user") {
-                continue;
+                return None;
             }
-            let Some(id) = meta.get("id").and_then(|i| i.as_str()) else {
-                continue;
-            };
-            let name = entry.file_name();
-            if newest.as_ref().is_none_or(|(n, _)| name > *n) {
-                newest = Some((name, id.to_string()));
+            let id = meta.get("id")?.as_str()?.to_string();
+            Some((path.file_name()?.to_os_string(), id))
+        })
+        .max_by(|(a, _), (b, _)| a.cmp(b))
+        .map(|(_, id)| id)
+}
+
+/// Every `rollout-*.jsonl` under `<codex_home>/sessions`, at any depth.
+fn rollouts(codex_home: &Path) -> impl Iterator<Item = PathBuf> {
+    let mut pending = vec![codex_home.join("sessions")];
+    let mut files = Vec::new().into_iter();
+    std::iter::from_fn(move || loop {
+        if let Some(path) = files.next() {
+            return Some(path);
+        }
+        let dir = pending.pop()?;
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut found = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                pending.push(path);
+            } else if is_rollout(&path) {
+                found.push(path);
             }
         }
-    }
-    newest.map(|(_, id)| id)
+        files = found.into_iter();
+    })
 }
 
 fn is_rollout(path: &Path) -> bool {
