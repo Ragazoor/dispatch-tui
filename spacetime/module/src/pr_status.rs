@@ -136,7 +136,9 @@ impl<'a> PrActivity<'a> {
                     login,
                     association,
                     state,
-                } => (*login, *association, Some(state.to_uppercase())),
+                } if !state.eq_ignore_ascii_case("PENDING") => {
+                    (*login, *association, Some(state.to_uppercase()))
+                }
                 PrActivityLine::Comment { login, association } => (*login, *association, None),
                 _ => return None,
             };

@@ -262,8 +262,8 @@ enum SubStatus {
     commented         -- a reviewer commented without approving or asking for
                       -- changes, and the author has not asked them to look
                       -- again. Own PRs only (pr-workflow.allium: ReportPrStatus).
-    review_rerequested -- the author asked a reviewer who already reviewed or
-                      -- commented to look again. Covers both directions, like
+    review_rerequested -- the author asked a reviewer who already submitted a
+                      -- review to look again. Covers both directions, like
                       -- approved: on someone else's PR it renders under the
                       -- derived rerequested_from_me section.
     approved          -- PR approved. Covers both directions: the user's own PR
@@ -293,7 +293,7 @@ enum SubStatus {
 -- inside it, and the user's choice to collapse a section (board-layout.allium:
 -- "Collapsed Sections") survives its contents changing entirely.
 --
--- ColumnSection is deliberately NOT the same set as SubStatus. Three of its
+-- ColumnSection is deliberately NOT the same set as SubStatus. Four of its
 -- values are computed from the task row at render time rather than read off a
 -- column of it, and one of them holds two sub_statuses at once.
 --

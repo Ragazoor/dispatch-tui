@@ -564,14 +564,16 @@ rule ReportPrStatus {
     requires: activity_is_well_formed(activity)
 
     -- A reviewer line is a review or comment line written by neither the
-    -- PR's author nor an app (association NONE). A reviewer's decisive review
-    -- is their latest review whose state is APPROVED, CHANGES_REQUESTED or
-    -- DISMISSED; a dismissal withdraws the one before it.
+    -- PR's author nor an app (association NONE). A PENDING review is the
+    -- viewer's own unsubmitted draft and is no reviewer line. A reviewer's
+    -- decisive review is their latest review whose state is APPROVED,
+    -- CHANGES_REQUESTED or DISMISSED; a dismissal withdraws the one before
+    -- it and leaves the reviewer with no decision.
     --
     -- A reviewer whose decisive review asks for changes and whom the PR does
     -- not ask to review again.
     let changes_open = has_open_change_request(activity)
-    -- A user the PR asks to review now who has a review: the author asked
+    -- A reviewer the PR asks to review now who has a review: the author asked
     -- them to look again. GitHub clears a pending request when the reviewer
     -- submits a review, not when they comment, so a comment alone does not
     -- prove an earlier request.
@@ -639,8 +641,10 @@ rule ReportPrStatus {
         -- reviewer to look again, and is empty without branch protection.
         -- The order is the operator's (task 99992): a change request nobody
         -- re-requested wins, then a re-request, then an approval, then a
-        -- comment. A re-request from a commenter clears commented the same
-        -- way. A pending approval under REVIEW_REQUIRED (more approvals
+        -- comment. Re-requesting a reviewer who left a COMMENTED review moves
+        -- commented to review_rerequested. Requesting one who only commented
+        -- on the conversation moves it to awaiting_review: gh does not say
+        -- whether the request came before or after the comment. A pending approval under REVIEW_REQUIRED (more approvals
         -- needed) stays awaiting_review.
         --
         -- commented is not derived on a review-tagged task: there the

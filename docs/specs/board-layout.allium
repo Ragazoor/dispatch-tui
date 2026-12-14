@@ -63,7 +63,7 @@ given {
 -- by ColumnSection sections inside the column, which also fold.
 --
 -- Review-column section order (within nav column 3, top to bottom). Sections are
--- ordered by how much they need the user, most first. Three are derived rather
+-- ordered by how much they need the user, most first. Four are derived rather
 -- than stored — see core.allium, "Derived review sections" under SubStatus:
 --
 --   # | Section                            | Means
@@ -72,11 +72,14 @@ given {
 --   2 | pr closed                          | closed without merging — decide
 --   3 | pr unreachable                     | PR cannot be read — fix access or url
 --   4 | changes requested                  | on the user's own PR — must fix
---   5 | approved                           | own PR, ready to merge
---   6 | awaiting review                    | nothing to do yet
---   7 | parked                   (derived) | no PR, agent session ended
---   8 | changes requested by me  (derived) | waiting on the other author
---   9 | approved by me           (derived) | nothing left for the user to do
+--   5 | commented                          | own PR, a reviewer commented — answer
+--   6 | re-requested from me     (derived) | someone else's PR, asked to look again
+--   7 | approved                           | own PR, ready to merge
+--   8 | review re-requested                | own PR, waiting on the reviewer again
+--   9 | awaiting review                    | nothing to do yet
+--  10 | parked                   (derived) | no PR, agent session ended
+--  11 | changes requested by me  (derived) | waiting on the other author
+--  12 | approved by me           (derived) | nothing left for the user to do
 --
 -- "pr unreachable" sorts above "changes requested" because it is worse than a
 -- known task: until it is fixed the card's review state is not merely
@@ -95,7 +98,7 @@ given {
 --   -----+-----------+-------------+----------------------------------------------
 --      1 | Backlog   | task-status | none — every card holds sub_status = none
 --      2 | Running   | task-status | conflict, crashed, stale, needs input, active
---      3 | Review    | task-status | the nine above, in that order
+--      3 | Review    | task-status | the twelve above, in that order
 --      4 | Done      | task-status | none — every card holds sub_status = none
 --
 -- There is no edge column and no archived status. A finished task stays in
@@ -550,7 +553,7 @@ given {
 -- Done, which have no sections, so it has no section, exactly as a task
 -- there has none.
 -- The
--- ColumnSection values themselves, including the three derived ones, are in
+-- ColumnSection values themselves, including the four derived ones, are in
 -- core.allium, "Column Sections".
 -- == Collapsed Sections ==
 

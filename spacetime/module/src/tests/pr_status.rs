@@ -187,3 +187,12 @@ fn a_deleted_account_reads_as_ghost() {
     let activity = format!("{AUTHOR}review ghost NONE COMMENTED\ncomment ghost NONE");
     assert_eq!(open("REVIEW_REQUIRED", &activity), "awaiting_review");
 }
+
+#[test]
+fn an_unsubmitted_review_counts_as_nothing() {
+    let activity = "author ann\nreview me MEMBER PENDING\nrequested me";
+    assert_eq!(
+        open_on(pr_task("pr-review"), "REVIEW_REQUIRED", activity),
+        "awaiting_review"
+    );
+}
