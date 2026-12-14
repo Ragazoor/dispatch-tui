@@ -357,10 +357,10 @@ rule UpdateTaskViaMcp {
             let effective_status = if status != null: status else: task.status
             sub_status_valid_for(sub_status, effective_status)
 
-    -- The MCP tool's advertised sub_status enum deliberately omits pr_closed
-    -- and pr_unreachable: both are derived from GitHub PR polling
-    -- (pr-workflow.allium: PollPrStatus, PrPollGaveUp) — neither is a value an
-    -- agent should choose to set. This is advertisement-only — the rule above
+    -- The MCP tool's advertised sub_status enum deliberately omits pr_closed,
+    -- pr_unreachable, commented and review_rerequested: all are derived from
+    -- GitHub PR polling (pr-workflow.allium: PollPrStatus, PrPollGaveUp,
+    -- ReportPrStatus) — none is a value an agent should choose to set. This is advertisement-only — the rule above
     -- still accepts either if a caller sends it anyway, same as any other
     -- SubStatus valid for the effective status.
 

@@ -284,8 +284,8 @@
 --   - P1, no watchers. There are no task watchers; the dead task_watchers
 --     table stays in the module only so a publish is not refused.
 --   - P2, one reducer. The host runs gh and posts what it read in raw form
---     (report_pr_status: the state and reviewDecision strings as gh printed
---     them) or that it could not read the PR (report_pr_unreadable). The
+--     (report_pr_status: the state and reviewDecision strings and the
+--     reviews, comments and review requests, as gh printed them) or that it could not read the PR (report_pr_unreadable). The
 --     module parses, validates and derives every task write: merged -> done,
 --     closed -> pr_closed, open -> the review sub_status, unreadable ->
 --     pr_unreachable.

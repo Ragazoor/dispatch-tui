@@ -33,6 +33,7 @@ use "./feeds.allium" as feeds
 --   transient read failure.
 enum PrReportReply { accepted | refused | unanswered }
 
+
 ------------------------------------------------------------
 -- Entities and Variants
 ------------------------------------------------------------
@@ -290,7 +291,8 @@ rule PollPrStatus {
                 PrStatusReported(
                     task: task,
                     state: read.state,
-                    review_decision: read.review_decision
+                    review_decision: read.review_decision,
+                    activity: read.activity
                 )
             -- The module's answer to that report; null when gh failed and
             -- nothing was posted.
@@ -541,12 +543,41 @@ rule PrClosed {
 }
 
 rule ReportPrStatus {
-    when: PrStatusReported(task, state, review_decision)
+    when: PrStatusReported(task, state, review_decision, activity)
 
     -- The raw strings gh printed, in any letter case; review_decision is ""
     -- for a repo without branch protection.
     requires: upper(state) in { "OPEN", "MERGED", "CLOSED" }
     requires: upper(review_decision) in { "", "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED" }
+    -- activity is what gh printed about who has looked at an open PR, one
+    -- line per fact, in gh's order, uninterpreted by the host:
+    --   author <login>                       the PR's author
+    --   review <login> <association> <state> one review; state is APPROVED,
+    --                                        CHANGES_REQUESTED, COMMENTED,
+    --                                        DISMISSED or PENDING
+    --   comment <login> <association>        one conversation comment
+    --   requested <login>                    a user asked to review now; a
+    --                                        team request is left out
+    -- association is GitHub's authorAssociation; an app (github-actions,
+    -- code scanning) has NONE. Every line must name a known kind and a
+    -- login, and a review line its association and state.
+    requires: activity_is_well_formed(activity)
+
+    -- A reviewer line is a review or comment line written by neither the
+    -- PR's author nor an app (association NONE). A reviewer's decisive review
+    -- is their latest review whose state is APPROVED, CHANGES_REQUESTED or
+    -- DISMISSED; a dismissal withdraws the one before it.
+    --
+    -- A reviewer whose decisive review asks for changes and whom the PR does
+    -- not ask to review again.
+    let changes_open = has_open_change_request(activity)
+    -- A user the PR asks to review now who has a reviewer line: the author
+    -- asked them to look again.
+    let rerequested = has_rerequested_reviewer(activity)
+    -- A reviewer whose decisive review approves.
+    let reviewer_approved = has_approving_reviewer(activity)
+    -- A reviewer line that is a COMMENTED review or a comment.
+    let reviewer_commented = has_reviewer_comment(activity)
 
     -- The task as the report finds it, before this write.
     let in_review_with_pr = task.status = review and task.url.url_type = pr
@@ -570,8 +601,12 @@ rule ReportPrStatus {
                     task.updated_at = now
             else if prior_sub_status != core/SubStatus.conflict:
                 let new_sub =
-                    if upper(review_decision) = "APPROVED": core/SubStatus.approved
+                    if changes_open: core/SubStatus.changes_requested
+                    else if rerequested: core/SubStatus.review_rerequested
                     else if upper(review_decision) = "CHANGES_REQUESTED": core/SubStatus.changes_requested
+                    else if upper(review_decision) = "APPROVED"
+                        or (review_decision = "" and reviewer_approved): core/SubStatus.approved
+                    else if reviewer_commented and not task.is_review_tagged: core/SubStatus.commented
                     else: core/SubStatus.awaiting_review
                 if prior_sub_status != new_sub:
                     task.sub_status = new_sub
@@ -593,6 +628,20 @@ rule ReportPrStatus {
         -- rows, because it writes a close row of its own.
         -- A closed PR overrides conflict: it is the stronger
         -- signal. An open one never does.
+        --
+        -- The open branch reads who looked at the PR, not only GitHub's
+        -- reviewDecision, because that decision says nothing about comments
+        -- or re-requests, keeps CHANGES_REQUESTED after the author asks the
+        -- reviewer to look again, and is empty without branch protection.
+        -- The order is the operator's (task 99992): a change request nobody
+        -- re-requested wins, then a re-request, then an approval, then a
+        -- comment. A re-request from a commenter clears commented the same
+        -- way. A pending approval under REVIEW_REQUIRED (more approvals
+        -- needed) stays awaiting_review.
+        --
+        -- commented is not derived on a review-tagged task: there the
+        -- comments are the user's own. review_rerequested is, and renders
+        -- under the derived rerequested_from_me section (core.allium).
 }
 
 rule ReportPrUnreadable {
@@ -1294,6 +1343,6 @@ surface PrReportReducers {
     facing _: core/StoreClient
 
     provides:
-        PrStatusReported(task, state, review_decision)
+        PrStatusReported(task, state, review_decision, activity)
         PrUnreadableReported(task, reason)
 }

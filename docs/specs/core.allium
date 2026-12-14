@@ -181,7 +181,8 @@ enum UrlType { pr | security_alert | issue | other }
 -- unreadable PR generates tens of thousands of identical log lines.
 -- See pr-workflow.allium: PollPrStatus.
 enum PrCheckOutcome {
-    succeeded            -- GitHub answered; the PR's state and review decision are known
+    succeeded            -- GitHub answered; the PR's state, review decision and
+                         -- activity (pr-workflow.allium: PrActivityLine) are known
     failed_permanently   -- cannot succeed until something outside dispatch changes:
                          -- the repository does not resolve, credentials are bad,
                          -- authentication is required, there is no PR at that url,
@@ -258,6 +259,13 @@ enum SubStatus {
                       -- changes requested on the user's own PR, and changes the
                       -- user requested on someone else's. The UI separates the
                       -- two — see "Derived review sections" below.
+    commented         -- a reviewer commented without approving or asking for
+                      -- changes, and the author has not asked them to look
+                      -- again. Own PRs only (pr-workflow.allium: ReportPrStatus).
+    review_rerequested -- the author asked a reviewer who already reviewed or
+                      -- commented to look again. Covers both directions, like
+                      -- approved: on someone else's PR it renders under the
+                      -- derived rerequested_from_me section.
     approved          -- PR approved. Covers both directions: the user's own PR
                       -- approved and ready to merge, and a PR the user approved
                       -- on someone else's behalf. The UI separates the two —
@@ -306,12 +314,15 @@ enum ColumnSection {
     stale                    -- "stale"; running
     needs_input              -- "needs input"; running
     changes_requested        -- "changes requested"; review
+    commented                -- "commented"; review
+    rerequested_from_me      -- "re-requested from me"; review, derived
     approved                 -- "approved"; review
+    review_rerequested       -- "review re-requested"; review
     active                   -- "active"; running
     awaiting_review          -- "awaiting review"; review
 
-    -- The three derived sections, all review-only and all less actionable than
-    -- every section above. See "Derived review sections" below.
+    -- Three more derived sections, all review-only and all less actionable
+    -- than every section above. See "Derived review sections" below.
     parked                   -- "parked"
     changes_requested_by_me  -- "changes requested by me"
     approved_by_me           -- "approved by me"
@@ -319,7 +330,7 @@ enum ColumnSection {
 
 -- == Derived review sections ==
 --
--- Three ColumnSection values are NOT reachable from a task's own sub_status.
+-- Four ColumnSection values are NOT reachable from a task's own sub_status.
 -- They are computed from the task row at render time, with no column of it
 -- recording the result:
 --
@@ -349,7 +360,15 @@ enum ColumnSection {
 --                             nothing at all is waiting on the user — this is the
 --                             least actionable section in the column.
 --
--- All three are derived rather than stored so they self-correct: a parked task
+--   rerequested_from_me       sub_status = review_rerequested and
+--                             is_review_tagged
+--
+--                             The author of someone else's PR asked the user to
+--                             look again. Unlike the other derived sections the
+--                             ball is with the user, so it sorts with the
+--                             actionable ones, below commented.
+--
+-- All four are derived rather than stored so they self-correct: a parked task
 -- leaves the parked section the moment its tmux window reappears, with nothing
 -- to write back. Detach state alone does NOT create a section — a detached task
 -- that has a PR renders under plain awaiting_review, because once a PR exists
@@ -1013,6 +1032,7 @@ entity Task {
                 sub_status in {active, needs_input, stale, crashed, conflict})
         and (status = review implies
                 sub_status in {awaiting_review, changes_requested, approved,
+                               commented, review_rerequested,
                                conflict, pr_closed, pr_unreachable})
     }
 
