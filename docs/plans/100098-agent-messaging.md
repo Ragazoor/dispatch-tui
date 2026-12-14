@@ -52,6 +52,12 @@ delivery rules).
    orchestrator section for both; the epic orchestrator prompt names the tool;
    the MCP server instructions name it.
 
+## Not verified live
+
+No real message has gone between two running agents. Mock tests and the
+`codex queue` probe cover the relay. The first Codex agent's message to its
+orchestrator after the board restarts is the live check.
+
 ## Follow-ups (not in this task)
 
 - Unique session ids (UUID v7) that replace the numeric task and epic ids, so
