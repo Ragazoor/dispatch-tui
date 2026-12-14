@@ -497,6 +497,12 @@ PR_STATE_QUERY="query(\$ids:[ID!]!,\$login:String!){nodes(ids:\$ids){... on Pull
 # and is SKIPPED rather than guessed at.
 CI_ONLY_QUERY="query(\$ids:[ID!]!){nodes(ids:\$ids){... on PullRequest{${PR_CI_FIELDS}}}}"
 
+# Keeps the state map SPARSE, as a filter over its entries. A node that
+# resolved to neither a ci label nor a signal is indistinguishable to the
+# consumer from one that is absent, and the map is re-serialised and
+# re-parsed once per batch.
+SPARSE_ENTRY='select(.value.ci != null or (.value.signals | length) > 0)'
+
 # Map the deduped FeedItem array on $1 to a JSON object
 # {node_id: {ci: <label or null>, signals: [...]}} on stdout, batching CI_BATCH
 # ids per `gh api graphql` call.
@@ -575,10 +581,7 @@ fetch_pr_state() {
             }
           }
         | if .value.ci != "ci:pass" then del(.value.req) else . end
-        # Keep the map SPARSE. A node that resolved to neither a ci label nor a
-        # signal is indistinguishable to the consumer from one that is absent,
-        # and acc is re-serialised and re-parsed once per batch.
-        | select(.value.ci != null or (.value.signals | length) > 0)
+        | '"$SPARSE_ENTRY"'
       ] | from_entries)
     ')
   done
@@ -592,49 +595,38 @@ fetch_pr_state() {
 # protection is invisible to GraphQL for a non-admin, so it is one REST read
 # per distinct (repo, base) among the passing PRs. Strips the transient req.
 check_required_checks() {
-  local acc="$1" classic='{}' pair repo base raw
-  local -a pairs=() unreadable=()
+  local acc="$1" dir line tag repo base enc k=0 classic
+  local -a pairs=()
 
-  mapfile -t unreadable < <(printf '%s' "$acc" | jq -r '
-    [.[] | .req // empty | select(.rules == null or .reported == null)
-     | "\(.repo) \(.base)"] | unique[]')
-  for pair in ${unreadable[@]+"${unreadable[@]}"}; do
-    echo "fetch-reviews: cannot read the required checks of $pair in full for some of its passing PRs; those get no ci label" >&2
-  done
-
-  mapfile -t pairs < <(printf '%s' "$acc" | jq -r '
-    [.[] | .req // empty | select(.rules != null and .reported != null)
-     | "\(.repo) \(.base)"] | unique[]')
-
-  # One gh call takes seconds and a poll can need dozens, so they run
-  # CLASSIC_PARALLEL at a time to keep the cycle inside the feed timeout.
-  local dir k
+  # One line per distinct (repo, base) among the passing PRs: "ok" when the
+  # PR's own lists were read in full, so its base needs a protection read.
   dir=$(mktemp -d)
-  for ((k = 0; k < ${#pairs[@]}; k++)); do
-    pair="${pairs[k]}"
-    repo="${pair%% *}"
-    base="${pair#* }"
-    base=$(jq -rn --arg b "$base" '$b | @uri')
+  while IFS=$'\t' read -r tag repo base enc; do
+    if [[ "$tag" == bad ]]; then
+      echo "fetch-reviews: cannot read the required checks of $repo $base in full for some of its passing PRs; those get no ci label" >&2
+      continue
+    fi
+    pairs+=("$repo $base")
+    # One gh call takes seconds and a poll can need dozens, so up to
+    # CLASSIC_PARALLEL run at once.
+    while (($(jobs -rp | wc -l) >= CLASSIC_PARALLEL)); do wait -n; done
     {
-      if gh api "repos/$repo/branches/$base" >"$dir/$k" 2>"$dir/$k.err"; then
-        echo 0 >"$dir/$k.rc"
+      if gh api "repos/$repo/branches/$enc" >"$dir/$k.raw" 2>"$dir/$k.err"; then
+        jq -c --arg k "$repo $base" '{($k): (.protection.required_status_checks.contexts // [])}' \
+          "$dir/$k.raw" >"$dir/$k.json"
       else
-        echo "$?" >"$dir/$k.rc"
+        echo "fetch-reviews: cannot read the required checks of $repo $base (branch protection); its passing PRs get no ci label: $(cat "$dir/$k.err")" >&2
       fi
     } &
-    if (((k + 1) % CLASSIC_PARALLEL == 0)); then wait; fi
-  done
+    k=$((k + 1))
+  done < <(printf '%s' "$acc" | jq -r '
+    [.[] | .req // empty
+     | [if .rules == null or .reported == null then "bad" else "ok" end,
+        .repo, .base, (.base | @uri)]]
+    | unique[] | @tsv')
   wait
 
-  for ((k = 0; k < ${#pairs[@]}; k++)); do
-    pair="${pairs[k]}"
-    if [[ "$(cat "$dir/$k.rc")" == 0 ]] &&
-      raw=$(jq -c '.protection.required_status_checks.contexts // []' "$dir/$k"); then
-      classic=$(jq -nc --argjson c "$classic" --arg k "$pair" --argjson v "$raw" '$c + {($k): $v}')
-    else
-      echo "fetch-reviews: cannot read the required checks of $pair (branch protection); its passing PRs get no ci label: $(cat "$dir/$k.err")" >&2
-    fi
-  done
+  classic=$(find "$dir" -name '*.json' -exec cat {} + | jq -sc 'add // {}')
   rm -rf "$dir"
 
   printf '%s' "$acc" | jq -c --argjson classic "$classic" '
@@ -642,13 +634,13 @@ check_required_checks() {
       if .req then
         .req as $r
         | $classic["\($r.repo) \($r.base)"] as $c
-        | if $r.rules == null or $r.reported == null or $c == null then .ci = null
+        | if $r.rules == null or $r.reported == null or $c == null then del(.ci)
           elif ((($r.rules + $c) | unique) - $r.reported | length) > 0 then .ci = "ci:pending"
           else . end
         | del(.req)
       else . end
     )
-    | with_entries(select(.value.ci != null or (.value.signals | length) > 0))'
+    | with_entries('"$SPARSE_ENTRY"')'
 }
 
 # Run every search, then dedup by URL MERGING the signal arrays (a PR matched

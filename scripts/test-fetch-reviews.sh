@@ -700,34 +700,33 @@ printf '%s' "$ci_fail_output" |
 # --- Required checks: what cannot be read in full is no ci label -----------
 
 # PR1's rollup succeeded and every requirement is met by default. Each case
-# changes one input, and the label must follow.
-pr1_ci() {
-  local case="$1"
-  : >"$WORKDIR/gh-branches.log"
-  STUB_REQ_CASE="$case" PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>"$WORKDIR/req.err" |
-    jq -c 'map(select(.url | endswith("/pull/1"))) | [.[0].labels[] | select(startswith("ci:"))]'
+# changes one input, and the label must follow. Sets output, so a failed
+# assert dumps the run it checked.
+run_req_case() {
+  output="$(STUB_REQ_CASE="$1" PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>"$WORKDIR/req.err")"
 }
-[[ "$(pr1_ci classic_extra)" == '["ci:pending"]' ]] ||
-  fail "a classic-protection context that never reported must make PR1 ci:pending"
-[[ "$(pr1_ci nothing_required)" == '["ci:pass"]' ]] ||
-  fail "a base branch that requires nothing must leave PR1 ci:pass"
-[[ "$(pr1_ci unknown_state)" == '[]' ]] ||
-  fail "a rollup state outside CiLabel must leave PR1 with no ci label"
+PR1_CI='map(select(.url | endswith("/pull/1"))) | [.[0].labels[] | select(startswith("ci:"))]'
+
+run_req_case classic_extra
+assert "a classic-protection context that never reported makes PR1 ci:pending" \
+  "$PR1_CI == [\"ci:pending\"]"
+run_req_case nothing_required
+assert "a base branch that requires nothing leaves PR1 ci:pass" "$PR1_CI == [\"ci:pass\"]"
+run_req_case unknown_state
+assert "a rollup state outside CiLabel leaves PR1 with no ci label" "$PR1_CI == []"
 for case in branch_fail contexts_paged rules_paged no_base; do
-  [[ "$(pr1_ci "$case")" == '[]' ]] ||
-    fail "$case: requirements that cannot be read in full must leave PR1 with no ci label"
+  run_req_case "$case"
+  assert "$case: requirements that cannot be read in full leave PR1 with no ci label" "$PR1_CI == []"
   grep -q "required checks" "$WORKDIR/req.err" ||
     fail "$case: an unreadable requirement must write a stderr line"
-  if grep -q "No such file" "$WORKDIR/req.err"; then
-    fail "$case: stderr must carry the reason, not a missing-file error: $(cat "$WORKDIR/req.err")"
-  fi
+  # A failed classic read costs the succeeded PRs their label, not the others.
+  assert "$case: PR2 keeps its ci:fail" \
+    'map(select(.url | endswith("/pull/2"))) | .[0].labels | index("ci:fail")'
 done
-# A failed classic read costs the succeeded PRs their label, not the others.
-: >"$WORKDIR/gh-branches.log"
-branch_fail_output="$(STUB_REQ_CASE=branch_fail PATH="$WORKDIR:$PATH" bash "$WORKDIR/fetch-reviews.sh" 2>/dev/null)"
-printf '%s' "$branch_fail_output" |
-  jq -e 'map(select(.url | endswith("/pull/2"))) | .[0].labels | index("ci:fail")' >/dev/null 2>&1 ||
-  fail "a failed classic-protection read must not cost a failed PR its ci:fail"
+# The failed read's stderr carries gh's own reason.
+run_req_case branch_fail
+grep -q "HTTP 502" "$WORKDIR/req.err" ||
+  fail "a failed classic-protection read must report gh's reason: $(cat "$WORKDIR/req.err")"
 
 # --- Bot-author pass is inert without bots.conf ----------------------------
 
