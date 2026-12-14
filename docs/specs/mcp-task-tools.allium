@@ -13,7 +13,7 @@
 --        CLI plan attachment, the agent port that serves them, the standard
 --        every tool description and agent-facing skill is held to, and the
 --        read-only context resources (resources/list, resources/read and their
---        tool twin context_read), and agent-message_send, the relay through
+--        tool twin context_read), and message_send, the relay through
 --        which any agent, Claude or Codex, messages another (ADR 0009).
 -- Excludes: task lifecycle (tasks.allium); dispatch and retry
 --           (dispatch.allium); the epic tools (epics.allium); the learnings
@@ -86,7 +86,7 @@ config {
     -- pending request rather than holding the MCP call open to the end.
     dispatch_task_wait_cap: Duration = 30.seconds
 
-    -- The longest text agent-message_send carries (SendAgentMessageViaMcp).
+    -- The longest text message_send carries (SendAgentMessageViaMcp).
     agent_message_max_chars: Integer = 16000
 }
 
@@ -99,8 +99,8 @@ config {
 ------------------------------------------------------------
 
 -- Who a message goes to: a task's live agent, an epic's orchestrator or this
--- machine's board orchestrator. A task's agent is named by its agent name or
--- its task id; an orchestrator by its name.
+-- machine's board orchestrator, each named by its agent name and nothing
+-- else: a task id is no address.
 value MessageRecipient {
     name: String           -- the name the recipient's session carries
     harness: core/Harness
@@ -127,18 +127,18 @@ rule SendAgentMessageViaMcp {
     )
 
     @guidance
-        -- message_recipient(to) resolves, in order: an agent name or a task
-        -- id whose task has a live current agent (core/Agent.is_live), with
+        -- message_recipient(to) resolves an agent name, in order: a task's
+        -- agent that is live (core/Agent.is_live), with
         -- harness_of(task.model ?? opus); an epic orchestrator's name; the
         -- board orchestrator's name. Orchestrators run on Claude Code
         -- (ADR 0008), so their harness is claude_code. A name of nothing, a
-        -- task with no live agent, an ended agent's name, a blank or too long
+        -- task id, an agent that is not live, a blank or too long
         -- text, and a message to oneself are refused with -32602 and a text
         -- that says which, naming the recipient. A plain session cannot be
         -- addressed: it has no name.
         --
         -- message_line puts the sender first, so the recipient can answer:
-        -- "[message from <sender>; answer with agent-message_send to <name>]
+        -- "[message from <sender>; answer with message_send to <name>]
         -- <text>". The sender is "<agent name> (#<task id>)" for a task's
         -- agent, "orchestrator <name>" for an epic orchestrator, "board
         -- orchestrator <name>" for the board orchestrator; a plain session

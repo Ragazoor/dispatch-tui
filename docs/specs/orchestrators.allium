@@ -1717,7 +1717,7 @@ surface OrchestratorIdentity {
     @guarantee ANameLikeAnAgents
         -- Its name comes from the pool task agents draw from and is unique
         -- across both (OrchestratorNamesAreUnique). Its session carries the
-        -- name, so agent-message_send reaches it by the name, from a Claude
+        -- name, so message_send reaches it by the name, from a Claude
         -- or a Codex agent (mcp-task-tools.allium: SendAgentMessageViaMcp).
 
     @guarantee TheNameResolvesToItsEpic
@@ -1912,7 +1912,7 @@ surface OrchestratorPrompt {
         -- and the limit, and the trouble rules with their one retry (O10). It names
         -- tasks to the operator by agent name first (dispatch-prompt.allium:
         -- TasksAreNamedByTheirAgentName). It reaches a task's agent, on
-        -- Claude Code or Codex, by its agent name with agent-message_send
+        -- Claude Code or Codex, by its agent name with message_send
         -- (mcp-task-tools.allium: SendAgentMessageViaMcp).
         -- It carries the operator's rules for orchestrators, read when the
         -- session starts (orchestrator-rules.allium:

@@ -14,7 +14,7 @@ wants agents to talk whatever harness runs them.
 
 ## Decision
 
-Dispatch owns one MCP tool, `agent-message_send`, that every agent and
+Dispatch owns one MCP tool, `message_send`, that every agent and
 orchestrator uses. Prompts and the MCP instructions teach only this tool. Native
 SendMessage still works between Claude sessions, but no prompt names it.
 

@@ -781,7 +781,7 @@ surface AgentPrompt {
     @guarantee TaskGuidanceMatchesTheLaunchHarness
         -- Standard (including review), quick and research prompts use the
         -- launch model's harness. Both harnesses get one messaging line: reach
-        -- another agent or an orchestrator by name with agent-message_send
+        -- another agent or an orchestrator by name with message_send
         -- (mcp-task-tools.allium: SendAgentMessageViaMcp), and messages from
         -- others arrive starting "[message from". No prompt names ListAgents or
         -- SendMessage. Codex names no other Claude-only tools or auto mode in

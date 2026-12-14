@@ -882,7 +882,7 @@ surface BoardOrchestratorIdentity {
     @guarantee AnotherKindOfAgent
         -- B1. A name from the agent pool, unique across task agents, epic
         -- orchestrators and board orchestrators; its session carries it, so
-        -- epic orchestrators reach it by name with agent-message_send. Its
+        -- epic orchestrators reach it by name with message_send. Its
         -- MCP calls carry a fourth caller identity, the board orchestrator;
         -- its answers, switches, restarts and own items are
         -- stamped from it. Its task writes name it as an agent, by its name
