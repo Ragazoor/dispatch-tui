@@ -345,12 +345,12 @@ macro_rules! task_service_api {
             /// Push one line into a running agent session: a Claude Code
             /// inbox or a Codex session's queue (`mcp-task-tools.allium:
             /// SendAgentMessageViaMcp`). The error says why it was not
-            /// delivered.
+            /// delivered. For Codex, return the rollout positioned before the push.
             async fn deliver_message(
                 &self,
                 to: $crate::models::MessageDestination,
                 line: String
-            ) -> Result<(), $crate::service::ServiceError>;
+            ) -> Result<Option<std::fs::File>, $crate::service::ServiceError>;
 
             /// Stamp an observed native `SendMessage` tool call on the
             /// sender's row, and on the target's when the name resolves to a

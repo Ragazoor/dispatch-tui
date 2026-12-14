@@ -215,21 +215,19 @@ fn valid_thread_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-/// The id of the newest Codex session that ran in `dir`: the rollout with the
+/// The rollout path and id of the newest Codex session that ran in `dir`: the rollout with the
 /// latest file name (Codex names them `rollout-<start time>-<id>.jsonl`) among
 /// those whose first line records `dir` as its cwd. `codex queue` takes it
 /// as `--thread` (`mcp-task-tools.allium:
 /// MessageReachesACodexSessionThroughItsQueue`).
-pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<String> {
-    user_threads(codex_home, dir)
-        .max_by(|(a, _), (b, _)| a.cmp(b))
-        .map(|(_, id)| id)
+pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<(PathBuf, String)> {
+    user_threads(codex_home, dir).max_by(|(a, _), (b, _)| a.file_name().cmp(&b.file_name()))
 }
 
 fn user_threads<'a>(
     codex_home: &Path,
     dir: &'a Path,
-) -> impl Iterator<Item = (std::ffi::OsString, String)> + 'a {
+) -> impl Iterator<Item = (PathBuf, String)> + 'a {
     rollouts(codex_home).filter_map(move |path| {
         let meta = session_meta(&path)?;
         if meta.get("cwd")?.as_str().map(Path::new) != Some(dir) {
@@ -247,7 +245,7 @@ fn user_threads<'a>(
             .as_str()
             .filter(|id| valid_thread_id(id))?
             .to_string();
-        Some((path.file_name()?.to_os_string(), id))
+        Some((path, id))
     })
 }
 
@@ -349,7 +347,10 @@ mod tests {
             format!("{reviewer}\n"),
         )
         .unwrap();
-        assert_eq!(newest_thread(home.path(), dir).as_deref(), Some("b"));
+        assert_eq!(
+            newest_thread(home.path(), dir).map(|(_, id)| id).as_deref(),
+            Some("b")
+        );
         assert_eq!(newest_thread(home.path(), Path::new("/w/44")), None);
     }
 

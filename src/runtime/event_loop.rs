@@ -89,6 +89,11 @@ pub(super) fn apply_loop_event(app: &mut App, event: LoopEvent, rt: &TuiRuntime)
             // Spawn DB work so this never blocks key-event processing. Results
             // arrive back via msg_rx and are applied on the next iteration.
             app.dirty = true;
+            if let crate::board_event::BoardEvent::MessageUnconfirmed(error) = event {
+                return app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    error,
+                )));
+            }
             if let crate::board_event::BoardEvent::ResumeTask { id, message, actor } = event {
                 // Not a reload: the board's own handler decides and launches.
                 return app.update(Message::Task(
@@ -129,7 +134,7 @@ fn apply_board_event(event: crate::board_event::BoardEvent, rt: &TuiRuntime) -> 
             vec![]
         }
         // Routed to the App before this function is reached.
-        BoardEvent::ResumeTask { .. } => vec![],
+        BoardEvent::ResumeTask { .. } | BoardEvent::MessageUnconfirmed(_) => vec![],
     }
 }
 

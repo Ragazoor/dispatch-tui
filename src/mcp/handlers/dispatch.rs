@@ -1333,9 +1333,9 @@ Review and sets the PR url. The action must match the one passed to session_wrap
 orchestrator or the board orchestrator, whether it runs on Claude Code or Codex. The message goes \
 straight into that agent's running session, which reads it at once when idle or right after its \
 current turn, and it starts with your name so the agent can answer you the same way. Use it to ask \
-a question, report an outcome or pass on an answer; task_search shows each task's agent name. It \
-returns whether the message was delivered, and nothing is kept: a message that was not delivered \
-is an error, and no one retries it.",
+a question, report an outcome or pass on an answer; task_search shows each task's agent name. A \
+failed send returns an error. For Codex, queued means accepted for delivery. If you are a Codex \
+agent asking a question, end your turn to receive the reply.",
         {
             "type": "object",
             "properties": {

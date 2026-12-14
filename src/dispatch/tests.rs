@@ -59,6 +59,11 @@ fn task_block_teaches_message_send_on_both_harnesses() {
         );
         assert!(block.contains("message_send"), "{block}");
         assert!(block.contains("[message from"), "{block}");
+        assert_eq!(
+            block.contains("end your turn"),
+            harness == crate::models::Harness::Codex,
+            "{block}"
+        );
         assert!(
             !block.contains("ListAgents") && !block.contains("SendMessage"),
             "{block}"

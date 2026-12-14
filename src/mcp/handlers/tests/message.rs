@@ -256,6 +256,7 @@ async fn a_message_to_a_codex_agent_is_queued_on_its_worktrees_newest_thread() {
     assert!(!is_error(&resp), "{}", error_message(&resp));
     let reply = resp.result.as_ref().unwrap()["content"][0]["text"].to_string();
     assert!(reply.contains(&format!("Queued for {name}")), "{reply}");
+    assert!(reply.contains("delivery is unconfirmed"), "{reply}");
     let calls = runner.recorded_calls();
     assert_eq!(
         calls,
@@ -418,4 +419,43 @@ fn the_board_orchestrator_may_send_messages() {
     assert!(super::super::dispatch::board_orchestrator_may_call(
         "message_send"
     ));
+}
+
+#[tokio::test]
+async fn aborted_turn_reports_unconfirmed_message_on_the_board() {
+    let home = tempfile::tempdir().unwrap();
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(home.path());
+    let (mut state, _home) = state_at_home(Arc::new(runner));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    Arc::get_mut(&mut state).unwrap().notify_tx = Some(tx);
+    let (id, worktree) = codex_agent(&state).await;
+    let name = agent_name(&state, id).await;
+    rollout(home.path(), "now", "thread", &worktree);
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+    assert!(!is_error(&resp));
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(
+            home.path()
+                .join("sessions/2026/12/14/rollout-now-thread.jsonl"),
+        )
+        .unwrap();
+    writeln!(
+        file,
+        "{}",
+        json!({"type":"event_msg","payload":{"type":"turn_aborted"}})
+    )
+    .unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let crate::board_event::BoardEvent::MessageUnconfirmed(error) = event else {
+        panic!("unexpected board event {event:?}");
+    };
+    assert!(
+        error.contains(&name) && error.contains("aborted"),
+        "{error}"
+    );
 }

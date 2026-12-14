@@ -2,6 +2,8 @@
 //! MessageReachesAClaudeSessionThroughItsInbox`,
 //! `MessageReachesACodexSessionThroughItsQueue`).
 
+use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::time::Duration;
 
 use anyhow::{bail, Context};
@@ -21,7 +23,7 @@ impl TaskService {
         &self,
         to: MessageDestination,
         line: String,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<File>, ServiceError> {
         let runner = self.runner.clone();
         tokio::task::spawn_blocking(move || push(runner.as_ref(), &to, &line))
             .await
@@ -30,18 +32,26 @@ impl TaskService {
     }
 }
 
-fn push(runner: &dyn ProcessRunner, to: &MessageDestination, line: &str) -> anyhow::Result<()> {
+fn push(
+    runner: &dyn ProcessRunner,
+    to: &MessageDestination,
+    line: &str,
+) -> anyhow::Result<Option<File>> {
     match to {
         MessageDestination::ClaudeSession { sessions, name } => {
-            crate::claude_inbox::send(sessions, name, line)
+            crate::claude_inbox::send(sessions, name, line)?;
+            Ok(None)
         }
         MessageDestination::CodexWorktree { worktree } => {
             let home = runner
                 .codex_home()
                 .context("Codex's home directory is unknown on this machine")?;
-            let Some(thread) = crate::dispatch::newest_codex_thread(&home, worktree) else {
+            let Some((path, thread)) = crate::dispatch::newest_codex_thread(&home, worktree) else {
                 bail!("no Codex session in its worktree {}", worktree.display());
             };
+            // Start before queueing so a fast idle handoff cannot race the reader.
+            let mut rollout = File::open(path).context("cannot watch Codex rollout")?;
+            rollout.seek(SeekFrom::End(0))?;
             let codex = runner.agent_binaries().codex;
             let out = runner.run_with_timeout(
                 &codex,
@@ -54,7 +64,7 @@ fn push(runner: &dyn ProcessRunner, to: &MessageDestination, line: &str) -> anyh
                     String::from_utf8_lossy(&out.stderr).trim()
                 );
             }
-            Ok(())
+            Ok(Some(rollout))
         }
     }
 }

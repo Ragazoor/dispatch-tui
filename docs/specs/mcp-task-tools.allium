@@ -142,7 +142,8 @@ rule SendAgentMessageViaMcp {
         --
         -- The answer is "Delivered to <name>" for a Claude session, "Queued
         -- for <name>" for a Codex one (codex queue accepts the message, and
-        -- the session reads it once its current turn ends), or an error
+        -- the reply distinguishes acceptance from delivery and warns that
+        -- the current turn must complete), or an error
         -- naming why the push failed (MessageReachesAClaudeSessionThroughItsInbox,
         -- MessageReachesACodexSessionThroughItsQueue). There is no retry and
         -- no fallback to typing into the recipient's window: a failed push
@@ -212,7 +213,11 @@ rule MessageReachesACodexSessionThroughItsQueue {
         -- dispatch.allium: ResumeNeedsASessionOfTheModelsHarness). The push
         -- runs `codex queue --thread <id> --message <line>` with a timeout;
         -- a non-zero exit or the timeout is a failed push whose error carries
-        -- codex's own message. Codex keeps a queued message for a session that
+        -- codex's own message. While the board runs it watches new user input
+        -- in that rollout for the queued line. If the turn aborts or the
+        -- agent stops running before that input appears, or observation fails,
+        -- show a board error naming sender and recipient and saying delivery
+        -- is unconfirmed. Never resend. Codex keeps a queued message for a session that
         -- is not running and hands it over when the session resumes, so a
         -- push only needs the agent to be live on the board.
 }

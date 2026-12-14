@@ -785,7 +785,10 @@ surface AgentPrompt {
         -- (mcp-task-tools.allium: SendAgentMessageViaMcp), and messages from
         -- others arrive starting "[message from". No prompt names ListAgents or
         -- SendMessage. Codex names no other Claude-only tools or auto mode in
-        -- generated guidance. It asks the operator in chat, consults
+        -- generated guidance. After asking for an answer with message_send,
+        -- including a plan confirmation, Codex ends its turn immediately.
+        -- It resumes work on the reply, without polling or wrapping up while
+        -- waiting. It asks the operator in chat, consults
         -- task_search for sibling context and reads Dispatch skills
         -- through context_read at skill://<name>/SKILL.md. Codex sees the
         -- sorted built-in skill names and the reference URI pattern. It

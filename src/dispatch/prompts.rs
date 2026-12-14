@@ -345,7 +345,13 @@ pub(super) fn task_block(
     let (guidance, approval) = match ctx.harness {
         Harness::ClaudeCode => (MESSAGING_GUIDANCE.to_string(), "auto mode"),
         Harness::Codex => (
-            format!("{MESSAGING_GUIDANCE}\n\n{}", codex_guidance()),
+            format!(
+                "{MESSAGING_GUIDANCE} After you send a question with message_send, including \
+                a request for plan confirmation, end your turn immediately. Codex delivers the \
+                reply in a new turn. Wait for it before continuing. Do not poll, search logs \
+                or wrap up while waiting.\n\n{}",
+                codex_guidance()
+            ),
             "approval review",
         ),
     };

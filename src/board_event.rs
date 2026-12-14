@@ -10,6 +10,8 @@ use crate::models::{EpicId, TaskId};
 /// Events sent from the MCP server and the feed runner to the TUI runtime.
 #[derive(Debug)]
 pub enum BoardEvent {
+    /// A queued Codex message could not be confirmed as user input.
+    MessageUnconfirmed(String),
     /// Catch-all "I don't know what changed" — full reload of tasks, epics, and usage.
     /// Prefer the targeted variants below when the changed entity is known.
     Refresh,
