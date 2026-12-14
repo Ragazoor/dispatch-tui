@@ -472,7 +472,9 @@ enum WrapUpMode { rebase | pr | done }
 -- and with none set it passes no model at all rather than opus.
 enum TaskModel { haiku | sonnet | opus | fable | gpt_6_3_astra }
 
--- The program that runs a task's agent in its tmux window.
+-- The program that runs a task's agent in its tmux window. Used only as
+-- harness_of's result, through its values, so allium check reports it unused
+-- (baselined in scripts/allium-check.baseline).
 enum Harness { claude_code | codex }
 
 -- Which harness runs a model. Every Claude alias launches Claude Code and

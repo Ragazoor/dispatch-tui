@@ -28,6 +28,7 @@
 # parameter and a rule calls it (startup.allium: ReportTheStartupAbort).
 
 docs/specs/agent-tree.allium	allium.definition.unused	Value 'PaneResumeAnswer' is declared but not referenced elsewhere.
+docs/specs/core.allium	allium.definition.unused	Value 'Harness' is declared but not referenced elsewhere.
 docs/specs/dispatch-prompt.allium	allium.definition.unused	Value 'Bump' is declared but not referenced elsewhere.
 docs/specs/dispatch-prompt.allium	allium.definition.unused	Value 'Preceding' is declared but not referenced elsewhere.
 docs/specs/feeds.allium	allium.definition.unused	Value 'FeedCommandRun' is declared but not referenced elsewhere.
