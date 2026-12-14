@@ -19,7 +19,7 @@ pub fn apply_pr_status(
     activity: &str,
     now: &str,
 ) -> Result<Option<Task>, String> {
-    validate_pr_status_report(state, review_decision, activity)?;
+    validate_state_and_decision(state, review_decision)?;
     let activity = PrActivity::parse(activity)?;
     if task.status != REVIEW || task.url_type != PR_URL_TYPE {
         return Ok(None);
@@ -74,127 +74,125 @@ fn open_pr_sub_status(
     }
 }
 
-/// One line of the activity the host read (`pr-workflow.allium:
-/// ReportPrStatus`).
-enum PrActivityLine<'a> {
-    Author(&'a str),
-    Review {
-        login: &'a str,
-        association: &'a str,
-        state: &'a str,
-    },
-    Comment {
-        login: &'a str,
-        association: &'a str,
-    },
-    Requested(&'a str),
+/// What a reviewer did, from one review or comment line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReviewerAct {
+    Comment,
+    Commented,
+    Approved,
+    ChangesRequested,
+    Dismissed,
+    /// A state the module does not decide on; it still proves a review.
+    OtherReview,
 }
 
+/// A reviewer's current decision: their latest approval or change request,
+/// unless a later dismissal withdrew it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Approved,
+    ChangesRequested,
+}
+
+/// The activity the host read (`pr-workflow.allium: ReportPrStatus`), parsed
+/// once: the author's and apps' lines and PENDING drafts already dropped.
 struct PrActivity<'a> {
-    lines: Vec<PrActivityLine<'a>>,
+    requested: Vec<&'a str>,
+    acts: Vec<(&'a str, ReviewerAct)>,
+    decisions: Vec<(&'a str, Decision)>,
+}
+
+fn same_login(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
 }
 
 impl<'a> PrActivity<'a> {
     fn parse(text: &'a str) -> Result<Self, String> {
+        let mut author = None;
+        let mut requested = Vec::new();
         let mut lines = Vec::new();
         for raw in text.lines().filter(|l| !l.trim().is_empty()) {
             let words: Vec<&str> = raw.split_whitespace().collect();
-            let line = match words.as_slice() {
-                ["author", login] => PrActivityLine::Author(login),
-                ["review", login, association, state] => PrActivityLine::Review {
-                    login,
-                    association,
-                    state,
-                },
-                ["comment", login, association] => PrActivityLine::Comment { login, association },
-                ["requested", login] => PrActivityLine::Requested(login),
-                _ => return Err(format!("unknown PR activity line {raw:?}")),
-            };
-            lines.push(line);
-        }
-        Ok(Self { lines })
-    }
-
-    fn is_author(&self, login: &str) -> bool {
-        self.lines
-            .iter()
-            .any(|l| matches!(l, PrActivityLine::Author(a) if a.eq_ignore_ascii_case(login)))
-    }
-
-    fn is_requested(&self, login: &str) -> bool {
-        self.lines
-            .iter()
-            .any(|l| matches!(l, PrActivityLine::Requested(r) if r.eq_ignore_ascii_case(login)))
-    }
-
-    /// A review or comment line written by neither the PR's author nor an
-    /// app: its login and, for a review, its upper-cased state.
-    fn reviewer_lines(&self) -> impl Iterator<Item = (&'a str, Option<String>)> + '_ {
-        self.lines.iter().filter_map(move |l| {
-            let (login, association, state) = match l {
-                PrActivityLine::Review {
-                    login,
-                    association,
-                    state,
-                } if !state.eq_ignore_ascii_case("PENDING") => {
-                    (*login, *association, Some(state.to_uppercase()))
+            match words.as_slice() {
+                ["author", login] => author = Some(*login),
+                ["review", login, association, state] => {
+                    let act = match state.to_uppercase().as_str() {
+                        "PENDING" => continue,
+                        "COMMENTED" => ReviewerAct::Commented,
+                        "APPROVED" => ReviewerAct::Approved,
+                        "CHANGES_REQUESTED" => ReviewerAct::ChangesRequested,
+                        "DISMISSED" => ReviewerAct::Dismissed,
+                        _ => ReviewerAct::OtherReview,
+                    };
+                    lines.push((*login, *association, act));
                 }
-                PrActivityLine::Comment { login, association } => (*login, *association, None),
-                _ => return None,
+                ["comment", login, association] => {
+                    lines.push((*login, *association, ReviewerAct::Comment))
+                }
+                ["requested", login] => requested.push(*login),
+                _ => return Err(format!("unknown PR activity line {raw:?}")),
+            }
+        }
+        let acts: Vec<(&str, ReviewerAct)> = lines
+            .into_iter()
+            .filter(|(login, association, _)| {
+                !association.eq_ignore_ascii_case("NONE")
+                    && !author.is_some_and(|a| same_login(a, login))
+            })
+            .map(|(login, _, act)| (login, act))
+            .collect();
+        let mut decisions: Vec<(&str, Decision)> = Vec::new();
+        for &(login, act) in &acts {
+            let decision = match act {
+                ReviewerAct::Approved => Some(Decision::Approved),
+                ReviewerAct::ChangesRequested => Some(Decision::ChangesRequested),
+                ReviewerAct::Dismissed => None,
+                _ => continue,
             };
-            let counts = !association.eq_ignore_ascii_case("NONE") && !self.is_author(login);
-            counts.then_some((login, state))
+            decisions.retain(|(l, _)| !same_login(l, login));
+            decisions.extend(decision.map(|d| (login, d)));
+        }
+        Ok(Self {
+            requested,
+            acts,
+            decisions,
         })
     }
 
-    /// Each reviewer's decisive review state: the latest APPROVED or
-    /// CHANGES_REQUESTED, with a DISMISSED withdrawing the one before it.
-    fn decisive_states(&self) -> Vec<(&'a str, String)> {
-        let mut decisive: Vec<(&'a str, String)> = Vec::new();
-        for (login, state) in self.reviewer_lines() {
-            let Some(state) = state else { continue };
-            if !matches!(
-                state.as_str(),
-                "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED"
-            ) {
-                continue;
-            }
-            decisive.retain(|(l, _)| !l.eq_ignore_ascii_case(login));
-            if state != "DISMISSED" {
-                decisive.push((login, state));
-            }
-        }
-        decisive
+    fn is_requested(&self, login: &str) -> bool {
+        self.requested.iter().any(|r| same_login(r, login))
+    }
+
+    fn has_decision(&self, login: &str) -> bool {
+        self.decisions.iter().any(|(l, _)| same_login(l, login))
     }
 
     fn has_open_change_request(&self) -> bool {
-        self.decisive_states()
+        self.decisions
             .iter()
-            .any(|(login, state)| state == "CHANGES_REQUESTED" && !self.is_requested(login))
+            .any(|&(login, d)| d == Decision::ChangesRequested && !self.is_requested(login))
     }
 
     /// Only a review proves a re-request: GitHub clears a pending request
     /// when the reviewer submits a review, not when they comment.
     fn has_rerequested_reviewer(&self) -> bool {
-        self.reviewer_lines()
-            .any(|(login, state)| state.is_some() && self.is_requested(login))
+        self.acts
+            .iter()
+            .any(|&(login, act)| act != ReviewerAct::Comment && self.is_requested(login))
     }
 
     fn has_approving_reviewer(&self) -> bool {
-        self.decisive_states()
-            .iter()
-            .any(|(_, state)| state == "APPROVED")
+        self.decisions.iter().any(|&(_, d)| d == Decision::Approved)
     }
 
     /// A COMMENTED review or a comment from a reviewer the PR does not ask to
-    /// review and who has no decisive review: a decision or a pending request
-    /// says more about them than their comments.
+    /// review and who has no decision: a decision or a pending request says
+    /// more about them than their comments.
     fn has_reviewer_comment(&self) -> bool {
-        let decisive = self.decisive_states();
-        self.reviewer_lines().any(|(login, state)| {
-            state.is_none_or(|s| s == "COMMENTED")
+        self.acts.iter().any(|&(login, act)| {
+            matches!(act, ReviewerAct::Comment | ReviewerAct::Commented)
                 && !self.is_requested(login)
-                && !decisive.iter().any(|(l, _)| l.eq_ignore_ascii_case(login))
+                && !self.has_decision(login)
         })
     }
 }
@@ -206,7 +204,11 @@ pub fn validate_pr_status_report(
     review_decision: &str,
     activity: &str,
 ) -> Result<(), String> {
-    PrActivity::parse(activity)?;
+    validate_state_and_decision(state, review_decision)?;
+    PrActivity::parse(activity).map(|_| ())
+}
+
+fn validate_state_and_decision(state: &str, review_decision: &str) -> Result<(), String> {
     if !matches!(state.to_uppercase().as_str(), "OPEN" | "MERGED" | "CLOSED") {
         return Err(format!("unknown PR state {state:?}"));
     }

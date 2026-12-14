@@ -256,7 +256,7 @@ impl SubStatus {
     /// `review_rerequested`: all are derived from GitHub PR polling
     /// (`PollPrStatus` / `PrPollGaveUp` / `ReportPrStatus`), not values an
     /// agent should set by hand.
-    /// Advertisement-only — the handler still accepts any of the three if a
+    /// Advertisement-only — the handler still accepts any of them if a
     /// caller sends it anyway, same as any other
     /// `SubStatus` valid for the effective status (mcp-task-tools.allium:
     /// `UpdateTaskViaMcp`). Kept as its own const (rather than a hand-written
