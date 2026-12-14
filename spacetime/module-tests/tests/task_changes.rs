@@ -287,7 +287,7 @@ fn a_pr_report_names_the_pr_poller() {
         .expect("review");
     store
         .call("alice", |ctx| {
-            report_pr_status(ctx, task, "MERGED".into(), String::new())
+            report_pr_status(ctx, task, "MERGED".into(), String::new(), String::new())
         })
         .expect("report");
     assert!(changes(&store, task).contains(&change(
