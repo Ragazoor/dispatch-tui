@@ -1731,7 +1731,7 @@ surface AgentPrompt {
         -- The dependency, release, PR review and CVE fix-PR runbooks gate a
         -- merge on CI, and `gh pr checks` lists only the checks that
         -- reported. A check the base branch requires but that never ran (a
-        -- workflow whose `pull_request` `paths:` filter the PR misses) is
+        -- workflow whose path filter the PR misses) is
         -- not in that list, so "every listed check passed" is not green. Each
         -- of these runbooks therefore also reads, in its CI step, the checks
         -- the base branch requires:
