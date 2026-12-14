@@ -43,8 +43,7 @@ config {
 rule ClassifyAgentActivity {
     -- Derives sub_status for running tasks from hook event timestamps.
     when: core/Tick()
-    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}
-                             and core/harness_of(task.model ?? opus) = claude_code:
+    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}:
         ensures:
             if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at > current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
@@ -160,26 +159,6 @@ rule ClassifyAgentActivity {
         -- counts are what the latest Stop saw, not a live count: a shell
         -- that started mid-turn shows from the turn's Stop on, and one that
         -- woke the agent drops out at the next Stop.
-}
-
--- A Codex agent sends no hooks yet, so the board has nothing to classify it
--- from. Its running card says so instead of guessing.
-rule CodexActivityIsUnknown {
-    when: core/Tick()
-    for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}
-                             and core/harness_of(task.model ?? opus) = codex:
-        ensures: task.sub_status = task.sub_status
-
-    @guidance
-        -- ClassifyAgentActivity skips the task, so its sub_status stays the
-        -- active its launch set (DispatchTask, ResumeTask) and it sits in
-        -- the Active section, while its card reads "status unknown" where a
-        -- Claude agent's reads "running" or "stale · Xm". Classifying it from
-        -- hook timestamps that never come would turn every Codex agent stale
-        -- after active_threshold, a guess that reads as a fault.
-        -- WindowGone still applies: a Codex window that closes under a
-        -- running task is DetectCrashedAgent's, as for Claude.
-        -- Codex hooks are a later task (docs/adr/0008-codex-is-the-second-harness.md).
 }
 
 rule DetectCrashedAgent {
@@ -1397,6 +1376,7 @@ rule UndeliveredPeerMessage {
 -- It is not a task change, so HookEventsPushALiveRefresh does not apply
 -- to it; an unreachable board drops it as it drops a hook event, with a
 -- warning from the pane rather than a failed hook.
+-- Codex uses the same board events through its launch-scoped hooks.
 surface HookDelivery {
     facing _: core/HookRunner
 
@@ -1430,6 +1410,20 @@ surface HookDelivery {
         -- failed because nothing answers to `to`.
         SendMessageObserved(sender: core/Task, to: String, message: String)
         SendMessageUndelivered(sender: core/Task, to: String, message: String)
+
+    @guarantee CodexActivity
+        -- CodexHookTrust in dispatch.allium installs the bridge on launch
+        -- and resume. Only the launch task receives these events.
+        -- SessionStart clears stale session state and remembers the main
+        -- session id in the worktree's Git administrative directory.
+        -- UserPromptSubmit reports a prompt, then busy. PreToolUse and
+        -- PostToolUse stamp activity except for dispatch MCP management.
+        -- PermissionRequest raises a permission_prompt notification. The
+        -- next activity stamp supersedes it. Stop reports idle then applies
+        -- HookStop with no background work. A child cannot replace the
+        -- session id or end the parent's turn. Observer failures never
+        -- block the agent. A Bash PreToolUse also runs PrLearningsGate
+        -- (pr-workflow.allium).
 
     @guarantee DispatchMcpToolsAreTransparent
         -- Dispatch's own MCP tool calls (task_search, session_wrap-up, task_update and

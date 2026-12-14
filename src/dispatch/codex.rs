@@ -1,6 +1,7 @@
 //! Launching a task's agent on Codex CLI (`dispatch.allium: CodexAgentLaunch`,
 //! `CodexApprovalLevel`, `ResumeNeedsASessionOfTheModelsHarness`).
 
+use anyhow::Context;
 use std::path::{Path, PathBuf};
 
 use crate::models::{TaskId, TaskModel};
@@ -43,6 +44,7 @@ pub(super) fn codex_flags(
         "projects={{{}={{trust_level=\"trusted\"}}}}",
         toml_string(repo_path)
     ));
+    flags.extend(["-c".to_owned(), hook_config()]);
     if let Some(url) = dispatch_mcp_url(runner) {
         flags.push("-c".to_string());
         flags.push(format!("mcp_servers.dispatch.url={}", toml_string(&url)));
@@ -54,6 +56,49 @@ pub(super) fn codex_flags(
         ));
     }
     flags
+}
+
+/// Codex CLI 0.177.4 hashes each hook during discovery. Each
+/// session flag handler is group 0, handler 0 for its event. Trust only
+/// that declaration, leaving user and project hooks to Codex.
+fn hook_config() -> String {
+    const COMMAND: &str = concat!(
+        "~/",
+        crate::claude_paths::claude_dir_name!(),
+        "/",
+        crate::claude_paths::plugin_dir_rel!(),
+        "/hooks/scripts/codex-hook"
+    );
+    let mut groups = Vec::new();
+    let mut states = Vec::new();
+    for (event, key) in [
+        ("SessionStart", "session_start"),
+        ("UserPromptSubmit", "user_prompt_submit"),
+        ("PreToolUse", "pre_tool_use"),
+        ("PermissionRequest", "permission_request"),
+        ("PostToolUse", "post_tool_use"),
+        ("Stop", "stop"),
+    ] {
+        groups.push(format!(
+            r#"{event}=[{{hooks=[{{type="command",command="{COMMAND}"}}]}}]"#
+        ));
+        // version_for_toml hashes compact JSON with sorted keys, including
+        // Codex's normalized defaults even when the TOML omits them.
+        let identity = serde_json::json!({
+            "event_name": key,
+            "hooks": [{"async":false,"command":COMMAND,"timeout":600,"type":"command"}]
+        });
+        let hash =
+            crate::models::hex::encode(&hmac_sha256::Hash::hash(identity.to_string().as_bytes()));
+        states.push(format!(
+            r#""/<session-flags>/config.toml:{key}:0:0"={{trusted_hash="sha256:{hash}"}}"#
+        ));
+    }
+    format!(
+        "hooks={{{},state={{{}}}}}",
+        groups.join(","),
+        states.join(",")
+    )
 }
 
 /// The url of the operator's dispatch MCP entry, or `None` with a warning
@@ -115,10 +160,15 @@ pub(super) fn launch_command(codex: &str, flags: &[String]) -> String {
     format!("{PROMPT_SCRIPT} {codex} {}", quoted(flags))
 }
 
-/// A resume of the worktree's newest Codex session, with the message as its
+/// A resume of the worktree's identified Codex session, with the message as its
 /// next input when there is one.
-pub(super) fn resume_command(codex: &str, flags: &[String], with_message: bool) -> String {
-    let resume = format!("{codex} resume --last {}", quoted(flags));
+pub(super) fn resume_command(
+    thread: &str,
+    codex: &str,
+    flags: &[String],
+    with_message: bool,
+) -> String {
+    let resume = format!("{codex} resume {} {}", shell_quote(thread), quoted(flags));
     if with_message {
         format!("{PROMPT_SCRIPT} {resume}")
     } else {
@@ -126,12 +176,40 @@ pub(super) fn resume_command(codex: &str, flags: &[String], with_message: bool) 
     }
 }
 
-/// Whether Codex keeps a session that ran in `dir`: a `rollout-*.jsonl`
-/// under `<codex_home>/sessions` whose first line, the session's meta,
-/// records `dir` as its cwd. That is the session `codex resume --last`
-/// continues there.
-pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
-    rollouts(codex_home).any(|path| session_cwd(&path).as_deref() == Some(dir))
+/// A saved SessionStart id is authoritative. Pre-hook worktrees can only
+/// resume if the rollout store itself identifies a unique user session.
+pub(super) fn resume_thread(home: &Path, worktree: &str) -> anyhow::Result<String> {
+    let dir = Path::new(worktree);
+    let mut ids = user_threads(home, dir).map(|(_, id)| id);
+    if let Some(admin) = crate::worktree_admin::worktree_admin_dir(worktree) {
+        match std::fs::read_to_string(admin.join("dispatch-codex-session")) {
+            Ok(raw) => {
+                let saved = raw.trim_end();
+                anyhow::ensure!(valid_thread_id(saved), "invalid saved Codex session id");
+                return ids
+                    .find(|id| id == saved)
+                    .context("saved Codex session not found in this worktree");
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err).context("cannot read saved Codex session id"),
+        }
+    }
+    let id = ids.next().context(
+        "no Codex session in this worktree to resume; its model may have changed harness",
+    )?;
+    anyhow::ensure!(
+        !ids.any(|other| other != id),
+        "multiple Codex sessions in this worktree and no saved session id"
+    );
+    Ok(id)
+}
+
+fn valid_thread_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('-')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
 /// The id of the newest Codex session that ran in `dir`: the rollout with the
@@ -140,22 +218,34 @@ pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
 /// as `--thread` (`mcp-task-tools.allium:
 /// MessageReachesACodexSessionThroughItsQueue`).
 pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<String> {
-    rollouts(codex_home)
-        .filter_map(|path| {
-            let meta = session_meta(&path)?;
-            if meta.get("cwd")?.as_str().map(Path::new) != Some(dir) {
-                return None;
-            }
-            // Codex's approval reviewer writes its own rollouts in the same
-            // cwd; only the session the operator's window runs takes messages.
-            if meta.get("thread_source").is_some_and(|s| s != "user") {
-                return None;
-            }
-            let id = meta.get("id")?.as_str()?.to_string();
-            Some((path.file_name()?.to_os_string(), id))
-        })
+    user_threads(codex_home, dir)
         .max_by(|(a, _), (b, _)| a.cmp(b))
         .map(|(_, id)| id)
+}
+
+fn user_threads<'a>(
+    codex_home: &Path,
+    dir: &'a Path,
+) -> impl Iterator<Item = (std::ffi::OsString, String)> + 'a {
+    rollouts(codex_home).filter_map(move |path| {
+        let meta = session_meta(&path)?;
+        if meta.get("cwd")?.as_str().map(Path::new) != Some(dir) {
+            return None;
+        }
+        // Codex's approval reviewer writes its own rollouts in the same
+        // cwd; only the session the operator's window runs takes messages.
+        if meta.pointer("/source/subagent").is_some()
+            || meta.get("thread_source").is_some_and(|s| s != "user")
+        {
+            return None;
+        }
+        let id = meta
+            .get("id")?
+            .as_str()
+            .filter(|id| valid_thread_id(id))?
+            .to_string();
+        Some((path.file_name()?.to_os_string(), id))
+    })
 }
 
 /// Every `rollout-*.jsonl` under `<codex_home>/sessions`, at any depth.
@@ -187,11 +277,6 @@ fn is_rollout(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.starts_with("rollout-") && n.ends_with(".jsonl"))
-}
-
-/// The cwd a rollout file's first line records, if it can be read.
-fn session_cwd(path: &Path) -> Option<PathBuf> {
-    session_meta(path)?.get("cwd")?.as_str().map(PathBuf::from)
 }
 
 /// The session meta (`payload`) of a rollout file's first line, if it can be
@@ -300,8 +385,9 @@ mod tests {
 
     #[test]
     fn a_resume_with_a_message_reaches_codex_with_the_message_as_its_prompt() {
-        let argv = run_through_a_shell(|codex| resume_command(codex, &awkward_flags(), true));
-        let mut want = vec!["resume".to_string(), "--last".to_string()];
+        let argv =
+            run_through_a_shell(|codex| resume_command("abc-123", codex, &awkward_flags(), true));
+        let mut want = vec!["resume".to_string(), "abc-123".to_string()];
         want.extend(awkward_flags());
         want.extend([
             "--".to_string(),
@@ -343,7 +429,7 @@ mod tests {
         std::fs::create_dir_all(&day).unwrap();
         std::fs::write(
             day.join("rollout-2026-12-14T10-00-00-x.jsonl"),
-            "{\"type\":\"session_meta\",\"payload\":{\"cwd\":\"/w/a\"}}\n{}\n",
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"/w/a\"}}\n{}\n",
         )
         .unwrap();
         std::fs::write(
@@ -352,14 +438,14 @@ mod tests {
         )
         .unwrap();
 
-        assert!(holds_a_session(home.path(), Path::new("/w/a")));
-        assert!(!holds_a_session(home.path(), Path::new("/w/b")));
-        assert!(!holds_a_session(home.path(), Path::new("/w")));
+        assert!(resume_thread(home.path(), "/w/a").is_ok());
+        assert!(resume_thread(home.path(), "/w/b").is_err());
+        assert!(resume_thread(home.path(), "/w").is_err());
     }
 
     #[test]
     fn no_sessions_directory_holds_no_session() {
         let home = tempfile::tempdir().unwrap();
-        assert!(!holds_a_session(home.path(), Path::new("/w/a")));
+        assert!(resume_thread(home.path(), "/w/a").is_err());
     }
 }

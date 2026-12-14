@@ -105,14 +105,15 @@ rule PrLearningsGate {
             PrCreateAllowed(task: task)
 
     @guidance
-        -- Fires from a Claude Code PreToolUse hook (pr-gate-hook)
+        -- Fires from a Claude Code or Codex PreToolUse hook (pr-gate-hook)
         -- that matches `gh pr create` Bash commands and calls
         -- `dispatch pr-gate <id>`. The first attempt per task is blocked
         -- with a reminder to load the /pull-request skill and check the PR
         -- against it before running the command again; the flag persists so
         -- subsequent attempts and resumed sessions pass. One-time reminder,
         -- not enforcement: dispatch does not verify the skill was loaded.
-        -- The check that is enforced is the body editor's run, which the
+        -- Only Claude Code has the dispatch:pr-body-editor agent. On
+        -- Claude Code the enforced check is its run, which the
         -- same hook makes before it asks this gate (PrBodyPublishGate).
         --
         -- The gate reaches the board rather than the database, like every

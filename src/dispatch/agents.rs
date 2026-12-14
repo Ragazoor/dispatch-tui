@@ -1036,13 +1036,27 @@ pub fn resume_agent_with_message(
         });
     }
 
-    if !holds_a_session_to_resume(model.harness(), worktree_path, runner) {
-        anyhow::bail!(
-            "task {task_id}: no {} session in this worktree to resume; its model may have \
-             changed harness. Retry fresh to start a new session.",
-            model.harness().label()
-        );
-    }
+    // Resolve before new_window: a failed lookup must leave no window behind.
+    let codex_thread = match model.harness() {
+        Harness::ClaudeCode => {
+            if runner.claude_json_path().is_some_and(|json| {
+                !super::holds_a_conversation(&json, std::path::Path::new(worktree_path))
+            }) {
+                anyhow::bail!("task {task_id}: no Claude Code session in this worktree to resume; its model may have changed harness. Retry fresh to start a new session.");
+            }
+            None
+        }
+        Harness::Codex => {
+            let home = runner
+                .codex_home()
+                .context("cannot locate Codex home for resume")?;
+            Some(
+                super::codex::resume_thread(&home, worktree_path).map_err(|why| {
+                    anyhow::anyhow!("task {task_id}: {why}. Retry fresh to start a new session.")
+                })?,
+            )
+        }
+    };
 
     let launch_env = super::agent_launch_env(runner, task_id, worktree_path);
     tmux::new_window(
@@ -1072,8 +1086,8 @@ pub fn resume_agent_with_message(
             fs::write(&prompt_file, message)
                 .with_context(|| format!("failed to write {prompt_file}"))?;
         }
-        let launch = match model.harness() {
-            Harness::ClaudeCode => {
+        let launch = match codex_thread {
+            None => {
                 let claude = runner.agent_binaries().claude_quoted();
                 // Below the live-window early return above, deliberately: these flags
                 // cost a config write, and a resume that only reattaches launches nothing.
@@ -1084,7 +1098,8 @@ pub fn resume_agent_with_message(
                     None => format!("{claude} {} --continue", launch_flags.inline()),
                 }
             }
-            Harness::Codex => super::codex::resume_command(
+            Some(thread) => super::codex::resume_command(
+                &thread,
                 &runner.agent_binaries().codex_quoted(),
                 &super::codex::codex_flags(task_id, model, &main_repo_of(worktree_path), runner),
                 message.is_some(),
@@ -1110,25 +1125,6 @@ pub fn resume_agent_with_message(
         tmux_window,
         reattached: false,
     })
-}
-
-/// Whether the worktree holds a session of `harness` for a resume to continue
-/// (`dispatch.allium: ResumeNeedsASessionOfTheModelsHarness`). A runner told
-/// no location for that harness's session store cannot look, and passes.
-fn holds_a_session_to_resume(
-    harness: Harness,
-    worktree_path: &str,
-    runner: &dyn ProcessRunner,
-) -> bool {
-    let dir = std::path::Path::new(worktree_path);
-    match harness {
-        Harness::ClaudeCode => runner
-            .claude_json_path()
-            .is_none_or(|claude_json| super::holds_a_conversation(&claude_json, dir)),
-        Harness::Codex => runner
-            .codex_home()
-            .is_none_or(|home| super::codex::holds_a_session(&home, dir)),
-    }
 }
 
 /// The main repository of a linked worktree (`<repo>/.git/worktrees/<name>`

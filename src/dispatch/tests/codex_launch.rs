@@ -132,7 +132,7 @@ fn resume_codex(
 }
 
 #[test]
-fn a_codex_resume_continues_the_last_session_in_the_worktree() {
+fn a_legacy_codex_resume_names_the_only_user_session() {
     let (_dir, worktree_path) = make_test_repo();
     let codex_home = codex_home_with_a_session_in(&worktree_path);
     let script = DispatchScript::resume();
@@ -143,7 +143,7 @@ fn a_codex_resume_continues_the_last_session_in_the_worktree() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with("codex resume --last -m gpt-6.3-astra --approve-for-me "),
+        launch.starts_with("codex resume 0199aaaa-bbbb -m gpt-6.3-astra --approve-for-me "),
         "got: {launch}"
     );
     assert!(!launch.contains("--continue"), "got: {launch}");
@@ -180,7 +180,7 @@ fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex resume --last "),
+        launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex resume 0199aaaa-bbbb "),
         "got: {launch}"
     );
     assert!(!launch.contains("rebase on main"), "got: {launch}");
@@ -282,4 +282,76 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
         names.sort();
         assert!(prompt.contains(&names.join(", ")), "{prompt}");
     }
+}
+
+#[test]
+fn codex_trusts_only_the_six_launch_hooks() {
+    let (_dir, repo, _) = make_test_repo_with_worktree("42-fix-bug");
+    let launch = dispatch_codex(&DispatchScript::dispatch().runner(), &repo);
+    for event in [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PermissionRequest",
+        "PostToolUse",
+        "Stop",
+    ] {
+        assert!(launch.contains(&format!("{event}=[{{hooks=")), "{event}");
+    }
+    assert_eq!(launch.matches("trusted_hash=").count(), 6);
+    // Codex CLI 0.177.4 hooks/list for this exact installed command.
+    assert!(launch.contains("/<session-flags>/config.toml:stop:0:0"));
+    assert!(
+        launch.contains("sha256:83457647dcc6b1144a7950d818f87c68d680f1de337140a134f0b821f1721022")
+    );
+    assert!(!launch.contains("bypass-hook-trust"));
+}
+
+#[test]
+fn codex_resume_uses_only_a_recorded_session_of_this_worktree() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, admin) = make_linked_worktree(dir.path(), "42-fix-bug");
+    let home = codex_home_with_a_session_in(&path);
+    let record = admin.join("dispatch-codex-session");
+    let other = home.path().join("sessions/rollout-other.jsonl");
+    let write = |source: &str| {
+        let meta = serde_json::json!({"payload":{"id":"other","cwd":path,"thread_source":source}});
+        std::fs::write(&other, meta.to_string()).unwrap();
+    };
+    let refused = |why: &str| {
+        let mock = DispatchScript::resume()
+            .runner()
+            .with_codex_home(home.path());
+        let err = resume_codex(&mock, &path, None).unwrap_err().to_string();
+        assert!(err.contains(why), "{err}");
+        assert!(!mock
+            .recorded_calls()
+            .iter()
+            .any(|(_, args)| args.contains(&"new-window".to_string())));
+    };
+    write("guardian_review");
+    let mock = DispatchScript::resume()
+        .runner()
+        .with_codex_home(home.path());
+    resume_codex(&mock, &path, None).unwrap();
+    std::fs::write(&record, "other").unwrap();
+    refused("saved");
+    write("user");
+    std::fs::remove_file(&record).unwrap();
+    refused("multiple");
+    std::fs::create_dir(&record).unwrap();
+    refused("cannot read");
+    std::fs::remove_dir(&record).unwrap();
+    std::fs::write(&record, "--bad").unwrap();
+    refused("invalid");
+    std::fs::write(&record, "missing").unwrap();
+    refused("saved");
+    std::fs::write(&record, "0199aaaa-bbbb\n").unwrap();
+    let script = DispatchScript::resume();
+    let mock = script.runner().with_codex_home(home.path());
+    resume_codex(&mock, &path, None).unwrap();
+    let calls = mock.recorded_calls();
+    let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
+    assert!(launch.starts_with("codex resume 0199aaaa-bbbb "));
+    assert!(launch.contains("trusted_hash="));
 }

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Launch-scoped bridge to HookDelivery. Only the PR reminder may exit 2.
+set -eu
+status=0
+ID=${DISPATCH_TASK_ID:-}
+[[ "$ID" =~ ^[0-9]+$ ]] || { echo "codex-hook: no launch task" >&2; exit 0; }
+INPUT=$(cat)
+EVENT=$(jq -r '.hook_event_name' <<<"$INPUT")
+case "$EVENT" in
+    SessionStart)
+        CHILD=$(jq -r '.agent_id // empty' <<<"$INPUT")
+        [[ -z "$CHILD" ]] || exit 0
+        SESSION=$(jq -r '.session_id // empty' <<<"$INPUT")
+        [[ "$SESSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || { echo "codex-hook: invalid session id" >&2; exit 1; }
+        # The worktree's own admin directory goes away with the worktree.
+        DIR=$(git rev-parse --absolute-git-dir) || exit 1
+        printf '%s\n' "$SESSION" > "$DIR/dispatch-codex-session" || exit 1
+        dispatch hook-subagent "$ID" clear || exit 1
+        ;;
+    UserPromptSubmit)
+        dispatch hook "$ID" user_prompt_submit || exit 1
+        dispatch hook "$ID" session_busy || exit 1
+        ;;
+    PreToolUse|PostToolUse)
+        TOOL=$(jq -r '.tool_name // empty' <<<"$INPUT")
+        [[ "$TOOL" == mcp__dispatch__* ]] && exit 0
+        dispatch hook "$ID" pre_tool_use || status=1
+        if [[ "$EVENT" == PreToolUse && "$TOOL" == Bash ]]; then
+            "$(dirname "$0")/pr-gate-hook" --codex <<<"$INPUT"
+        fi
+        ;;
+    PermissionRequest)
+        dispatch hook "$ID" notification --kind permission_prompt || exit 1
+        ;;
+    Stop)
+        CHILD=$(jq -r '.agent_id // empty' <<<"$INPUT")
+        [[ -z "$CHILD" ]] || exit 0
+        dispatch hook "$ID" session_idle || status=1
+        dispatch hook "$ID" stop || exit 1
+        ;;
+esac
+exit "$status"

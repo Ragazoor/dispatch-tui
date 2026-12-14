@@ -158,6 +158,13 @@ if [ -z "$ID" ]; then
     exit 0
 fi
 
+# Codex shares the command parser and reminder. Only Claude Code can
+# report completion of dispatch:pr-body-editor.
+if [ "${1:-}" = --codex ]; then
+    [ -z "$CREATE" ] || dispatch pr-gate "$ID"
+    exit 0
+fi
+
 EDIT=$(edit_file)
 if [ -z "$EDIT" ]; then
     echo "pr-gate-hook: no session id or data directory; the PR body is let through without the $EDITOR check" >&2

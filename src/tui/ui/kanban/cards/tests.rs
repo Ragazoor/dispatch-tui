@@ -54,7 +54,6 @@ fn every_indicator() -> Vec<(CardIndicator, Option<Color>, &'static str)> {
             "detached review",
         ),
         (CardIndicator::Detached, None, "detached"),
-        (CardIndicator::StatusUnknown, None, "status unknown"),
         (
             CardIndicator::Running {
                 subagents: 0,
@@ -153,10 +152,8 @@ fn a_phoenix_task_left_in_done_classifies_as_respawn_failed() {
     );
 }
 
-/// `agent-health.allium: CodexActivityIsUnknown` — a running Codex agent's
-/// card says its status is unknown instead of "running" or "stale".
 #[test]
-fn a_running_codex_agent_reads_status_unknown() {
+fn a_running_codex_agent_reads_running() {
     let now = Utc::now();
     let app = App::new(vec![]);
     let mut task = make_task(1, TaskStatus::Running);
@@ -164,9 +161,9 @@ fn a_running_codex_agent_reads_status_unknown() {
 
     let indicator = classify_card_indicator(&task, task.status, &app, now);
 
-    assert_eq!(indicator, CardIndicator::StatusUnknown);
+    assert!(matches!(indicator, CardIndicator::Running { .. }));
     let text = line_text(&render_card_indicator(indicator, &[]));
-    assert!(text.contains("status unknown"), "got {text:?}");
+    assert!(text.contains("running"), "got {text:?}");
 }
 
 /// A crash still shows on a Codex card: the window check is not a hook.

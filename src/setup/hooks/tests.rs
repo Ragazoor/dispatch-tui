@@ -902,3 +902,66 @@ fn hook_passes_a_dash_leading_body_as_a_value() {
         "body must be bound with --body=; got: {log:?}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn codex_hook_reports_a_turn_and_gates_only_pr_creation() {
+    use std::io::Write;
+    let (tmp, repo, script, log, path) = spawn_hook_harness("99-unrelated");
+    let hook = script.with_file_name("codex-hook");
+    // Make the board's first-attempt reminder visible as Codex's block code.
+    crate::test_exec::write_executable(
+        &tmp.path().join("bin/dispatch"),
+        &format!(
+            "#!/bin/bash\necho \"$@\" >> '{}'\nif [[ $1 == pr-gate ]]; then exit 2; fi\n",
+            log.display()
+        ),
+    );
+    let fire = |event: &str, cmd: &str| {
+        let payload = serde_json::json!({"hook_event_name":event, "session_id":"abc-123","tool_name":"Bash","tool_input":{"command":cmd}});
+        let mut child = script_command::plugin_script_command(&hook, &path)
+            .current_dir(&repo)
+            .env("DISPATCH_TASK_ID", "42")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(child.stdin.take().unwrap(), "{payload}").unwrap();
+        let expected = if cmd.starts_with("gh pr create") {
+            2
+        } else {
+            0
+        };
+        assert_eq!(child.wait().unwrap().code(), Some(expected));
+    };
+    fire("SessionStart", "");
+    assert_eq!(
+        std::fs::read_to_string(repo.join(".git/dispatch-codex-session"))
+            .unwrap()
+            .trim(),
+        "abc-123"
+    );
+    fire("UserPromptSubmit", "");
+    fire("PreToolUse", "echo 'gh pr create'");
+    fire("PermissionRequest", "");
+    fire("PostToolUse", "");
+    fire("PreToolUse", "gh pr create --title title");
+    fire("Stop", "");
+    assert_eq!(
+        std::fs::read_to_string(log)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        [
+            "hook-subagent 42 clear",
+            "hook 42 user_prompt_submit",
+            "hook 42 session_busy",
+            "hook 42 pre_tool_use",
+            "hook 42 notification --kind permission_prompt",
+            "hook 42 pre_tool_use",
+            "hook 42 pre_tool_use",
+            "pr-gate 42",
+            "hook 42 session_idle",
+            "hook 42 stop"
+        ]
+    );
+}

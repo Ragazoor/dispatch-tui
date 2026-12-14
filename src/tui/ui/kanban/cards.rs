@@ -67,9 +67,6 @@ enum CardIndicator {
         inactive_mins: Option<u64>,
     },
     Blocked,
-    /// A running agent whose harness sends no hooks (`agent-health.allium:
-    /// CodexActivityIsUnknown`), so the board does not know whether it works.
-    StatusUnknown,
     Running {
         subagents: u32,
         /// The background work the agent waits on; zero unless it waits.
@@ -180,9 +177,6 @@ fn classify_card_indicator(
     if status == TaskStatus::Running && task.sub_status == SubStatus::NeedsInput {
         return CardIndicator::Blocked;
     }
-    if status == TaskStatus::Running && !task.launch_model().harness().reports_activity() {
-        return CardIndicator::StatusUnknown;
-    }
     if status == TaskStatus::Running {
         return CardIndicator::Running {
             subagents: count_u32(task.live_subagents),
@@ -265,7 +259,6 @@ fn state_border_color(indicator: &CardIndicator) -> Option<Color> {
         | CardIndicator::DetachedReview { .. }
         | CardIndicator::Detached
         | CardIndicator::Running { .. }
-        | CardIndicator::StatusUnknown
         | CardIndicator::ReviewPr { .. }
         | CardIndicator::DoneMerged { .. }
         | CardIndicator::Idle { .. } => None,
@@ -324,7 +317,6 @@ fn render_card_indicator(indicator: CardIndicator, labels: &[String]) -> Line<'s
         CardIndicator::Conflict => ("\u{26a0} rebase conflict".to_string(), RED),
         CardIndicator::DetachedReview { pr_label } => (format!("\u{25cb} {pr_label}"), CYAN),
         CardIndicator::Detached => ("\u{25cb} detached".to_string(), MUTED),
-        CardIndicator::StatusUnknown => ("\u{25cb} status unknown".to_string(), MUTED),
         CardIndicator::Crashed => ("\u{26a0} crashed".to_string(), RED),
         CardIndicator::Stale { inactive_mins } => {
             let label = match inactive_mins {

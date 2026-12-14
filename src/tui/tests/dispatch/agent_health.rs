@@ -41,10 +41,8 @@ fn stale_agent_detected_when_last_pre_tool_use_old() {
     }));
 }
 
-/// `agent-health.allium: CodexActivityIsUnknown` — a Codex agent sends no
-/// hooks, so the tick never classifies it stale.
 #[test]
-fn a_codex_agent_is_not_classified_from_hooks_it_never_sends() {
+fn a_codex_agent_goes_stale_without_activity() {
     let mut task = make_task(4, TaskStatus::Running);
     task.model = Some(crate::models::TaskModel::Gpt63Astra);
     task.last_pre_tool_use_at = Some(chrono::Utc::now() - chrono::Duration::hours(2));
@@ -52,8 +50,8 @@ fn a_codex_agent_is_not_classified_from_hooks_it_never_sends() {
 
     let cmds = app.update(Message::System(SystemMessage::Tick));
 
-    assert!(!app.is_stale(TaskId(4)));
-    assert!(!cmds
+    assert!(app.is_stale(TaskId(4)));
+    assert!(cmds
         .iter()
         .any(|c| matches!(c, Command::Task(TaskCommand::BatchPatchSubStatus { .. }))));
 }

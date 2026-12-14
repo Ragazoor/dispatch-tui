@@ -1240,10 +1240,13 @@ rule ResumeNeedsASessionOfTheModelsHarness {
         -- the same test the orchestrator relaunch uses. Codex keeps
         -- sessions under $CODEX_HOME/sessions (default ~/.codex/sessions),
         -- one rollout-*.jsonl file each, whose first line records the cwd
-        -- the session ran in; `codex resume --last` picks the newest whose
-        -- cwd is exactly the current directory, and silently starts a new
-        -- session when there is none. A worktree is one task's, so its
-        -- newest session is this task's.
+        -- the session ran in. Resume targets the SessionStart id
+        -- if a rollout in this worktree still identifies that user session.
+        -- A missing marker (older launches) permits exactly one distinct
+        -- user session in that worktree, by its explicit id. Ignore reviewer
+        -- and child rollouts. An unreadable, invalid or unmatched marker,
+        -- an unavailable store or an ambiguous choice refuses the resume
+        -- before opening a window, explaining why. Never guess with --last.
         --
         -- Refused, the resume launches nothing and opens no window (the
         -- check runs before the window is created): it reports ResumeFailed.
@@ -1754,7 +1757,7 @@ surface AgentLaunchCommand {
         -- environment, the prompt file and the window. DispatchTask,
         -- DispatchResearchTask, quick dispatch and RetryFresh launch it as
         -- `codex <flags> -- "$prompt"`; ResumeTask and RetryResume as
-        -- `codex resume --last <flags>`, with `-- "$message"` when the
+        -- `codex resume <session-id> <flags>`, with `-- "$message"` when the
         -- resume carries a message. <flags> are, in order:
         --
         --   -m <model>                       the task's model, always named
@@ -1765,6 +1768,7 @@ surface AgentLaunchCommand {
         --                                    "trust this folder?" screen; a
         --                                    worktree takes its main
         --                                    repository's trust
+        --   -c hooks={...}                   CodexHookTrust
         --   -c mcp_servers.dispatch.url="<url>"
         --   -c mcp_servers.dispatch.http_headers={"X-Caller-Task-Id"="<id>"}
         --                                    the dispatch MCP server with the
@@ -1790,9 +1794,12 @@ surface AgentLaunchCommand {
         -- in the window, as a missing `claude` is (CLAUDE.md, "External
         -- Dependencies"): a Codex task never falls back to Claude Code.
         --
-        -- Out of scope for now: Codex hooks, skills, agent messaging, the
-        -- usage badge and prompt text written for both harnesses. The prompt
-        -- is the one a Claude agent gets.
+    @guarantee CodexHookTrust
+        -- Every launch and resume supplies SessionStart, UserPromptSubmit,
+        -- PreToolUse, PermissionRequest, PostToolUse and Stop handlers and
+        -- trust for those exact definitions in Codex's session flags. No
+        -- trust interaction is needed for them. The operator's hooks and
+        -- trust settings stay untouched. No blanket trust bypass.
 
     @guarantee CodexApprovalLevel
         -- A Codex agent runs with Codex's approval reviewer: `--approve-for-me`
