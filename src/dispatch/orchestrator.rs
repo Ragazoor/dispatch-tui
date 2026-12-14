@@ -876,6 +876,29 @@ mod tests {
         }
     }
 
+    /// orchestrators.allium: SaysWhatItIs, how it reaches a task's agent on
+    /// either harness.
+    #[test]
+    fn the_prompt_reaches_agents_with_message_send() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            flat.contains("Reach a task's agent with message_send by its agent name"),
+            "{p}"
+        );
+        assert!(
+            !p.contains("ListAgents") && !p.contains("SendMessage"),
+            "{p}"
+        );
+    }
+
     /// dispatch-prompt.allium: ThePromptsParts, the answer line
     /// (orchestrators.allium: AsksOpenItemsWithAQuestionDialog).
     #[test]

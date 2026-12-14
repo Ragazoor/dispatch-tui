@@ -7,6 +7,7 @@ mod keybindings;
 mod learning_curation;
 mod learnings;
 mod managed_feeds;
+mod message;
 mod orchestration;
 mod readme;
 mod review_command;
@@ -541,7 +542,7 @@ async fn initialize_carries_server_instructions_on_agent_names() {
     ] {
         assert!(!text.contains(forbidden), "{text}");
     }
-    for needle in ["agent name", "task id", "listings", "epic"] {
+    for needle in ["agent name", "task id", "listings", "epic", "message_send"] {
         assert!(
             text.contains(needle),
             "instructions must mention {needle:?}: {text}"

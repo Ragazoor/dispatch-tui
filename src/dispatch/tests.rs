@@ -38,6 +38,34 @@ fn task_block_contains_id_title_description() {
     assert!(block.contains("My description"));
 }
 
+/// `TaskGuidanceMatchesTheLaunchHarness`: both harnesses reach other agents
+/// with message_send, and no prompt names Claude Code's own messaging tools.
+#[test]
+fn task_block_teaches_message_send_on_both_harnesses() {
+    for harness in [
+        crate::models::Harness::ClaudeCode,
+        crate::models::Harness::Codex,
+    ] {
+        let block = task_block(
+            &PromptContext {
+                agent_name: "atlas",
+                harness,
+                ..Default::default()
+            },
+            TaskId(5),
+            "T",
+            "D",
+            None,
+        );
+        assert!(block.contains("message_send"), "{block}");
+        assert!(block.contains("[message from"), "{block}");
+        assert!(
+            !block.contains("ListAgents") && !block.contains("SendMessage"),
+            "{block}"
+        );
+    }
+}
+
 /// `PromptNamesTheAgent`: the agent is told its own name.
 #[test]
 fn task_block_names_the_agent() {

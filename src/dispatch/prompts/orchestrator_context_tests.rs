@@ -113,7 +113,6 @@ fn the_covered_section_sends_questions_to_the_orchestrator_in_one_shape() {
         "where in the code or the spec the evidence is",
         "short outcome report when your task finishes",
         // FallsBackToTheOperator
-        "not in the agent list",
         "comes back undelivered",
         "ask the operator",
     ] {

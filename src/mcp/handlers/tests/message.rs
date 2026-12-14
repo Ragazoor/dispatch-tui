@@ -1,0 +1,371 @@
+//! `message_send` (`mcp-task-tools.allium: SendAgentMessageViaMcp`,
+//! `MessageReachesAClaudeSessionThroughItsInbox`,
+//! `MessageReachesACodexSessionThroughItsQueue`).
+
+use super::*;
+use crate::claude_inbox::fake;
+use crate::embeddings::EmbeddingService;
+use crate::mcp::McpDeps;
+use crate::models::{TaskId, TaskModel};
+
+/// A state whose home is a temp dir, so its Claude session registry is
+/// `<home>/.claude/sessions`.
+fn state_at_home(runner: Arc<dyn ProcessRunner>) -> (Arc<McpState>, tempfile::TempDir) {
+    let home = tempfile::tempdir().unwrap();
+    let db: Arc<dyn store::TaskStore> = Arc::new(Store::open_in_memory().unwrap());
+    let state = McpState::new(
+        McpDeps {
+            db,
+            runner,
+            embedding_service: EmbeddingService::new_test(),
+            data_dir: std::env::temp_dir(),
+            key_table: crate::keybindings::KeyTableLoad::defaults(&no_data_dir()),
+            home: home.path().to_path_buf(),
+            usage_limit_snapshot: no_data_dir().join("rate-limits.json"),
+            orchestrator_rules: home.path().join("orchestrator-context"),
+        },
+        None,
+    );
+    (Arc::new(state), home)
+}
+
+fn sessions(home: &tempfile::TempDir) -> std::path::PathBuf {
+    home.path().join(".claude").join("sessions")
+}
+
+async fn agent_name(state: &McpState, id: TaskId) -> String {
+    state.db.current_agent(id).await.expect("an agent").name
+}
+
+async fn send(state: &Arc<McpState>, who: CallerIdentity, to: &str, text: &str) -> JsonRpcResponse {
+    call_as(
+        state,
+        "tools/call",
+        Some(json!({ "name": "message_send", "arguments": { "to": to, "text": text } })),
+        who,
+    )
+    .await
+}
+
+fn refused(resp: &JsonRpcResponse) -> String {
+    let err = resp
+        .error
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected a refusal, got {resp:?}"));
+    assert_eq!(err.code, -32602, "{}", err.message);
+    err.message.clone()
+}
+
+#[tokio::test]
+async fn a_message_reaches_a_claude_agents_inbox_with_its_sender_first() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let from = create_running_task_with_window(&state).await;
+    let to = create_running_task_with_window(&state).await;
+    let (from_name, to_name) = (agent_name(&state, from).await, agent_name(&state, to).await);
+    let inbox = fake::session(&sessions(&home), &to_name);
+
+    let resp = send(
+        &state,
+        CallerIdentity::Task(from),
+        &to_name,
+        "are you on it?",
+    )
+    .await;
+
+    let text = extract_response_text(&resp);
+    assert!(text.contains(&format!("Delivered to {to_name}")), "{text}");
+    assert_eq!(
+        inbox.lock().unwrap().as_slice(),
+        [format!(
+            "[message from {from_name} (#{}); answer with message_send to {from_name}] are you on it?",
+            from.0
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_message_reaches_an_epic_orchestrator_by_its_name() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    state.db_write().ensure_orchestrator(epic).await.unwrap();
+    let name = state.db.list_orchestrators().await.remove(0).name;
+    let inbox = fake::session(&sessions(&home), &name);
+
+    let resp = send(&state, CallerIdentity::Session, &name, "status?").await;
+
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    assert_eq!(
+        inbox.lock().unwrap().as_slice(),
+        ["[message from a session] status?"]
+    );
+}
+
+#[tokio::test]
+async fn a_message_reaches_the_board_orchestrator_by_its_name() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    state.db.ensure_board_orchestrator().await.unwrap();
+    let name = state.db.board_orchestrator().await.unwrap().unwrap().name;
+    let inbox = fake::session(&sessions(&home), &name);
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    state.db_write().ensure_orchestrator(epic).await.unwrap();
+    let from = state.db.list_orchestrators().await.remove(0).name;
+
+    let resp = send(
+        &state,
+        CallerIdentity::Orchestrator(from.clone()),
+        &name,
+        "hi",
+    )
+    .await;
+
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    assert_eq!(
+        inbox.lock().unwrap().as_slice(),
+        [format!(
+            "[message from orchestrator {from}; answer with message_send to {from}] hi"
+        )]
+    );
+}
+
+/// Writes a Codex rollout whose first line records `cwd` and `id`.
+fn rollout(codex_home: &std::path::Path, stamp: &str, id: &str, cwd: &str) {
+    let dir = codex_home
+        .join("sessions")
+        .join("2026")
+        .join("12")
+        .join("14");
+    std::fs::create_dir_all(&dir).unwrap();
+    let meta = json!({"type": "session_meta", "payload": {"id": id, "cwd": cwd}});
+    std::fs::write(
+        dir.join(format!("rollout-{stamp}-{id}.jsonl")),
+        format!("{meta}\n"),
+    )
+    .unwrap();
+}
+
+async fn codex_agent(state: &Arc<McpState>) -> (TaskId, String) {
+    let id = create_running_task_with_window(state).await;
+    state
+        .db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new().model(Some(TaskModel::Gpt63Astra)),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let worktree = state
+        .db
+        .get_task(id)
+        .await
+        .unwrap()
+        .unwrap()
+        .worktree
+        .unwrap();
+    (id, worktree)
+}
+
+#[tokio::test]
+async fn a_message_to_a_codex_agent_is_queued_on_its_worktrees_newest_thread() {
+    let codex_home = tempfile::tempdir().unwrap();
+    let runner = Arc::new(
+        MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(codex_home.path()),
+    );
+    let (state, _home) = state_at_home(runner.clone());
+    let (id, worktree) = codex_agent(&state).await;
+    rollout(
+        codex_home.path(),
+        "2026-12-14T10-00-00",
+        "old-thread",
+        &worktree,
+    );
+    rollout(
+        codex_home.path(),
+        "2026-12-14T11-00-00",
+        "new-thread",
+        &worktree,
+    );
+    rollout(
+        codex_home.path(),
+        "2026-12-14T12-00-00",
+        "elsewhere",
+        "/some/other/dir",
+    );
+    let name = agent_name(&state, id).await;
+
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    let calls = runner.recorded_calls();
+    assert_eq!(
+        calls,
+        [(
+            "codex".to_string(),
+            [
+                "queue",
+                "--thread",
+                "new-thread",
+                "--message",
+                "[message from a session] ping"
+            ]
+            .map(String::from)
+            .to_vec()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_codex_agent_with_no_session_in_its_worktree_is_not_reached() {
+    let codex_home = tempfile::tempdir().unwrap();
+    let runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(codex_home.path()));
+    let (state, _home) = state_at_home(runner.clone());
+    let (id, _worktree) = codex_agent(&state).await;
+    let name = agent_name(&state, id).await;
+
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains("no Codex session"),
+        "{}",
+        error_message(&resp)
+    );
+    assert!(runner.recorded_calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_codex_queue_is_an_error_carrying_codexs_message() {
+    let codex_home = tempfile::tempdir().unwrap();
+    let runner = Arc::new(
+        MockProcessRunner::new(vec![MockProcessRunner::fail(
+            "no rollout found for thread id",
+        )])
+        .with_codex_home(codex_home.path()),
+    );
+    let (state, _home) = state_at_home(runner);
+    let (id, worktree) = codex_agent(&state).await;
+    rollout(codex_home.path(), "2026-12-14T10-00-00", "t1", &worktree);
+    let name = agent_name(&state, id).await;
+
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains("no rollout found"),
+        "{}",
+        error_message(&resp)
+    );
+}
+
+#[tokio::test]
+async fn a_claude_agent_with_no_registered_session_is_an_error_not_a_fallback() {
+    let runner = Arc::new(MockProcessRunner::new(vec![]));
+    let (state, _home) = state_at_home(runner.clone());
+    let id = create_running_task_with_window(&state).await;
+    let name = agent_name(&state, id).await;
+
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains(&name),
+        "{}",
+        error_message(&resp)
+    );
+    assert!(runner.recorded_calls().is_empty(), "no tmux keys are typed");
+}
+
+#[tokio::test]
+async fn a_held_message_counts_as_not_delivered() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let id = create_running_task_with_window(&state).await;
+    let name = agent_name(&state, id).await;
+    let _inbox = fake::holding_session(&sessions(&home), &name);
+
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains("held"),
+        "{}",
+        error_message(&resp)
+    );
+}
+
+#[tokio::test]
+async fn a_task_id_is_no_address() {
+    let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let id = create_running_task_with_window(&state).await;
+
+    let why = refused(&send(&state, CallerIdentity::Session, &id.0.to_string(), "hi").await);
+
+    assert!(why.contains("agent name"), "{why}");
+}
+
+#[tokio::test]
+async fn a_name_of_nothing_is_refused() {
+    let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+
+    let why = refused(&send(&state, CallerIdentity::Session, "nobody", "hi").await);
+
+    assert!(why.contains("nobody"), "{why}");
+}
+
+#[tokio::test]
+async fn an_agent_that_is_not_live_is_refused() {
+    let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let id = create_running_task_with_window(&state).await;
+    state
+        .db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new().tmux_window(None),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let name = agent_name(&state, id).await;
+
+    let why = refused(&send(&state, CallerIdentity::Session, &name, "hi").await);
+
+    assert!(why.contains(&name) && why.contains("not running"), "{why}");
+}
+
+#[tokio::test]
+async fn a_blank_or_too_long_text_is_refused() {
+    let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let id = create_running_task_with_window(&state).await;
+    let name = agent_name(&state, id).await;
+
+    refused(&send(&state, CallerIdentity::Session, &name, "  ").await);
+    let why = refused(&send(&state, CallerIdentity::Session, &name, &"x".repeat(16_001)).await);
+    assert!(why.contains("16000"), "{why}");
+}
+
+#[tokio::test]
+async fn a_message_to_oneself_is_refused() {
+    let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let id = create_running_task_with_window(&state).await;
+    let name = agent_name(&state, id).await;
+
+    let why = refused(&send(&state, CallerIdentity::Task(id), &name, "hi").await);
+
+    assert!(why.contains("yourself"), "{why}");
+}
+
+#[test]
+fn the_board_orchestrator_may_send_messages() {
+    assert!(super::super::dispatch::board_orchestrator_may_call(
+        "message_send"
+    ));
+}

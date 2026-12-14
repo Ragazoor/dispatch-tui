@@ -148,6 +148,11 @@ pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
     false
 }
 
+/// The id of the session `codex resume --last` would continue in `dir`.
+pub(crate) fn newest_thread(_codex_home: &Path, _dir: &Path) -> Option<String> {
+    None
+}
+
 fn is_rollout(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -173,6 +178,32 @@ fn session_cwd(path: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rollout(home: &Path, name: &str, id: &str, cwd: &Path) {
+        let dir = home.join("sessions").join("2026").join("12");
+        std::fs::create_dir_all(&dir).unwrap();
+        let meta = serde_json::json!({"payload": {"id": id, "cwd": cwd}});
+        std::fs::write(dir.join(name), format!("{meta}\n{{}}\n")).unwrap();
+    }
+
+    /// `MessageReachesACodexSessionThroughItsQueue`: the thread is the newest
+    /// rollout whose first line records the worktree as its cwd.
+    #[test]
+    fn newest_thread_is_the_latest_rollout_in_the_worktree() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = Path::new("/w/42");
+        rollout(home.path(), "rollout-2026-12-14T09-00-00-a.jsonl", "a", dir);
+        rollout(home.path(), "rollout-2026-12-14T11-00-00-b.jsonl", "b", dir);
+        rollout(
+            home.path(),
+            "rollout-2026-12-14T12-00-00-c.jsonl",
+            "c",
+            Path::new("/w/43"),
+        );
+        rollout(home.path(), "notes.jsonl", "d", dir);
+        assert_eq!(newest_thread(home.path(), dir).as_deref(), Some("b"));
+        assert_eq!(newest_thread(home.path(), Path::new("/w/44")), None);
+    }
 
     /// Runs `cmd` through a real shell in a directory holding the prompt file,
     /// with `codex` a stub that prints each argument on its own line.

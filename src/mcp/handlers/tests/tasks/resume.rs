@@ -204,7 +204,7 @@ async fn resume_task_refuses_a_task_whose_agent_is_attached() {
     let msg = error_message(&resp);
     assert!(msg.contains("already"), "{}", msg);
     assert!(
-        msg.contains("messaging") && !msg.contains("SendMessage"),
+        msg.contains("message_send") && !msg.contains("SendMessage"),
         "{msg}"
     );
     assert!(rx.try_recv().is_err());

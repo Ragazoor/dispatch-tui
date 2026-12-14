@@ -256,14 +256,14 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
             "AskUserQuestion",
             "Skill",
             "auto mode",
+            "cannot message",
         ] {
             assert!(!prompt.contains(forbidden), "{prompt}");
         }
         for required in [
-            "cannot message atlas2 directly",
-            "waiting items are for orchestrators",
+            "message_send",
+            "Send your questions to atlas2",
             "task_search",
-            "ask the operator in chat",
             "context_read",
             "skill://<name>/SKILL.md",
             "approval",
