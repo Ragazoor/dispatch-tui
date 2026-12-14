@@ -109,6 +109,7 @@ impl TmuxServer {
         let bin = |name: &str| self.stubs.path().join(name).to_string_lossy().into_owned();
         AgentBinaries {
             claude: bin("claude"),
+            codex: bin("codex"),
             dispatch: bin("dispatch"),
         }
     }

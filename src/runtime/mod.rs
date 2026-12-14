@@ -384,6 +384,9 @@ pub struct StartupPaths {
     /// The operator's rules folder for orchestrators
     /// (`orchestrator-rules.allium: FolderComesFromTheEnvironment`).
     orchestrator_rules: std::path::PathBuf,
+    /// Codex CLI's home (`$CODEX_HOME`, else `~/.codex`), where a Codex
+    /// resume looks for the session it continues.
+    codex_home: std::path::PathBuf,
 }
 
 impl StartupPaths {
@@ -405,6 +408,10 @@ impl StartupPaths {
             managed_store_dir: crate::default_data_dir()?.join("spacetime"),
             orchestrator_rules: crate::dispatch::orchestrator_rules_folder(
                 crate::env::env_var(crate::dispatch::ORCHESTRATOR_RULES_ENV_VAR).as_deref(),
+                &home,
+            ),
+            codex_home: crate::dispatch::codex_home(
+                crate::env::env_var(crate::dispatch::CODEX_HOME_ENV_VAR).as_deref(),
                 &home,
             ),
             home,
@@ -1200,9 +1207,10 @@ impl TuiRuntime {
         // `SettingsLocationIsAnExplicitStartupInput`. This one runner backs the
         // MCP server, the feed runner and `TaskService`, so every launch path
         // gets the same answer.
-        let runner: Arc<dyn ProcessRunner> = Arc::new(RealProcessRunner::with_claude_json(
-            inputs.paths.claude_json_path.clone(),
-        ));
+        let runner: Arc<dyn ProcessRunner> = Arc::new(
+            RealProcessRunner::with_claude_json(inputs.paths.claude_json_path.clone())
+                .and_codex_home(inputs.paths.codex_home.clone()),
+        );
         let (mcp_notify_tx, mcp_notify_rx) =
             mpsc::unbounded_channel::<crate::board_event::BoardEvent>();
         let feed_notify_tx = mcp_notify_tx.clone();

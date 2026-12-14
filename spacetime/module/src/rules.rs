@@ -650,8 +650,13 @@ use super::*;
 /// (`pr-workflow.allium: ReportPrStatus`). A board on the old rules calls
 /// the reducer without the activity and is refused.
 ///
+/// Bumped: `MODEL_ALIASES` gains `gpt-6.3-astra`, a Codex model, and an
+/// epic's `orchestrator_model` takes only `CLAUDE_MODEL_ALIASES`
+/// (`core.allium: ModelPicksTheHarness`). A board on the old rules cannot
+/// read a task on the new model.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 112;
+pub const RULES_VERSION: i64 = 113;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

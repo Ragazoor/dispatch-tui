@@ -13,8 +13,25 @@ fn refusal(store: &Store, call: impl FnOnce(&spacetimedb::ReducerContext) -> Res
 }
 
 #[test]
-fn the_list_is_the_four_aliases() {
-    assert_eq!(MODEL_ALIASES, &["haiku", "sonnet", "opus", "fable"]);
+fn the_list_is_the_claude_aliases_and_the_codex_model() {
+    assert_eq!(
+        MODEL_ALIASES,
+        &["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"]
+    );
+}
+
+#[test]
+fn a_task_on_a_codex_model_is_accepted() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let id = store.create(
+        "alice",
+        Task {
+            model: "gpt-6.3-astra".into(),
+            ..epic_task("t", epic, "backlog")
+        },
+    );
+    assert_eq!(store.task(id).model, "gpt-6.3-astra");
 }
 
 #[test]
@@ -33,7 +50,7 @@ fn a_task_created_with_an_unknown_model_is_refused() {
     });
     assert_eq!(
         why,
-        "task 0: unknown model 'gpt-9' (valid: haiku, sonnet, opus, fable)"
+        "task 0: unknown model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
     );
     assert_eq!(store.max_task_id(), 0);
 }
@@ -145,6 +162,39 @@ fn an_epic_created_with_an_unknown_orchestrator_model_is_refused() {
         "epic 0: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable)"
     );
     assert_eq!(store.db().epics().iter().count(), 0);
+}
+
+/// Orchestrators run only on Claude Code (`epics.allium:
+/// OrchestratorModelIsAKnownAlias`).
+#[test]
+fn an_epic_orchestrator_on_a_codex_model_is_refused() {
+    let store = Store::new();
+    let why = refusal(&store, |ctx| {
+        create_epic(
+            ctx,
+            Epic {
+                title: "E".into(),
+                orchestrator_model: "gpt-6.3-astra".into(),
+                ..blank_epic()
+            },
+        )
+    });
+    assert_eq!(
+        why,
+        "epic 0: unknown orchestrator_model 'gpt-6.3-astra' (valid: haiku, sonnet, opus, fable)"
+    );
+    let epic = store.create_epic("alice", "E");
+    let why = refusal(&store, |ctx| {
+        update_epic(
+            ctx,
+            epic,
+            EpicPatch {
+                orchestrator_model: Some("gpt-6.3-astra".into()),
+                ..EpicPatch::default()
+            },
+        )
+    });
+    assert!(why.contains("unknown orchestrator_model 'gpt-6.3-astra'"), "{why}");
 }
 
 #[test]

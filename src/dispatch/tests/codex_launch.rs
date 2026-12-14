@@ -1,0 +1,219 @@
+//! A Codex model launches its agent on Codex CLI (`dispatch.allium:
+//! CodexAgentLaunch`, `CodexApprovalLevel`,
+//! `ResumeNeedsASessionOfTheModelsHarness`).
+
+use super::*;
+use crate::models::TaskModel;
+
+fn codex_task(repo_path: &str) -> Task {
+    let mut task = make_task(repo_path);
+    task.model = Some(TaskModel::Gpt63Astra);
+    task
+}
+
+fn dispatch_codex(mock: &MockProcessRunner, repo_path: &str) -> String {
+    dispatch_agent(&codex_task(repo_path), "atlas", mock, mock, None).unwrap();
+    let calls = mock.recorded_calls();
+    find_call_arg(
+        &calls,
+        DispatchScript::dispatch().index_of(Step::SendKeysLiteral),
+        "codex",
+    )
+}
+
+#[test]
+fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() {
+    let (dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let mock = DispatchScript::dispatch()
+        .runner()
+        .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
+
+    let launch = dispatch_codex(&mock, &repo_path);
+
+    assert!(launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex "), "got: {launch}");
+    assert!(
+        launch.contains(" codex -m gpt-6.3-astra --approve-for-me -c sandbox_workspace_write.network_access=true -c "),
+        "got: {launch}"
+    );
+    let trust = crate::process::shell_quote(&format!(
+        "projects={{\"{repo_path}\"={{trust_level=\"trusted\"}}}}"
+    ));
+    assert!(launch.contains(&trust), "missing {trust}: {launch}");
+    let headers = crate::process::shell_quote(
+        r#"mcp_servers.dispatch.http_headers={"X-Caller-Task-Id"="42"}"#,
+    );
+    assert!(launch.contains(&headers), "missing {headers}: {launch}");
+    assert!(
+        launch.contains("'mcp_servers.dispatch.url=\"http://"),
+        "got: {launch}"
+    );
+}
+
+#[test]
+fn a_codex_launch_carries_none_of_claude_codes_flags() {
+    let (dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let mock = DispatchScript::dispatch()
+        .runner()
+        .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
+
+    let launch = dispatch_codex(&mock, &repo_path);
+
+    for flag in [
+        "--plugin-dir",
+        "--settings",
+        "--name",
+        "--model",
+        "--mcp-config",
+    ] {
+        assert!(!launch.contains(flag), "{flag} reached codex: {launch}");
+    }
+}
+
+#[test]
+fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
+    let (_dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let mock = DispatchScript::dispatch().runner();
+
+    let launch = dispatch_codex(&mock, &repo_path);
+
+    assert!(!launch.contains("mcp_servers"), "got: {launch}");
+    assert!(launch.contains(" --approve-for-me "), "got: {launch}");
+}
+
+#[test]
+fn a_codex_task_launches_the_runners_codex_binary() {
+    let (_dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let mock = DispatchScript::dispatch()
+        .runner()
+        .with_agent_binaries(AgentBinaries::stub());
+
+    let launch = dispatch_codex(&mock, &repo_path);
+
+    assert!(
+        launch.contains("' /stub/bin/codex-stub -m "),
+        "the binary rides as bash's $0, got: {launch}"
+    );
+}
+
+/// A Codex session store holding one session that ran in `cwd`.
+fn codex_home_with_a_session_in(cwd: &str) -> tempfile::TempDir {
+    let home = tempfile::tempdir().unwrap();
+    let day = home.path().join("sessions/2026/12/14");
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(
+        day.join("rollout-2026-12-14T10-00-00-0199aaaa-bbbb.jsonl"),
+        format!(
+            "{}\n",
+            serde_json::json!({
+                "timestamp": "2026-12-14T10:00:00Z",
+                "type": "session_meta",
+                "payload": {"id": "0199aaaa-bbbb", "cwd": cwd}
+            })
+        ),
+    )
+    .unwrap();
+    home
+}
+
+fn resume_codex(
+    mock: &MockProcessRunner,
+    worktree_path: &str,
+    message: Option<&str>,
+) -> anyhow::Result<crate::models::ResumeResult> {
+    resume_agent_with_message(
+        TaskId(42),
+        None,
+        "atlas",
+        TaskModel::Gpt63Astra,
+        worktree_path,
+        message,
+        mock,
+    )
+}
+
+#[test]
+fn a_codex_resume_continues_the_last_session_in_the_worktree() {
+    let (_dir, worktree_path) = make_test_repo();
+    let codex_home = codex_home_with_a_session_in(&worktree_path);
+    let script = DispatchScript::resume();
+    let mock = script.runner().with_codex_home(codex_home.path());
+
+    resume_codex(&mock, &worktree_path, None).unwrap();
+
+    let calls = mock.recorded_calls();
+    let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
+    assert!(
+        launch.starts_with("codex resume --last -m gpt-6.3-astra --approve-for-me "),
+        "got: {launch}"
+    );
+    assert!(!launch.contains("--continue"), "got: {launch}");
+}
+
+#[test]
+fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
+    let (_dir, worktree_path) = make_test_repo();
+    let codex_home = codex_home_with_a_session_in(&worktree_path);
+    let script = DispatchScript::resume();
+    let mock = script.runner().with_codex_home(codex_home.path());
+
+    resume_codex(&mock, &worktree_path, Some("rebase on main")).unwrap();
+
+    let calls = mock.recorded_calls();
+    let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
+    assert!(
+        launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex resume --last "),
+        "got: {launch}"
+    );
+    assert!(!launch.contains("rebase on main"), "got: {launch}");
+    let written = std::fs::read_to_string(format!("{worktree_path}/.claude-prompt")).unwrap();
+    assert_eq!(written, "rebase on main");
+}
+
+#[test]
+fn a_codex_resume_with_no_codex_session_in_the_worktree_is_refused() {
+    let (_dir, worktree_path) = make_test_repo();
+    let codex_home = codex_home_with_a_session_in("/somewhere/else");
+    let script = DispatchScript::resume();
+    let mock = script.runner().with_codex_home(codex_home.path());
+
+    let why = resume_codex(&mock, &worktree_path, None)
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        why.contains("no Codex session in this worktree to resume"),
+        "{why}"
+    );
+    assert!(
+        !mock
+            .recorded_calls()
+            .iter()
+            .any(|(_, args)| args.contains(&"new-window".to_string())),
+        "a refused resume opens no window"
+    );
+}
+
+#[test]
+fn a_claude_resume_with_no_claude_conversation_in_the_worktree_is_refused() {
+    let (dir, worktree_path) = make_test_repo();
+    let script = DispatchScript::resume();
+    let mock = script
+        .runner()
+        .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
+
+    let why = resume_agent(
+        TaskId(42),
+        None,
+        "atlas",
+        TaskModel::DEFAULT,
+        &worktree_path,
+        &mock,
+    )
+    .unwrap_err()
+    .to_string();
+
+    assert!(
+        why.contains("no Claude Code session in this worktree to resume"),
+        "{why}"
+    );
+}

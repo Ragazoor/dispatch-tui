@@ -722,6 +722,9 @@ impl App {
             "model_picker_select_sonnet" => InputMessage::SubmitModel(Some(TaskModel::Sonnet)),
             "model_picker_select_opus" => InputMessage::SubmitModel(Some(TaskModel::Opus)),
             "model_picker_select_fable" => InputMessage::SubmitModel(Some(TaskModel::Fable)),
+            "model_picker_select_gpt_6_3_astra" => {
+                InputMessage::SubmitModel(Some(TaskModel::Gpt63Astra))
+            }
             "model_picker_default" => InputMessage::SubmitModel(None),
             "model_picker_cancel" => InputMessage::CancelInput,
             _ => return vec![],

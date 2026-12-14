@@ -195,27 +195,33 @@ pub fn check_base_branch_write(prior: Option<&Task>, row: &Task) -> Result<(), S
     ))
 }
 
-/// The model aliases a task's `model` and an epic's `orchestrator_model`
-/// may hold (`tasks.allium: ModelIsAKnownAlias`). The board's
-/// `TaskModel` spellings; a change here moves [`RULES_VERSION`].
-pub const MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable"];
+/// The models a task's `model` may hold (`tasks.allium:
+/// ModelIsAKnownAlias`). The board's `TaskModel` spellings; a change here
+/// moves [`RULES_VERSION`].
+pub const MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"];
 
-/// Refuse a `column` value outside [`MODEL_ALIASES`] when it is new or
-/// changed (`prior` is the stored value, `None` for an insert), so a row
-/// stored before the rule stays writable. `""` is no model and passes.
+/// The models an epic's `orchestrator_model` may hold: those of
+/// [`MODEL_ALIASES`] that run on Claude Code (`epics.allium:
+/// OrchestratorModelIsAKnownAlias`).
+pub const CLAUDE_MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable"];
+
+/// Refuse a `column` value outside `valid` when it is new or changed
+/// (`prior` is the stored value, `None` for an insert), so a row stored
+/// before the rule stays writable. `""` is no model and passes.
 fn check_model_alias(
     what: &str,
     id: i64,
     column: &str,
     prior: Option<&str>,
     value: &str,
+    valid: &[&str],
 ) -> Result<(), String> {
-    if value.is_empty() || prior == Some(value) || MODEL_ALIASES.contains(&value) {
+    if value.is_empty() || prior == Some(value) || valid.contains(&value) {
         return Ok(());
     }
     Err(format!(
         "{what} {id}: unknown {column} '{value}' (valid: {})",
-        MODEL_ALIASES.join(", ")
+        valid.join(", ")
     ))
 }
 
@@ -227,6 +233,7 @@ pub fn check_model_write(prior: Option<&Task>, row: &Task) -> Result<(), String>
         "model",
         prior.map(|p| p.model.as_str()),
         &row.model,
+        MODEL_ALIASES,
     )
 }
 
@@ -237,7 +244,14 @@ pub fn check_orchestrator_model_write(
     prior: Option<&str>,
     value: &str,
 ) -> Result<(), String> {
-    check_model_alias("epic", id, "orchestrator_model", prior, value)
+    check_model_alias(
+        "epic",
+        id,
+        "orchestrator_model",
+        prior,
+        value,
+        CLAUDE_MODEL_ALIASES,
+    )
 }
 
 /// git's branch-name rules (`git check-ref-format --branch`), written out

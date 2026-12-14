@@ -54,6 +54,7 @@ fn every_indicator() -> Vec<(CardIndicator, Option<Color>, &'static str)> {
             "detached review",
         ),
         (CardIndicator::Detached, None, "detached"),
+        (CardIndicator::StatusUnknown, None, "status unknown"),
         (
             CardIndicator::Running {
                 subagents: 0,
@@ -149,6 +150,37 @@ fn a_phoenix_task_left_in_done_classifies_as_respawn_failed() {
     assert!(
         text.contains('\u{26a0}'),
         "the red set renders a warning glyph, got {text:?}"
+    );
+}
+
+/// `agent-health.allium: CodexActivityIsUnknown` — a running Codex agent's
+/// card says its status is unknown instead of "running" or "stale".
+#[test]
+fn a_running_codex_agent_reads_status_unknown() {
+    let now = Utc::now();
+    let app = App::new(vec![]);
+    let mut task = make_task(1, TaskStatus::Running);
+    task.model = Some(crate::models::TaskModel::Gpt63Astra);
+
+    let indicator = classify_card_indicator(&task, task.status, &app, now);
+
+    assert_eq!(indicator, CardIndicator::StatusUnknown);
+    let text = line_text(&render_card_indicator(indicator, &[]));
+    assert!(text.contains("status unknown"), "got {text:?}");
+}
+
+/// A crash still shows on a Codex card: the window check is not a hook.
+#[test]
+fn a_crashed_codex_agent_reads_crashed() {
+    let now = Utc::now();
+    let app = App::new(vec![]);
+    let mut task = make_task(1, TaskStatus::Running);
+    task.model = Some(crate::models::TaskModel::Gpt63Astra);
+    task.sub_status = SubStatus::Crashed;
+
+    assert_eq!(
+        classify_card_indicator(&task, task.status, &app, now),
+        CardIndicator::Crashed
     );
 }
 

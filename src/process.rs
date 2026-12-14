@@ -65,6 +65,9 @@ pub struct AgentBinaries {
     /// The Claude Code CLI. Interpolated into shell command strings, so read it
     /// through [`Self::claude_quoted`] rather than directly.
     pub claude: String,
+    /// The Codex CLI, for a task whose model runs on Codex. Read it through
+    /// [`Self::codex_quoted`], for the same reason as `claude`.
+    pub codex: String,
     /// This crate's own binary, launched as `dispatch agent-tree <id>` in the
     /// companion pane. Passed as argv, so it needs no quoting.
     pub dispatch: String,
@@ -74,6 +77,7 @@ impl Default for AgentBinaries {
     fn default() -> Self {
         Self {
             claude: "claude".to_string(),
+            codex: "codex".to_string(),
             dispatch: DISPATCH_PROGRAM.to_string(),
         }
     }
@@ -95,6 +99,12 @@ impl AgentBinaries {
         shell_quote(&self.claude)
     }
 
+    /// [`Self::codex`] as one shell word, under the same one-layer rule as
+    /// [`Self::claude_quoted`].
+    pub fn codex_quoted(&self) -> String {
+        shell_quote(&self.codex)
+    }
+
     /// The stub identities the test suites substitute. One definition so the
     /// sentinel paths cannot drift between the launcher tests that assert on
     /// them.
@@ -102,6 +112,7 @@ impl AgentBinaries {
     pub fn stub() -> Self {
         Self {
             claude: "/stub/bin/claude-stub".to_string(),
+            codex: "/stub/bin/codex-stub".to_string(),
             dispatch: "/stub/bin/dispatch-stub".to_string(),
         }
     }
@@ -596,6 +607,17 @@ pub trait ProcessRunner: Send + Sync {
         None
     }
 
+    /// Codex CLI's home (`$CODEX_HOME`, else `~/.codex`), whose `sessions/`
+    /// a Codex resume reads to find the session it continues
+    /// (`dispatch.allium: ResumeNeedsASessionOfTheModelsHarness`).
+    ///
+    /// `None` by default, for the reason [`Self::claude_json_path`] gives: a
+    /// runner must not reach the operator's own files by omission. Only
+    /// [`RealProcessRunner`] names it.
+    fn codex_home(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Whether `sccache` resolves on this machine's `PATH`, consulted before
     /// every agent launch (`src/dispatch/agents.rs`, `src/dispatch/worktree.rs`)
     /// to decide whether that launch's tmux window sets
@@ -730,6 +752,7 @@ fn is_executable_file(path: &std::path::Path) -> bool {
 #[derive(Default)]
 pub struct RealProcessRunner {
     claude_json: Option<std::path::PathBuf>,
+    codex_home: Option<std::path::PathBuf>,
 }
 
 impl RealProcessRunner {
@@ -739,7 +762,15 @@ impl RealProcessRunner {
     pub fn with_claude_json(claude_json: impl Into<std::path::PathBuf>) -> Self {
         Self {
             claude_json: Some(claude_json.into()),
+            codex_home: None,
         }
+    }
+
+    /// This runner, told where Codex CLI's home is, resolved at startup like
+    /// the Claude Code config.
+    pub fn and_codex_home(mut self, codex_home: impl Into<std::path::PathBuf>) -> Self {
+        self.codex_home = Some(codex_home.into());
+        self
     }
 }
 
@@ -759,6 +790,10 @@ impl ProcessRunner for RealProcessRunner {
 
     fn claude_json_path(&self) -> Option<std::path::PathBuf> {
         self.claude_json.clone()
+    }
+
+    fn codex_home(&self) -> Option<std::path::PathBuf> {
+        self.codex_home.clone()
     }
 
     fn run_with_timeout(&self, program: &str, args: &[&str], timeout: Duration) -> Result<Output> {
@@ -955,6 +990,8 @@ pub struct MockProcessRunner {
     /// default) for a runner that names no file. See
     /// [`ProcessRunner::claude_json_path`] for why the default is inert.
     claude_json: Option<std::path::PathBuf>,
+    /// The Codex home stand-in this runner reports, or `None` (the default).
+    codex_home: Option<std::path::PathBuf>,
     /// What [`ProcessRunner::sccache_available`] answers — `false` by
     /// default. See that method's doc comment for why a fixed answer replaces
     /// the real scan here.
@@ -1001,6 +1038,7 @@ impl MockProcessRunner {
             window_lookup: WindowLookup::AnyName(Mutex::new(Vec::new())),
             binaries: AgentBinaries::default(),
             claude_json: None,
+            codex_home: None,
             sccache_available: false,
             board_cargo_build_jobs: None,
             cargo_config_jobs: false,
@@ -1064,6 +1102,13 @@ impl MockProcessRunner {
     /// developer's own `~/.claude.json`.
     pub fn with_claude_json(mut self, path: impl Into<std::path::PathBuf>) -> Self {
         self.claude_json = Some(path.into());
+        self
+    }
+
+    /// Point this runner's Codex session lookup at `path`, a stand-in for
+    /// `~/.codex`.
+    pub fn with_codex_home(mut self, path: impl Into<std::path::PathBuf>) -> Self {
+        self.codex_home = Some(path.into());
         self
     }
 
@@ -1348,6 +1393,10 @@ impl MockProcessRunner {
 impl ProcessRunner for MockProcessRunner {
     fn claude_json_path(&self) -> Option<std::path::PathBuf> {
         self.claude_json.clone()
+    }
+
+    fn codex_home(&self) -> Option<std::path::PathBuf> {
+        self.codex_home.clone()
     }
 
     fn run(&self, program: &str, args: &[&str]) -> Result<Output> {

@@ -366,6 +366,8 @@ impl App {
             .iter()
             .filter(|t| t.status == TaskStatus::Running && t.tmux_window.is_some())
             .filter(|t| !matches!(t.sub_status, SubStatus::Crashed | SubStatus::Conflict))
+            // `CodexActivityIsUnknown`: no hooks come to classify it from.
+            .filter(|t| t.launch_model().harness() == crate::models::Harness::ClaudeCode)
             .filter_map(|t| {
                 let activity = crate::models::classify_agent_activity(
                     t.last_pre_tool_use_at,

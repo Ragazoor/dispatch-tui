@@ -75,6 +75,19 @@ pub(crate) fn dispatch_entry_identifying_board_orchestrator(
     )
 }
 
+/// The url of the operator's dispatch MCP entry, which a Codex launch hands
+/// Codex per launch (`dispatch.allium: CodexAgentLaunch`). `None` when
+/// there is no file or no entry, or the entry names no url.
+pub(crate) fn dispatch_entry_url(claude_json: &std::path::Path) -> Result<Option<String>> {
+    let Some(json) = read_json_file(claude_json)? else {
+        return Ok(None);
+    };
+    Ok(dispatch_entry(&json)
+        .and_then(|entry| entry.get("url"))
+        .and_then(Value::as_str)
+        .map(str::to_string))
+}
+
 fn dispatch_entry_with_header(
     claude_json: &std::path::Path,
     header: &str,

@@ -779,6 +779,22 @@ fn the_stores_model_aliases_are_the_boards_task_models() {
     assert_eq!(dispatch_spacetime_module::MODEL_ALIASES, board.as_slice());
 }
 
+/// Orchestrators run only on Claude Code (`epics.allium:
+/// OrchestratorModelIsAKnownAlias`): the store's orchestrator list is the
+/// board's Claude models.
+#[test]
+fn the_stores_orchestrator_models_are_the_boards_claude_models() {
+    let board: Vec<&str> = crate::models::TaskModel::ALL
+        .iter()
+        .filter(|m| m.harness() == crate::models::Harness::ClaudeCode)
+        .map(|m| m.as_str())
+        .collect();
+    assert_eq!(
+        dispatch_spacetime_module::CLAUDE_MODEL_ALIASES,
+        board.as_slice()
+    );
+}
+
 #[tokio::test]
 async fn an_unknown_model_is_refused_on_create_and_patch() {
     let (caller, _rows) = caller();
@@ -811,6 +827,43 @@ async fn an_unknown_model_is_refused_on_create_and_patch() {
             .unwrap(),
     );
     assert!(why.contains("unknown model 'gpt-9'"), "{why}");
+}
+
+#[tokio::test]
+async fn a_codex_model_is_kept_on_a_task_and_refused_for_an_orchestrator() {
+    let (caller, rows) = caller();
+    let root = grouped_root(&caller).await;
+    let task = task_in(&caller, root, "/x/alpha").await;
+    caller
+        .patch_task(
+            task,
+            bindings::TaskPatch {
+                model: Some("gpt-6.3-astra".into()),
+                ..blank_task_patch()
+            },
+            "operator".to_string(),
+        )
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+    assert_eq!(
+        rows.task(task).unwrap().model,
+        Some(crate::models::TaskModel::Gpt63Astra)
+    );
+
+    let created = caller
+        .create_epic(bindings::Epic {
+            orchestrator_model: "gpt-6.3-astra".into(),
+            ..blank_epic()
+        })
+        .await
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        created.contains("unknown orchestrator_model 'gpt-6.3-astra'"),
+        "{created}"
+    );
 }
 
 #[tokio::test]

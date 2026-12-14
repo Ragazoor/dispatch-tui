@@ -75,6 +75,7 @@ mod build_jobs;
 mod build_output;
 mod bump;
 mod caller_identity;
+mod codex;
 mod finish;
 pub(crate) mod git_output;
 /// Shared `MockProcessRunner` scripts for the dispatch call sequence. Lives here
@@ -102,6 +103,7 @@ pub use board_orchestrator_prompt::{
 pub use bot_logins::BotLogins;
 pub(crate) use build_jobs::cargo_config_sets_jobs;
 pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGNATURE};
+pub use codex::{codex_home, CODEX_HOME_ENV_VAR};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{
     board_orchestrator_dir, build_orchestrator_prompt, end_orchestrator, holds_a_conversation,

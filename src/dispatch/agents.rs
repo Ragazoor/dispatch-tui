@@ -2,7 +2,8 @@ use anyhow::{Context, Result};
 use std::fs;
 
 use crate::models::{
-    DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow, WindowOwner,
+    DispatchResult, Harness, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow,
+    WindowOwner,
 };
 use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
@@ -578,16 +579,25 @@ fn launch_agent(
     teardown: &dyn ProcessRunner,
 ) -> Result<()> {
     let prompt_file = format!("{}/.claude-prompt", provision.worktree_path);
-    let claude = runner.agent_binaries().claude_quoted();
-    let launch_flags = agent_launch_flags(
-        task.id,
-        task.tag,
-        agent_name,
-        task.launch_model(),
-        &provision.worktree_path,
-        runner,
-    );
-    let claude_cmd = super::in_agent_scope(prompt_launch_command(&claude, &launch_flags), runner);
+    let model = task.launch_model();
+    let command = match model.harness() {
+        Harness::ClaudeCode => {
+            let launch_flags = agent_launch_flags(
+                task.id,
+                task.tag,
+                agent_name,
+                model,
+                &provision.worktree_path,
+                runner,
+            );
+            prompt_launch_command(&runner.agent_binaries().claude_quoted(), &launch_flags)
+        }
+        Harness::Codex => super::codex::launch_command(
+            &runner.agent_binaries().codex_quoted(),
+            &super::codex::codex_flags(task.id, model, &task.repo_path, runner),
+        ),
+    };
+    let agent_cmd = super::in_agent_scope(command, runner);
 
     // Anything failing here happens after the worktree and tmux window both
     // exist — a fresh worktree (this attempt's own `git worktree add`) and the
@@ -598,7 +608,7 @@ fn launch_agent(
     let launch: Result<()> = (|| {
         fs::write(&prompt_file, full_prompt)
             .with_context(|| format!("failed to write {prompt_file}"))?;
-        tmux::send_keys(&provision.tmux_window, &claude_cmd, runner)
+        tmux::send_keys(&provision.tmux_window, &agent_cmd, runner)
             .context("failed to send keys to tmux window")?;
         Ok(())
     })();
@@ -1023,6 +1033,14 @@ pub fn resume_agent_with_message(
         });
     }
 
+    if !holds_a_session_to_resume(model.harness(), worktree_path, runner) {
+        anyhow::bail!(
+            "task {task_id}: no {} session in this worktree to resume; its model may have \
+             changed harness. Retry fresh to start a new session.",
+            model.harness().label()
+        );
+    }
+
     let launch_env = super::agent_launch_env(runner, task_id, worktree_path);
     tmux::new_window(
         &tmux_window,
@@ -1046,19 +1064,28 @@ pub fn resume_agent_with_message(
         .context("failed to mark the tmux window as the agent's")?;
         tmux::ensure_split_hook(runner).context("failed to ensure tmux split hook")?;
 
-        let claude = runner.agent_binaries().claude_quoted();
-        // Below the live-window early return above, deliberately: these flags cost
-        // a config write, and a resume that only reattaches launches nothing.
-        let launch_flags =
-            agent_launch_flags(task_id, tag, agent_name, model, worktree_path, runner);
-        let launch = match message {
-            Some(message) => {
-                let prompt_file = format!("{worktree_path}/.claude-prompt");
-                fs::write(&prompt_file, message)
-                    .with_context(|| format!("failed to write {prompt_file}"))?;
-                prompt_launch_command_with(&claude, &launch_flags, " --continue")
+        if let Some(message) = message {
+            let prompt_file = format!("{worktree_path}/.claude-prompt");
+            fs::write(&prompt_file, message)
+                .with_context(|| format!("failed to write {prompt_file}"))?;
+        }
+        let launch = match model.harness() {
+            Harness::ClaudeCode => {
+                let claude = runner.agent_binaries().claude_quoted();
+                // Below the live-window early return above, deliberately: these flags
+                // cost a config write, and a resume that only reattaches launches nothing.
+                let launch_flags =
+                    agent_launch_flags(task_id, tag, agent_name, model, worktree_path, runner);
+                match message {
+                    Some(_) => prompt_launch_command_with(&claude, &launch_flags, " --continue"),
+                    None => format!("{claude} {} --continue", launch_flags.inline()),
+                }
             }
-            None => format!("{claude} {} --continue", launch_flags.inline()),
+            Harness::Codex => super::codex::resume_command(
+                &runner.agent_binaries().codex_quoted(),
+                &super::codex::codex_flags(task_id, model, &main_repo_of(worktree_path), runner),
+                message.is_some(),
+            ),
         };
         let launch = super::in_agent_scope(launch, runner);
         tmux::send_keys(&tmux_window, &launch, runner)
@@ -1080,6 +1107,36 @@ pub fn resume_agent_with_message(
         tmux_window,
         reattached: false,
     })
+}
+
+/// Whether the worktree holds a session of `harness` for a resume to continue
+/// (`dispatch.allium: ResumeNeedsASessionOfTheModelsHarness`). A runner told
+/// no location for that harness's session store cannot look, and passes.
+fn holds_a_session_to_resume(
+    harness: Harness,
+    worktree_path: &str,
+    runner: &dyn ProcessRunner,
+) -> bool {
+    let dir = std::path::Path::new(worktree_path);
+    match harness {
+        Harness::ClaudeCode => runner
+            .claude_json_path()
+            .is_none_or(|claude_json| super::holds_a_conversation(&claude_json, dir)),
+        Harness::Codex => runner
+            .codex_home()
+            .is_none_or(|home| super::codex::holds_a_session(&home, dir)),
+    }
+}
+
+/// The main repository of a linked worktree (`<repo>/.git/worktrees/<name>`
+/// is its admin directory), or the path itself when it is not one.
+fn main_repo_of(worktree_path: &str) -> String {
+    crate::worktree_admin::worktree_admin_dir(worktree_path)
+        .and_then(|admin| admin.ancestors().nth(3).map(std::path::Path::to_path_buf))
+        .map_or_else(
+            || worktree_path.to_string(),
+            |repo| repo.to_string_lossy().into_owned(),
+        )
 }
 
 #[cfg(test)]

@@ -1022,6 +1022,7 @@ mod bootstrap {
             ),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
             managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
+            codex_home: std::path::PathBuf::from("/nonexistent-test-path/codex"),
             orchestrator_rules: std::path::PathBuf::from(
                 "/nonexistent-test-path/orchestrator-context",
             ),

@@ -1,0 +1,227 @@
+//! Launching a task's agent on Codex CLI (`dispatch.allium: CodexAgentLaunch`,
+//! `CodexApprovalLevel`, `ResumeNeedsASessionOfTheModelsHarness`).
+
+use std::path::{Path, PathBuf};
+
+use crate::models::{TaskId, TaskModel};
+use crate::process::{shell_quote, ProcessRunner};
+
+/// The variable that moves Codex CLI's home away from `~/.codex`.
+pub const CODEX_HOME_ENV_VAR: &str = "CODEX_HOME";
+
+/// Codex CLI's home: `env_value` (the variable's value, read at the entry
+/// point) when set, else `~/.codex`.
+pub fn codex_home(env_value: Option<&str>, home: &Path) -> PathBuf {
+    match env_value.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => home.join(".codex"),
+    }
+}
+
+/// `CodexApprovalLevel`: the one place a Codex agent's approval and sandbox
+/// level is set.
+const APPROVAL_LEVEL: &[&str] = &[
+    "--approve-for-me",
+    "-c",
+    "sandbox_workspace_write.network_access=true",
+];
+
+/// The flags of a Codex agent's `codex` command line, each one argument.
+///
+/// Codex splits a `-c` key on every '.', so a path or a url only ever sits
+/// in the TOML value.
+pub(super) fn codex_flags(
+    task_id: TaskId,
+    model: TaskModel,
+    repo_path: &str,
+    runner: &dyn ProcessRunner,
+) -> Vec<String> {
+    let mut flags = vec!["-m".to_string(), model.as_str().to_string()];
+    flags.extend(APPROVAL_LEVEL.iter().map(|f| f.to_string()));
+    flags.push("-c".to_string());
+    flags.push(format!(
+        "projects={{{}={{trust_level=\"trusted\"}}}}",
+        toml_string(repo_path)
+    ));
+    if let Some(url) = dispatch_mcp_url(runner) {
+        flags.push("-c".to_string());
+        flags.push(format!("mcp_servers.dispatch.url={}", toml_string(&url)));
+        flags.push("-c".to_string());
+        flags.push(format!(
+            "mcp_servers.dispatch.http_headers={{{}={}}}",
+            toml_string(crate::mcp::identity::HEADER_TASK_ID),
+            toml_string(&task_id.to_string())
+        ));
+    }
+    flags
+}
+
+/// The url of the operator's dispatch MCP entry, or `None` with a warning
+/// when it cannot be read: the agent then starts without the dispatch tools,
+/// as a Claude agent starts without its caller identity.
+fn dispatch_mcp_url(runner: &dyn ProcessRunner) -> Option<String> {
+    let claude_json = runner.claude_json_path()?;
+    match crate::setup::dispatch_entry_url(&claude_json) {
+        Ok(Some(url)) => Some(url),
+        Ok(None) => {
+            tracing::warn!(
+                claude_json = %claude_json.display(),
+                "no dispatch MCP entry to read a url from; the Codex agent starts without the dispatch tools"
+            );
+            None
+        }
+        Err(error) => {
+            tracing::warn!(
+                error = %format!("{error:#}"),
+                "cannot read the dispatch MCP entry; the Codex agent starts without the dispatch tools"
+            );
+            None
+        }
+    }
+}
+
+/// `s` as a TOML basic string.
+pub(super) fn toml_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() => out.push_str(&format!("{}u{:04X}", '\\', u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The arguments after `codex`, each quoted for one shell layer.
+fn quoted(args: &[String]) -> String {
+    args.iter()
+        .map(|a| shell_quote(a))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The script that reads `.claude-prompt`, deletes it, and runs `$0 "$@"` with
+/// the prompt as the session's first message, behind `--`. Every argument
+/// is a positional after the single-quoted body, so each is quoted once.
+const PROMPT_SCRIPT: &str =
+    "bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"'";
+
+/// A prompt-carrying launch: `codex <flags> -- "$prompt"`.
+pub(super) fn launch_command(codex: &str, flags: &[String]) -> String {
+    format!("{PROMPT_SCRIPT} {codex} {}", quoted(flags))
+}
+
+/// A resume of the worktree's newest Codex session, with the message as its
+/// next input when there is one.
+pub(super) fn resume_command(codex: &str, flags: &[String], with_message: bool) -> String {
+    if with_message {
+        format!("{PROMPT_SCRIPT} {codex} resume --last {}", quoted(flags))
+    } else {
+        format!("{codex} resume --last {}", quoted(flags))
+    }
+}
+
+/// Whether Codex keeps a session that ran in `dir`: a `rollout-*.jsonl`
+/// under `<codex_home>/sessions` whose first line, the session's meta,
+/// records `dir` as its cwd. That is the session `codex resume --last`
+/// continues there.
+pub(super) fn holds_a_session(codex_home: &Path, dir: &Path) -> bool {
+    let mut pending = vec![codex_home.join("sessions")];
+    while let Some(next) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if is_rollout(&path) && session_cwd(&path).as_deref() == Some(dir) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_rollout(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with("rollout-") && n.ends_with(".jsonl"))
+}
+
+/// The cwd a rollout file's first line records, if it can be read.
+fn session_cwd(path: &Path) -> Option<PathBuf> {
+    use std::io::BufRead;
+    let Ok(file) = std::fs::File::open(path) else {
+        return None;
+    };
+    let mut first = String::new();
+    if std::io::BufReader::new(file).read_line(&mut first).is_err() {
+        return None;
+    }
+    let Ok(meta) = serde_json::from_str::<serde_json::Value>(&first) else {
+        return None;
+    };
+    meta.get("payload")?.get("cwd")?.as_str().map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_toml_string_escapes_quotes_and_backslashes() {
+        assert_eq!(toml_string("/a b/c"), r#""/a b/c""#);
+        assert_eq!(toml_string(r#"a"b\c"#), r#""a\"b\\c""#);
+    }
+
+    #[test]
+    fn a_toml_string_escapes_a_control_character_by_its_code() {
+        let escaped = toml_string("a\nb");
+        assert_eq!(escaped.len(), "\"a".len() + 6 + "b\"".len());
+        assert!(escaped.contains("000A"), "{escaped}");
+        assert!(!escaped.contains('\n'), "{escaped}");
+    }
+
+    #[test]
+    fn codex_home_is_the_variable_else_dot_codex_under_home() {
+        let home = Path::new("/home/op");
+        assert_eq!(codex_home(None, home), home.join(".codex"));
+        assert_eq!(codex_home(Some("  "), home), home.join(".codex"));
+        assert_eq!(
+            codex_home(Some("/x/codex"), home),
+            PathBuf::from("/x/codex")
+        );
+    }
+
+    #[test]
+    fn a_session_counts_only_for_the_cwd_it_ran_in() {
+        let home = tempfile::tempdir().unwrap();
+        let day = home.path().join("sessions/2026/12/14");
+        std::fs::create_dir_all(&day).unwrap();
+        std::fs::write(
+            day.join("rollout-2026-12-14T10-00-00-x.jsonl"),
+            "{\"type\":\"session_meta\",\"payload\":{\"cwd\":\"/w/a\"}}\n{}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            day.join("notes.jsonl"),
+            "{\"payload\":{\"cwd\":\"/w/b\"}}\n",
+        )
+        .unwrap();
+
+        assert!(holds_a_session(home.path(), Path::new("/w/a")));
+        assert!(!holds_a_session(home.path(), Path::new("/w/b")));
+        assert!(!holds_a_session(home.path(), Path::new("/w")));
+    }
+
+    #[test]
+    fn no_sessions_directory_holds_no_session() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(!holds_a_session(home.path(), Path::new("/w/a")));
+    }
+}

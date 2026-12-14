@@ -2093,6 +2093,7 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
     let mock = script
         .runner()
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
+    claude_conversation_in(dir.path(), &worktree_path);
 
     resume_agent(
         TaskId(42),

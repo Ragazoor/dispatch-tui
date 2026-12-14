@@ -584,7 +584,7 @@ pub(in crate::tui) fn model_prompt(
         .iter()
         .map(|m| {
             let alias = m.as_str();
-            let action = format!("model_picker_select_{alias}");
+            let action = format!("model_picker_select_{}", alias.replace(['-', '.'], "_"));
             embedded_hint(key(&action, &alias[..1]), alias)
         })
         .collect();

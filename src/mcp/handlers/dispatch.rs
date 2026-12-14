@@ -312,7 +312,7 @@ usually the right answer.",
                 },
                 "model": {
                     "type": "string",
-                    "description": "The model the task's agent launches on: 'haiku', 'sonnet', 'opus' or 'fable'. A task with no model runs on opus. Defaults to opus.",
+                    "description": "The model the task's agent launches on: 'haiku', 'sonnet', 'opus' or 'fable' (Claude Code), or 'gpt-6.3-astra' (Codex CLI). A task with no model runs on opus. Defaults to opus.",
                     "enum": crate::models::TaskModel::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>()
                 },
                 "auto_run_plan": {
@@ -438,7 +438,7 @@ passing it here is rejected.",
                 "description": { "type": "string", "description": "Epic description" },
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
                 "parent_epic_id": { "type": "integer", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." },
-                "orchestrator_model": { "type": "string", "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Left out, the orchestrator runs on Claude Code's own default model. A sub-epic does not take its parent's.", "enum": crate::models::TaskModel::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>() },
+                "orchestrator_model": { "type": "string", "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Left out, the orchestrator runs on Claude Code's own default model. A sub-epic does not take its parent's.", "enum": crate::models::TaskModel::orchestrator_models().map(|m| m.as_str()).collect::<Vec<_>>() },
                 "ongoing": { "type": "boolean", "description": "Marks the epic for ongoing iteration: it does not go to done when its tasks run out. Instead its orchestrator, if one covers it, is asked to get the next step from the operator. Clear it with epic_update to let the epic finish. Defaults to false." }
             },
             "required": ["title"]
@@ -513,7 +513,7 @@ the default.",
                 "group_by_repo": { "type": "boolean", "description": "When true, group feed tasks by repository path in the TUI. Pass false to disable grouping." },
                 "feed_append_only": { "type": "boolean", "description": "When true, this epic's feed only ever adds tasks: one whose item is missing from a later emission is kept, not removed. For a feed whose source emits events that are never retracted (a log scan), where absence means nothing. Close such a task from the TUI once it is done: deleting it retires its external id under this epic forever, so an append-only feed never recreates it. Pass false to restore the default, where the feed mirrors its source and removes what the emission omits." },
                 "parent_epic_id": { "type": ["integer", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." },
-                "orchestrator_model": { "type": ["string", "null"], "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Pass null to clear it, so the orchestrator runs on Claude Code's own default model. Kept while the orchestrator is off; a change takes effect at the orchestrator's next session start. Not one of the orchestrator arguments: it goes with the other epic fields.", "enum": crate::models::TaskModel::ALL.iter().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() },
+                "orchestrator_model": { "type": ["string", "null"], "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Pass null to clear it, so the orchestrator runs on Claude Code's own default model. Kept while the orchestrator is off; a change takes effect at the orchestrator's next session start. Not one of the orchestrator arguments: it goes with the other epic fields.", "enum": crate::models::TaskModel::orchestrator_models().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() },
                 "ongoing": { "type": "boolean", "description": "true marks the epic for ongoing iteration: it does not go to done when its tasks run out, a done epic goes back to backlog, and when its tasks are all done its orchestrator is asked to get the next step from the operator. false lets it finish: an epic whose tasks are all done goes to done now." }
             },
             "required": ["epic_id"]

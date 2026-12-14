@@ -1006,6 +1006,12 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
     ),
     r(
         N::BoardPickerModel,
+        &["g"],
+        "model_picker_select_gpt_6_3_astra",
+        "Run the agent on GPT-6.3-Astra, in Codex CLI",
+    ),
+    r(
+        N::BoardPickerModel,
         &["Enter"],
         "model_picker_default",
         "Create the task with the model shown after [Enter] (opus unless copied)",

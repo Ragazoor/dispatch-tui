@@ -1005,9 +1005,10 @@ define_str_enum!(WrapUpMode, "wrap-up mode" {
 // TaskModel
 // ---------------------------------------------------------------------------
 
-/// The Claude model a task's agent runs on. Each spelling is a Claude Code
-/// model alias, passed verbatim as `claude --model <alias>`
-/// (`core.allium: TaskModel`).
+/// The model a task's agent runs on, which picks the harness that runs it
+/// (`core.allium: TaskModel`, `ModelPicksTheHarness`). A Claude spelling is
+/// a Claude Code model alias, passed verbatim as `claude --model <alias>`; a
+/// Codex one is passed as `codex -m <model>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TaskModel {
@@ -1015,6 +1016,25 @@ pub enum TaskModel {
     Sonnet,
     Opus,
     Fable,
+    #[serde(rename = "gpt-6.3-astra")]
+    Gpt63Astra,
+}
+
+/// The program that runs a task's agent (`core.allium: Harness`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Harness {
+    ClaudeCode,
+    Codex,
+}
+
+impl Harness {
+    /// The harness's name as the operator reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Harness::ClaudeCode => "Claude Code",
+            Harness::Codex => "Codex",
+        }
+    }
 }
 
 impl TaskModel {
@@ -1023,7 +1043,27 @@ impl TaskModel {
         TaskModel::Sonnet,
         TaskModel::Opus,
         TaskModel::Fable,
+        TaskModel::Gpt63Astra,
     ];
+
+    /// The harness that runs this model (`core.allium: ModelPicksTheHarness`).
+    pub fn harness(self) -> Harness {
+        match self {
+            TaskModel::Haiku | TaskModel::Sonnet | TaskModel::Opus | TaskModel::Fable => {
+                Harness::ClaudeCode
+            }
+            TaskModel::Gpt63Astra => Harness::Codex,
+        }
+    }
+
+    /// The models an epic's orchestrator may run on: those on Claude Code
+    /// (`epics.allium: OrchestratorModelIsAKnownAlias`).
+    pub fn orchestrator_models() -> impl Iterator<Item = TaskModel> {
+        Self::ALL
+            .iter()
+            .copied()
+            .filter(|m| m.harness() == Harness::ClaudeCode)
+    }
 
     /// What a task with no model launches on
     /// (`dispatch.allium: EveryTaskAgentLaunchesOnItsModel`).
@@ -1044,6 +1084,7 @@ define_str_enum!(TaskModel, "model" {
     Sonnet => "sonnet",
     Opus => "opus",
     Fable => "fable",
+    Gpt63Astra => "gpt-6.3-astra",
 });
 
 impl Task {

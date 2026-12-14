@@ -800,3 +800,30 @@ fn slugify_caps_length_on_a_char_boundary_without_trailing_dash() {
     assert!(cjk.len() <= 200, "{} bytes", cjk.len());
     assert!(!cjk.is_empty());
 }
+
+// --- TaskModel and its harness (core.allium: ModelPicksTheHarness) ---
+
+#[test]
+fn the_codex_model_is_spelled_as_codex_names_it() {
+    assert_eq!(
+        TaskModel::parse("gpt-6.3-astra"),
+        Some(TaskModel::Gpt63Astra)
+    );
+    assert_eq!(TaskModel::Gpt63Astra.as_str(), "gpt-6.3-astra");
+}
+
+#[test]
+fn every_model_runs_on_the_harness_the_spec_names() {
+    for &model in TaskModel::ALL {
+        let expected = match model.as_str() {
+            "gpt-6.3-astra" => Harness::Codex,
+            _ => Harness::ClaudeCode,
+        };
+        assert_eq!(model.harness(), expected, "{model}");
+    }
+}
+
+#[test]
+fn a_task_with_no_model_runs_on_claude_code() {
+    assert_eq!(TaskModel::DEFAULT.harness(), Harness::ClaudeCode);
+}

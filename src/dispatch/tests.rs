@@ -160,6 +160,19 @@ pub(crate) use crate::worktree_admin::tests::make_linked_worktree;
 
 /// A `~/.claude.json` holding exactly the entry the startup configuration
 /// check writes.
+/// A Claude Code conversation kept for `worktree`, under the config home
+/// [`claude_json_with_dispatch_entry`] puts in `dir`, so a resume there has
+/// one to continue (`ResumeNeedsASessionOfTheModelsHarness`).
+pub(crate) fn claude_conversation_in(dir: &std::path::Path, worktree: &str) {
+    let key: String = worktree
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let projects = crate::setup::claude_dir_in(dir).join("projects").join(key);
+    std::fs::create_dir_all(&projects).unwrap();
+    std::fs::write(projects.join("session.jsonl"), "{}\n").unwrap();
+}
+
 pub(crate) fn claude_json_with_dispatch_entry(dir: &std::path::Path) -> std::path::PathBuf {
     let path = dir.join("claude.json");
     std::fs::write(
@@ -526,6 +539,7 @@ imply, got: {prompt}"
 
 mod agent_launch;
 mod build_output;
+mod codex_launch;
 mod companion_pane;
 mod dispatch_requests;
 mod finish_and_guards;

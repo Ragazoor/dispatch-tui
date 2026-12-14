@@ -209,6 +209,7 @@ fn model_keys_pick_the_model_and_create_the_task() {
         ('s', TaskModel::Sonnet),
         ('o', TaskModel::Opus),
         ('f', TaskModel::Fable),
+        ('g', TaskModel::Gpt63Astra),
     ] {
         let mut app = app_at_model_step();
 
@@ -262,7 +263,7 @@ fn model_prompt_names_what_enter_picks() {
     use crate::models::TaskModel;
     assert_eq!(
         crate::tui::ui::model_prompt(crate::keybindings::KEY_BINDINGS, None),
-        "Model: [h]aiku  [s]onnet  [o]pus  [f]able  [Enter] opus"
+        "Model: [h]aiku  [s]onnet  [o]pus  [f]able  [g]pt-6.3-astra  [Enter] opus"
     );
     assert!(
         crate::tui::ui::model_prompt(crate::keybindings::KEY_BINDINGS, Some(TaskModel::Fable))
