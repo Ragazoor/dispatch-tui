@@ -2743,7 +2743,9 @@ surface ReviewTaskAutoModeRules {
         --                   request-changes review.
         --   all three:      the agent did not author it, it is not a major
         --                   version bump or major release, and every check
-        --                   passed.
+        --                   passed with no check the base branch requires
+        --                   missing (dispatch-prompt.allium:
+        --                   ARequiredCheckThatNeverReportedIsMissingNotPassed).
         -- The release rule and the PR review rule add that the release the
         -- repository's own workflow cuts after the merge is the PR's
         -- intended result, so the merge is not Production Deploy or Create

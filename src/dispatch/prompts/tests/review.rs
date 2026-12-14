@@ -1266,7 +1266,7 @@ fn every_ci_gated_runbook_reads_the_required_checks() {
         for needle in [
             "gh pr checks",
             "--json baseRefName,mergeStateStatus",
-            "gh api repos/<owner>/<repo>/rules/branches/<base>",
+            "gh api --paginate repos/<owner>/<repo>/rules/branches/<base>",
             "required_status_checks",
             "gh api repos/<owner>/<repo>/branches/<base>",
             "missing, not passed",

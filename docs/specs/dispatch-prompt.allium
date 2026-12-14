@@ -1737,15 +1737,14 @@ surface AgentPrompt {
         -- the base branch requires:
         --   - the base branch: `gh pr view <PR> --json baseRefName,mergeStateStatus`;
         --   - every `required_status_checks` rule that applies to it:
-        --     `gh api repos/<owner>/<repo>/rules/branches/<base>`, which any
-        --     reader of the repo may call;
+        --     `gh api --paginate repos/<owner>/<repo>/rules/branches/<base>`
+        --     (paged: a branch can carry many rules from several rulesets);
         --   - classic branch protection: the `protection` object of
-        --     `gh api repos/<owner>/<repo>/branches/<base>`, which a
-        --     non-admin token reads, where the `.../protection` endpoint
-        --     needs admin.
+        --     `gh api repos/<owner>/<repo>/branches/<base>`.
         -- Owner and repo come from the PR URL; `gh api` takes no PR URL.
         -- A required check (matched by name) that `gh pr checks` does not
-        -- list is MISSING, not passed. A read that fails leaves the required
+        -- list is MISSING, not passed. An empty list (no ruleset, or an
+        -- unprotected branch) means nothing is required there. A read that fails leaves the required
         -- set unknown, and is treated as a missing check, never as "nothing
         -- is required". A missing check takes the runbook's own non-green
         -- terminal and is named there: ASK THE USER (dependency), STOP AND
@@ -1757,7 +1756,7 @@ surface AgentPrompt {
         -- review reads BLOCKED on a healthy PR too; the gate is the set
         -- difference, not the merge state.
         --
-        -- The text is one shared fragment (prompts/required-checks.md), so
+        -- The text is one shared fragment (src/dispatch/prompts/required-checks.md), so
         -- the four runbooks cannot drift apart. The tag settings files' merge
         -- policies (dispatch.allium: TheTagFileAllowsApprovingAndMergingItsOwnBotPr)
         -- say the same: every check passed and no required check is missing.
