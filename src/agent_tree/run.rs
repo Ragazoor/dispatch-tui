@@ -19,7 +19,7 @@ use crate::agent_tree::changes::{git_branch_commits, git_changes, BranchRead};
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::{build_tree, TreeNode};
 use crate::agent_tree::pane::RefreshSchedule;
-use crate::agent_tree::render::agents::{AgentList, AgentRow, RowWindow};
+use crate::agent_tree::render::agents::{AgentList, AgentRow, AgentRowId, RowWindow};
 use crate::agent_tree::render::render_pane;
 use crate::agent_tree::state::{Notice, RenderState};
 use crate::models::{TaskId, TmuxWindow};
@@ -828,21 +828,21 @@ pub(crate) async fn read_agent_list(
             source.board_address()
         )
     })?;
-    Ok(agent_list_from(view, Some(own)))
+    Ok(agent_list_from(view, Some(AgentRowId::Task(own))))
 }
 
-/// The agents section's rows from one board answer. `own` is the pane's own
-/// task, dimmed and not jumpable; an orchestrator's pane has none.
+/// The agents section's rows from one board answer. `own` is the row of the
+/// pane's own session, a task's or an orchestrator's, dimmed and not jumpable.
 pub(crate) fn agent_list_from(
     view: crate::hooks::wire::PaneView,
-    own: Option<TaskId>,
+    own: Option<AgentRowId>,
 ) -> AgentList {
     let row = |agent: crate::hooks::wire::PaneAgent, window: RowWindow| AgentRow {
-        id: crate::agent_tree::render::agents::AgentRowId::Task(agent.id),
+        id: AgentRowId::Task(agent.id),
         title: agent.title,
         agent_name: agent.agent_name,
         window,
-        is_own: Some(agent.id) == own,
+        is_own: own == Some(AgentRowId::Task(agent.id)),
         epic: agent.epic,
     };
     let hidden = view.hidden_agents;
@@ -861,10 +861,10 @@ pub(crate) fn agent_list_from(
         .detached_agents
         .into_iter()
         .map(|agent| row(agent, RowWindow::Absent));
-    let orchestrators = view
-        .orchestrators
-        .into_iter()
-        .map(crate::agent_tree::render::agents::orchestrator_row);
+    let orchestrators = view.orchestrators.into_iter().map(|orchestrator| {
+        let is_own = own == Some(AgentRowId::Orchestrator(orchestrator.epic.id));
+        crate::agent_tree::render::agents::orchestrator_row(orchestrator, is_own)
+    });
     let mut rows: Vec<AgentRow> = live.chain(detached).chain(orchestrators).collect();
     // Grouped by epic and laid out as the compact epic tree; epicless last,
     // tasks by id inside a group (RefreshAgentTreeAgentList's grouped_by_epic).

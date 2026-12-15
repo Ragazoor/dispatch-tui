@@ -88,6 +88,10 @@ impl EpicSection {
             .min(self.last());
     }
 
+    pub fn epic(&self) -> Option<EpicId> {
+        self.epic
+    }
+
     pub fn rows(&self) -> &[EpicRow] {
         &self.rows
     }

@@ -129,9 +129,9 @@ when its row goes away.
 
 The **Agents** section lists every task with an agent, grouped by epic, as
 `<dot> <agent name> <title>`: `●` for an agent with a live window, `○` for a detached
-one. Space jumps to an attached agent and resumes a detached one. Your own task is
-dimmed. Tab or Shift+Tab flips the list between every agent and the running
-(attached) ones alone; the border reads `Agents [running]` while it is narrowed.
+one. Space jumps to an attached agent and resumes a detached one. The row of the
+session you are in, a task's or an orchestrator's, is dimmed and Space does nothing on
+it. Tab or Shift+Tab flips the list between every agent and the running (attached) ones alone; the border reads `Agents [running]` while it is narrowed.
 
 Each row also carries `+N -M` line counts. A directory shows the sum over the changed
 files beneath it, so a collapsed directory says how much is inside. A file git could

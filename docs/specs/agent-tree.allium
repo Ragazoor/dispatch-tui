@@ -3052,6 +3052,10 @@ rule JumpToOrchestratorWindow {
     ensures: pane.pending_jump = null
 
     @guidance
+        -- In an orchestrator's own pane (epic-pane.allium) its own row is
+        -- already on screen, so the key is a no-op there, as it is on a task
+        -- pane's own task (JumpToAgentWindow).
+        --
         -- An orchestrator's row has no resume, and the tree, commits and
         -- diff of the pane stay its own task's: the row is a way to reach
         -- the orchestrator's window and nothing else. A window that closed
@@ -3807,7 +3811,9 @@ surface AgentTreeCompanionPane {
         -- it is always live. Space or Enter on it jumps to its window
         -- (JumpToOrchestratorWindow); it is never a task pane's own row and
         -- has no resume. In an orchestrator's own pane (epic-pane.allium) its
-        -- row is listed like any other and jumps to the window already shown.
+        -- row is the pane's own row, and is treated as a task pane treats its
+        -- own task's (AgentRowShowsAgentName): the whole row is drawn dimmed,
+        -- and Space or Enter on it does nothing.
 
     @guarantee AgentListNamesHiddenAgents
         -- When pane.shown_hidden_count is above zero, the agents section ends

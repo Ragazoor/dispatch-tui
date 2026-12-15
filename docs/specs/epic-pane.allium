@@ -92,6 +92,9 @@
 --     so not an item the board orchestrator has yet to pass on), and on the
 --     Agents view otherwise, as E9. Space or Enter on a live row jumps to
 --     that orchestrator's window; on a down row it does nothing.
+--   - E14, the orchestrator's own row in its pane's Agents view is dimmed and
+--     inert, as a task's own row is in the task's pane, so the operator sees
+--     which session they are in.
 
 use "./core.allium" as core
 use "./agent-tree.allium" as tree
@@ -773,9 +776,10 @@ surface EpicPaneSurface {
         -- with no own task: every task row is another task's. Only agents of
         -- the epic's subtree are listed. The pane's own orchestrator, the
         -- only one (E5), leads its epic's group, the first group, since every
-        -- other group sits below that epic. Space on it jumps to the window
-        -- the pane is already in. The board's filter hides nothing here, so the view never draws
-        -- the hidden-agents line or the unreadable hide-list line.
+        -- other group sits below that epic. Its row is the pane's own row
+        -- (E14): drawn dimmed, and Space or Enter on it does nothing. The
+        -- board's filter hides nothing here, so the view never draws the
+        -- hidden-agents line or the unreadable hide-list line.
 
     @guarantee EpicViewLayout
         -- The Epic view draws the epic's title in the pane's top border,

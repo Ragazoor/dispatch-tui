@@ -16,6 +16,7 @@ use ratatui::Terminal;
 
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::build_tree;
+use crate::agent_tree::render::agents::AgentRowId;
 use crate::agent_tree::render::epic::EpicSection;
 use crate::agent_tree::run::{agent_list_from, jump_to_agent, spawn_resume_worker};
 use crate::agent_tree::state::{Focus, Notice, RenderState};
@@ -59,7 +60,8 @@ pub(crate) fn adopt_epic_read(
             state.decisions.adopt(view.items);
             let waiting = state.decisions.any_waiting();
             state.choose_first_focus(waiting, Focus::Agents);
-            state.adopt_agent_read(Ok(agent_list_from(view.agents, None)))
+            let own = state.epic.epic().map(AgentRowId::Orchestrator);
+            state.adopt_agent_read(Ok(agent_list_from(view.agents, own)))
         }
         Err(reason) => state.adopt_agent_read(Err(reason)),
     }
@@ -745,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn one_read_fills_both_views_and_no_agent_is_the_panes_own() {
+    fn one_read_fills_both_views_and_no_task_agent_is_the_panes_own() {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
 
         adopt_epic_read(&mut state, Ok(view()));
@@ -757,6 +759,40 @@ mod tests {
             press(&mut state, "Enter"),
             KeyAction::JumpTo(test_tmux_window("task-9"))
         );
+    }
+
+    /// EpicPaneAgentsViewIsTheAgentsSection (E14): only the pane's own
+    /// orchestrator is the own row, and Space on it does nothing.
+    #[test]
+    fn the_panes_own_orchestrator_is_its_own_row_and_inert() {
+        use crate::agent_tree::render::agents::test_pane_epic;
+        let orchestrator = |epic: u128| crate::hooks::wire::PaneOrchestrator {
+            name: format!("orch {epic}"),
+            tmux_window: format!("epic-{epic}"),
+            epic: test_pane_epic(epic, &["Epic"]),
+        };
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+        let mut read = view();
+        read.agents.orchestrators = vec![orchestrator(1), orchestrator(2)];
+
+        adopt_epic_read(&mut state, Ok(read));
+
+        let own: Vec<AgentRowId> = state
+            .agents
+            .rows()
+            .iter()
+            .filter(|row| row.is_own)
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(own, vec![AgentRowId::Orchestrator(EpicId(1))]);
+        press(&mut state, "g");
+        press(&mut state, "g");
+        assert_eq!(
+            state.agents.selected().map(|row| row.id),
+            Some(AgentRowId::Orchestrator(EpicId(1)))
+        );
+        assert_eq!(press(&mut state, "Space"), KeyAction::Continue);
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
     }
 
     #[test]

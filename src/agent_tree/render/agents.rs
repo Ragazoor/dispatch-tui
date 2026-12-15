@@ -84,7 +84,8 @@ pub struct AgentRow {
     /// The agent's window; `Absent` for a detached agent, which has none and
     /// which Space resumes instead (`ResumeDetachedAgentFromThePane`).
     pub window: RowWindow,
-    /// Whether this is the pane's own task — dimmed, and not jumpable.
+    /// Whether this is the pane's own task or orchestrator — dimmed, and not
+    /// jumpable.
     pub is_own: bool,
     /// The task's own epic, which the row is grouped under; `None` for an
     /// epicless task (`AgentListGroupsByEpic`).
@@ -263,7 +264,7 @@ impl AgentsSection {
 
     /// What Space or Enter does on the selected row: jump to an attached
     /// agent's window, resume a detached one, or nothing on the pane's own
-    /// task or an empty list.
+    /// row or an empty list.
     pub fn space_action(&self) -> Option<KeyAction> {
         let row = self.selected().filter(|row| !row.is_own)?;
         match &row.window {
@@ -460,15 +461,18 @@ pub(crate) fn border_style(focused: bool, alert: bool) -> Style {
 /// (`OrchestratorLeadsItsEpicGroup`).
 pub(crate) const ORCHESTRATOR_MARK: &str = "orchestrator";
 
-/// An orchestrator's row: it has a window, never a title or the pane's own
-/// task, and sits in its epic's group.
-pub(crate) fn orchestrator_row(orchestrator: crate::hooks::wire::PaneOrchestrator) -> AgentRow {
+/// An orchestrator's row: it has a window, never a title, and sits in its
+/// epic's group.
+pub(crate) fn orchestrator_row(
+    orchestrator: crate::hooks::wire::PaneOrchestrator,
+    is_own: bool,
+) -> AgentRow {
     AgentRow {
         id: AgentRowId::Orchestrator(orchestrator.epic.id),
         title: String::new(),
         window: RowWindow::from_wire(Some(&orchestrator.tmux_window)),
         agent_name: orchestrator.name,
-        is_own: false,
+        is_own,
         epic: Some(orchestrator.epic),
     }
 }
@@ -1091,11 +1095,14 @@ mod tests {
     // ---- OrchestratorLeadsItsEpicGroup / JumpToOrchestratorWindow --------
 
     fn orchestrator_in(epic: u128, breadcrumb: &[&str]) -> AgentRow {
-        orchestrator_row(crate::hooks::wire::PaneOrchestrator {
-            name: "maple".into(),
-            tmux_window: format!("epic-{epic}"),
-            epic: test_pane_epic(epic, breadcrumb),
-        })
+        orchestrator_row(
+            crate::hooks::wire::PaneOrchestrator {
+                name: "maple".into(),
+                tmux_window: format!("epic-{epic}"),
+                epic: test_pane_epic(epic, breadcrumb),
+            },
+            false,
+        )
     }
 
     #[test]
@@ -1144,6 +1151,38 @@ mod tests {
         let mark = line.find("orchestrator").expect("mark drawn") as u16;
         assert_ne!(buffer[(name, 2)].fg, MUTED);
         assert_eq!(buffer[(mark, 2)].fg, MUTED);
+    }
+
+    #[test]
+    fn the_panes_own_orchestrator_row_is_muted_whole() {
+        use crate::palette::MUTED;
+        let mut section = on_all();
+        section.set_rows(vec![AgentRow {
+            is_own: true,
+            ..orchestrator_in(3, &["Three"])
+        }]);
+        let mut terminal = Terminal::new(TestBackend::new(40, 5)).expect("terminal");
+        terminal
+            .draw(|frame| {
+                render_agents(
+                    frame,
+                    frame.area(),
+                    KEY_BINDINGS,
+                    &mut section,
+                    false,
+                    false,
+                    None,
+                )
+            })
+            .expect("draw");
+        let buffer = terminal.backend().buffer();
+        let row = "● maple orchestrator";
+        let start = (0..40)
+            .find(|x| buffer[(*x, 2)].symbol() == "●")
+            .expect("dot drawn");
+        for x in start..start + row.chars().count() as u16 {
+            assert_eq!(buffer[(x, 2)].fg, MUTED, "column {x}");
+        }
     }
 
     #[test]
