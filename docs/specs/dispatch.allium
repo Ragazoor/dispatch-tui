@@ -1809,14 +1809,20 @@ surface AgentLaunchCommand {
         -- (mcp-task-tools.allium:
         -- MessageReachesACodexSessionThroughItsQueue) and no setting leaks
         -- between agents. `codex-session` starts `codex app-server` with
-        -- the server's flags on the unix socket
+        -- the server's flags on a unix socket of this run's own, waits for
+        -- the socket, links it as
         -- `~/.local/state/dispatch/codex/<session.uuid>.sock`, in a
-        -- directory only the operator can open, waits for the socket, then
-        -- runs the window's `codex --remote` against it. The server ends
-        -- with the window, however the window ends, and its socket goes with
-        -- it. A server that does not come up is a failed launch that prints
-        -- the server's own log in the window. The shared Codex daemon is
-        -- never used.
+        -- directory only the operator can open, then runs the window's
+        -- `codex --remote` against it. When the window exits or is closed,
+        -- the server ends, and its socket and link go with it. A run that
+        -- ends after its session was resumed leaves the new run's link
+        -- alone. A server that does not come up is a failed launch that
+        -- prints the server's own log in the window. The shared Codex daemon
+        -- is never used.
+        --
+        -- The sandbox of CodexApprovalLevel does not keep the agent's
+        -- commands from this socket: with network access on, they can
+        -- connect to any unix socket of the operator's, tmux's included.
 
     @guarantee CodexHookTrust
         -- Every launch and resume supplies SessionStart, UserPromptSubmit,

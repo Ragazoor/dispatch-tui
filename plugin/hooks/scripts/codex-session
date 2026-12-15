@@ -13,8 +13,11 @@ dispatch_uuid "${DISPATCH_SESSION_ID:-}" || {
     exit 1
 }
 dir="$HOME/.local/state/dispatch/codex"
-sock="$dir/$DISPATCH_SESSION_ID.sock"
-log="$dir/$DISPATCH_SESSION_ID.log"
+# The board finds the session by its link. Each run has a socket of its own, so
+# an old run that is still ending cannot take a resumed session's away.
+link="$dir/$DISPATCH_SESSION_ID.sock"
+sock="$dir/$DISPATCH_SESSION_ID.$$.sock"
+log="$dir/$DISPATCH_SESSION_ID.$$.log"
 (umask 077 && mkdir -p "$dir") || exit 1
 rm -f "$sock" || exit 1
 "$codex" "${server[@]}" app-server --listen "unix://$sock" </dev/null >"$log" 2>&1 &
@@ -22,6 +25,7 @@ pid=$!
 server_runs() { [[ -n "$(jobs -rp)" ]]; }
 finish() {
     if server_runs; then kill "$pid"; fi
+    if [[ "$(readlink "$link")" == "$sock" ]]; then rm -f "$link"; fi
     rm -f "$sock" "$log"
 }
 trap finish EXIT
@@ -36,4 +40,5 @@ if [[ ! -S "$sock" ]]; then
     echo "codex-session: the Codex server did not start" >&2
     exit 1
 fi
+ln -sfn "$sock" "$link" || exit 1
 "$codex" --remote "unix://$sock" "$@"

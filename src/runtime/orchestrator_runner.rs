@@ -236,6 +236,28 @@ pub(super) struct OrchestratorRunner {
     errors: Arc<std::sync::Mutex<ShownErrors>>,
 }
 
+/// A wake waiting on a busy Codex orchestrator's turn (`mcp-task-tools.allium:
+/// WaitingMessageSurvivesAnInterrupt`).
+async fn watch_wake(
+    waiting: crate::service::WaitingMessage,
+    database: Arc<dyn store::TaskReadStore>,
+    board: Option<tokio::sync::mpsc::UnboundedSender<crate::tui::Message>>,
+    name: String,
+    id: crate::models::DispatchSessionId,
+) {
+    let live = || crate::service::orchestrator_is_live(&*database, id);
+    if let Err(why) = waiting.arrive(live).await {
+        tracing::error!(orchestrator = %name, "wake unconfirmed: {why:#}");
+        if let Some(board) = board {
+            let text = format!("Wake of orchestrator {name}: delivery unconfirmed ({why:#}).");
+            notify(
+                &board,
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::Error(text)),
+            );
+        }
+    }
+}
+
 /// The board's handle on the runner: the orchestrator key asks for a
 /// session and its window now (`OrchestratorKey`), not at the next check.
 #[derive(Clone, Default)]
@@ -709,6 +731,8 @@ impl OrchestratorRunner {
         epic: Option<Orchestrator>,
     ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
         let data = self.data_dir.clone();
+        let database = self.database.clone();
+        let board = self.board.clone();
         let runner = self.runner.clone();
         let sessions = self.sessions.clone();
         let config = self.claude_json.clone();
@@ -728,7 +752,11 @@ impl OrchestratorRunner {
                             thread: conversation,
                         },
                     };
-                    crate::service::tasks::push_message(runner.as_ref(), target, &line)?;
+                    if let Some(waiting) =
+                        crate::service::tasks::push_message(runner.as_ref(), target, &line)?
+                    {
+                        tokio::spawn(watch_wake(waiting, database, board, name, id));
+                    }
                     return Ok(());
                 }
             }
@@ -2876,8 +2904,10 @@ mod tests {
         std::fs::write(&marker, format!("codex {key}")).unwrap();
         std::fs::write(
             rollouts.join("rollout-2026-12-14T10-00-00-thread.jsonl"),
-            serde_json::json!({"type":"session_meta","payload":{"id":"thread","cwd":dir}})
-                .to_string(),
+            format!(
+                "{}\n",
+                serde_json::json!({"type":"session_meta","payload":{"id":"thread","cwd":dir}})
+            ),
         )
         .unwrap();
         host.runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(tmp.path()));
@@ -2891,6 +2921,27 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(server.lock().unwrap().started, ["summary"]);
+        // obligation: rule-success.WaitingMessageSurvivesAnInterrupt
+        host.start_send(&row, "later".into())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(server.lock().unwrap().queue.len(), 1);
+        server.lock().unwrap().turn = crate::codex_server::fake::Turn::Interrupted;
+        let aborted = serde_json::json!({"type":"event_msg","payload":{"type":"turn_aborted"}});
+        let mut rollout = std::fs::OpenOptions::new()
+            .append(true)
+            .open(rollouts.join("rollout-2026-12-14T10-00-00-thread.jsonl"))
+            .unwrap();
+        std::io::Write::write_all(&mut rollout, format!("{aborted}\n").as_bytes()).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while server.lock().unwrap().started.len() < 2 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the waiting wake starts a turn");
+        assert_eq!(server.lock().unwrap().started, ["summary", "later"]);
         let astra = Some(crate::models::TaskModel::Gpt63Astra);
         assert!(
             crate::dispatch::resume_orchestrator(&host.claude_json, &dir, &row, astra).unwrap()

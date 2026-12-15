@@ -1074,13 +1074,26 @@ for a in \"$@\"; do if [[ $a == app-server ]]; then echo $$ > '{0}/server.pid'; 
 const CODEX_SESSION: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
 
 /// Binds the server's socket once the stub server runs, as Codex would.
-fn listen_once_started(dir: &Path) -> std::os::unix::net::UnixListener {
+fn listen_once_started(dir: &Path) -> (std::os::unix::net::UnixListener, PathBuf) {
     let pid = dir.join("server.pid");
-    wait_for(|| pid.exists());
-    let sock = dir
-        .join(".local/state/dispatch/codex")
-        .join(format!("{CODEX_SESSION}.sock"));
-    std::os::unix::net::UnixListener::bind(sock).unwrap()
+    wait_for(|| std::fs::read_to_string(&pid).is_ok_and(|pid| pid.ends_with('\n')));
+    let calls = std::fs::read_to_string(dir.join("calls")).unwrap();
+    let server = calls.lines().rfind(|l| l.contains("<app-server>")).unwrap();
+    let sock = server
+        .split("unix://")
+        .nth(1)
+        .unwrap()
+        .trim_end_matches('>');
+    (
+        std::os::unix::net::UnixListener::bind(sock).unwrap(),
+        sock.into(),
+    )
+}
+
+/// Where the board looks for the session's server.
+fn codex_link(dir: &Path) -> PathBuf {
+    dir.join(".local/state/dispatch/codex")
+        .join(format!("{CODEX_SESSION}.sock"))
 }
 
 fn wait_for(mut done: impl FnMut() -> bool) {
@@ -1100,16 +1113,22 @@ fn server_is_gone(dir: &Path) -> bool {
 #[test]
 fn a_codex_window_runs_on_its_own_server_which_ends_with_it() {
     let dir = tempfile::tempdir().unwrap();
-    let child = codex_session(dir.path(), "exec sleep 600", "exit 7")
-        .spawn()
-        .unwrap();
-    let _listener = listen_once_started(dir.path());
+    let child = codex_session(
+        dir.path(),
+        "exec sleep 600",
+        &format!(
+            "readlink '{}' > '{}'; exit 7",
+            codex_link(dir.path()).display(),
+            dir.path().join("linked").display()
+        ),
+    )
+    .spawn()
+    .unwrap();
+    let (_listener, sock) = listen_once_started(dir.path());
     let out = child.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(7));
-    let sock = dir
-        .path()
-        .join(".local/state/dispatch/codex")
-        .join(format!("{CODEX_SESSION}.sock"));
+    let linked = std::fs::read_to_string(dir.path().join("linked")).unwrap();
+    assert_eq!(Path::new(linked.trim()), sock);
     let url = format!("unix://{}", sock.display());
     assert_eq!(
         std::fs::read_to_string(dir.path().join("calls")).unwrap(),
@@ -1118,6 +1137,7 @@ fn a_codex_window_runs_on_its_own_server_which_ends_with_it() {
         )
     );
     assert!(!sock.exists());
+    assert!(codex_link(dir.path()).symlink_metadata().is_err());
     wait_for(|| server_is_gone(dir.path()));
 }
 
@@ -1134,26 +1154,56 @@ fn a_codex_server_that_does_not_start_fails_the_launch_with_its_log() {
     assert_eq!(calls.lines().count(), 1, "no window opens: {calls}");
 }
 
-#[test]
-fn a_killed_codex_window_takes_its_server_along() {
+/// A session whose window stays open, in a process group of its own, as a tmux
+/// pane has.
+fn open_codex_window(
+    dir: &Path,
+) -> (
+    std::process::Child,
+    std::os::unix::net::UnixListener,
+    PathBuf,
+) {
     use std::os::unix::process::CommandExt;
-    let dir = tempfile::tempdir().unwrap();
-    let up = dir.path().join("window-up");
-    let mut child = codex_session(
-        dir.path(),
+    let up = dir.join("window-up");
+    let child = codex_session(
+        dir,
         "trap '' HUP; exec sleep 600",
         &format!("touch '{}'; exec sleep 600", up.display()),
     )
     .process_group(0)
     .spawn()
     .unwrap();
-    let _listener = listen_once_started(dir.path());
+    let (listener, sock) = listen_once_started(dir);
     wait_for(|| up.exists());
+    (child, listener, sock)
+}
+
+fn kill_window(mut child: std::process::Child) {
     let hangup = Command::new("kill")
         .args(["-HUP", "--", &format!("-{}", child.id())])
         .status()
         .unwrap();
     assert!(hangup.success());
     child.wait().unwrap();
+}
+
+#[test]
+fn a_killed_codex_window_takes_its_server_along() {
+    let dir = tempfile::tempdir().unwrap();
+    let (child, _listener, _) = open_codex_window(dir.path());
+    kill_window(child);
     wait_for(|| server_is_gone(dir.path()));
+}
+
+#[test]
+fn a_window_that_ends_late_leaves_the_resumed_session_its_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, _old_listener, _) = open_codex_window(dir.path());
+    for file in ["window-up", "server.pid"] {
+        std::fs::remove_file(dir.path().join(file)).unwrap();
+    }
+    let (resumed, _listener, sock) = open_codex_window(dir.path());
+    kill_window(old);
+    assert_eq!(std::fs::read_link(codex_link(dir.path())).unwrap(), sock);
+    kill_window(resumed);
 }

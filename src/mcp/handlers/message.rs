@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 use crate::codex_server::{self, CodexSession};
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{Harness, MessageDestination, TaskId};
-use crate::service::{ServiceError, WaitingMessage};
+use crate::models::{DispatchSessionId, Harness, MessageDestination, TaskId};
+use crate::service::{orchestrator_is_live, ServiceError, WaitingMessage};
 
 /// A "[message from" in any case or spacing, the header a body could fake.
 static FAKE_HEADER: std::sync::LazyLock<regex::Regex> =
@@ -30,6 +30,7 @@ pub(super) struct MessageSendArgs {
 /// task's agent.
 struct Recipient {
     name: String,
+    session: DispatchSessionId,
     destination: MessageDestination,
     task: Option<TaskId>,
 }
@@ -95,7 +96,7 @@ it to the epic's orchestrator instead."
     let line = message_line(&sender, &args.text);
     match state
         .task_svc
-        .deliver_message(recipient.destination, line.clone())
+        .deliver_message(recipient.destination, line)
         .await
     {
         Ok(waiting) => {
@@ -114,9 +115,8 @@ it to the epic's orchestrator instead."
                     state,
                     waiting,
                     recipient.task,
-                    to.to_owned(),
+                    recipient.session,
                     sender.label,
-                    line,
                 );
                 format!("Waiting for {to}'s current turn. The message starts a turn of its own after it.")
             } else {
@@ -135,7 +135,14 @@ it to the epic's orchestrator instead."
                 other => other.to_string(),
             };
             tracing::warn!(to, "message_send not delivered: {why}");
-            tool_error(id, format!("{to} did not get the message: {why}"))
+            let unknown = matches!(&e, ServiceError::Internal(err)
+                if err.downcast_ref::<codex_server::OutcomeUnknown>().is_some());
+            let what = if unknown {
+                "may not get"
+            } else {
+                "did not get"
+            };
+            tool_error(id, format!("{to} {what} the message: {why}"))
         }
     }
 }
@@ -176,6 +183,7 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
     let sessions = crate::setup::claude_dir_in(&state.home).join("sessions");
     let claude = |task| Recipient {
         name: name.to_owned(),
+        session: key,
         destination: MessageDestination::ClaudeSession {
             sessions: sessions.clone(),
             conversation: conversation.clone(),
@@ -194,6 +202,7 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
             Harness::Codex => match task.worktree {
                 Some(worktree) => Ok(Recipient {
                     name: name.to_owned(),
+                    session: key,
                     destination: MessageDestination::CodexWorktree {
                         worktree: worktree.into(),
                         session: CodexSession {
@@ -218,6 +227,7 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
         {
             return Ok(Recipient {
                 name: name.to_owned(),
+                session: key,
                 destination: MessageDestination::CodexWorktree {
                     worktree,
                     session: CodexSession {
@@ -292,32 +302,22 @@ fn watch_handoff(
     state: &McpState,
     waiting: WaitingMessage,
     task: Option<TaskId>,
-    to: String,
+    to: DispatchSessionId,
     from: String,
-    line: String,
 ) {
     let db = state.db.clone();
     let tx = state.notify_tx.clone();
     tokio::spawn(async move {
-        let WaitingMessage { rollout, session } = waiting;
-        let start = || async {
-            let session = session.clone();
-            tokio::task::spawn_blocking(move || codex_server::start_queue(&session)).await?
-        };
         let live = || async {
-            let Some(task) = task else {
-                return db.list_orchestrators().await.iter().any(|o| {
-                    o.is_live() && o.dispatch_session_id.is_some_and(|id| id.to_string() == to)
-                });
-            };
-            db.current_agent(task).await.is_some_and(|agent| {
-                agent.is_live()
-                    && agent
-                        .dispatch_session_id
-                        .is_some_and(|id| id.to_string() == to)
-            })
+            match task {
+                None => orchestrator_is_live(&*db, to).await,
+                Some(task) => db
+                    .current_agent(task)
+                    .await
+                    .is_some_and(|agent| agent.is_live() && agent.dispatch_session_id == Some(to)),
+            }
         };
-        if let Err(reason) = confirm_handoff(rollout, &line, live, start).await {
+        if let Err(reason) = waiting.arrive(live).await {
             let label = task.map(|id| format!(" (#{id})")).unwrap_or_default();
             let error =
                 format!("Message from {from} to {to}{label}: delivery unconfirmed ({reason:#}).");
@@ -330,84 +330,4 @@ fn watch_handoff(
             }
         }
     });
-}
-
-/// Watch the rollout until `line` starts a turn. An interrupted turn pauses
-/// the queue, so `start` then runs on every check until a turn starts
-/// (`mcp-task-tools.allium: WaitingMessageSurvivesAnInterrupt`).
-async fn confirm_handoff<L, S>(
-    file: std::fs::File,
-    line: &str,
-    live: impl Fn() -> L,
-    start: impl Fn() -> S,
-) -> anyhow::Result<()>
-where
-    L: std::future::Future<Output = bool> + Send,
-    S: std::future::Future<Output = anyhow::Result<()>> + Send,
-{
-    use tokio::io::{AsyncBufReadExt, BufReader};
-    const CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
-    let mut reader = BufReader::new(tokio::fs::File::from_std(file));
-    // A write can split a line, even in the middle of a UTF-8 character.
-    let mut record = Vec::new();
-    let mut interrupted = false;
-    loop {
-        while reader.read_until(b'\n', &mut record).await? != 0 {
-            if !record.ends_with(b"\n") {
-                break;
-            }
-            let event: Value = serde_json::from_slice(&record)?;
-            record.clear();
-            let payload = &event["payload"];
-            if event["type"] == "event_msg" && payload["type"] == "turn_aborted" {
-                interrupted = true;
-            }
-            if event["type"] == "event_msg" && payload["type"] == "task_started" {
-                interrupted = false;
-            }
-            if event["type"] == "response_item"
-                && payload["role"] == "user"
-                && payload["content"].as_array().is_some_and(|parts| {
-                    parts
-                        .iter()
-                        .any(|part| part["type"] == "input_text" && part["text"] == line)
-                })
-            {
-                return Ok(());
-            }
-        }
-        anyhow::ensure!(live().await, "agent exited");
-        if interrupted {
-            start().await?;
-        }
-        tokio::time::sleep(CHECK_INTERVAL).await;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::{Seek, Write};
-
-    #[tokio::test]
-    async fn only_user_input_confirms_handoff_after_turn_completion() {
-        for role in ["assistant", "user"] {
-            let mut file = tempfile::tempfile().unwrap();
-            writeln!(
-                file,
-                "{}",
-                json!({"type":"event_msg","payload":{"type":"task_complete"}})
-            )
-            .unwrap();
-            writeln!(file,"{}",json!({"type":"response_item","payload":{"role":role,"content":[{"type":"input_text","text":"ping"}]}})).unwrap();
-            file.rewind().unwrap();
-            let result =
-                confirm_handoff(file, "ping", || async { false }, || async { Ok(()) }).await;
-            if role == "user" {
-                result.unwrap();
-            } else {
-                assert_eq!(result.unwrap_err().to_string(), "agent exited");
-            }
-        }
-    }
 }

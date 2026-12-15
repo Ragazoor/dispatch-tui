@@ -37,14 +37,14 @@ pub(crate) enum Sent {
     Waiting,
 }
 
-/// The server took the message, but the board could not learn what became of
-/// it, so it may still arrive.
+/// The board handed the message over, but could not learn what became of it, so
+/// it may still arrive.
 #[derive(Debug)]
 pub(crate) struct OutcomeUnknown;
 
 impl std::fmt::Display for OutcomeUnknown {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Codex took the message but did not say what became of it; it may still arrive")
+        f.write_str("Codex did not say what became of the message; it may still arrive")
     }
 }
 
@@ -61,14 +61,15 @@ pub(crate) fn socket(home: &Path, id: DispatchSessionId) -> PathBuf {
 /// the answer: a message that has left it started a turn.
 pub(crate) fn send(session: &CodexSession, text: &str) -> Result<Sent> {
     let mut server = Server::connect(session)?;
-    let added = server.call(
-        "thread/queue/add",
-        json!({
-            "threadId": session.thread,
-            "clientUserMessageId": uuid::Uuid::now_v7().to_string(),
-            "input": [{"type": "text", "text": text}],
-        }),
-    )?;
+    let params = json!({
+        "threadId": session.thread,
+        "clientUserMessageId": uuid::Uuid::now_v7().to_string(),
+        "input": [{"type": "text", "text": text}],
+    });
+    let added = match server.call("thread/queue/add", params) {
+        Err(e) if e.downcast_ref::<Refused>().is_none() => return Err(e.context(OutcomeUnknown)),
+        added => added?,
+    };
     Ok(outcome(&mut server, session, &added).context(OutcomeUnknown)??)
 }
 
@@ -437,13 +438,15 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_lost_after_the_add_leaves_the_outcome_unknown() {
-        let dir = tempfile::tempdir().unwrap();
-        let session = session(&dir);
-        let server = serve(&session.socket, Turn::Running, &[]);
-        server.lock().unwrap().hang_up_on = Some("thread/queue/start");
-        let why = send(&session, "ping").unwrap_err();
-        assert!(why.downcast_ref::<OutcomeUnknown>().is_some(), "{why:#}");
+    fn a_connection_lost_from_the_add_on_leaves_the_outcome_unknown() {
+        for method in ["thread/queue/add", "thread/queue/start"] {
+            let dir = tempfile::tempdir().unwrap();
+            let session = session(&dir);
+            let server = serve(&session.socket, Turn::Running, &[]);
+            server.lock().unwrap().hang_up_on = Some(method);
+            let why = send(&session, "ping").unwrap_err();
+            assert!(why.downcast_ref::<OutcomeUnknown>().is_some(), "{why:#}");
+        }
     }
 
     #[test]

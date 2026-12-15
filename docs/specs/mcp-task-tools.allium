@@ -182,7 +182,7 @@ rule MessageReachesAClaudeSessionThroughItsInbox {
 }
 
 -- A Codex recipient: the message joins the session's queue on the session's
--- own Codex server (dispatch.allium: CodexAgentLaunch), and the board then
+-- own Codex server (dispatch.allium: CodexSessionServer), and the board then
 -- starts the queue. An idle session takes it at once, also after an
 -- interrupted turn: Codex pauses its queue on an interrupt until something
 -- starts it. A busy session takes it after its current turn. A draft in the
@@ -238,12 +238,14 @@ rule WaitingMessageSurvivesAnInterrupt {
     ensures: CodexQueueStarted(thread: thread)
 
     @guidance
-        -- HOST-SIDE. While the board runs it watches the rollout of a busy
-        -- recipient for the waiting line. After a turn_aborted it starts the
+        -- HOST-SIDE. The waiting line is an agent message or an orchestrator
+        -- wake (agent-health.allium: WakeGoesToTheInbox). While the board
+        -- runs it watches the rollout of a busy recipient for that line. After a turn_aborted it starts the
         -- queue, and tries again each second until a turn starts, since
         -- Codex may still be closing the interrupted one. If the agent stops running
         -- before the line appears, or the watch or a start fails, a board
-        -- error names sender and recipient and says delivery is unconfirmed.
+        -- error names the recipient, and an agent message's sender, and says
+        -- delivery is unconfirmed.
         -- Never resend. A board restart ends the watch; the next
         -- message to that session starts the queue.
 }

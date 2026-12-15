@@ -26,6 +26,7 @@ pub use managed_feeds::{
 };
 pub use people::PeopleService;
 pub use services::Services;
+pub(crate) use tasks::orchestrator_is_live;
 pub use tasks::wrap_up_block_message;
 pub use tasks::WaitingMessage;
 pub(crate) use tasks::{parse_peer_message_target_name, peer_message_target_name};

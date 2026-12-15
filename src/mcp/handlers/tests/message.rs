@@ -536,6 +536,25 @@ fn the_board_orchestrator_may_send_messages() {
     ));
 }
 
+#[tokio::test]
+async fn a_codex_message_with_an_unknown_outcome_is_not_called_undelivered() {
+    let codex_home = tempfile::tempdir().unwrap();
+    let runner = MockProcessRunner::new(vec![]).with_codex_home(codex_home.path());
+    let (state, _home) = state_at_home(Arc::new(runner));
+    let (id, worktree) = codex_agent(&state).await;
+    rollout(codex_home.path(), "10", "t1", &worktree);
+    let name = address(&state, id).await;
+    bind(&state, &name, "t1");
+    let server = codex_server(&state, &name, Turn::Idle);
+    server.lock().unwrap().hang_up_on = Some("thread/queue/start");
+
+    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+
+    assert!(is_error(&resp));
+    let why = error_message(&resp);
+    assert!(why.contains("may not get the message"), "{why}");
+}
+
 /// A message waiting on a busy Codex agent, and the turn then interrupted.
 async fn interrupted_while_a_message_waits(
     refuse_start: Option<&'static str>,

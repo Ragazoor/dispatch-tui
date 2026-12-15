@@ -44,4 +44,8 @@ and caller header all apply when the server gets them.
   window is closed and it is resumed. The sender sees an error that says so.
 - The app server's queue requests are experimental. A Codex update can break
   them; the sender then sees the error.
+- The agent's sandboxed commands can reach the socket, and through it run
+  commands outside the sandbox. That is not new: the approval level turns
+  network access on, which also opens the operator's tmux socket, with the same
+  result (checked on 0.177.4). Closing it means a tighter approval level.
 - A message starts an agent the operator interrupted, as it would any idle one.

@@ -5,8 +5,8 @@
 mod crud;
 mod dispatch;
 mod message;
-pub(crate) use message::push_message;
 pub use message::WaitingMessage;
+pub(crate) use message::{orchestrator_is_live, push_message};
 mod params;
 mod pr_status;
 mod session;
