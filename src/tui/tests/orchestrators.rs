@@ -606,7 +606,7 @@ fn the_header_names_a_task_by_its_agent() {
 
     let buf = render_to_buffer(&mut app, 160, 40);
 
-    assert!(buffer_contains(&buf, "#5 ada (#00000001): question 5"));
+    assert!(buffer_contains(&buf, "#5 ada: question 5"));
 }
 
 #[test]

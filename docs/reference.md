@@ -222,7 +222,7 @@ RUST_LOG=dispatch_tui=debug cargo run -- tui      # then tail the log file (see 
 
 ## Task and session IDs
 
-A task or epic has one permanent UUIDv7. A dispatched conversation has a separate session UUIDv7. Agent names label cards. The board lengthens the final eight hex digits when suffixes collide. Copy the full lowercase hyphenated UUID from details for CLI and MCP operations. Names, numbers and abbreviations cannot address a task or session.
+A task or epic has one permanent UUIDv7. A dispatched conversation has a separate session UUIDv7. Agent names label cards; cards show no UUID. Where the board shows a short suffix, it lengthens the final eight hex digits when suffixes collide. Copy the full lowercase hyphenated UUID from details for CLI and MCP operations. Names, numbers and abbreviations cannot address a task or session.
 
 For numeric databases, follow the [offline upgrade and rollback procedure](uuid-cutover.md).
 

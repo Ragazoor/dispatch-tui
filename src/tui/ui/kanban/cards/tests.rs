@@ -540,6 +540,16 @@ fn a_card_without_a_name_leads_with_its_title_alone() {
     assert!(!text.contains("98332"), "{text:?}");
 }
 
+#[test]
+fn a_named_card_title_carries_no_uuid_suffix() {
+    assert_eq!(card_title(Some("paivi"), "a title", 60), "paivi a title");
+}
+
+#[test]
+fn an_unnamed_card_title_is_the_title_alone() {
+    assert_eq!(card_title(None, "a title", 60), "a title");
+}
+
 /// The title's budget is what the lead leaves: a name costs its letters and
 /// one space more than no name.
 #[test]

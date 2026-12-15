@@ -20,22 +20,11 @@ use super::{
 };
 use crate::palette::{BOOKMARK, CYAN, FG, FLASH_BG, GREEN, MUTED, PURPLE, RED, SIGNAL, YELLOW};
 
-fn card_title(app: &App, id: u128, name: Option<&str>, title: &str, width: usize) -> String {
-    let keys = app
-        .board
-        .tasks
-        .iter()
-        .map(|t| t.id.0)
-        .chain(app.board.epics.iter().map(|e| e.id.0));
-    let suffix = crate::models::unique_suffix(id, keys);
-    let label = match name {
-        Some(name) => format!("{name} (#{suffix}) {title}"),
-        None => {
-            let room = width.saturating_sub(suffix.len() + 2);
-            format!("{} #{suffix}", truncate(title, room))
-        }
-    };
-    truncate(&label, width)
+fn card_title(name: Option<&str>, title: &str, width: usize) -> String {
+    match name {
+        Some(name) => truncate(&format!("{name} {title}"), width),
+        None => truncate(title, width),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -753,13 +742,7 @@ pub(super) fn build_task_list_item<'a>(
     let prefix_width = task_card_prefix_width(task, has_message_flash, has_message_flash_sent)
         + diamond.map_or(0, |_| DIAMOND_MARKER_WIDTH);
     let max_title = (col_width as usize).saturating_sub(prefix_width);
-    let title_text = card_title(
-        app,
-        task.id.0,
-        task.agent_name.as_deref(),
-        &task.title,
-        max_title,
-    );
+    let title_text = truncate(&task.title, max_title);
 
     let mut line1 = card_title_line(
         task,
@@ -885,7 +868,7 @@ pub(super) fn render_epic_item(
         .orchestration
         .orchestrator_of(epic.id)
         .map(|o| o.name.as_str());
-    let title_text = card_title(app, epic.id.0, name, &epic.title, max_title);
+    let title_text = card_title(name, &epic.title, max_title);
 
     let is_batch_selected = app.selected_epics().contains(&epic.id);
     let select_prefix = if is_batch_selected { "* " } else { "  " };

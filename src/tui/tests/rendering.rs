@@ -311,6 +311,17 @@ async fn render_shows_task_titles_in_columns() {
 }
 
 #[tokio::test]
+async fn a_named_task_card_shows_its_name_once_and_no_uuid() {
+    let mut task = make_task(1, TaskStatus::Running);
+    task.agent_name = Some("paivi".into());
+    let mut app = App::new(vec![task]);
+    let buf = render_to_buffer(&mut app, 120, 20);
+    assert!(buffer_contains(&buf, "paivi Task 1"));
+    assert!(!buffer_contains(&buf, "paivi paivi"));
+    assert!(!buffer_contains(&buf, "#00000001"));
+}
+
+#[tokio::test]
 async fn render_error_popup_shows_message() {
     let mut app = App::new(vec![]);
     app.update(Message::System(crate::tui::messages::SystemMessage::Error(

@@ -50,9 +50,13 @@ rule PresentIdentity {
         else:
             FullIdentityShown(name: name, id: id)
     @guidance
-        -- Cards and operator-facing mentions lead with the name and extend
-        -- the suffix until distinct. Details, CLI, MCP and agent prompts
-        -- give the full copyable UUID. Names are display labels only.
+        -- Board cards show the name alone and no suffix: a suffix costs a
+        -- card more width than it is worth. Other compact surfaces, such as
+        -- operator-facing mentions and the orchestrator header's waiting
+        -- list, lead with the name and extend the suffix until distinct;
+        -- the waiting list shows the suffix only for a task with no name.
+        -- Details, CLI, MCP and agent prompts give the full copyable UUID.
+        -- Names are display labels only.
 }
 
 rule VerifyOfflineCutover {

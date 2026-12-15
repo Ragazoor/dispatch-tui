@@ -6,7 +6,7 @@ expression: buffer_text(&buf)
      ▸ BACKLOG 2 [ ]            ◦ RUNNING 1             ◦ REVIEW 0                 ◦ DONE 1         
 ─────╔ Keys — changes apply when the board next starts ═══════════════════════════════════════╗─────
  ╭───║== board.normal ==                                                                      ║───╮ 
- │  ▎║  h, Left navigate_column_left: Move to the previous column                             ║04 │ 
+ │  ▎║  h, Left navigate_column_left: Move to the previous column                             ║   │ 
  │   ║  l, Right navigate_column_right: Move to the next column                               ║   │ 
  ╰───║  j, Down navigate_row_down: Move to the next card in the column                        ║───╯ 
  ╭───║  k, Up navigate_row_up: Move to the previous card in the column                        ║     

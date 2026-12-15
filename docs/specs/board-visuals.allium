@@ -1473,9 +1473,10 @@ surface TaskCard {
         -- header label for a reader already oriented.
 
     @guarantee CardLeadsWithTheAgentName
-        -- Line 1 reads "<name> (#<suffix>) <title>" with a collision-checked
-        -- UUID suffix (identifiers.allium: PresentIdentity). A card without a
-        -- name shows the title followed by the suffix. Names are labels.
+        -- Line 1 reads "<name> <title>". A card without a name shows the
+        -- title alone. A card carries no UUID and no UUID suffix
+        -- (identifiers.allium: PresentIdentity); the task detail popup gives
+        -- the full UUID. Names are labels.
         -- The task detail popup's title and the
         -- desktop notifications head the task with `<name>: <title>`; the
         -- popup's title is how it shows the task's title.
@@ -1541,8 +1542,9 @@ surface EpicCard {
         epic.title
 
     @guarantee EpicsAreShownByTitleNeverById
-        -- The epic card shows its title followed by a collision-checked UUID
-        -- suffix. Folded headers, tree rows and filters use the title alone.
+        -- The epic card shows its orchestrator's name, when it has one, then
+        -- its title, and no UUID or UUID suffix. Folded headers, tree rows
+        -- and filters use the title alone.
         -- Only a full UUID is accepted for an operation on an epic.
 
     @guarantee PurpleInEveryColumn

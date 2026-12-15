@@ -167,7 +167,7 @@ without the flag the board stops with "holds a different database".
 What you will see on the first start:
 
 - "Dispatch configuration is out of date … Update it now? [Y/n]". Answer `y`. The new build installs its own plugin hooks.
-- The cards carry short UUID labels such as `kojo (#e4f03724)` instead of numbers.
+- The cards show agent names and titles, with no numbers or UUIDs. The task detail popup shows the full UUID.
 - Every task whose agent was running shows **crashed** and **○ detached**. This is expected: its window was closed in step 1, as after a reboot. Select the card, press Space, then `r` (Resume). The agent continues its conversation, and its first resumed turn starts with the notice of its new task and session UUIDs.
 - The orchestrators that were running start again by themselves in their own directories. The board orchestrator continues its conversation, with the same notice, if it had finished a turn since it last started. An epic orchestrator whose window died always starts a fresh conversation (`orchestrators.allium`, O13); its new prompt already names the epic by its UUID.
 

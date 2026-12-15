@@ -9,7 +9,7 @@ expression: rendered
                               │                           │                              │
                               │                           │  ── awaiting review          │
                               │                           │ ╭──────────────────────────╮ │
-                              │                           │ │  ▎ collapse su… #00000004│ │
+                              │                           │ │  ▎ collapse sub-status   │ │
                               │                           │ │   ● PR #1                │ │
                               │                           │ ╰──────────────────────────╯ │
                               │                           │                              │

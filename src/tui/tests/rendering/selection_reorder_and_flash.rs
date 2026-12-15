@@ -974,7 +974,7 @@ async fn render_adapts_to_smaller_terminal_after_resize() {
     assert_eq!(buf_large.area().width, 160);
     // Both should contain a task title — layout adapted, content still renders
     assert!(
-        buffer_contains(&buf_small, "#00000001"),
+        buffer_contains(&buf_small, "Task 1"),
         "task should render at smaller width"
     );
 }
