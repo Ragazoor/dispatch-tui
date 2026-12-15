@@ -142,6 +142,7 @@ async fn update_task_maps_every_advertised_field_to_params() {
                 "base_branch": "develop",
                 "wrap_up_mode": "pr",
                 "model": "opus",
+                "code_mode_off": true,
                 "auto_run_plan": true,
                 "phoenix": true,
                 "schedule": "0 9 * * 1",

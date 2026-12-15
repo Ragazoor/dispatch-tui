@@ -438,6 +438,7 @@ fn task_json(id: i64, title: &str, status: &str, epic: i64, host: &str) -> serde
     // Outside the literal: one more field passes `json!`'s recursion limit.
     row["migrated_worktree"] = serde_json::json!("");
     row["left_feed"] = serde_json::json!(false);
+    row["code_mode_off"] = serde_json::json!(false);
     row
 }
 
