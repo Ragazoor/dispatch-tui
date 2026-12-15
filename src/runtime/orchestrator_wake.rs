@@ -69,7 +69,10 @@ pub(super) struct Subtree {
 /// The timers already woken for, so each wakes once per entry, and the
 /// restart ask already woken for, so each ask wakes once.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Woken(BTreeSet<i64>, Option<DateTime<Utc>>);
+pub(super) struct Woken {
+    timers: BTreeSet<i64>,
+    restart_ask: Option<DateTime<Utc>>,
+}
 
 /// `started_by_orchestrator(request)`: a `started_task` entry for the task
 /// written in the request's own transaction.
@@ -381,7 +384,7 @@ pub(super) fn due(reads: &EpicReads, now: DateTime<Utc>, woken: &mut Woken) -> V
         if t.sub_status != SubStatus::Stale
             || entry.at + ping_wait() > now
             || has_open_item(reads, id)
-            || !woken.0.insert(entry.id)
+            || !woken.timers.insert(entry.id)
         {
             continue;
         }
@@ -400,7 +403,7 @@ pub(super) fn due(reads: &EpicReads, now: DateTime<Utc>, woken: &mut Woken) -> V
             || entry.at + review_reminder_after() > now
             || raised_since
             || has_open_item(reads, id)
-            || !woken.0.insert(entry.id)
+            || !woken.timers.insert(entry.id)
         {
             continue;
         }
@@ -428,10 +431,10 @@ pub(super) fn restart_event() -> String {
 /// (`orchestrators.allium: AskToRestartARunningOrchestrator`), once per ask.
 pub(super) fn restart_asked(asked: Option<DateTime<Utc>>, woken: &mut Woken) -> Option<String> {
     let asked = asked?;
-    if woken.1 == Some(asked) {
+    if woken.restart_ask == Some(asked) {
         return None;
     }
-    woken.1 = Some(asked);
+    woken.restart_ask = Some(asked);
     Some(
         "a restart of your session was asked: end your turn now; the board restarts the session \
          when the turn ends and resumes this conversation"

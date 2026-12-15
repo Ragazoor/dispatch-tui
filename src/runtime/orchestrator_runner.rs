@@ -783,20 +783,7 @@ impl OrchestratorRunner {
                 }
             }
             OrchestratorAction::End(o) => {
-                if let Some(window) = o.tmux_window.clone() {
-                    if let Err(e) = self.close_window(window).await {
-                        self.failed(format!(
-                            "Could not close orchestrator {}'s window: {e:#}",
-                            o.name
-                        ));
-                        return;
-                    }
-                }
-                if let Err(e) = db.end_orchestrator_session(o.id, false).await {
-                    self.failed(format!(
-                        "Could not end orchestrator {}'s session: {e:#}",
-                        o.name
-                    ));
+                if !self.end_session(&o, "").await {
                     return;
                 }
                 self.wake_states().remove(&o.epic_id);
@@ -810,20 +797,7 @@ impl OrchestratorRunner {
                 }
             }
             OrchestratorAction::Restart(o) => {
-                if let Some(window) = o.tmux_window.clone() {
-                    if let Err(e) = self.close_window(window).await {
-                        self.failed(format!(
-                            "Could not close orchestrator {}'s window to restart it: {e:#}",
-                            o.name
-                        ));
-                        return;
-                    }
-                }
-                if let Err(e) = db.end_orchestrator_session(o.id, false).await {
-                    self.failed(format!(
-                        "Could not end orchestrator {}'s session to restart it: {e:#}",
-                        o.name
-                    ));
+                if !self.end_session(&o, " to restart it").await {
                     return;
                 }
                 tracing::info!(orchestrator = %o.name, epic = o.epic_id.0, "restarting the orchestrator, as asked");
@@ -872,6 +846,29 @@ impl OrchestratorRunner {
                 }
             }
         }
+    }
+
+    /// Close a live session's window, then record an end that is no death.
+    /// `false`, with an error on the board, when either fails; `why` ends the
+    /// error's first clause.
+    async fn end_session(&self, o: &Orchestrator, why: &str) -> bool {
+        if let Some(window) = o.tmux_window.clone() {
+            if let Err(e) = self.close_window(window).await {
+                self.failed(format!(
+                    "Could not close orchestrator {}'s window{why}: {e:#}",
+                    o.name
+                ));
+                return false;
+            }
+        }
+        if let Err(e) = self.database.end_orchestrator_session(o.id, false).await {
+            self.failed(format!(
+                "Could not end orchestrator {}'s session{why}: {e:#}",
+                o.name
+            ));
+            return false;
+        }
+        true
     }
 
     /// Switch the operator to `window`, `whose` naming it in an error.
