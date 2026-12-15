@@ -914,7 +914,7 @@ pub(super) fn provision_worktree(
         task.id,
         task.dispatch_session_id,
         &worktree_path,
-        task.code_mode_off,
+        task.agent_choices(),
     );
     if let Err(e) = tmux::new_window(
         &tmux_window,

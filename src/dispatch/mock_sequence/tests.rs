@@ -72,10 +72,7 @@ fn resume_script_matches_a_real_resume() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         dir.path().to_str().unwrap(),
         &mock,
     )
@@ -101,10 +98,7 @@ fn resume_script_matches_a_real_resume_when_window_already_alive() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         dir.path().to_str().unwrap(),
         &mock,
     )
@@ -664,10 +658,7 @@ fn recorded_resume_calls() -> Vec<(String, Vec<String>)> {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         dir.path().to_str().unwrap(),
         &mock,
     )

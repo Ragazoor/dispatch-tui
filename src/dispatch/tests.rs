@@ -17,6 +17,12 @@ use crate::process::{AgentBinaries, MockProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
 use std::time::Duration;
 
+/// What a task with no model and Code Mode on launches with.
+pub(crate) const DEFAULT_CHOICES: crate::models::AgentChoices = crate::models::AgentChoices {
+    model: crate::models::TaskModel::DEFAULT,
+    code_mode_off: false,
+};
+
 // -----------------------------------------------------------------------
 // Shared helper tests
 // -----------------------------------------------------------------------

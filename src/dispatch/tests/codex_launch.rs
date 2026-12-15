@@ -248,10 +248,7 @@ fn a_claude_resume_with_no_claude_conversation_in_the_worktree_is_refused() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )

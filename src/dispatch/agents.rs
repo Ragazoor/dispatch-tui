@@ -1103,13 +1103,8 @@ pub fn resume_agent_with_message(
         .transpose()?
         .flatten();
     let message = combined.as_deref().or(message);
-    let launch_env = super::agent_launch_env(
-        runner,
-        task_id,
-        Some(session),
-        worktree_path,
-        choices.code_mode_off,
-    );
+    let launch_env =
+        super::agent_launch_env(runner, task_id, Some(session), worktree_path, choices);
     tmux::new_window(
         &tmux_window,
         worktree_path,

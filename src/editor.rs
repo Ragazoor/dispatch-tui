@@ -715,7 +715,7 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         s.remove("CODE_MODE_OFF").unwrap_or_default(),
         "CODE_MODE_OFF",
         parse_editor_bool,
-        |raw| format!("not a yes/no value: {raw:?} (valid: true, false, yes, no, on, off, 1, 0)"),
+        not_a_yes_no,
         &mut errors,
     );
 
@@ -723,7 +723,7 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         s.remove("PHOENIX").unwrap_or_default(),
         "PHOENIX",
         parse_editor_bool,
-        |raw| format!("not a yes/no value: {raw:?} (valid: true, false, yes, no, on, off, 1, 0)"),
+        not_a_yes_no,
         &mut errors,
     );
 
@@ -743,6 +743,11 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         phoenix,
         errors,
     }
+}
+
+/// The parse error of a CODE_MODE_OFF or PHOENIX section.
+fn not_a_yes_no(raw: &str) -> String {
+    format!("not a yes/no value: {raw:?} (valid: true, false, yes, no, on, off, 1, 0)")
 }
 
 /// The PHOENIX section's value grammar.

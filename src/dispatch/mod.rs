@@ -34,9 +34,9 @@ fn agent_launch_env(
     task_id: crate::models::TaskId,
     session: Option<crate::models::DispatchSessionId>,
     worktree_path: &str,
-    code_mode_off: bool,
+    choices: crate::models::AgentChoices,
 ) -> Vec<(&'static str, String)> {
-    let code_mode = if code_mode_off { "0" } else { "1" };
+    let code_mode = if choices.code_mode_off { "0" } else { "1" };
     let mut env = vec![
         ("DISPATCH_TASK_ID", task_id.to_string()),
         ("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", code_mode.to_string()),

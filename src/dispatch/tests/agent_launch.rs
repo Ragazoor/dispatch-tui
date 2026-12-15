@@ -39,10 +39,7 @@ fn resume_agent_includes_plugin_dir() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -77,10 +74,7 @@ fn resume_agent_with_message_continues_and_passes_the_message_as_the_prompt() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         Some("rebase on main"),
         &mock,
@@ -126,10 +120,7 @@ fn resume_agent_kills_the_window_it_created_when_a_later_step_fails() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     );
@@ -157,10 +148,7 @@ fn resume_agent_without_message_writes_no_prompt_file() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         None,
         &mock,
@@ -333,10 +321,7 @@ fn resume_with(mock: &MockProcessRunner, worktree_path: &str, message: Option<&s
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         worktree_path,
         message,
         mock,
@@ -560,10 +545,7 @@ fn resume_agent_sets_rustc_wrapper_when_sccache_available() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -701,10 +683,7 @@ fn resume_agent_names_the_session_after_the_agent() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -799,10 +778,7 @@ fn resume_agent_launches_the_runners_claude_binary() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -1828,10 +1804,7 @@ fn resume_agent_propagates_new_window_failure() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
@@ -1860,10 +1833,7 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         Some("rebase on main"),
         &alive.runner(),
@@ -1879,10 +1849,7 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         Some("rebase on main"),
         &DispatchScript::resume().runner(),
@@ -1903,10 +1870,7 @@ fn resume_agent_reattaches_to_live_window_without_creating_duplicate() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
@@ -1936,10 +1900,7 @@ fn resume_agent_has_window_runner_error_aborts_resume() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
@@ -2185,10 +2146,7 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -2235,10 +2193,7 @@ fn resume_of_a_review_task_launches_with_its_tags_settings_file() {
             ),
             tag,
             "atlas",
-            crate::models::AgentChoices {
-                model: crate::models::TaskModel::DEFAULT,
-                code_mode_off: false,
-            },
+            crate::dispatch::tests::DEFAULT_CHOICES,
             &worktree_path,
             &mock,
         )
@@ -2349,10 +2304,7 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -2908,10 +2860,7 @@ fn resume_agent_errors_when_the_liveness_check_fails() {
         ),
         None,
         "agent",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );

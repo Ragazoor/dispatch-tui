@@ -1289,10 +1289,7 @@ fn resume_skips_git_issues_tmux_continue() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -1332,10 +1329,7 @@ fn resume_agent_splits_agent_tree_companion_pane_after_send_keys() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     )
@@ -1380,10 +1374,7 @@ fn resume_agent_succeeds_even_if_companion_pane_split_fails() {
         ),
         None,
         "atlas",
-        crate::models::AgentChoices {
-            model: crate::models::TaskModel::DEFAULT,
-            code_mode_off: false,
-        },
+        crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         &mock,
     );
