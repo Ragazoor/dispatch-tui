@@ -470,6 +470,32 @@ fn a_role_only_feed_is_ongoing_on_the_orchestrator_card() {
 }
 
 #[test]
+fn ordinary_epic_card_puts_the_name_after_the_title_and_before_the_plan_marker() {
+    let mut app = App::new(vec![epic_task(1, 10, TaskStatus::Backlog)]);
+    let mut epic = make_epic_with_title(10, "Payments");
+    epic.plan_path = Some("plan.md".into());
+    app.board.epics = vec![epic];
+    app.filter.lens = Lens::Flat;
+    let buf = render_to_buffer(&mut app, 160, 40);
+    assert!(buffer_contains(&buf, "Payments ▸"));
+
+    refresh(&mut app, on_ten());
+    let buf = render_to_buffer(&mut app, 160, 40);
+    let (x, y) = find_text(&buf, "Payments · orch10 ▸").expect("epic title, name and plan");
+    assert!(buf[(x, y)]
+        .modifier
+        .contains(ratatui::style::Modifier::BOLD));
+    assert_eq!(buf[(x + 9, y)].fg, crate::palette::MUTED);
+    let name = &buf[(x + 11, y)];
+    assert_eq!(name.fg, crate::palette::PURPLE);
+    assert!(!name.modifier.contains(ratatui::style::Modifier::BOLD));
+
+    app.board.epics[0].title = "payments ".repeat(10);
+    let buf = render_to_buffer(&mut app, 120, 40);
+    assert!(buffer_contains(&buf, "… · orch10 ▸"));
+}
+
+#[test]
 fn the_card_shows_the_orchestrators_name_beside_the_title_in_purple() {
     let mut app = orchestrator_app(
         vec![epic_task(1, 10, TaskStatus::Backlog)],

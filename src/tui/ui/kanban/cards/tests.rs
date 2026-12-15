@@ -541,13 +541,15 @@ fn a_card_without_a_name_leads_with_its_title_alone() {
 }
 
 #[test]
-fn a_named_card_title_carries_no_uuid_suffix() {
-    assert_eq!(card_title(Some("paivi"), "a title", 60), "paivi a title");
+fn a_named_epic_card_title_carries_no_uuid_suffix() {
+    let line = Line::from(epic_title_spans("  ", PURPLE, "a title", Some("paivi"), 60));
+    assert_eq!(line.to_string(), "  ▎ a title · paivi");
 }
 
 #[test]
-fn an_unnamed_card_title_is_the_title_alone() {
-    assert_eq!(card_title(None, "a title", 60), "a title");
+fn an_unnamed_epic_card_title_is_the_title_alone() {
+    let line = Line::from(epic_title_spans("  ", PURPLE, "a title", None, 60));
+    assert_eq!(line.to_string(), "  ▎ a title");
 }
 
 /// The title's budget is what the lead leaves: a name costs its letters and

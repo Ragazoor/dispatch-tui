@@ -20,13 +20,6 @@ use super::{
 };
 use crate::palette::{BOOKMARK, CYAN, FG, FLASH_BG, GREEN, MUTED, PURPLE, RED, SIGNAL, YELLOW};
 
-fn card_title(name: Option<&str>, title: &str, width: usize) -> String {
-    match name {
-        Some(name) => truncate(&format!("{name} {title}"), width),
-        None => truncate(title, width),
-    }
-}
-
 // ---------------------------------------------------------------------------
 // CardIndicator — what to show on line 2 of a task card
 // ---------------------------------------------------------------------------
@@ -868,25 +861,20 @@ pub(super) fn render_epic_item(
         .orchestration
         .orchestrator_of(epic.id)
         .map(|o| o.name.as_str());
-    let title_text = card_title(name, &epic.title, max_title);
-
-    let is_batch_selected = app.selected_epics().contains(&epic.id);
-    let select_prefix = if is_batch_selected { "* " } else { "  " };
-
-    // Line 1: stripe + title. One quarter block on every card, cursor included
-    // (board-visuals.allium: "Card stripe").
-    let stripe_char = "\u{258e}";
-    let title_style = Style::default().fg(PURPLE).add_modifier(Modifier::BOLD);
-    // A marked epic's stripe takes SIGNAL in place of PURPLE, and its title line
-    // ends in the glyph that says why ("New-task signal", board-visuals.allium).
-    // A bookmark never recolours the stripe ("Bookmark").
+    let select_prefix = if app.selected_epics().contains(&epic.id) {
+        "* "
+    } else {
+        "  "
+    };
     let stripe_color = if unseen { SIGNAL } else { PURPLE };
-    let mut line1_spans = vec![
-        Span::raw(select_prefix.to_string()),
-        Span::styled(stripe_char, Style::default().fg(stripe_color)),
-        Span::raw(" "),
-        Span::styled(format!("{title_text}{plan_indicator}"), title_style),
-    ];
+    let mut line1_spans =
+        epic_title_spans(select_prefix, stripe_color, &epic.title, name, max_title);
+    if !plan_indicator.is_empty() {
+        line1_spans.push(Span::styled(
+            plan_indicator,
+            Style::default().fg(PURPLE).add_modifier(Modifier::BOLD),
+        ));
+    }
     if let Some(color) = diamond {
         line1_spans.push(Span::styled(
             format!(" {DIAMOND_GLYPH}"),
@@ -955,6 +943,33 @@ pub(super) fn render_epic_item(
     .style(Style::default().bg(card_surface_color()).fg(FG))
 }
 
+const EPIC_DOT: &str = " · ";
+
+/// Both epic card views reserve the orchestrator's name before cutting the title.
+fn epic_title_spans(
+    prefix: &'static str,
+    stripe: Color,
+    title: &str,
+    name: Option<&str>,
+    budget: usize,
+) -> Vec<Span<'static>> {
+    let name_width = name.map_or(0, |n| n.chars().count() + EPIC_DOT.chars().count());
+    let mut spans = vec![
+        Span::raw(prefix),
+        Span::styled("▎", Style::default().fg(stripe)),
+        Span::raw(" "),
+        Span::styled(
+            truncate(title, budget.saturating_sub(name_width)),
+            Style::default().fg(PURPLE).add_modifier(Modifier::BOLD),
+        ),
+    ];
+    if let Some(name) = name {
+        spans.push(Span::styled(EPIC_DOT, Style::default().fg(MUTED)));
+        spans.push(Span::styled(name.to_string(), Style::default().fg(PURPLE)));
+    }
+    spans
+}
+
 /// An orchestrated epic's card in the orchestrator view (`board-visuals.allium`,
 /// "Orchestrator card"): title and orchestrator name; state, waiting items and slots; task counts;
 /// the newest log line.
@@ -973,24 +988,9 @@ pub(super) fn render_orchestrator_item(
     let down = summary.state == "down";
 
     let stripe = if down { RED } else { PURPLE };
-    const DOT: &str = " \u{00b7} ";
-    let dot = || Span::styled(DOT, Style::default().fg(MUTED));
+    let dot = || Span::styled(EPIC_DOT, Style::default().fg(MUTED));
     let name = summary.orchestrator.map(|o| o.name.as_str());
-    let name_width = name.map_or(0, |n| n.chars().count() + DOT.chars().count());
-    let mut line1 = vec![
-        Span::raw("  "),
-        Span::styled("\u{258e}", Style::default().fg(stripe)),
-        Span::raw(" "),
-        Span::styled(
-            truncate(&epic.title, budget.saturating_sub(name_width)),
-            Style::default().fg(PURPLE).add_modifier(Modifier::BOLD),
-        ),
-    ];
-    if let Some(name) = name {
-        line1.push(dot());
-        line1.push(Span::styled(name.to_string(), Style::default().fg(PURPLE)));
-    }
-    let line1 = Line::from(line1);
+    let line1 = Line::from(epic_title_spans("  ", stripe, &epic.title, name, budget));
 
     let mut state = vec![
         Span::raw("    "),

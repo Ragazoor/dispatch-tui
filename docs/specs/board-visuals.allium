@@ -1543,9 +1543,12 @@ surface EpicCard {
         epic.title
 
     @guarantee EpicsAreShownByTitleNeverById
-        -- The epic card shows its orchestrator's name, when it has one, then
-        -- its title, and no UUID or UUID suffix. Folded headers, tree rows
-        -- and filters use the title alone.
+        -- The epic card leads with its bold title. As on the orchestrator
+        -- card, a MUTED " · " and the PURPLE, non-bold orchestrator name
+        -- follow when present. Cut the title first to keep the name whole.
+        -- Without an orchestrator show the title alone. Existing plan and
+        -- signal indicators follow the label. No UUID or UUID suffix appears.
+        -- Folded headers, tree rows and filters use the title alone.
         -- Only a full UUID is accepted for an operation on an epic.
 
     @guarantee PurpleInEveryColumn
