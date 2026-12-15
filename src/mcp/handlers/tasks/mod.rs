@@ -164,7 +164,7 @@ mcp_args! {
     #[serde(default)]
     optional code_mode_off: Option<bool> = [set(code_mode_off)] {
         "type": "boolean",
-        "description": "When true, the task's Claude Code agent starts without Code Mode, so it calls each tool directly, one per turn, instead of from scripts. Use it for a task whose agent must decide turn by turn, such as a game player. Takes effect at the agent's next launch; a Codex model ignores it."
+        "description": "When true, the task's Claude Code agent starts without Claude Code's Code Mode, so it calls tools directly, turn by turn, instead of from scripts. Use it for a task whose agent must decide turn by turn, such as a game player. Takes effect at the agent's next launch. It does not change a Codex model's agent."
     };
 
     #[serde(default)]

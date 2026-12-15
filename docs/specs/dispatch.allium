@@ -1914,18 +1914,22 @@ surface AgentLaunchCommand {
         -- rounds per script.
         --
         -- 0 is set rather than the variable left out, because a tmux window
-        -- inherits the tmux server's environment, which may carry 1. Claude
-        -- Code 2.1.347 starts with the ordinary tools when the variable is 0
-        -- and with Code Mode's when it is 1 (checked on 2026-12-15 with both
-        -- values); Claude Code's own prompt names =0 as the way to turn Code
-        -- Mode off, also for a resumed session.
+        -- inherits the tmux server's environment, which may carry 1. On
+        -- 2026-12-15, headless `claude -p` runs of Claude Code 2.1.347, with
+        -- the variable in the environment and in the --settings env block,
+        -- started with the ordinary tools for 0 and with Code Mode's for 1.
+        -- Claude Code's own prompt names =0 as the way to turn Code Mode off
+        -- for a resumed session; turning it back on for a resumed session
+        -- that ran without it is not checked.
         --
         -- The launch reads code_mode_off from the task as it is then, as it
         -- reads the model (EveryTaskAgentLaunchesOnItsModel), so a change made
         -- while the agent was stopped takes effect on resume. A running agent
         -- keeps the mode it started with. Orchestrator launches are not task
-        -- launches and keep 1. A Codex launch sets the variable too, and
-        -- Codex ignores it.
+        -- launches and keep 1. A Codex launch sets the variable too, but it
+        -- is Claude Code's: Codex's own Code Mode (reference.md, External
+        -- Dependencies) is not controlled by it, so code_mode_off does not
+        -- change a Codex task.
         --
         -- Claude Code reads the variable only from the process environment
         -- (project settings cannot enable it), which is why the window

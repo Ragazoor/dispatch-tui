@@ -938,7 +938,7 @@ entity Task {
     pr_learnings_gate_shown_at: Timestamp?  -- set once when the PrLearningsGate fires; null means the gate has never fired for this task
     wrap_up_mode: WrapUpMode?  -- preferred wrap-up path; null means decide at wrap-up time
     model: TaskModel?          -- the model the task's agent launches on; null means opus
-    code_mode_off: Boolean = false  -- true starts the task's Claude Code agent without Code Mode, so it calls each tool directly, turn by turn (dispatch.allium: DispatchedAgentsRunInCodeMode). Ignored on a Codex model, which has no Code Mode
+    code_mode_off: Boolean = false  -- true starts the task's Claude Code agent without Code Mode, so it calls each tool directly, turn by turn (dispatch.allium: DispatchedAgentsRunInCodeMode). It controls Claude Code's Code Mode only: a Codex model's agent is launched the same either way
     auto_run_plan: Boolean = false  -- when true and plan_path is set, build_prompt's
                                     -- has-plan addendum skips asking the dispatched
                                     -- agent to confirm before implementing (see
