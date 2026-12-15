@@ -267,9 +267,11 @@ or failure, then a count.",
     async write "task_create" => tasks::handle_create_task,
         "Create a new task on the kanban board. Tasks always start in 'backlog' status. Your \
 identity as caller is established by the transport, not by an argument — there is no \
-caller_task_id to pass. epic_id is required: name the epic this task belongs to, or pass null \
-if it is deliberately standalone. Dispatched agents: your own epic is in your prompt, and is \
-usually the right answer.",
+caller_task_id to pass. epic_id is required. Unless the destination is specified, \
+search across the board with epic_search by repo or topic. Read candidate descriptions with \
+epic_search(epic_id) and choose by goal, even outside your own epic. If no goal clearly fits \
+or several fit equally, ask the covering orchestrator or else the operator and wait before \
+filing. Pass null only for explicitly standalone work.",
         {
             "type": "object",
             "properties": {
@@ -291,7 +293,7 @@ usually the right answer.",
                 },
                 "epic_id": {
                     "type": ["string", "null"],
-                    "description": "The epic this task belongs to. Required — there is no default and the caller's own epic is never assumed. Pass null to create a deliberately standalone task with no epic."
+                    "description": tasks::CREATE_TASK_EPIC_HELP
                 },
                 "sort_order": {
                     "type": "integer",

@@ -328,6 +328,7 @@ fn learnings_skill_wrong_verdict_does_not_claim_human_review() {
 /// launches an agent in auto mode, and a dispatched agent can invoke /fix too.
 /// Each guarantee of `FixSession` in `docs/specs/fix-skill.allium` is pinned
 /// by the words in `SKILL.md` that hold it.
+// obligation: rule-success.ConfirmWithUser
 #[test]
 fn fix_skill_confirms_then_creates_and_dispatches_a_fix_task_in_the_owning_repo() {
     let content = skill_body("fix");
@@ -370,11 +371,12 @@ fn fix_skill_confirms_then_creates_and_dispatches_a_fix_task_in_the_owning_repo(
         ),
         ("ConfirmBeforeCreate", "Apply an edit, then ask again"),
         ("FixTaskIsTagged", "`tag`: `\"fix\"`"),
-        ("EpicIsTheCallersOrNone", "`epic_id`"),
-        (
-            "EpicIsTheCallersOrNone",
-            "pass `null` for a standalone task",
-        ),
+        ("FixEpicChosenByGoal", "epic_search"),
+        ("FixEpicChosenByGoal", "goal"),
+        ("FixEpicChosenByGoal", "no clear match"),
+        ("FixEpicChosenByGoal", "orchestrator"),
+        ("FixEpicChosenByGoal", "confirmed `epic_id`"),
+        ("FixEpicChosenByGoal", "explicitly standalone"),
         ("DispatchFollowsCreate", "`task_create`"),
         ("DispatchFollowsCreate", "`task_dispatch`"),
         ("DispatchFollowsCreate", "leave the task in backlog"),

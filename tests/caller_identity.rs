@@ -82,8 +82,10 @@ async fn create_task_via_task_header_does_not_inherit_epic() {
     .await;
     let refusal = error_text(&refused);
     assert!(
-        refusal.contains("epic_id") && refusal.contains(&format!("Epic {} (", epic.id)),
-        "refusal must name the argument and the caller's epic, got: {refusal}"
+        refusal.contains("epic_id")
+            && refusal.contains("epic_search")
+            && !refusal.contains(&epic.id.to_string()),
+        "refusal must direct the caller to search without suggesting its epic, got: {refusal}"
     );
     assert_eq!(
         db.list_all().await.len(),

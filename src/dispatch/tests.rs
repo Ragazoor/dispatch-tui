@@ -99,6 +99,44 @@ fn task_block_without_an_agent_name_omits_the_line() {
     assert!(!block.contains("Your agent name"), "{block}");
 }
 
+// obligation: NewTasksChooseEpicByGoal
+#[test]
+fn task_block_guides_epic_choice_by_goal() {
+    let epic = EpicContext {
+        epic_id: EpicId(3),
+        epic_title: "Big Epic".into(),
+        under_cve_feed: false,
+        orchestrator: None,
+    };
+    for harness in [
+        crate::models::Harness::ClaudeCode,
+        crate::models::Harness::Codex,
+    ] {
+        for context in [None, Some(&epic)] {
+            let block = task_block(
+                &PromptContext {
+                    harness,
+                    ..Default::default()
+                },
+                TaskId(1),
+                "T",
+                "D",
+                context,
+            );
+            for cue in [
+                "epic_search",
+                "goal",
+                "no clear match",
+                "orchestrator",
+                "operator",
+                "before filing",
+            ] {
+                assert!(block.contains(cue), "missing {cue}: {block}");
+            }
+        }
+    }
+}
+
 #[test]
 fn task_block_includes_epic_section_when_present() {
     let ctx = EpicContext {

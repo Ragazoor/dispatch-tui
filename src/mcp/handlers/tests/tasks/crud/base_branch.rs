@@ -770,15 +770,12 @@ async fn create_task_session_identity_requires_epic_id() {
     );
 }
 
-/// TheRefusalNamesTheLikelyAnswer. When the caller is Task(t) and that task has
-/// an epic, the refusal names that epic id as the likely answer and says null
-/// means deliberately standalone. A bare "missing field" would make the agent
-/// guess; this is why the check lives in the handler, where caller identity is
-/// known, and not at the deserialization boundary.
+/// ChooseEpicByGoal applies even when the caller belongs to an epic.
+// obligation: ChooseEpicByGoal
 #[tokio::test]
-async fn create_task_refusal_names_the_callers_epic_and_the_null_option() {
+async fn create_task_refusal_guides_epic_choice_by_goal() {
     let state = test_state().await;
-    let (parent_epic, parent) = caller_task_in_epic(&state).await;
+    let (_, parent) = caller_task_in_epic(&state).await;
 
     let resp = call_as(
         &state,
@@ -791,29 +788,9 @@ async fn create_task_refusal_names_the_callers_epic_and_the_null_option() {
     )
     .await;
 
-    let msg = error_message(&resp);
-    assert!(
-        msg.contains("epic_id"),
-        "refusal must name the argument, got: {msg}"
-    );
-    assert!(
-        msg.contains(&epic_ref_of(&state, parent_epic).await),
-        "refusal must name the caller's epic as the likely answer, got: {msg}"
-    );
-    assert!(
-        msg.contains("null"),
-        "refusal must offer null as the other answer, got: {msg}"
-    );
-    assert!(
-        msg.to_lowercase().contains("standalone"),
-        "refusal must say null means deliberately standalone, got: {msg}"
-    );
+    assert_epic_guidance(&resp, "a caller with an epic");
 }
 
-/// The other half of TheRefusalNamesTheLikelyAnswer: with no epic to name, the
-/// refusal says the argument is required and invents nothing. Any digit in the
-/// message would be an id the caller did not supply and the system does not
-/// know — exactly the guess this rule exists to stop.
 #[tokio::test]
 async fn create_task_refusal_invents_no_epic_for_an_epicless_task_caller() {
     let state = test_state().await;
@@ -830,28 +807,30 @@ async fn create_task_refusal_invents_no_epic_for_an_epicless_task_caller() {
     )
     .await;
 
-    assert_bare_refusal(&resp, "a caller whose own task has no epic");
+    assert_epic_guidance(&resp, "a caller whose own task has no epic");
 }
 
-/// The refusal a caller with no epic to name gets: it says what is required and
-/// invents nothing. Any digit would be an id the caller did not supply and the
-/// system does not know — exactly the guess this rule exists to stop, which is
-/// why "names no id" is asserted as "carries no digit at all".
-fn assert_bare_refusal(resp: &JsonRpcResponse, whose: &str) {
+fn assert_epic_guidance(resp: &JsonRpcResponse, whose: &str) {
     let msg = error_message(resp);
-    assert!(
-        msg.contains("epic_id") && msg.to_lowercase().contains("required"),
-        "refusal must say epic_id is required, got: {msg}"
-    );
+    for cue in [
+        "epic_id",
+        "required",
+        "epic_search",
+        "goal",
+        "orchestrator",
+        "operator",
+        "null",
+        "standalone",
+    ] {
+        assert!(msg.contains(cue), "missing {cue} for {whose}: {msg}");
+    }
+    assert!(!msg.contains("likely answer"), "{msg}");
     assert!(
         !msg.chars().any(|c| c.is_ascii_digit()),
         "refusal must not name any id for {whose}, got: {msg}"
     );
 }
 
-/// A Session caller has no epic to be named either — it is told the argument is
-/// required and nothing more (CallerIdentityDependsOnTheLaunch: a misconfigured
-/// agent loses the refusal's help, not the refusal).
 #[tokio::test]
 async fn create_task_refusal_invents_no_epic_for_a_session_caller() {
     let state = test_state().await;
@@ -866,7 +845,7 @@ async fn create_task_refusal_invents_no_epic_for_a_session_caller() {
     )
     .await;
 
-    assert_bare_refusal(&resp, "a session caller");
+    assert_epic_guidance(&resp, "a session caller");
 }
 
 /// The effective epic is exactly the argument: an explicit null produces a

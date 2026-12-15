@@ -380,7 +380,11 @@ pub(super) fn task_block(
     };
     format!(
         "Task:\n  ID: {task_id}{agent_line}\n  Title: {title}\n  Description: {description}\
-         {epic_id_line}{epic_section}\n\n{NAME_TASKS_BY_AGENT}\n\n{guidance}\n\n\
+         {epic_id_line}{epic_section}\n\n\
+         When choosing an epic for a new task, use epic_search to compare goals across the board. \
+         Never default to your own epic. If there is no clear match, ask the covering orchestrator \
+         or else the operator and wait before filing. Use null only for explicitly standalone work.\n\n\
+         {NAME_TASKS_BY_AGENT}\n\n{guidance}\n\n\
          If {approval} refuses a tool call you need and no other way gets the work done, \
          stop trying variants of it: say which call was refused and why you need it, \
          and let whoever you report to decide."

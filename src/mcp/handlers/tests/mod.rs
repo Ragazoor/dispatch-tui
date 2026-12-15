@@ -499,11 +499,6 @@ async fn task_ref_of(state: &McpState, id: crate::models::TaskId) -> String {
     state.db.get_task(id).await.unwrap().unwrap().reference()
 }
 
-/// The reference a reply uses for epic `id` (`Epic 314 ("Dispatch")`).
-async fn epic_ref_of(state: &McpState, id: crate::models::EpicId) -> String {
-    state.db.get_epic(id).await.unwrap().unwrap().reference()
-}
-
 /// Extract the text content from a successful MCP response.
 fn extract_response_text(resp: &JsonRpcResponse) -> String {
     let result = resp
@@ -1503,8 +1498,9 @@ fn create_task_schema_requires_a_nullable_epic_id() {
 /// The description and the epic_id field doc must not promise inheritance any
 /// more — it is the surface an agent reads before deciding to omit the
 /// argument, and the old copy told it omission was the normal case.
+// obligation: ChooseEpicByGoal
 #[test]
-fn create_task_description_promises_no_epic_inheritance() {
+fn create_task_description_guides_epic_choice_by_goal() {
     let def = tool_def("task_create");
     let desc = def["description"].as_str().unwrap().to_string();
     let field = def["inputSchema"]["properties"]["epic_id"]["description"]
@@ -1512,6 +1508,16 @@ fn create_task_description_promises_no_epic_inheritance() {
         .expect("epic_id must be documented")
         .to_string();
     for (surface, text) in [("tool description", &desc), ("epic_id field", &field)] {
+        for cue in [
+            "epic_search",
+            "goal",
+            "orchestrator",
+            "operator",
+            "standalone",
+        ] {
+            assert!(text.contains(cue), "{surface} missing {cue}: {text}");
+        }
+        assert!(!text.contains("usually the right answer"), "{text}");
         assert!(
             !text.to_lowercase().contains("inherit"),
             "{surface} must not promise epic inheritance, got: {text}"

@@ -48,7 +48,7 @@ entity FixRequest {
     caller_epic: core/Epic?
     -- An open task in the owning repo that already covers the defect.
     duplicate_task: core/Task?
-    -- Set when the fix belongs to the caller's epic.
+    -- The selected destination, null before selection or if explicitly standalone.
     epic_id: core/Epic?
     -- The task the skill created; absent until created.
     task_id: core/Task?
@@ -192,7 +192,7 @@ rule CheckForDuplicate {
 rule ConfirmWithUser {
     when: request: FixRequest.stage transitions_to confirming
 
-    ensures: request.epic_id = if fix_belongs_to_epic(request): request.caller_epic else: null
+    ensures: request.epic_id = confirmed_destination_for_fix(request)
     ensures: ConfirmationAsked(
         title: request.title,
         repo_path: request.repo_path,
@@ -201,6 +201,11 @@ rule ConfirmWithUser {
     )
 
     @guidance
+        -- Resolve the destination before asking for dispatch confirmation.
+        -- Follow ChooseEpicByGoal in mcp-task-tools.allium. Search with
+        -- epic_search across the board, inspect candidate descriptions and
+        -- choose by goal. Without a clear match wait for the covering
+        -- orchestrator or else the operator to decide.
         -- Ask the operator for confirmation, showing the title, the repo and the
         -- epic (ConfirmBeforeCreate). The choices are dispatch, edit the
         -- title or description, or cancel; an edit is applied and the
@@ -274,9 +279,8 @@ rule CreateFixTask {
 
     @guidance
         -- task_create carries tag "fix", the board label that says a person
-        -- asked for this fix (FixTaskIsTagged). epic_id is the caller's own
-        -- epic only if the fix belongs to it, else null for a standalone task
-        -- (EpicIsTheCallersOrNone). An error, for example a closed epic, is
+        -- asked for this fix (FixTaskIsTagged). Use the confirmed destination
+        -- (FixEpicChosenByGoal). An error, for example a closed epic, is
         -- reported and the skill stops.
 }
 
@@ -395,10 +399,9 @@ surface FixSession {
         -- The created task carries tag "fix", the board label that says a
         -- person asked for this fix (CreateFixTask).
 
-    @guarantee EpicIsTheCallersOrNone
-        -- The task joins the caller's own epic only if the fix belongs to it;
-        -- otherwise it is standalone, epic_id null (ConfirmWithUser,
-        -- CreateFixTask).
+    @guarantee FixEpicChosenByGoal
+        -- The fix may belong to any matching epic. Only an explicit choice
+        -- of standalone yields null (ConfirmWithUser, CreateFixTask).
 
     @guarantee DispatchFollowsCreate
         -- task_dispatch is called with the id task_create returned, after

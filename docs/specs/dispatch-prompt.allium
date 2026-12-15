@@ -910,6 +910,14 @@ surface AgentPrompt {
         -- or a question handed to them, not on a description of code to
         -- change.
 
+    @guarantee NewTasksChooseEpicByGoal
+        -- With or without a current epic, the task prompt directs agents
+        -- choosing a destination to use epic_search, compare goals and ask
+        -- the covering orchestrator or else the operator before filing if
+        -- there is no clear match. The current epic is no default. Explicit
+        -- destinations, including a dedicated decomposition epic, stand.
+        -- See ChooseEpicByGoal in mcp-task-tools.allium.
+
     @guarantee DecompositionGetsItsOwnSubEpic
         -- When a design task ends by splitting the work into follow-up
         -- tasks, they go into a new epic of their own, a sub-epic of the

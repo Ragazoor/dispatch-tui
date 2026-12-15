@@ -40,6 +40,11 @@ pub(super) use wrap_up::{handle_exit_session, handle_wrap_up};
 // Typed argument structs (JSON-RPC layer)
 // ---------------------------------------------------------------------------
 
+/// Shared by the task_create schema and its missing-argument error.
+pub(super) const CREATE_TASK_EPIC_HELP: &str = "epic_id is required. Use epic_search to find the \
+    epic whose goal fits this task. If there is no clear match, ask the covering orchestrator \
+    or else the operator and wait before filing. Pass null only for explicitly standalone work.";
+
 mcp_args! {
     /// Arguments for one task of the `task_update` MCP tool (the handler adds `task_id` per id).
     ///
@@ -294,11 +299,8 @@ pub(super) struct CreateTaskWithEpicArgs {
     /// Double-Option distinguishes "absent" (→ outer None) from "explicit
     /// null" (→ Some(None): deliberately standalone, no epic). Absent is a
     /// refusal, not a default — `epic_id` is a required argument whose value
-    /// may be null (EveryTaskNamesItsEpicOrNull, mcp-task-tools.allium). It
-    /// stays an `Option` here, rather than becoming a plain `Option<EpicId>`
-    /// that serde would reject as a missing field, so `handle_create_task` can
-    /// raise the refusal itself and name the caller's own epic in it
-    /// (TheRefusalNamesTheLikelyAnswer).
+    /// may be null (EveryTaskNamesItsEpicOrNull, mcp-task-tools.allium).
+    /// The handler gives the same selection guidance as the schema on omission.
     #[serde(default, deserialize_with = "deserialize_nullable_flexible_id")]
     pub(super) epic_id: Option<Option<EpicId>>,
     #[serde(default, deserialize_with = "deserialize_optional_flexible_i64")]

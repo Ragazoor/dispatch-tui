@@ -46,10 +46,11 @@ and the checklist.
    required: a wrong inferred value is silent and spreads, as an epic-less task
    creates epic-less children. Keep an explicit `null` so "none" stays
    sayable. The point is to force a decision, not a value, and a catch-all
-   bucket to park loose work in is a value nobody chose. The value should
-   already be in the agent's dispatch prompt, so requiring it costs a copy,
-   not a judgement. A refusal names the likely answer where the server knows
-   it and invents none where it does not. If some legitimate caller would have
+   bucket to park loose work in is a value nobody chose. The tool and its refusal should
+   explain how to choose. For `task_create`, point to `epic_search` and the
+   goal of the new work. The caller's epic identifies siblings. It gives
+   no default for new work. If the choice is unclear, ask the covering
+   orchestrator or else the operator before filing. If some legitimate caller would have
    no honest answer to give, the design is wrong: raise it rather than add a
    placeholder value.
 6. **Name it `<noun>_<verb>`.** The noun is singular and comes first; noun

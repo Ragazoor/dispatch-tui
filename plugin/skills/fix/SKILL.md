@@ -59,6 +59,12 @@ owning repo. If an open task already covers it, tell the user its id and stop.
 
 ## Step 4: Confirm
 
+Unless the destination is specified, use `epic_search` across the board by
+owning repo or topic. Read candidate descriptions with `epic_search(epic_id)`.
+Choose the epic whose goal fits the fix, even outside your own epic. If there
+is no clear match, ask the covering orchestrator or else the operator and
+wait for a decision before filing.
+
 Nothing is created until the user confirms. This is also the guard against
 fix tasks spawning more fix tasks on their own. Show the title, the repo and the epic.
 Ask the operator and wait for confirmation. Offer: dispatch, edit the title or
@@ -68,8 +74,8 @@ the version that gets created.
 ## Step 5: Create and dispatch
 
 Call the `dispatch` MCP tool `task_create` with `tag`: `"fix"`, the board
-label that says a person asked for this fix. For `epic_id`, pass your own epic
-only if the fix belongs to it; otherwise pass `null` for a standalone task.
+label that says a person asked for this fix. Pass the confirmed `epic_id`.
+Use `null` only for an explicitly standalone fix.
 Do not pass `ready` to `task_create`: a ready mark wakes the epic's
 orchestrator, which could start the task before your own dispatch does, and
 yours would then fail.
