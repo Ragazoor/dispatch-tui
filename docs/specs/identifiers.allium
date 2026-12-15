@@ -45,10 +45,13 @@ rule RequireExactAddress {
 rule PresentIdentity {
     when: IdentityDisplayed(surface, name, id)
     ensures:
-        if compact_display(surface):
-            LabelShown(name: name, suffix: unique_suffix(id))
+        if board_card(surface):
+            NameShown(name: name)
         else:
-            FullIdentityShown(name: name, id: id)
+            if compact_display(surface):
+                LabelShown(name: name, suffix: unique_suffix(id))
+            else:
+                FullIdentityShown(name: name, id: id)
     @guidance
         -- Board cards show the name alone and no suffix: a suffix costs a
         -- card more width than it is worth. Other compact surfaces, such as
