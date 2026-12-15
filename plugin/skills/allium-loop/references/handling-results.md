@@ -10,8 +10,7 @@ If any Allium lookup fails, entries are ambiguous or a required file cannot be r
 stop and report the exact problem and remedy (install allium@juxt-plugins or repair it
 to leave one working entry). This stops the loop without retry or substitution.
 
-3. When that call's result arrives (a task-notification, per the Agent tool's async dispatch
-   model — this may land in a different turn than the one that dispatched it):
+3. When the iteration result arrives, possibly in a later turn, follow the matching case.
 
    - **The subagent errored, was skipped, or returned an unparseable report** — treat a report as
      unparseable if it is missing EITHER required label (`CONVERGED:` or `SUMMARY:`), not just
@@ -26,8 +25,8 @@ to leave one working entry). This stops the loop without retry or substitution.
      file by exactly 1 and reset `retry_count` to `0`. Then update `consecutive_no_change_runs`: if <!-- allow-phantom-symbol: allium-loop's own state-file field, schema declared only in this skill's prose -->
      this run's `SUMMARY` reports no changes, increment it by 1; otherwise reset it to `0`.
      - **`CONVERGED: yes`**: the label is a claim, not evidence. Before you end the loop,
-       dispatch a fresh `allium:witness` agent (Agent tool, `subagent_type: "allium:witness"`) on
-       the branch. Give it the design document, the verify command and this run's `SUMMARY`, and
+       start a fresh `allium:witness` subagent on the branch. Give it the design document,
+       the verify command and this run's `SUMMARY`, and
        ask for hard mode, so it re-runs weed as well as the verify command. It returns a JSON
        verdict (`PASS`, `FAIL` or `INCONCLUSIVE`) and writes a record under `.allium-loop/`:
        read the verdict, then delete the record; never commit it.

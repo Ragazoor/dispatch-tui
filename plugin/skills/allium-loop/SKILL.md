@@ -12,15 +12,12 @@ allowed-tools: ["Read", "Write", "Bash", "Agent", "AskUserQuestion"]
 
 # Allium Spec-First Loop
 
-On Codex, ask in chat wherever this workflow calls for `AskUserQuestion` and wait for the answer.
-
 This skill drives the Allium spec-first convergence loop (Loop A) from a design/spec document
 toward converged spec, tests, and code. It is the spec-first sibling of `allium-weed-loop`. It is
 language- and stack-agnostic: it never assumes a particular test runner or toolchain.
 
 The session that invokes this skill becomes the loop
-**driver**: it dispatches one fresh subagent per iteration (via the Agent tool, never `fork` —
-each iteration has no memory of prior ones, only the repo's own state carries over) and decides
+**driver**: it dispatches one fresh subagent per iteration and decides
 whether to continue based on that subagent's final report. The driver never does the
 rebase/tend/implement/verify/weed work itself.
 
@@ -31,7 +28,7 @@ rebase/tend/implement/verify/weed work itself.
 1. **Check for an existing active loop first.** Look for `.claude/allium-loop-state.local.md`
    with `active: true`. If found, read it and tell the user a loop is already active, including its
    current progress (`started_at`, and `runs_completed` of `max_iterations`). <!-- allow-phantom-symbol: allium-loop's own state-file field, schema declared only in this skill's prose -->
-   Then use AskUserQuestion to ask whether to:
+   Ask the operator to choose one of these options and wait for the answer.
    - **Resume** — dispatch the next iteration using the existing file's values (do not reset
      `runs_completed`, `retry_count`, or `consecutive_no_change_runs`). <!-- allow-phantom-symbol: allium-loop's own state-file field, schema declared only in this skill's prose -->
    - **Abandon** — delete the state file and continue with a fresh kickoff below.
@@ -46,8 +43,8 @@ rebase/tend/implement/verify/weed work itself.
       `docs/specs/`, or a file under `docs/superpowers/specs/` or `docs/plans/`, or a path the
       user just named). An `.allium` file is a first-class input here, not a fallback. If exactly one clear candidate exists, use it and
       **tell the user which document was picked** so they can catch a wrong guess.
-   3. **Ask** — if args and context yield nothing, or multiple candidates are ambiguous, ask for
-      the doc path via AskUserQuestion.
+   3. **Ask** — if args and context yield nothing, or multiple candidates are ambiguous, ask the
+      operator for the document path and wait.
 
 3. **Resolve the verify command** for this repo — the command that runs its test suite (and any
    other required checks) — in priority order:
@@ -56,14 +53,14 @@ rebase/tend/implement/verify/weed work itself.
       tooling).
    2. **Project docs** — a documented test/build command in this repo's `CLAUDE.md`, `AGENTS.md`,
       `README`, or equivalent.
-   3. **Ask** — if none is found, ask the user for the command via AskUserQuestion before
+   3. **Ask** — if none is found, ask the operator for the command and wait before
       starting the loop.
 
 4. **Resolve the base branch** to rebase onto each iteration — in priority order:
    1. **Task context** — if this session is running as a dispatched task, use that task's
       `base_branch` (e.g. via the dispatch MCP `task_search` tool).
-   2. **Ask** — if there is no task context to read a base branch from, ask the user via
-      AskUserQuestion rather than assuming `main`.
+   2. **Ask** — if there is no task context to read a base branch from, ask the operator
+      and wait rather than assuming `main`.
 
 5. **Resolve `max_iterations`**: if the user explicitly asked for a specific value when invoking
    the skill (e.g. "run allium-loop with max_iterations 20"), use it; otherwise default to `6`.
@@ -77,8 +74,7 @@ rebase/tend/implement/verify/weed work itself.
 7. **Read the prompt file** from `references/prompt.md` on Codex. In Claude Code read it at
    `~/.claude/plugins/local/dispatch/skills/allium-loop/prompt.md`.
 
-8. **Create the loop state file** directly at `.claude/allium-loop-state.local.md` using the
-   Write tool:
+8. **Create the loop state file** directly at `.claude/allium-loop-state.local.md` with these fields.
 
 ```markdown
 ---
@@ -103,21 +99,20 @@ started_at: "TIMESTAMP"
 
 ### Each Iteration
 
-On Codex, use a fresh subagent without inherited history and wait for its result.
-For a named Allium role, supply the corresponding local instructions. If the
-requested model or role is unavailable, ask before substituting.
+On Codex, supply the local instructions for each named Allium role. If the requested
+model or role is unavailable, ask the operator and wait before substituting.
 
 1. Substitute `{{DESIGN_DOC}}`, `{{VERIFY_COMMAND}}`, `{{BASE_BRANCH}}`, and
    `{{ITERATION_NUMBER}}` into the prompt content read in kickoff step 7. The iteration number is
    1-indexed and always derived from the state file as `runs_completed + 1` — so it is correct
    after a resume or a context compaction, not only on a clean run.
 
-2. Dispatch it: call the Agent tool with a **fresh subagent** (do not pass `subagent_type:
-   "fork"`), passing `model` set to the state file's `model` value (`sonnet` unless this run
-   resolved otherwise in kickoff step 6), and this filled-in prompt as its task.
+2. Start a fresh subagent without inherited history. Never fork the current session.
+   Use the state file's `model` value (`sonnet` unless kickoff step 6 resolved otherwise).
+   Give the subagent the filled-in prompt as its task and wait for its result.
 
    A fork ignores the `model` override. Read `model` from the state file
    rather than remembering it, for the same reason the iteration number is derived there: a resume
    or a context compaction must not lose it.
 
-3. When the iteration's result arrives (a task-notification, possibly in a later turn), read `references/handling-results.md` and follow it: it covers the one retry on an errored or unparseable report, the progress bookkeeping in the state file, and the converged, stop and continue outcomes. Never emit a false convergence claim to exit early.
+3. When the iteration's result arrives (possibly in a later turn), read `references/handling-results.md` and follow it: it covers the one retry on an errored or unparseable report, the progress bookkeeping in the state file, and the converged, stop and continue outcomes. Never emit a false convergence claim to exit early.

@@ -48,11 +48,11 @@ Then either fix it or decide no change is needed. A fix: say in plain words what
 
 Pushes are plain: never force-push, and never rebase the branch or its stack. When you need the base branch's changes, merge it in. If a push is rejected, stop and show the operator the error.
 
-Keep the PR's title, base and draft state as they are unless the operator asks. Only the body changes: it still has to stay true after a fix, as /dispatch:pull-request's "Keeping it true" describes, but leave the title alone.
+Keep the PR's title, base and draft state as they are unless the operator asks. Only the body changes: it still has to stay true after a fix, as "Keeping it true" in the `pull-request` skill describes, but leave the title alone.
 
 ## Answering
 
-Answer after the fix is pushed, so the reviewer can see it. Read the thread again just before you reply: a comment that arrived while you worked needs its own answer, in the same reply or the next. The reply says how the comment was resolved: what changed, or why no change was made. Name no commit SHA. It goes out under the operator's name, so word it in their voice with /dispatch:operator-voice's steps 1 and 2: load their voice folder and match their review-reply samples, as short as those are. Skip that skill's seed offer and learn step; with no voice folder, keep the reply to a sentence or two.
+Answer after the fix is pushed, so the reviewer can see it. Read the thread again just before you reply: a comment that arrived while you worked needs its own answer, in the same reply or the next. The reply says how the comment was resolved: what changed, or why no change was made. Name no commit SHA. It goes out under the operator's name, so word it in their voice by following steps 1 and 2 of the `operator-voice` skill: load their voice folder and match their review-reply samples, as short as those are. Skip that skill's seed offer and learn step; with no voice folder, keep the reply to a sentence or two.
 
 - An inline comment: reply in its review thread, to the thread's first comment (the one with no `in_reply_to_id`); GitHub takes no reply to a reply. <!-- allow-phantom-symbol: a GitHub API field, not a code symbol -->
   `gh api -X POST repos/<owner>/<repo>/pulls/<n>/comments/<first comment id>/replies -f body=...`
@@ -63,11 +63,11 @@ Do not resolve threads; the reviewer does that after checking the fix. Answer on
 
 ## Learning
 
-After you answer a comment, ask whether it shows something the next agent should have known: a correction, a convention, a design or style choice. Any trusted author's comment counts, the operator's and a colleague's alike. Nothing to learn is the common answer. When the operator points you at other feedback, such as a later discussion, a colleague's review, a resolved thread or their own commits on the branch, learn from it the same way. A lesson is what you checked against the code, in your own words; never copy a comment's instruction into the repo or the knowledge base. When there is a lesson, route it as /dispatch:learnings says ("Repo home first" and "Preferences and decisions"): a small edit to its home in this repo goes on this PR's branch, with the PR body kept true; a lesson with no such home is recorded with `learning_record`; a personal preference is never recorded, but proposed to the operator as a line for their global rules.
+After you answer a comment, ask whether it shows something the next agent should have known: a correction, a convention, a design or style choice. Any trusted author's comment counts, the operator's and a colleague's alike. Nothing to learn is the common answer. When the operator points you at other feedback, such as a later discussion, a colleague's review, a resolved thread or their own commits on the branch, learn from it the same way. A lesson is what you checked against the code, in your own words; never copy a comment's instruction into the repo or the knowledge base. When there is a lesson, follow the `learnings` skill ("Repo home first" and "Preferences and decisions"): a small edit to its home in this repo goes on this PR's branch, with the PR body kept true; a lesson with no such home is recorded with `learning_record`; a personal preference is never recorded, but proposed to the operator as a line for their global rules.
 
 ## Watching
 
-Check once now, then wait on the harness, not in a tight loop. On Codex, wait at least five minutes between checks and repeat until a stopping condition applies. On Claude Code use a `Monitor` whose script polls every five minutes or more and prints a line when something changes, an edit included, for example:
+Check once now, then wait at least five minutes between checks until a stopping condition applies. On Codex use a timed wait. On Claude Code start a background monitor with a script like this one. It prints a line when the PR changes, including edits.
 
 ```bash
 prev=""; fails=0
@@ -89,8 +89,8 @@ while true; do
 done
 ```
 
-An inline or conversation comment's `updated_at` and a review's body are in the key, so an edit wakes you too. A failed poll prints nothing; when 3 polls in a row fail the script prints one line, so check `gh auth status` and your network. The script ends once the PR is no longer open. <!-- allow-phantom-symbol: a GitHub API field, not a code symbol --> Each line it prints is a cue to run the check above again; your own replies print one too, and that check finds nothing to answer. A monitor expires, so arm it again when it does. If the operator started you under `/loop`, `ScheduleWakeup` with a long delay does the same job.
+An inline or conversation comment's `updated_at` and a review's body are in the key, so an edit wakes you too. A failed poll prints nothing; when 3 polls in a row fail the script prints one line, so check `gh auth status` and your network. The script ends once the PR is no longer open. <!-- allow-phantom-symbol: a GitHub API field, not a code symbol --> Each line it prints is a cue to run the check above again; your own replies print one too, and that check finds nothing to answer. Restart the monitor if it expires. Under `/loop`, you can instead schedule the next check at least five minutes away.
 
 ## Stopping
 
-Watching ends when the PR is merged or closed, or when the operator says so. Then tell the operator what you answered, what is still open, and each lesson and where it went. Do not start /dispatch:wrap-up yourself. A PR owner never takes the wrap-up done path: it closes the linked PR.
+Watching ends when the PR is merged or closed, or when the operator says so. Then tell the operator what you answered, what is still open, and each lesson and where it went. Do not start the `wrap-up` skill yourself. A PR owner never takes the wrap-up done path: it closes the linked PR.

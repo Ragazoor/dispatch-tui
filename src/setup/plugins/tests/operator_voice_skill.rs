@@ -143,10 +143,13 @@ fn operator_voice_skill_is_named_apart_and_triggers_on_any_text() {
 /// (BorrowedVoice: OtherSkillsBorrowTheVoice).
 #[test]
 fn skills_that_write_for_the_operator_name_operator_voice() {
-    for skill in ["pr-monitoring", "preference-review"] {
+    for (skill, reference) in [
+        ("pr-monitoring", "the `operator-voice` skill"),
+        ("preference-review", "/dispatch:operator-voice"),
+    ] {
         assert!(
-            skill_body(skill).contains("/dispatch:operator-voice"),
-            "{skill} must point to /dispatch:operator-voice where it writes for the operator"
+            skill_body(skill).contains(reference),
+            "{skill} must point to the operator-voice skill where it writes for the operator"
         );
     }
 }

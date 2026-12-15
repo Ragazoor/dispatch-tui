@@ -14,7 +14,7 @@
 --           SkillCopyIsJustInTime); what task_create and task_dispatch do
 --           (mcp-task-tools.allium: CreateTaskViaMcp, DispatchTaskViaMcp);
 --           what the new agent does with the task (dispatch-prompt.allium);
---           the tools behind each step (git, AskUserQuestion) — those are the
+--           the tools behind each step (git, prompts) — those are the
 --           skill's mechanics, not what it promises.
 --
 -- Design decisions:
@@ -201,7 +201,7 @@ rule ConfirmWithUser {
     )
 
     @guidance
-        -- Asked with AskUserQuestion, showing the title, the repo and the
+        -- Ask the operator for confirmation, showing the title, the repo and the
         -- epic (ConfirmBeforeCreate). The choices are dispatch, edit the
         -- title or description, or cancel; an edit is applied and the
         -- question asked again (ApplyEditAndAskAgain).

@@ -67,7 +67,7 @@ fn decompose_review_skill_text_holds_each_session_guarantee() {
         ),
         (
             "NothingCreatedBeforeConfirmation",
-            "ask with `AskUserQuestion` whether to confirm all, drop or merge some",
+            "ask the operator whether to confirm all, drop or merge some",
         ),
         (
             "RepoPathIsTheMainRoot",
@@ -153,13 +153,13 @@ fn decompose_review_skill_text_holds_each_session_guarantee() {
         ("DecisionItemsReachThePlan", "## Decisions"),
         (
             "DecisionItemsReachThePlan",
-            "If the user does not answer, leave the finding unimplemented and say so at wrap-up",
+            "If the operator does not answer, leave the finding unimplemented and say so at wrap-up",
         ),
         ("DecisionItemsReachThePlan", "**Question:**"),
         ("DecisionItemsReachThePlan", "**Options:**"),
         (
             "DecisionItemsReachThePlan",
-            "Ask the user with `AskUserQuestion`",
+            "Ask the operator and wait for an answer",
         ),
         ("PlanHoldsEveryFinding", "## Findings"),
         ("PlanHoldsEveryFinding", "## Changes"),

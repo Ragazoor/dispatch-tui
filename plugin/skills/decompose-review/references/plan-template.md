@@ -26,7 +26,7 @@ This work package addresses findings from a code review.
 
 **Options:** {{each option and what it costs}}
 
-Ask the user with `AskUserQuestion` before implementing this finding. Do not pick an option yourself. If the user does not answer, leave the finding unimplemented and say so at wrap-up.
+Ask the operator and wait for an answer before implementing this finding. Do not pick an option yourself. If the operator does not answer, leave the finding unimplemented and say so at wrap-up.
 
 ## Changes
 

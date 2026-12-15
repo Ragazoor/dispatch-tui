@@ -32,7 +32,7 @@ If the context does not say what is wrong, ask the user one question.
 ## Step 2: Find the repo
 
 Work out which repo owns the defect, which may not be the one you are in. If
-two repos are plausible, ask the user. Then, in that repo, in one Bash call
+two repos are plausible, ask the user. Then run the following in one shell command
 (`cd <path>; git ...`, never `git -C`):
 
 ```bash
@@ -60,8 +60,8 @@ owning repo. If an open task already covers it, tell the user its id and stop.
 ## Step 4: Confirm
 
 Nothing is created until the user confirms. This is also the guard against
-fix tasks spawning more fix tasks on their own. Ask with `AskUserQuestion` on Claude Code or in chat on Codex,
-showing the title, the repo and the epic. Offer: dispatch, edit the title or
+fix tasks spawning more fix tasks on their own. Show the title, the repo and the epic.
+Ask the operator and wait for confirmation. Offer: dispatch, edit the title or
 description, or cancel. Apply an edit, then ask again: the user confirms
 the version that gets created.
 

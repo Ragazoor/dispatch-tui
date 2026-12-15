@@ -18,7 +18,7 @@
 --           and task_create do (mcp-task-tools.allium); what auto_run_plan
 --           and wrap_up_mode do to the executing agent (tasks.allium,
 --           dispatch-prompt.allium); the tools behind each step (git,
---           AskUserQuestion) — those are the skill's mechanics, not what it
+--           prompts) — those are the skill's mechanics, not what it
 --           promises.
 --
 -- Design decisions:
@@ -307,7 +307,7 @@ rule ConfirmPackages {
         -- Nothing is created until now (NothingCreatedBeforeConfirmation).
         -- The skill shows a numbered list: each package's name, finding count
         -- by severity, decision item count, files and a one-line summary, and
-        -- asks with AskUserQuestion whether to confirm all, drop or merge
+        -- asks the operator whether to confirm all, drop or merge
         -- some. What the user asks for is applied first
         -- (DropPackage). Under the list is a "Not included" section naming
         -- each finding in no package with the reason, or "Not included: none"
@@ -594,7 +594,7 @@ surface DecomposeReviewSession {
     @guarantee DecisionItemsReachThePlan
         -- Each decision item is written into its plan's Decisions section:
         -- the question, the options and what each costs, and an instruction
-        -- to ask the user with AskUserQuestion before implementing it, and
+        -- to ask the operator and wait before implementing it, and
         -- to leave the finding unimplemented, saying so at wrap-up, if the
         -- user does not answer. The section is left out of a plan with
         -- none.

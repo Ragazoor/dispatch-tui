@@ -43,7 +43,10 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
         ("LeavesThreadsToTheReviewer", "Do not resolve"),
         ("KeepsThePrShape", "draft state"),
         ("RepliesOnlyInThePr", "Slack"),
-        ("WatchesAtALongInterval", "Monitor"),
+        (
+            "WatchesAtALongInterval",
+            "wait at least five minutes between checks",
+        ),
         ("MonitoringNeverWrapsUp", "done path"),
         ("ActsOnlyOnTrustedAuthors", "requested reviewer"),
         ("ActsOnlyOnTrustedAuthors", "review_requested"),
@@ -70,7 +73,7 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
         ),
         ("WatchesAtALongInterval", "updated_at"),
         ("WatchesAtALongInterval", "polls in a row"),
-        ("LearnsFromEachAnsweredComment", "/dispatch:learnings"),
+        ("LearnsFromEachAnsweredComment", "the `learnings` skill"),
         (
             "LearnsFromEachAnsweredComment",
             "something the next agent should have known",

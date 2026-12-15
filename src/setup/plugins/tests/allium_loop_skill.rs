@@ -89,7 +89,7 @@ fn allium_loop_text_holds_each_session_guarantee() {
         ),
         (
             "VerifyCommandIsResolvedNotAssumed",
-            "ask the user for the command via AskUserQuestion before starting the loop",
+            "ask the operator for the command and wait before starting the loop",
         ),
         ("BaseBranchIsNeverAssumed", "rather than assuming `main`"),
         ("IterationBudgetAndModelDefault", "otherwise default to `6`"),
@@ -115,11 +115,11 @@ fn allium_loop_text_holds_each_session_guarantee() {
         ("StateFileHoldsTheLoop", "started_at: \"TIMESTAMP\""),
         (
             "IterationsAreFreshAgentsOnThePinnedModel",
-            "(do not pass `subagent_type: \"fork\"`)",
+            "without inherited history. Never fork the current session",
         ),
         (
             "IterationsAreFreshAgentsOnThePinnedModel",
-            "passing `model` set to the state file's `model` value",
+            "Use the state file's `model` value",
         ),
         (
             "IterationsAreFreshAgentsOnThePinnedModel",
@@ -169,7 +169,7 @@ fn allium_loop_text_holds_each_session_guarantee() {
             "delete `.claude/allium-loop-state.local.md` and report success to the user, including the final `SUMMARY`",
         ),
         ("LoopContinues", "dispatch the next iteration (repeat step 1 above)"),
-        ("ConvergenceIsWitnessed", "dispatch a fresh `allium:witness` agent"),
+        ("ConvergenceIsWitnessed", "start a fresh `allium:witness` subagent"),
         (
             "ConvergenceIsWitnessed",
             "If it does not certify the claim, tell the user what it found and treat the report as `CONVERGED: no`",
@@ -191,7 +191,7 @@ fn allium_loop_text_holds_each_session_guarantee() {
         ),
         (
             "OpenQuestionsAreAskedAndWrittenDown",
-            "STOP and resolve it with the user via AskUserQuestion",
+            "STOP and ask the operator to resolve it. Wait for the answer",
         ),
         (
             "OpenQuestionsAreAskedAndWrittenDown",
@@ -214,6 +214,7 @@ fn allium_loop_text_holds_each_session_guarantee() {
             "Do not pre-declare a target file",
         ),
         ("IterationImplements", "no magic numbers"),
+        ("IterationWeeds", "Start a fresh `allium:weed` subagent in check mode"),
         (
             "IterationWeeds",
             "for code bugs that contradict a correct spec, ask the user before fixing",
@@ -233,7 +234,7 @@ fn allium_loop_text_holds_each_session_guarantee() {
         ("FixCodeNotTheContract", "fix the CODE, not the tests"),
         (
             "FixCodeNotTheContract",
-            "the spec is likely wrong: STOP and ask the user via AskUserQuestion",
+            "the spec is likely wrong: STOP and ask the operator. Wait for the answer",
         ),
         (
             "EveryIterationEndsWithACommit",
@@ -370,7 +371,7 @@ fn allium_loop_iteration_steps_run_in_spec_order() {
 fn allium_loop_tends_from_the_design_doc_on_iteration_one_only() {
     let prompt = flat(skill_file("allium-loop", "prompt.md"));
     for needle in [
-        "If `{{ITERATION_NUMBER}}` is `1`, use the Agent tool with `subagent_type: \"allium:tend\"`",
+        "If `{{ITERATION_NUMBER}}` is `1`, start a fresh `allium:tend` subagent",
         "On later iterations, only re-invoke `allium:tend` if this run's work reveals a spec error",
     ] {
         assert!(

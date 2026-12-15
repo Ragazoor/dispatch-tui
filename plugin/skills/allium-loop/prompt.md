@@ -35,11 +35,11 @@ resolving silently.
 
 ### 2. Advance the spec(s)
 
-- If `{{ITERATION_NUMBER}}` is `1`, use the Agent tool with `subagent_type: "allium:tend"`,
+- If `{{ITERATION_NUMBER}}` is `1`, start a fresh `allium:tend` subagent,
   giving it the full design document at `{{DESIGN_DOC}}` and telling it to place or update spec
   content across `docs/specs/` using its own judgment — one file, several files, or a new file,
-  whichever the behavior actually warrants. Do not pre-declare a target file; `allium:tend` has
-  Read/Glob/Grep access to the whole directory and its own mandate to push back on ambiguity.
+  whichever the behavior actually warrants. Do not pre-declare a target file. `allium:tend` can
+  search and read the whole directory and must push back on ambiguity.
 - On later iterations, only re-invoke `allium:tend` if this run's work reveals a spec error (a
   test or implementation detail that contradicts what the spec says).
 - Do NOT pass a `model` override to `allium:tend` (or to `allium:weed` in step 7). Both pin a
@@ -53,8 +53,8 @@ resolving silently.
   This runs before the commit (step 8), so "specs touched this run" is the uncommitted state
   under `docs/specs/`. `git status --porcelain` also reports new untracked specs.
 - Read the `open questions` section of EACH touched spec (not the whole directory). If any is
-  non-empty, STOP and resolve it with the user via AskUserQuestion before proceeding — do not
-  guess. Once resolved, write the resolution into the spec (clear or update the open-questions
+  non-empty, STOP and ask the operator to resolve it. Wait for the answer.
+  Once resolved, write the resolution into the spec (clear or update the open-questions
   entry) and include that edit in this run's commit (step 8) before you end — the next iteration
   is a fresh agent with no memory of this conversation, so an unresolved-in-writing answer is
   lost outright and the next run will hit the same open question again.
@@ -87,11 +87,11 @@ magic numbers. Do NOT edit the generated tests.
 
 - Verification fails → fix the CODE, not the tests.
 - If a test genuinely contradicts correct implementation, the spec is likely wrong: STOP and ask
-  the user via AskUserQuestion. Only then `allium:tend` the spec and re-run `/propagate`.
+  the operator. Wait for the answer before running `allium:tend` and `/propagate` again.
 
 ### 7. Weed
 
-Use the Agent tool with `subagent_type: "allium:weed"` in check mode to compare all of
+Start a fresh `allium:weed` subagent in check mode to compare all of
 `docs/specs/` against the implementation (weed already sweeps the whole directory — no
 target file needed here). Reconcile divergence: update the spec for undocumented behavior or
 spec bugs; for code bugs that contradict a correct spec, ask the user before fixing.

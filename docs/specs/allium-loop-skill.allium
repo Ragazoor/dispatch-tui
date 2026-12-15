@@ -21,7 +21,7 @@
 --           (dispatch-prompt.allium: TheDesignStepNamesSkillsNotProcedure) —
 --           that sentence deliberately does not name /allium-loop; the
 --           weed-only sibling (.claude/skills/allium-weed-loop); the tools
---           behind each step (git, AskUserQuestion, Agent) — those are the
+--           behind each step (git, prompts, delegation) — those are the
 --           skill's mechanics, not what it promises.
 --
 -- The Boolean judgements on IterationReport (whether the iteration changed
@@ -191,7 +191,7 @@ rule ActiveLoopIsNeverOverwritten {
         -- The skill looks for the state file with active: true before
         -- anything else. Found, it tells the user a loop is already active
         -- with its progress (started_at and runs_completed of
-        -- max_iterations) and asks with AskUserQuestion whether to resume,
+        -- max_iterations) and asks the operator whether to resume,
         -- abandon or cancel (NeverOverwritesAnActiveLoop).
 }
 
@@ -314,7 +314,7 @@ rule DispatchIteration {
     @guidance
         -- The prompt's {{DESIGN_DOC}}, {{VERIFY_COMMAND}}, {{BASE_BRANCH}}
         -- and {{ITERATION_NUMBER}} are filled in from the state file. The
-        -- iteration is a fresh subagent, never subagent_type "fork", with
+        -- iteration is a fresh subagent, never a fork, with
         -- the model override set to the state file's model value: a fork
         -- ignores the override and would run on the session model
         -- (IterationsAreFreshAgentsOnThePinnedModel). Model and number are

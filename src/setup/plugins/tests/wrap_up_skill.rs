@@ -51,7 +51,7 @@ fn wrap_up_skill_uses_simplify_not_code_simplifier() {
         "wrap-up skill must not reference the old 'code-simplifier' skill"
     );
     assert!(
-        content.contains("\"simplify\""),
+        content.contains("`simplify`"),
         "wrap-up skill must reference the 'simplify' skill"
     );
 }
@@ -76,7 +76,7 @@ fn wrap_up_step3_gives_codex_a_direct_review() {
         assert!(review.contains(term), "Codex review must cover {term}");
     }
     assert!(!review.contains("simplify"));
-    assert!(claude.contains(r#"skill: "simplify""#));
+    assert!(claude.contains("run the `simplify` skill"));
 }
 
 /// Task #4973: retrospective analysis of ~30 sessions found `simplify`
@@ -277,7 +277,7 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
         ),
         (
             "PathIsTheOperatorsChoice",
-            "Without one, or when it is not running, use `AskUserQuestion`",
+            "Without one, or when it is not running, ask the operator directly and wait",
         ),
         (
             "ReportsTheOutcomeToItsOrchestrator",
@@ -314,7 +314,7 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
         ),
         (
             "PresetAnswerIsNotAPause",
-            "Its summary is not a stopping point",
+            "In both cases go straight on to Step 4",
         ),
         (
             "VerifyBeforeWrapUp",

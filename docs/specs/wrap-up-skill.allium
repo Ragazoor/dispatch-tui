@@ -23,7 +23,7 @@
 --           (retro-skill.allium); rating and recording knowledge
 --           (learnings-skill.allium); how the skill's copy reaches an agent
 --           (mcp-task-tools.allium: SkillCopyIsJustInTime); the tools behind
---           each step (git, gh, AskUserQuestion) — those are the skill's
+--           each step (git, gh, prompts) — those are the skill's
 --           mechanics, not what it promises.
 --
 -- Design decisions:
@@ -312,7 +312,7 @@ rule AskForPath {
     )
 
     @guidance
-        -- Asked with AskUserQuestion, or, when the task's prompt names an
+        -- Asked of the operator directly, or, when the task's prompt names an
         -- orchestrator, sent to it as a message; the skill waits for the
         -- answer either way. The question names the
         -- task and its title and says what each path does: rebase has

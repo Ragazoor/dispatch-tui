@@ -4,7 +4,7 @@ use super::*;
 fn decompose_review_skill_defaults_wrap_up_mode_to_rebase() {
     // Review work packages are small and land on main — one draft PR per
     // package is noise. The skill pre-sets wrap_up_mode purely to skip
-    // wrap-up's AskUserQuestion step, and 'rebase' is the right value.
+    // wrap-up's action choice, and 'rebase' is the right value.
     let content = skill_body("decompose-review");
     assert!(
         content.contains("`wrap_up_mode`: `\"rebase\"`"),
@@ -108,7 +108,7 @@ fn wrap_up_skill_runs_retro_between_the_action_choice_and_the_commit() {
         .find("## Step 4: Ask which path")
         .expect("wrap-up skill must have an action-choice step to anchor retro after");
     let retro_at = content
-        .find("Skill({ skill: \"retro\" })")
+        .find("Read and follow the `retro` skill")
         .expect("wrap-up skill must invoke the retro skill");
     let commit_at = content
         .find("## Step 6: Verify, then commit")
@@ -124,7 +124,7 @@ fn wrap_up_skill_runs_retro_between_the_action_choice_and_the_commit() {
          context fixes are committed with the session's work"
     );
     assert_eq!(
-        content.matches("Skill({ skill: \"retro\" })").count(),
+        content.matches("Read and follow the `retro` skill").count(),
         1,
         "wrap-up must invoke retro exactly once — a leftover call in the \
          closing sequence would run it twice and re-file its findings"
@@ -356,10 +356,13 @@ fn fix_skill_confirms_then_creates_and_dispatches_a_fix_task_in_the_owning_repo(
             "ConfirmBeforeCreate",
             "Nothing is created until the user confirms",
         ),
-        ("ConfirmBeforeCreate", "`AskUserQuestion`"),
         (
             "ConfirmBeforeCreate",
-            "showing the title, the repo and the epic",
+            "Ask the operator and wait for confirmation",
+        ),
+        (
+            "ConfirmBeforeCreate",
+            "Show the title, the repo and the epic",
         ),
         (
             "ConfirmBeforeCreate",
@@ -426,8 +429,8 @@ fn fix_skill_confirms_then_creates_and_dispatches_a_fix_task_in_the_owning_repo(
     // (DuplicateCheckSearchesTheOwningRepo, ConfirmBeforeCreate,
     // DispatchFollowsCreate).
     assert!(
-        at("`task_search`") < at("`AskUserQuestion`")
-            && at("`AskUserQuestion`") < at("`task_create`")
+        at("`task_search`") < at("Ask the operator and wait for confirmation")
+            && at("Ask the operator and wait for confirmation") < at("`task_create`")
             && at("`task_create`") < at("`task_dispatch`"),
         "fix skill must check duplicates, then confirm, then create, then dispatch"
     );
@@ -508,9 +511,9 @@ fn decompose_review_skill_carries_decision_items_into_the_plan() {
         "plan-template.md must have a '## Decisions' section"
     );
     assert!(
-        template.contains("AskUserQuestion"),
+        template.contains("Ask the operator and wait for an answer"),
         "the template's decision items must tell the executing agent to ask \
-         the user with AskUserQuestion"
+         the operator and wait"
     );
 }
 
