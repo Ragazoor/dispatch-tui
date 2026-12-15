@@ -260,6 +260,6 @@ mod tests {
         press(&mut state, "s");
         let decisions = draw(&mut state);
         assert!(decisions.contains("│Payments"), "{decisions}");
-        assert!(decisions.contains("! ada question 1"), "{decisions}");
+        assert!(decisions.contains("! #1 ada question 1"), "{decisions}");
     }
 }

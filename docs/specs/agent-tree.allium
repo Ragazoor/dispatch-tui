@@ -502,7 +502,8 @@ entity AgentTreePane {
     -- The task this pane renders. Required: this pane exists only for a
     -- task-agent window; a window with no task gets no tree pane — see
     -- SplitAgentTreePaneOnAgentLaunch's "Only task windows get a pane" note.
-    -- An orchestrator's window gets epic-pane.allium's EpicPane instead.
+    -- Orchestrator windows use epic-pane.allium's epic or board pane.
+    -- Their Decisions views show waiting item numbers (DecisionsViewLayout).
     --
     -- The task supplies two things the git queries need and nothing else can:
     -- its worktree (pane.root) and its base_branch. The worktree is all the

@@ -11,7 +11,7 @@ use ratatui::Frame;
 
 use crate::agent_tree::render::agents::border_style;
 pub use crate::decisions::DecisionsSection;
-use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
+use crate::decisions::{answer_lines, detail_lines, item_line, keys_line, ItemNumber};
 
 use crate::keybindings::{first_key, KeyBinding, KeyNamespace};
 use crate::models::InboxGroupLabel;
@@ -154,7 +154,7 @@ pub fn render_decisions(
             ListLine::Item(index) => section
                 .items
                 .get(*index)
-                .map(|item| item_line(item, width, *index == section.cursor)),
+                .map(|item| item_line(item, ItemNumber::Inline, width, *index == section.cursor)),
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list_area);
@@ -167,7 +167,8 @@ pub fn render_decisions(
     );
     if let Some(item) = section.selected() {
         frame.render_widget(
-            Paragraph::new(detail_lines(section, item)).wrap(Wrap { trim: false }),
+            Paragraph::new(detail_lines(section, item, ItemNumber::Inline))
+                .wrap(Wrap { trim: false }),
             detail_area,
         );
     }
@@ -278,8 +279,8 @@ mod tests {
         let screen = draw(&mut section, 48, 14);
 
         assert!(screen.contains(" Decisions (s: agents) "), "{screen}");
-        assert!(screen.contains("! ada question 1"), "{screen}");
-        assert!(screen.contains("! epic question 2"), "{screen}");
+        assert!(screen.contains("! #1 ada question 1"), "{screen}");
+        assert!(screen.contains("! #2 epic question 2"), "{screen}");
         assert!(screen.contains("Why: the tests fail on main"), "{screen}");
         assert!(
             screen.contains("1. rebase ★: the branch lands today"),
@@ -324,13 +325,26 @@ mod tests {
 
         section.down();
         let screen = draw(&mut section, 48, 12);
-        assert!(screen.contains("✓ ada question 1"), "{screen}");
+        assert!(screen.contains("✓ #1 ada question 1"), "{screen}");
         assert!(
             screen.contains("Answered: option 2 (wait), \"after lunch\""),
             "{screen}"
         );
         assert!(screen.contains("waiting for the orchestrator"), "{screen}");
         assert!(!screen.contains("Your answer"), "{screen}");
+    }
+
+    // obligation: surface-exposure.EpicPaneSurface
+    #[test]
+    fn a_narrow_list_and_the_detail_show_the_waiting_item_id() {
+        let mut section = DecisionsSection::default();
+        let mut waiting = item(250, "ada", &[]);
+        waiting.about = "Which branch?".into();
+        section.adopt(vec![waiting]);
+
+        let screen = draw(&mut section, 20, 12);
+        assert!(screen.contains("│! #250 ada Which …│"), "{screen}");
+        assert!(screen.contains("│#250 Which branch?│"), "{screen}");
     }
 
     /// DecisionsViewEmptyStates.
@@ -368,6 +382,7 @@ mod tests {
         assert!(screen.contains("Enter send · Esc stop typing"), "{screen}");
     }
 
+    // obligation: surface-exposure.BoardPaneSurface
     /// BoardDecisionsViewIsTheInbox: the own items come with no header, each
     /// epic's after its title, and the cursor steps over the headers.
     #[test]
@@ -400,16 +415,16 @@ mod tests {
         assert_eq!(
             list,
             vec![
-                "│! board orchestrator question 1               │",
+                "│! #1 board orchestrator question 1            │",
                 "│Payments                                      │",
-                "│! ada question 2                              │",
-                "│! epic question 3                             │",
+                "│! #2 ada question 2                           │",
+                "│! #3 epic question 3                          │",
                 "│Payments                                      │",
-                "│! bo question 4                               │",
+                "│! #4 bo question 4                            │",
             ],
             "{screen}"
         );
-        assert!(screen.contains("│question 4 "), "{screen}");
+        assert!(screen.contains("│#4 question 4 "), "{screen}");
         assert!(
             screen.contains(" Decisions (s: orchestrators) "),
             "{screen}"

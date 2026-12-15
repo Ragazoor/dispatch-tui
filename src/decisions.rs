@@ -196,7 +196,18 @@ impl ListCursor for DecisionsSection {
     }
 }
 
-pub(crate) fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Line<'static> {
+/// The inbox already shows the selected item's number in its detail border.
+pub(crate) enum ItemNumber {
+    Inline,
+    InBorder,
+}
+
+pub(crate) fn item_line(
+    item: &EpicPaneItem,
+    number: ItemNumber,
+    width: usize,
+    selected: bool,
+) -> Line<'static> {
     let (marker, marker_style) = if item.answer.is_none() {
         (
             "!",
@@ -205,7 +216,10 @@ pub(crate) fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Li
     } else {
         ("✓", Style::default().fg(GREEN))
     };
-    let who = format!("{} ", item.who);
+    let who = match number {
+        ItemNumber::Inline => format!("#{} {} ", item.id, item.who),
+        ItemNumber::InBorder => format!("{} ", item.who),
+    };
     let about = match item.answer.as_ref().and_then(|a| a.by_board.as_deref()) {
         Some(rule) => format!("{} · {rule}", item.about),
         None => item.about.clone(),
@@ -223,10 +237,18 @@ pub(crate) fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Li
     ])
 }
 
-pub(crate) fn detail_lines(section: &DecisionsSection, item: &EpicPaneItem) -> Vec<Line<'static>> {
+pub(crate) fn detail_lines(
+    section: &DecisionsSection,
+    item: &EpicPaneItem,
+    number: ItemNumber,
+) -> Vec<Line<'static>> {
     let bold = Style::default().add_modifier(Modifier::BOLD);
     let muted = Style::default().fg(MUTED);
-    let mut lines = vec![Line::from(Span::styled(item.about.clone(), bold))];
+    let heading = match number {
+        ItemNumber::Inline => format!("#{} {}", item.id, item.about),
+        ItemNumber::InBorder => item.about.clone(),
+    };
+    let mut lines = vec![Line::from(Span::styled(heading, bold))];
     if let Some(reason) = &item.passed_on {
         lines.push(Line::from(vec![
             Span::styled("Passed on: ", muted),

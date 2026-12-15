@@ -810,12 +810,13 @@ surface EpicPaneSurface {
         -- The Decisions view draws "Decisions" in the pane's top border. Its
         -- top part lists listed_items, one line each: a marker, "!" in the
         -- warning colour for an item that waits for the operator and "✓"
-        -- for an answered one; the task's agent name, or "epic" for an item
+        -- for an answered one; the waiting item's own number ("#id");
+        -- the task's agent name, or "epic" for an item
         -- about the epic as a whole; and what the item is about, cut to the
         -- pane's width; an item the board orchestrator answered under a rule
         -- adds " · " and the rule after it. Below a separator it shows the
         -- selected item:
-        --   what it is about, whole and wrapped;
+        --   the same "#id" followed by what it is about, whole and wrapped;
         --   "Passed on:" and the reason, when the board orchestrator passed
         --   it on (board-orchestrator.allium: passed_on);
         --   "Why:" and its tried text, wrapped;

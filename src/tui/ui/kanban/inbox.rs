@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 
-use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
+use crate::decisions::{answer_lines, detail_lines, item_line, keys_line, ItemNumber};
 use crate::keybindings::KeyNamespace as N;
 use crate::palette::{BORDER, MUTED, PURPLE};
 use crate::tui::ui::shared::scroll_offset;
@@ -62,7 +62,7 @@ fn render_list(frame: &mut Frame, app: &App, area: Rect) {
         if selected {
             cursor_line = lines.len();
         }
-        lines.push(item_line(item, width, selected));
+        lines.push(item_line(item, ItemNumber::InBorder, width, selected));
     }
     let visible = usize::from(inner.height);
     let offset = scroll_offset(cursor_line, lines.len(), visible);
@@ -102,7 +102,8 @@ fn render_detail(frame: &mut Frame, app: &App, area: Rect) {
     ])
     .areas(inner);
     frame.render_widget(
-        Paragraph::new(detail_lines(section, item)).wrap(Wrap { trim: false }),
+        Paragraph::new(detail_lines(section, item, ItemNumber::InBorder))
+            .wrap(Wrap { trim: false }),
         detail_area,
     );
     frame.render_widget(Paragraph::new(answer), answer_area);
