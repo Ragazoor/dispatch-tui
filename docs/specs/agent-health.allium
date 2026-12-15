@@ -1698,7 +1698,12 @@ surface OrchestratorWakeEvents {
         -- finishes (the summary ask,
         -- orchestrators.allium: BoardWaitsForTheSummary). A task with an
         -- open item of the epic leaves the subtree (its row is deleted or it
-        -- moves to another epic).
+        -- moves to another epic). A restart of it is asked while its
+        -- session sits between turns (orchestrators.allium:
+        -- AskToRestartARunningOrchestrator): the event says the board
+        -- restarts its session once this turn ends and to end the turn now.
+        -- It goes once per ask, and not when a turn has already ended since
+        -- the ask, as the restart then comes without one.
 
     @guarantee ATasksEndNamesItsOpenItems
         -- A task's end resolves none of its items (orchestrators.allium:
@@ -1783,7 +1788,10 @@ rule WakeTheOrchestrator {
         -- The comparison lives in the board's memory. Events while no board
         -- runs are not replayed. The first tick that finds a live window it
         -- did not start (a board restart adopting it) sends one wake that
-        -- says the board restarted and to check the board; that and the
+        -- says the board restarted and to check the board, and that a tool
+        -- the new board added reaches the session only after it restarts
+        -- itself with orchestrator_restart (orchestrators.allium:
+        -- RestartsItselfForNewTools); that and the
         -- prompt's first-turn check (orchestrators.allium:
         -- FirstTurnChecksTheBoard) cover the gap. A session this board just
         -- started gets no wake for what its prompt already shows. A failed

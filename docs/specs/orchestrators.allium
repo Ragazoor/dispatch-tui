@@ -327,6 +327,9 @@ config {
 -- waits_on_someone_else(task): the task reviews another author's PR and the
 -- operator has given their verdict (core.allium, "Derived review sections":
 -- changes requested by me, approved by me).
+-- restart_due(orchestrator): a restart of its running session was asked
+-- (restart_asked_at is set) and its session has completed a turn since:
+-- last_turn_at is later than restart_asked_at.
 -- orchestrator_state(orchestrator), what the operator sees of it:
 --   working: its session is live and a task of the epic runs, as
 --            running_tasks counts it: a detached agent does not count.
@@ -586,6 +589,8 @@ rule BoardRunsItsOrchestrators {
                 OrchestratorSessionWanted(o)
             if not wanted(o) and o.is_live:
                 OrchestratorSessionUnwanted(o)
+            if wanted(o) and o.is_live and restart_due(o):
+                OrchestratorRestartDue(o)
 
     @guidance
         -- HOST-SIDE. This is what "always running" means (O12): while the
@@ -670,6 +675,7 @@ rule OrchestratorWindowGone {
 
     ensures: orchestrator.tmux_window = null
     ensures: orchestrator.session_died = true
+    ensures: orchestrator.restart_asked_at = null
     ensures: core/OrchestratorLogEntry.created(
         epic: orchestrator.epic, host: "", at: now,
         kind: session, task: null, question: null, trouble: null,
@@ -820,6 +826,66 @@ rule OperatorRestartsADownOrchestrator {
     ensures: OrchestratorSessionWanted(orchestrator)
 }
 
+rule AskToRestartARunningOrchestrator {
+    when: OrchestratorRestartAsked(orchestrator)
+
+    requires: orchestrator.is_live
+
+    ensures:
+        if orchestrator.restart_asked_at = null:
+            orchestrator.restart_asked_at = now
+            core/OrchestratorLogEntry.created(
+                epic: orchestrator.epic, host: "", at: now,
+                kind: session, task: null, question: null, trouble: null,
+                text: "restart asked"
+            )
+
+    @guidance
+        -- A session keeps the dispatch tool list it loaded when it started:
+        -- the MCP server announces no change to it, and a board restart
+        -- leaves the session running (BoardRunsItsOrchestrators). A restart
+        -- of the session is how it gets tools a newer board added. The
+        -- orchestrator asks for its own restart, or anyone asks for another's
+        -- (mcp-task-tools.allium: RestartOrchestratorViaMcp, which asks the
+        -- caller to confirm it).
+        --
+        -- The ask cuts no turn short: the board restarts the session once a
+        -- turn of it ends (RestartARunningOrchestratorAfterItsTurn), and
+        -- wakes a session that sits between turns so that one does
+        -- (agent-health.allium: WokenByItsSubtreeOnly). A second ask before
+        -- the restart changes nothing. It leaves restarted_once,
+        -- session_died and board_restarted alone: a restart asked for is not
+        -- a death, and spends no restart budget.
+}
+
+rule RestartARunningOrchestratorAfterItsTurn {
+    when: OrchestratorRestartDue(orchestrator)
+
+    requires: orchestrator.is_live
+
+    ensures: orchestrator.tmux_window = null
+    ensures: orchestrator.session_died = false
+    ensures: orchestrator.restart_asked_at = null
+    ensures: core/OrchestratorLogEntry.created(
+        epic: orchestrator.epic, host: "", at: now,
+        kind: session, task: null, question: null, trouble: null,
+        text: "session ended"
+    )
+    ensures: OrchestratorSessionWanted(orchestrator)
+
+    @guidance
+        -- HOST-SIDE, as EndOrchestratorSession: the board closes the window,
+        -- then records the end, and ends nothing while the close fails. The
+        -- start comes at once, not at the board's next check, and resumes
+        -- the conversation (StartOrchestratorSession: resumes_conversation),
+        -- so the session keeps what it knew and gets the tools the board
+        -- offers now. A session that is no longer wanted when its turn ends
+        -- is ended by EndOrchestratorSession instead, and the ask goes with
+        -- it. A window that goes before the restart is a death
+        -- (OrchestratorWindowGone), and the ask goes with it too: the next
+        -- session loads the tools anyway.
+}
+
 rule NotifyEpicFinished {
     when: EpicFinishedNotified(epic)
 
@@ -949,6 +1015,7 @@ rule EndOrchestratorSession {
 
     ensures: orchestrator.tmux_window = null
     ensures: orchestrator.session_died = false
+    ensures: orchestrator.restart_asked_at = null
     ensures: core/OrchestratorLogEntry.created(
         epic: orchestrator.epic, host: "", at: now,
         kind: session, task: null, question: null, trouble: null,
@@ -1920,6 +1987,15 @@ surface OrchestratorPrompt {
         -- marked"), since a hide made after the session started is not in
         -- the prompt.
 
+    @guarantee RestartsItselfForNewTools
+        -- That its dispatch tools are the ones the board offered when its
+        -- session started, so a tool added later, such as after the board
+        -- restarted on a newer build, is missing until its session restarts;
+        -- and that it then calls orchestrator_restart on its own epic, with
+        -- the confirm the tool asks for, and ends its turn
+        -- (AskToRestartARunningOrchestrator). It restarts another epic's
+        -- orchestrator only when the operator asks it to.
+
     @guarantee FirstTurnChecksTheBoard
         -- On a start it looks for what happened while no session ran: agents
         -- that need input, ready tasks with a free slot, open items the
@@ -1994,8 +2070,9 @@ surface OrchestratorMcpTools {
         -- an epic orchestrator or a task agent.
         WaitingItemAnswered(item, option?, text?, operator, null, writer)
         WaitingItemResolved(item)
-        -- orchestrator_restart: the epic's orchestrator,
-        -- when it is down (OperatorRestartsADownOrchestrator).
+        -- orchestrator_restart: the epic's orchestrator, when it is down
+        -- (OperatorRestartsADownOrchestrator) or running
+        -- (AskToRestartARunningOrchestrator).
         OrchestratorRestartAsked(orchestrator)
         EpicNoteWritten(epic, text)
         EpicNoteChanged(note, text?, done?)

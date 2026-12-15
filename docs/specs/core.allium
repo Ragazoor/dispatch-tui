@@ -714,6 +714,7 @@ entity Orchestrator {
     session_died: Boolean = false    -- the last session ended without the board ending it
     last_turn_at: Timestamp? -- when its session last completed a turn (its Stop hook)
     board_restarted: Boolean = false -- the board orchestrator restarted it once more after its one restart (board-orchestrator.allium, B10)
+    restart_asked_at: Timestamp? -- a restart of its running session was asked and has not happened yet (orchestrators.allium: AskToRestartARunningOrchestrator)
 
     -- It runs its epic's switch: its epic is its switch's epic.
     epic: orchestration.epic

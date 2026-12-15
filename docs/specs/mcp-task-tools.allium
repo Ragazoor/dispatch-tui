@@ -2090,39 +2090,54 @@ rule ResolveWaitingItemViaMcp {
 }
 
 rule RestartOrchestratorViaMcp {
-    when: McpOrchestratorRestart(epic)
+    when: McpOrchestratorRestart(epic, confirm?)
 
     -- orchestrator_here(epic) is a black box: the core/Orchestrator of
     -- orchestrators.allium's covering(epic), or null.
     let orchestrator = orchestrator_here(epic)
 
     requires: orchestrator != null
-    requires: not orchestrator.is_live
+    requires: not orchestrator.is_live or confirm = true
 
     ensures: orch/OrchestratorRestartAsked(orchestrator)
 
     @guidance
-        -- orchestrator_restart(epic_id), from any caller: the agent twin of
-        -- the board's orchestrator key on a down orchestrator. epic_id is the
-        -- orchestrated epic or any epic it covers. It gives the orchestrator a
-        -- fresh restart (orchestrators.allium:
-        -- OperatorRestartsADownOrchestrator), and the board starts the
-        -- session at its next check. A live orchestrator, an epic no
-        -- orchestrator covers, and one with no orchestrator row yet are
-        -- refused, each in plain words. The reply names the epic and
+        -- orchestrator_restart(epic_id, confirm), from any caller: the agent
+        -- twin of the board's orchestrator key on a down orchestrator, and
+        -- the way a running orchestrator gets tools a newer board added.
+        -- epic_id is the orchestrated epic or any epic it covers.
+        --
+        -- Down: it gives the orchestrator a fresh restart
+        -- (orchestrators.allium: OperatorRestartsADownOrchestrator), and the
+        -- board starts the session at its next check; confirm is not read.
+        --
+        -- Running: it asks the board to restart the session once a turn of
+        -- it ends (orchestrators.allium: AskToRestartARunningOrchestrator).
+        -- Without confirm true it is refused, and the refusal says the
+        -- orchestrator is running, that the restart ends its session after
+        -- its current turn and resumes its conversation, and to pass confirm
+        -- true to go ahead. Called by the orchestrator for its own epic, the
+        -- reply tells it to end its turn now, as the board restarts it when
+        -- the turn ends; from any other caller it says the board restarts the
+        -- orchestrator when its current turn ends. An ask already waiting is
+        -- not refused: the reply says the restart is already asked.
+        --
+        -- An epic no orchestrator covers, and one with no orchestrator row
+        -- yet, are refused, each in plain words. The reply names the epic and
         -- the orchestrator. An orchestrator whose state is hidden
         -- (orchestrators.allium: orchestrator_state) is refused too: its epic
         -- is hidden on this machine's board, so no session is wanted, and the
         -- refusal says that showing the epic again starts it. While this
         -- machine's saved hide-list cannot be read it is refused with
         -- DispatchTaskViaMcp's unreadable hide-list refusal: the board's
-        -- tick holds, so no session would start. From the board
-        -- orchestrator it is its restart once more
+        -- tick holds, so no session would start or restart. From the board
+        -- orchestrator, a down orchestrator's restart is its restart once more
         -- (board-orchestrator.allium: BoardOrchestratorRestartsAnOrchestrator,
         -- B10) and takes only an orchestrator that died twice in a row; the
         -- reply says it was restarted once more and that the board
         -- orchestrator resolves the keeps-dying item with
-        -- waiting-item_resolve after the orchestrator's next turn.
+        -- waiting-item_resolve after the orchestrator's next turn. A running
+        -- one it asks to restart as any caller does.
 }
 
 rule SetOrchestratorSwitchViaMcp {

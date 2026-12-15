@@ -1079,7 +1079,9 @@ surface BoardOrchestratorMcpTools {
         -- whether it is a restructuring move.
         BoardOrchestratorSwitchOn(board, epic, reason)
         BoardOrchestratorSwitchOff(board, epic, restructure, reason)
-        -- orchestrator_restart from the board orchestrator.
+        -- orchestrator_restart from the board orchestrator, on a down
+        -- orchestrator. On a running one it is the plain restart ask
+        -- (mcp-task-tools.allium: RestartOrchestratorViaMcp).
         BoardOrchestratorRestartAsked(board, orchestrator)
         -- waiting-item_resolve from the board orchestrator: its own
         -- answered item, or the keeps-dying item after its restart worked.
