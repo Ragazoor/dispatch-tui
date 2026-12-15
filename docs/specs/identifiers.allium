@@ -69,6 +69,13 @@ rule VerifyOfflineCutover {
         -- Preserve worktree paths. Keep the old store available for rollback.
         -- No legacy lookup table is consulted or retained by the new store.
         -- Only the operator switches stores after verification.
+        -- A preflight that changes nothing names every unmet condition
+        -- before any change: writers still running on the installation,
+        -- ports in use, missing tools, a work directory that exists or is
+        -- RAM-backed, too little disk, a store that does not run the
+        -- expected numeric module. Each is an error, never a fallback.
+        -- The source server runs from a copy of the stopped server
+        -- directory, so the original is never opened and stays the rollback.
 }
 
 rule PreserveCardOrder {
@@ -98,9 +105,15 @@ rule RetainConversationsAtCutover {
         -- Preserve every persisted row, including completed requests, logs,
         -- orchestration and tables excluded from regular snapshots. Compare
         -- counts and converted contents per table before offering the switch.
-        -- Broken live links block it. For each absent epic referenced by
-        -- archived tasks only, assign one shared UUID, retain the archived
-        -- title and create no live epic. Keep each stored worktree path
+        -- Broken live links block it. History (archived tasks, learnings and
+        -- their retrievals and verdicts, orchestrator and board logs, task
+        -- changes) may name a task or epic that was deleted: give each absent
+        -- id one shared UUID across all history, retain the archived title
+        -- and create no live record.
+        -- Sessions are stopped when no process of the installation runs,
+        -- whatever window names their rows still hold. Keep those names:
+        -- the next board counts a stored window that is gone as died, as
+        -- after a restart. Keep each stored worktree path
         -- and the directory of each existing epic orchestrator. New ones
         -- use the epic UUID. Assign a session UUID to each conversation.
 }

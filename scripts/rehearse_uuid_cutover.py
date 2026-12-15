@@ -3,11 +3,10 @@ import argparse
 import json
 from pathlib import Path
 import socket
-import subprocess
-import tempfile
-import time
+import sys
 
-from uuid_cutover import Store, build_loader, cutover, verify
+from uuid_cutover import (CutoverError, Server, Store, build_loader, cutover, require_module,
+                          require_on_disk, verify)
 
 
 def seed(source):
@@ -20,8 +19,8 @@ def seed(source):
     rows = {
         "epics": [dict(blank("epics"), id=7, title="Project", status="backlog")],
         "tasks": [dict(blank("tasks"), id=9, epic_id=7, title="Rehearsal",
-                       worktree="/tmp/repo/.worktrees/9-rehearsal", status="backlog", sub_status="none")],
-        "agents": [dict(blank("agents"), id=2, task_id=9, name="rehearsal",
+                       worktree="/repo/.worktrees/9-rehearsal", status="running", sub_status="none")],
+        "agents": [dict(blank("agents"), id=2, task_id=9, name="rehearsal", tmux_window="rehearsal",
                         state="current", start_mode="dispatch", started_at="2026-01-01 00:00:00.000")],
         "archived_tasks": [dict(blank("archived_tasks"), id=n, epic_id=11,
                                 epic_title="Deleted epic") for n in (3, 5)],
@@ -30,51 +29,49 @@ def seed(source):
         source.cli("call", source.name, "seed_" + table, json.dumps(records))
 
 
-def rehearse(folder, old_module):
-    config = folder / "config.toml"
-    loader = build_loader(folder)
+def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    url = f"http://127.0.0.1:{port}"
-    args = ["spacetime", f"--config-path={config}", "start",
-            f"--listen-addr=127.0.0.1:{port}", f"--data-dir={folder}/db",
-            f"--jwt-priv-key-path={folder}/keys/id_ecdsa",
-            f"--jwt-pub-key-path={folder}/keys/id_ecdsa.pub", "--non-interactive"]
-    with (folder / "log").open("w") as log, subprocess.Popen(args, stdout=log, stderr=log) as server:
-        try:
-            for _ in range(100):
-                if server.poll() is not None:
-                    raise RuntimeError((folder / "log").read_text()[-500:])
-                try:
-                    with socket.create_connection(("127.0.0.1", port), timeout=.1):
-                        break
-                except OSError:
-                    time.sleep(.1)
-            else:
-                raise TimeoutError("disposable server did not start")
-            source = Store(config, url, "oldtest")
-            destination = Store(config, url, "newtest")
-            source.publish(old_module)
-            seed(source)
-            backup = folder / "original.json"
-            cutover(source, destination, backup, folder, loader)
-            upgraded = destination.read()
-            if upgraded["tasks"][0]["epic_id"] != upgraded["epics"][0]["id"]:
-                raise ValueError("the converted task lost its epic")
-            if len({r["epic_id"] for r in upgraded["archived_tasks"]}) != 1:
-                raise ValueError("deleted epic references split")
-            if len(list((folder / ".local/state/dispatch/first-resume").iterdir())) != 1:
-                raise ValueError("missing first-resume notice")
-            verify(json.loads(backup.read_text()), source.read())
-            print("Rollback verified")
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
+        return sock.getsockname()[1]
+
+
+def rehearse(folder, old_module):
+    require_module(old_module, "numeric module")
+    require_on_disk(folder, "rehearsal work directory")
+    if folder.exists():
+        raise CutoverError(f"rehearsal work directory {folder} already exists; use a new path")
+    folder.mkdir(mode=0o700, parents=True)
+    config = folder / "config.toml"
+    loader = build_loader(folder)
+    with Server(config, folder / "db", free_port(), folder / "log", keys=folder / "keys") as server:
+        source = Store(config, server.url, "oldtest")
+        destination = Store(config, server.url, "newtest")
+        source.publish(old_module)
+        seed(source)
+        backup = folder / "original.json"
+        cutover(source, destination, backup, folder, loader)
+        upgraded = destination.read()
+        if upgraded["tasks"][0]["epic_id"] != upgraded["epics"][0]["id"]:
+            raise ValueError("the converted task lost its epic")
+        if upgraded["agents"][0]["tmux_window"] != "rehearsal":
+            raise ValueError("the stopped window name was not kept")
+        if len({r["epic_id"] for r in upgraded["archived_tasks"]}) != 1:
+            raise ValueError("deleted epic references split")
+        if len(list((folder / ".local/state/dispatch/first-resume").iterdir())) != 1:
+            raise ValueError("missing first-resume notice")
+        verify(json.loads(backup.read_text()), source.read())
+        print("Rollback verified")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("numeric_module", type=Path)
-    with tempfile.TemporaryDirectory() as tmp:
-        rehearse(Path(tmp), parser.parse_args().numeric_module)
+    parser.add_argument("numeric_module", type=Path,
+                        help="src/spacetime/module.wasm from commit 1a8abf7d")
+    parser.add_argument("--work-dir", type=Path, required=True,
+                        help="a new directory on disk, not under /tmp")
+    args = parser.parse_args()
+    try:
+        rehearse(args.work_dir, args.numeric_module)
+    except (CutoverError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)

@@ -1,32 +1,205 @@
-# Moving a numeric Dispatch store to UUIDs
+# Moving this machine's Dispatch store to UUIDs
 
-This procedure belongs to the operator. Plan downtime for all boards and agents sharing the store. A numeric database cannot be upgraded by publishing the new module over it. Keep the matching old Dispatch binary and the original data directory for rollback.
+This is the operator's runbook for the one-time switch from the numeric store to
+the UUID store, written for this machine. Every command is for fish and uses
+this machine's real paths. Run the blocks in order, one line at a time, and
+read each result before the next line.
 
-## Rehearsal
+What happens: you stop the board and every agent, back everything up, and run a
+converter. The converter copies the stopped store, starts the copy and an empty
+store on two private ports, converts every row, checks every table, and stops
+both. Only then do you move the converted store into place and start the new
+board. Until that move nothing you use has changed, and the original store
+stays untouched for rollback.
 
-Use Python 3.14 or newer, the pinned Rust toolchain with the wasm target and the SpacetimeDB CLI. Run from the checkout root. Supply the numeric build's committed module as the fixture.
+Plan about 20 minutes of downtime for all boards and agents on this store.
+Writes made after the switch are not carried back by a rollback.
 
-```sh
-python3 -B scripts/test_uuid_cutover.py
-python3 -B scripts/rehearse_uuid_cutover.py path/to/numeric-module.wasm
+## The paths
+
+- Checkout: `/home/ragge/Code/work/experiments/dispatch` (on `main`)
+- Data directory: `/home/ragge/.local/share/dispatch`
+- Managed store directory: `/home/ragge/.local/share/dispatch/spacetime` (listens on `127.0.0.1:3000`, database `dispatch`)
+- Publisher config (the store owner's CLI login): `/home/ragge/.config/spacetime/cli.toml`
+- Board port: `3142`
+- Converter work directory, created by the converter: `/home/ragge/.local/share/dispatch-cutover`
+- Rollback directory, for the old binary, the cold backup and the original store: `/home/ragge/.local/share/dispatch-rollback`
+- Private ports for the converter's two stores: `3098` (the copy of the old store) and `3099` (the new one)
+
+The converter hands the spacetime CLI only a private copy of the publisher
+config, made inside the work directory with mode 0600 and deleted when it ends.
+It never writes the original.
+
+## 0. Before the downtime
+
+The board and agents keep running during this step.
+
+```fish
+cd /home/ragge/Code/work/experiments/dispatch
+git status --short
+git log --oneline -3
+cargo build --release --locked
+mkdir -m 700 /home/ragge/.local/share/dispatch-rollback
+cp /home/ragge/.cargo/bin/dispatch /home/ragge/.local/share/dispatch-rollback/dispatch-numeric
+git show 1a8abf7d:src/spacetime/module.wasm > /home/ragge/.local/share/dispatch-rollback/numeric-module.wasm
+uv run --no-project --python 3.14 python -B scripts/test_uuid_cutover.py
+uv run --no-project --python 3.14 python -B scripts/rehearse_uuid_cutover.py --work-dir /home/ragge/.local/share/dispatch-rollback/rehearsal /home/ragge/.local/share/dispatch-rollback/numeric-module.wasm
 ```
 
-The rehearsal owns its own temporary server, client identity, ports, rows and home directory. It verifies the converted data and reads the old database again for rollback.
+- `git status --short` prints nothing, and `git log` shows the commit that fixed the cutover scripts.
+- `dispatch-numeric` is the build the board runs now. Rollback puts it back.
+- `numeric-module.wasm` is the numeric module (`src/spacetime/module.wasm` at commit `1a8abf7d`). Only the rehearsal uses it.
+- The tests end with `OK`. The rehearsal ends with `Rollback verified`. It runs its own throwaway store and touches nothing of yours.
 
-## Offline switch
+## 1. Stop every writer
 
-1. Stop new dispatches and wait for every dispatch and session request to finish. Stop all agent and orchestrator windows while keeping their conversations. Stop all writers, including boards and feed processes. Take a cold backup of the managed server directory and the Dispatch data directory, including credentials. Protect them as private data.
-2. Start the old server in isolation on a loopback port. Start a separate empty server on another loopback port with a fresh data directory. Use the same CLI publisher identity on both servers. Keep both databases named `dispatch` so switching the server keeps the board configuration intact. Keep the existing worktrees and orchestrator directories in place.
-3. Run the converter with explicit paths. The example uses two isolated ports. Set the three path variables for this installation. The backup file must be new.
+Stop dispatching new tasks and wait until no card shows a dispatch or wrap-up
+in progress. Then open a terminal that is **not** inside tmux, because the
+second command ends the `dispatch` tmux session and every shell in it.
 
-```sh
-python3 -B scripts/uuid_cutover.py --writers-stopped \
-  --source http://127.0.0.1:3098 --database dispatch \
-  --destination http://127.0.0.1:3099 --new-database dispatch \
-  --config "$PUBLISHER_CONFIG" --backup "$BACKUP_FILE" --home "$DISPATCH_USER_HOME"
+```fish
+# In the board press q, then y. The board stops the store on 127.0.0.1:3000 as it exits.
+tmux kill-session -t dispatch
 ```
 
-The converter saves a JSON backup, checks references, then publishes a temporary loader only to the empty destination. It restores the production module, compares every table with its expected rows and checks the original again. It writes one-time resume notices under `~/.local/state/dispatch/first-resume` in the supplied home. Any error blocks the switch. Keep the source, diagnose the error and retry with a fresh destination and backup path.
+Killing the session closes every agent and orchestrator window. Their
+conversations stay in Claude Code's and Codex's own files and are resumed later.
 
-4. Only after the success message, stop the original server and point the new board at the verified destination using `--spacetime-server`. For a managed installation, stop both servers and put the verified server directory in the managed location, retaining the original separately. Use the new binary and hooks together. Check the board order, archives, links and session identities before admitting writers. Resumed agents receive their new IDs on first resume.
-5. For rollback, stop the new board and server, restore the original directory and matching binary, hooks and configuration, and start the original server. Check against the backup before restarting writers. Writes accepted after the switch will need separate reconciliation. No numeric alias table is retained.
+## 2. Preflight
+
+```fish
+cd /home/ragge/Code/work/experiments/dispatch
+uv run --no-project --python 3.14 python -B scripts/uuid_cutover.py preflight \
+    --data-dir /home/ragge/.local/share/dispatch \
+    --server-dir /home/ragge/.local/share/dispatch/spacetime \
+    --work-dir /home/ragge/.local/share/dispatch-cutover \
+    --config /home/ragge/.config/spacetime/cli.toml --home /home/ragge \
+    --source-port 3098 --destination-port 3099 --store-port 3000 --board-port 3142
+```
+
+It changes nothing. It prints `Preflight passed.` or lists every problem. It
+checks Python, the spacetime CLI version, cargo and the wasm target for the
+pinned toolchain, the publisher config, that the store runs the numeric module
+of `1a8abf7d`, disk space, that the work directory is new, on disk and on the
+same filesystem, that no first-resume notices are waiting, that the four ports
+are free, and that no process of this installation still runs: the board, its
+panes, its store, and every agent or orchestrator it launched. Fix what it
+names and run it again. Do not go on until it passes.
+
+## 3. Cold backup
+
+```fish
+mkdir -m 700 /home/ragge/.local/share/dispatch-rollback/cold-backup
+cp -a --reflink=auto /home/ragge/.local/share/dispatch /home/ragge/.local/share/dispatch-rollback/cold-backup/dispatch
+cp -a /home/ragge/.config/spacetime /home/ragge/.local/share/dispatch-rollback/cold-backup/spacetime-config
+cp -a /home/ragge/.claude/plugins/local/dispatch /home/ragge/.local/share/dispatch-rollback/cold-backup/claude-plugin
+cp -a /home/ragge/.claude.json /home/ragge/.local/share/dispatch-rollback/cold-backup/claude.json
+```
+
+The backup holds credentials. The directory is private (mode 0700). Keep it until you are sure of the new store.
+
+## 4. Convert
+
+```fish
+cd /home/ragge/Code/work/experiments/dispatch
+uv run --no-project --python 3.14 python -B scripts/uuid_cutover.py run \
+    --data-dir /home/ragge/.local/share/dispatch \
+    --server-dir /home/ragge/.local/share/dispatch/spacetime \
+    --work-dir /home/ragge/.local/share/dispatch-cutover \
+    --config /home/ragge/.config/spacetime/cli.toml --home /home/ragge \
+    --source-port 3098 --destination-port 3099 --store-port 3000 --board-port 3142
+```
+
+It repeats the preflight, then:
+
+1. copies the store directory to `dispatch-cutover/source-server` and starts it on port 3098;
+2. checks that the publisher config is the store's owner;
+3. builds a temporary loader module in `dispatch-cutover/loader` (on disk, not in `/tmp`);
+4. saves every row to `dispatch-cutover/backup.json`, converts the rows, loads them into an empty store in `dispatch-cutover/new-server` on port 3099, and publishes the production module there;
+5. compares every table with the expected rows, and reads the copy of the old store again;
+6. writes one first-resume notice per conversation under `/home/ragge/.local/state/dispatch/first-resume`;
+7. stops both stores.
+
+It takes about a minute. Success ends with `Verified. Switch manually.` and
+`Converted server directory: /home/ragge/.local/share/dispatch-cutover/new-server`.
+Note the `tasks: N verified` line for step 6.
+
+Any error stops it with a message that names the command, path, table or row.
+Nothing you use has changed then: the original store directory was never opened.
+To go back to work, start the old board as usual
+(`tmux new-session -A -s dispatch -n TUI -- /home/ragge/.cargo/bin/dispatch tui`).
+To try again after a fix, delete the work directory (it holds a copy of all
+your data) and the notices, then run this step again:
+
+```fish
+rm -r /home/ragge/.local/share/dispatch-cutover
+rm -r /home/ragge/.local/state/dispatch/first-resume
+```
+
+The second line fails harmlessly when the run stopped before writing notices.
+
+## 5. Switch
+
+```fish
+mv /home/ragge/.local/share/dispatch/spacetime /home/ragge/.local/share/dispatch-rollback/numeric-server
+mv /home/ragge/.local/share/dispatch-cutover/new-server /home/ragge/.local/share/dispatch/spacetime
+cp /home/ragge/Code/work/experiments/dispatch/target/release/dispatch /home/ragge/.cargo/bin/dispatch
+tmux new-session -A -s dispatch -n TUI -- /home/ragge/.cargo/bin/dispatch tui --accept-store-switch
+```
+
+Both moves are renames on the same filesystem. `--accept-store-switch` is
+needed once: the data directory remembers the old database's identity, and
+without the flag the board stops with "holds a different database".
+
+What you will see on the first start:
+
+- "Dispatch configuration is out of date … Update it now? [Y/n]". Answer `y`. The new build installs its own plugin hooks.
+- The cards carry short UUID labels such as `kojo (#e4f03724)` instead of numbers.
+- Every task whose agent was running shows **crashed** and **○ detached**. This is expected: its window was closed in step 1, as after a reboot. Select the card, press Space, then `r` (Resume). The agent continues its conversation, and its first resumed turn starts with the notice of its new task and session UUIDs.
+- The orchestrators that were running start again by themselves in their own directories. The board orchestrator continues its conversation, with the same notice, if it had finished a turn since it last started. An epic orchestrator whose window died always starts a fresh conversation (`orchestrators.allium`, O13); its new prompt already names the epic by its UUID.
+
+## 6. Check
+
+- Board order, the Done column, archives, epics and links look as before.
+- The number of tasks matches the converter's `tasks: N verified` line:
+
+```fish
+spacetime sql -s http://127.0.0.1:3000 dispatch "SELECT COUNT(*) AS n FROM tasks"
+```
+
+Then resume the agents you need. After a few days of normal work, delete
+`/home/ragge/.local/share/dispatch-cutover` (it holds `backup.json`, a full
+copy of your data) and, once you no longer want a rollback,
+`/home/ragge/.local/share/dispatch-rollback`.
+
+## Rollback
+
+Use this after step 5 if the new board is not right. It brings back the
+original numeric store, untouched since step 1, with the old binary.
+
+```fish
+# In the board press q, then y. The board stops the store on 127.0.0.1:3000 as it exits.
+tmux kill-session -t dispatch
+mv /home/ragge/.local/share/dispatch/spacetime /home/ragge/.local/share/dispatch-rollback/uuid-server
+mv /home/ragge/.local/share/dispatch-rollback/numeric-server /home/ragge/.local/share/dispatch/spacetime
+cp /home/ragge/.local/share/dispatch-rollback/dispatch-numeric /home/ragge/.cargo/bin/dispatch
+rm -r /home/ragge/.local/state/dispatch/first-resume
+tmux new-session -A -s dispatch -n TUI -- /home/ragge/.cargo/bin/dispatch tui --accept-store-switch
+```
+
+Answer `y` to the configuration update: the old build puts back its own
+plugin hooks. Tasks, epics and messages created after the switch exist only in
+`dispatch-rollback/uuid-server`. Reconcile them by hand.
+
+## Rehearsal only
+
+The rehearsal in step 0 can run on its own at any time. It needs a new work
+directory on disk each time:
+
+```fish
+cd /home/ragge/Code/work/experiments/dispatch
+git show 1a8abf7d:src/spacetime/module.wasm > /home/ragge/.local/share/numeric-module.wasm
+uv run --no-project --python 3.14 python -B scripts/rehearse_uuid_cutover.py --work-dir /home/ragge/.local/share/uuid-rehearsal /home/ragge/.local/share/numeric-module.wasm
+```
+
+A missing or wrong module path stops it before anything starts, naming the path.
