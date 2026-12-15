@@ -21,7 +21,7 @@ mod unreadable;
 mod view_updates;
 mod window_gone;
 
-use super::{Accepted, ConnectError, StoreConnector, SubscriptionRequest};
+use super::{Accepted, ConnectError, StoreConnector};
 use async_trait::async_trait;
 use std::sync::{Arc, Mutex};
 
@@ -38,7 +38,7 @@ use std::sync::{Arc, Mutex};
 pub(crate) struct ScriptedConnector {
     answers: Mutex<std::collections::VecDeque<Result<Accepted, ConnectError>>>,
     calls: Mutex<Vec<Option<String>>>,
-    subscriptions: Mutex<Vec<SubscriptionRequest>>,
+    subscriptions: Mutex<usize>,
     /// A drop the far side has observed and not yet handed over.
     dropped: Mutex<Option<String>>,
     disconnects: Mutex<usize>,
@@ -49,7 +49,7 @@ impl ScriptedConnector {
         Arc::new(Self {
             answers: Mutex::new(answers.into_iter().collect()),
             calls: Mutex::new(Vec::new()),
-            subscriptions: Mutex::new(Vec::new()),
+            subscriptions: Mutex::new(0),
             dropped: Mutex::new(None),
             disconnects: Mutex::new(0),
         })
@@ -65,9 +65,9 @@ impl ScriptedConnector {
         self.calls.lock().unwrap().len()
     }
 
-    /// Every subscription request made, in order.
-    pub(crate) fn subscriptions(&self) -> Vec<SubscriptionRequest> {
-        self.subscriptions.lock().unwrap().clone()
+    /// Number of attempts to subscribe.
+    pub(crate) fn subscription_count(&self) -> usize {
+        *self.subscriptions.lock().unwrap()
     }
 
     /// Stand in for the transport noticing the socket die.
@@ -91,8 +91,8 @@ impl StoreConnector for ScriptedConnector {
             .expect("the connector was called more times than the test scripted")
     }
 
-    async fn subscribe(&self, request: &SubscriptionRequest) -> Result<(), ConnectError> {
-        self.subscriptions.lock().unwrap().push(request.clone());
+    async fn subscribe(&self) -> Result<(), ConnectError> {
+        *self.subscriptions.lock().unwrap() += 1;
         Ok(())
     }
 
@@ -147,7 +147,7 @@ impl StoreConnector for RefusingSubscriber {
         })
     }
 
-    async fn subscribe(&self, _request: &SubscriptionRequest) -> Result<(), ConnectError> {
+    async fn subscribe(&self) -> Result<(), ConnectError> {
         Err(ConnectError::new("the store refused the subscription"))
     }
 

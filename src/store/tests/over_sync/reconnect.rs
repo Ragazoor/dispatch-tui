@@ -220,7 +220,7 @@ async fn a_conflicted_connection_never_subscribes() {
     session.step(&db, Instant::now()).await;
 
     assert!(
-        connector.subscriptions().is_empty(),
+        connector.subscription_count() == 0,
         "a board that subscribed before identifying would ask for rows as a stranger"
     );
 }
@@ -230,7 +230,7 @@ async fn a_conflicted_connection_never_subscribes() {
 /// nothing.
 #[tokio::test]
 async fn a_connection_that_cannot_subscribe_is_treated_as_an_outage() {
-    use crate::sync::{Accepted, ConnectError, StoreConnector, SubscriptionRequest};
+    use crate::sync::{Accepted, ConnectError, StoreConnector};
     use async_trait::async_trait;
 
     struct RefusesSubscriptions;
@@ -247,7 +247,7 @@ async fn a_connection_that_cannot_subscribe_is_treated_as_an_outage() {
                 token: "token-a".into(),
             })
         }
-        async fn subscribe(&self, _request: &SubscriptionRequest) -> Result<(), ConnectError> {
+        async fn subscribe(&self) -> Result<(), ConnectError> {
             Err(ConnectError::new("subscription rejected"))
         }
     }
@@ -420,13 +420,13 @@ async fn an_error_after_accept_is_an_outage_that_is_retried() {
     assert_eq!(session.step(&db, start).await, StepOutcome::Failed);
     assert_eq!(session.status(), ConnectionStatus::Disconnected);
     assert_eq!(connector.disconnects(), 1);
-    assert!(connector.subscriptions().is_empty());
+    assert!(connector.subscription_count() == 0);
 
     db.fail.store(false, Ordering::SeqCst);
     let due = start + RECONNECT_BACKOFF_BASE;
     assert_eq!(session.step(&db, due).await, StepOutcome::Retrying);
     assert_eq!(session.step(&db, due).await, StepOutcome::Connected);
-    assert_eq!(connector.subscriptions().len(), 1);
+    assert_eq!(connector.subscription_count(), 1);
 }
 
 /// `ConnectionAttemptFailed`: a stored-identity read that fails
@@ -447,7 +447,7 @@ async fn a_failed_identity_read_after_connect_closes_the_connection() {
     assert_eq!(session.step(&db, start).await, StepOutcome::Failed);
     assert_eq!(session.status(), ConnectionStatus::Disconnected);
     assert_eq!(connector.disconnects(), 1);
-    assert!(connector.subscriptions().is_empty());
+    assert!(connector.subscription_count() == 0);
 
     db.fail_read.store(false, Ordering::SeqCst);
     let due = start + RECONNECT_BACKOFF_BASE;

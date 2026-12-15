@@ -1319,8 +1319,7 @@ impl SharedRows {
         });
     }
 
-    /// Every feed request row this subscription holds — this host's, in every
-    /// state — oldest first (by id).
+    /// Every feed request row in every state, oldest first (by id).
     pub fn feed_requests(&self) -> Vec<FeedRequest> {
         self.read(|rows| rows.feed_requests.values().cloned().collect())
     }
@@ -1823,8 +1822,7 @@ impl SharedRows {
         self.read(|rows| rows.by_id(row_kind::DISPATCH_REQUEST, id.0, &rows.dispatch_requests))
     }
 
-    /// Every dispatch request row this subscription holds — this host's, in
-    /// every state — oldest first (by id).
+    /// Every dispatch request row in every state, oldest first (by id).
     pub fn dispatch_requests(&self) -> Vec<DispatchRequest> {
         self.read(|rows| rows.dispatch_requests.values().cloned().collect())
     }
@@ -1850,8 +1848,7 @@ impl SharedRows {
         self.read(|rows| rows.by_id(row_kind::SESSION_REQUEST, id.0, &rows.session_requests))
     }
 
-    /// Every session request row this subscription holds — this host's, in
-    /// every state — oldest first (by id).
+    /// Every session request row in every state, oldest first (by id).
     pub fn session_requests(&self) -> Vec<SessionRequest> {
         self.read(|rows| rows.session_requests.values().cloned().collect())
     }

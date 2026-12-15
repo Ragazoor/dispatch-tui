@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Dispatch as request rows — the board's launch paths and its host reactor
+// Dispatch as request rows — the board's launch paths and its dispatch reactor
 // (`store-split.allium: DispatchRequest`)
 // ---------------------------------------------------------------------------
 //
@@ -7,8 +7,8 @@
 // (`store-split.allium`, D6): the TUI dispatch key and its research and
 // retry-fresh siblings (all `TaskCommand::DispatchAgent`, origin `user`), and
 // quick dispatch (origin `quick`, mode `quick`). The board then reacts to the
-// rows its subscription delivers: it serves `requested` rows naming this
-// host (`HostClaimsDispatch` -> `ProvisionDispatch`), and at startup it first
+// rows its subscription delivers: it serves `requested` rows in the store
+// (`HostClaimsDispatch` -> `ProvisionDispatch`), and at startup it first
 // fails the rows a previous board left `provisioning`
 // (`HostRestartFailsInterrupted`) and then catches up on `requested` ones
 // (D5). `reload_board` hands the rows to the App, which drives
@@ -23,7 +23,7 @@ use crate::sync::{
 use crate::tui::commands::TaskCommand;
 
 /// The runtime over a store whose rows and caller the test also holds, so it
-/// can seed rows the way another entry point (or another host) would, and
+/// can seed rows the way another entry point would, and
 /// inspect them.
 struct Rig {
     rt: TuiRuntime,
@@ -75,7 +75,7 @@ impl Rig {
         commands::dispatch(cmd, &mut self.app, &self.rt).await
     }
 
-    /// The task's open request, which this host's subscription holds.
+    /// The task's open request, which the subscription holds.
     async fn request_for(&self, task: models::TaskId) -> models::DispatchRequest {
         self.db
             .latest_dispatch_request_for_task(task)
@@ -140,7 +140,7 @@ fn requested(answer: RequestDispatchAnswer) -> DispatchRequestId {
 // -- The launch paths ask, they do not provision ----------------------------
 
 /// `dispatch.allium: DispatchTask` — the TUI dispatch key (and, through the
-/// same command, retry-fresh) writes a `user` request naming this host with
+/// same command, retry-fresh) writes a `user` request with
 /// mode `dispatch`, and provisions nothing inline: the runner panics on any
 /// call, and the row is still `requested` when the arm returns.
 #[tokio::test]
@@ -171,7 +171,7 @@ async fn the_dispatch_key_requests_and_provisions_nothing_inline() {
     assert_eq!(
         row.state,
         DispatchRequestState::Requested,
-        "the arm only asks; the host reactor claims"
+        "the arm only asks; the dispatch reactor claims"
     );
     assert!(
         runner.recorded_calls().is_empty(),
@@ -388,18 +388,18 @@ async fn quick_dispatch_creates_then_requests_a_quick_row() {
     );
 }
 
-// -- The host reactor -----------------------------------------------------------
+// -- The dispatch reactor -----------------------------------------------------------
 
 /// `HostClaimsDispatch` -> `ProvisionDispatch`: a `requested` row is
-/// claimed, provisioned and reported dispatched, and one naming another host
-/// is claimed too (`sync.allium: SubscribeToDispatchRequests`).
+/// claimed, provisioned and reported dispatched, and a second row written directly
+/// through the reducer is claimed too (`sync.allium: SubscribeToDispatchRequests`).
 #[tokio::test]
-async fn the_host_serves_requested_rows_whatever_their_host() {
+async fn the_board_serves_requests_from_both_the_service_and_the_reducer() {
     let r = rig(DispatchScript::dispatch().shared_runner()).await;
-    let (mine, _repo) = r.provisionable_task().await;
-    let theirs = create_task_returning(
+    let (service_task, _repo) = r.provisionable_task().await;
+    let direct_task = create_task_returning(
         &*r.db,
-        "Theirs",
+        "Direct request",
         "desc",
         "/elsewhere",
         None,
@@ -407,10 +407,10 @@ async fn the_host_serves_requested_rows_whatever_their_host() {
     )
     .await
     .unwrap();
-    let my_req = requested(
+    let service_request = requested(
         r.rt.task_svc
             .request_dispatch(
-                mine.id,
+                service_task.id,
                 DispatchOrigin::Mcp,
                 None,
                 &crate::models::ChangeActor::Operator,
@@ -421,7 +421,7 @@ async fn the_host_serves_requested_rows_whatever_their_host() {
     let ReducerOutcome::Applied(ids) = r
         .caller
         .request_dispatch(
-            theirs.id,
+            direct_task.id,
             "user".into(),
             "dispatch".into(),
             "operator".to_string(),
@@ -429,40 +429,44 @@ async fn the_host_serves_requested_rows_whatever_their_host() {
         .await
         .unwrap()
     else {
-        panic!("seeding another host's request must apply");
+        panic!("seeding the second request must apply");
     };
-    let their_req = DispatchRequestId(ids[0]);
+    let direct_request = DispatchRequestId(ids[0]);
 
     for handle in r.rt.serve_dispatch_requests().await {
         handle.await.unwrap();
     }
 
-    let mine_row = r.db.dispatch_request(my_req).await.unwrap().unwrap();
-    assert_eq!(mine_row.state, DispatchRequestState::Dispatched);
-    let stored = r.db.get_task(mine.id).await.unwrap().unwrap();
+    let service_row =
+        r.db.dispatch_request(service_request)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(service_row.state, DispatchRequestState::Dispatched);
+    let stored = r.db.get_task(service_task.id).await.unwrap().unwrap();
     assert!(
         stored.worktree.is_some(),
         "the module recorded the worktree"
     );
     assert_ne!(
-        r.db.dispatch_request(their_req)
+        r.db.dispatch_request(direct_request)
             .await
             .unwrap()
             .unwrap()
             .state,
         DispatchRequestState::Requested,
-        "a row naming another host is this board's to claim"
+        "the board must also claim the request written through the reducer"
     );
 }
 
-/// A `requested` row naming this host, written straight into the
+/// A legacy `requested` row naming a different host, written straight into the
 /// subscription as `requested_by` — a row for task 1, which need not exist.
 fn seed_requested_row(rows: &SharedRows, id: i64, requested_by: &str) {
     rows.upsert_dispatch_request(&crate::spacetime::bindings::DispatchRequest {
         id,
         task_id: 1,
         kind: "dispatch".into(),
-        host: crate::store::MEMORY_HOST_ID.into(),
+        host: "previous-host".into(),
         mode: "dispatch".into(),
         origin: "user".into(),
         state: "requested".into(),
@@ -519,10 +523,9 @@ async fn a_claim_that_could_not_be_sent_is_retried_on_the_next_reload() {
     );
 }
 
-/// store-split.allium D11: a row naming this host is served whoever requested
-/// it.
+/// store-split.allium D11: the board serves legacy rows regardless of host or requester.
 #[tokio::test]
-async fn the_host_serves_a_row_another_identity_requested() {
+async fn the_board_serves_a_legacy_row_another_identity_requested() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
     let r = rig(runner).await;
     seed_requested_row(&r.rows, 99, "beef");
@@ -609,10 +612,10 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
     );
 }
 
-/// The App reads this host's rows from the same reload as the cards, so
+/// The App reads the request rows from the same reload as the cards, so
 /// DispatchingFeedback follows the row (`dispatch.allium: DispatchingFeedback`).
 #[tokio::test]
-async fn a_board_reload_hands_the_app_this_hosts_dispatch_requests() {
+async fn a_board_reload_hands_the_app_all_dispatch_requests() {
     let mut r = rig(Arc::new(MockProcessRunner::new(vec![]))).await;
     let task = create_task_returning(
         &*r.db,
@@ -646,7 +649,7 @@ async fn a_board_reload_hands_the_app_this_hosts_dispatch_requests() {
             delivered = Some(rows);
         }
     }
-    let rows = delivered.expect("reload_board must send this host's dispatch requests");
+    let rows = delivered.expect("reload_board must send the dispatch requests");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, id);
 }
@@ -686,7 +689,7 @@ mod bootstrap {
         }
     }
 
-    /// A store that already holds one row THIS host was provisioning when its
+    /// A store that already holds one row the board was provisioning when its
     /// previous board stopped (request id 1, task id 1).
     fn store_with_an_interrupted_dispatch(data_dir: &Path) -> StoreParts {
         use crate::sync as sy;
@@ -726,7 +729,7 @@ mod bootstrap {
     }
 
     #[tokio::test]
-    async fn bootstrap_fails_this_hosts_interrupted_dispatches() {
+    async fn bootstrap_fails_interrupted_dispatches() {
         let dir = tempfile::tempdir().unwrap();
         let data_dir = dir.path().to_path_buf();
         let paths = StartupPaths {

@@ -35,13 +35,11 @@ async fn a_fresh_install_connects_and_mints_its_identities() {
         db.user_identity_token().await.unwrap().as_deref(),
         Some("token-1")
     );
-    let subscribed = connector.subscriptions();
     assert_eq!(
-        subscribed.len(),
+        connector.subscription_count(),
         1,
         "subscribed exactly once, and before returning"
     );
-    assert_eq!(subscribed[0].owner_board, "c0ffee");
 }
 
 /// A first attempt that fails aborts the start, with the attempt's own reason.
@@ -83,7 +81,7 @@ async fn an_identity_conflict_fails_the_start() {
         "{reason}"
     );
     assert!(
-        connector.subscriptions().is_empty(),
+        connector.subscription_count() == 0,
         "nothing is subscribed as a stranger"
     );
 }

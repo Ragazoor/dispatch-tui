@@ -15,7 +15,6 @@ use crate::models::TaskId;
 use crate::sync::writes::ReducerCaller;
 use crate::sync::{
     SdkReducerCaller, SettledIdentity, SharedRows, SpacetimeSdkConnector, StoreConnector,
-    SubscriptionRequest,
 };
 
 fn unconnected() -> (Arc<SpacetimeSdkConnector>, Arc<SettledIdentity>) {
@@ -59,10 +58,7 @@ async fn a_refused_write_names_the_outage_the_session_recorded() {
 async fn subscribing_before_connecting_is_an_error_not_a_panic() {
     let (connector, _) = unconnected();
 
-    let err = connector
-        .subscribe(&SubscriptionRequest::new("c0ffee"))
-        .await
-        .unwrap_err();
+    let err = connector.subscribe().await.unwrap_err();
 
     assert!(err.to_string().contains("before connecting"), "{err}");
 }

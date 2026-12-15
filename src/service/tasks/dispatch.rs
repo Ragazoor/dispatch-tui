@@ -6,12 +6,12 @@
 //! - **Asking** — [`TaskService::request_dispatch`], the one call every launch
 //!   path makes (`store-split.allium: RequestDispatch`, D6): the TUI keys and
 //!   retry-fresh, quick dispatch and MCP `task_dispatch`. The
-//!   module claims the task and writes a `requested` row naming this host in
+//!   module claims the task and writes a `requested` row in
 //!   one transaction. Nothing is provisioned here, so `DispatchClaimExclusive`
 //!   (`docs/specs/dispatch.allium`) is the module's: a second request for a
 //!   claimed task is refused, whichever entry point sends it.
-//! - **Provisioning** — [`TaskService::serve_dispatch_request`], this host's
-//!   reaction to a `requested` row naming it (`store-split.allium:
+//! - **Provisioning** — [`TaskService::serve_dispatch_request`], the board's
+//!   reaction to a `requested` row (`store-split.allium:
 //!   HostClaimsDispatch`, `dispatch.allium: ProvisionDispatch`): claim the row,
 //!   provision with the row's mode under the row's deadline, and report
 //!   dispatched or failed. The module writes the task's worktree, window and
@@ -45,15 +45,15 @@ pub enum ServedDispatch {
     ClaimNotSent(String),
     /// The agent is running and the module recorded the worktree and window.
     Dispatched(DispatchResult),
-    /// The row ended failed: this host's provisioning failed or stopped at the
+    /// The row ended failed: the board's provisioning failed or stopped at the
     /// deadline (rolled back and reported), or the row failed under it (torn
     /// down). The string is the reason the row records.
     Failed(String),
 }
 
 impl TaskService {
-    /// `RequestDispatch`: claim `task_id` and write a `requested` row naming
-    /// THIS host. `mode` `None` lets the module derive it (D3). Provisions
+    /// `RequestDispatch`: claim `task_id` and write a `requested` row.
+    /// `mode` `None` lets the module derive it (D3). Provisions
     /// nothing.
     ///
     /// A refusal is an ordinary [`RequestDispatchAnswer::Refused`], not an
@@ -88,8 +88,8 @@ impl TaskService {
             .await?)
     }
 
-    /// `HostRestartFailsInterrupted`: fail the rows this host left
-    /// `provisioning` when its previous board stopped, releasing their claims.
+    /// `HostRestartFailsInterrupted`: fail the rows the previous board left
+    /// `provisioning`, releasing their claims.
     /// Run once, on the first connection, before any `requested` row is served
     /// (D5).
     ///
@@ -106,7 +106,7 @@ impl TaskService {
     /// the ROW's mode — never re-derived — under the ROW's deadline
     /// ([`DeadlineRunner`]), and reports. Every failure is rolled back by the
     /// provisioning itself and reported; the module releases the claim. A row
-    /// that failed under this host — the backstop, or the task's deletion — or
+    /// that failed while the board was serving it — the backstop, or the task's deletion — or
     /// whose deadline passed before the dispatched report landed is learnt
     /// from the refused report, torn down here and reported failed, so no
     /// agent keeps running for a task that is back in backlog or gone.
@@ -224,7 +224,7 @@ impl TaskService {
             .await;
         let reason = match report {
             Ok(true) => return ServedDispatch::Dispatched(provisioned),
-            // Refused: the row failed under this host, or its deadline passed
+            // Refused: the row failed while the board was serving it, or its deadline passed
             // before the report landed — the module's clock decides
             // (`HostReportsDispatched`). Nothing was recorded on the task.
             Ok(false) | Err(_) if self.deadline_passed(&request) => DEADLINE_PASSED.to_string(),
@@ -378,7 +378,7 @@ impl TaskService {
     }
 
     /// The reason to record when the operator moved the request's task to
-    /// backlog or done meanwhile, as this host's view reads it now.
+    /// backlog or done meanwhile, as the board's view reads it now.
     async fn launch_given_up(&self, request: &DispatchRequest) -> Option<&'static str> {
         #[expect(
             clippy::disallowed_methods,
@@ -404,7 +404,7 @@ impl TaskService {
     }
 
     /// Report `reason` and answer with the reason the row ends up recording —
-    /// the module's own when the row had already failed under this host.
+    /// the module's own when the row had already failed while the board was serving it.
     /// `setup_refusal` logs it at info instead of warn
     /// (`SetupRefusalsLogBelowWarn`).
     async fn report_failure(

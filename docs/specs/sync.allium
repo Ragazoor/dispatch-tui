@@ -536,6 +536,10 @@ rule SubscribeOnceIdentityIsSettled {
         -- subscriptions table: follows are gone, and the table is kept
         -- schema only.
         --
+        -- The identity above describes the settled connection. The board
+        -- sends the same SQL on every connection. Only the store uses the
+        -- caller's identity to select unseen marks and bookmarks.
+        --
         -- No ask is narrowed by host: the settings ask takes every row of
         -- the own_settings view (SubscribeToSettings). No ask carries a
         -- WHERE at all, so a row never leaves a filtered query as a delete.
@@ -1389,7 +1393,7 @@ rule StopOnAUserIdentityConflict {
 --
 -- Prose rather than an expression: the claim is about the ask the Subscribe*
 -- rules send, and the tests check it against the queries the board builds
--- (src/sync/sdk_connector/queries.rs::subscription_queries).
+-- (src/sync/sdk_connector/queries.rs::SUBSCRIPTION_QUERIES).
 
 -- AConnectedBoardDrawsOnlyDeliveredRows:
 -- On a board with a connection, every shared row on screen arrived

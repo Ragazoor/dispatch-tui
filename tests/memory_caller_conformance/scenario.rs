@@ -31,7 +31,7 @@ fn memory_caller_matches_the_real_reducers() {
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));

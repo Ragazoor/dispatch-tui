@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // DispatchingFeedback and UnprovisionedIndicator,
-// driven by this host's dispatch request rows (`store-split.allium: DispatchRequest`)
+// driven by the dispatch request rows (`store-split.allium: DispatchRequest`)
 // ---------------------------------------------------------------------------
 //
 // `dispatch.allium: DispatchingFeedback` — a task is a member while a pending

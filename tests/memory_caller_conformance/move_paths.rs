@@ -107,7 +107,7 @@ impl World {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
@@ -123,7 +123,7 @@ impl World {
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector2
-            .subscribe(&SubscriptionRequest::new(accepted2.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let other_real = SdkReducerCaller::new(connector2, Arc::new(SettledIdentity::default()));

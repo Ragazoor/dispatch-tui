@@ -273,7 +273,7 @@ macro_rules! task_service_api {
             /// `store-split.allium: RequestCloseTask`: `task_update`'s done
             /// path, one module transaction (the Done write, the epic rollup,
             /// the phoenix respawn and, when there is host work, a `close` row
-            /// this host serves). `Err` means the close is not known to have
+            /// the board serves). `Err` means the close is not known to have
             /// landed.
             async fn close_task(
                 &self,
@@ -394,8 +394,8 @@ macro_rules! task_service_api {
 
             /// `store-split.allium: RequestDispatch` — the one call every
             /// launch path makes (D6): claim the task and write a `requested`
-            /// dispatch request naming THIS host, in one module transaction.
-            /// Provisions nothing; this host's board serves the row
+            /// dispatch request in one module transaction.
+            /// Provisions nothing; the board serves the row
             /// ([`Self::serve_dispatch_request`]). `mode` `None` lets the module
             /// derive it (D3).
             ///
@@ -431,16 +431,16 @@ macro_rules! task_service_api {
                 request: $crate::models::DispatchRequest
             ) -> $crate::service::ServedDispatch;
 
-            /// `HostRestartFailsInterrupted`: fail the rows this host left
+            /// `HostRestartFailsInterrupted`: fail the rows the previous board left
             /// `provisioning`, releasing their claims. Once, at startup.
             async fn fail_interrupted_dispatch_requests(
                 &self
             ) -> Result<(), $crate::service::ServiceError>;
 
-            /// `store-split.allium: RequestWrapUp`: write a wrap_up row naming
-            /// THIS host, after the caller's host-local checks. `done` and `pr`
+            /// `store-split.allium: RequestWrapUp`: write a wrap_up row
+            /// after the caller's host-local checks. `done` and `pr`
             /// come back with a row already done, whose id is the exit token; a
-            /// `rebase` row is served by this host's board
+            /// `rebase` row is served by the board
             /// ([`Self::serve_session_request`]). A refusal is an ordinary
             /// `SessionRequestAnswer::Refused` carrying the module's reason.
             async fn request_wrap_up(

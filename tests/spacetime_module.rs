@@ -39,7 +39,7 @@ use common::spacetime_instance::{
     COVERAGE_ENV_VARS,
 };
 use dispatch_tui::process::{ProcessRunner, RealProcessRunner};
-use dispatch_tui::sync::{SharedRows, SpacetimeSdkConnector, StoreConnector, SubscriptionRequest};
+use dispatch_tui::sync::{SharedRows, SpacetimeSdkConnector, StoreConnector};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

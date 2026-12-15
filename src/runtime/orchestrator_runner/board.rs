@@ -147,7 +147,7 @@ pub(super) fn plan_board_orchestrator(
     actions
 }
 
-impl OrchestratorHost {
+impl OrchestratorRunner {
     /// The board orchestrator's part of one complete tick.
     pub(super) async fn tick_board(
         &self,
@@ -391,7 +391,7 @@ impl OrchestratorHost {
     }
 }
 
-impl OrchestratorHost {
+impl OrchestratorRunner {
     /// `dispatch-prompt.allium: BoardOrchestratorSessionPrompt`, from the
     /// tick's rows and the rules read now.
     async fn board_prompt(

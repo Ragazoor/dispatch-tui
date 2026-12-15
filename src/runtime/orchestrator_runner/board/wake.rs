@@ -8,7 +8,7 @@ use crate::store::OrchestratorTickInputs;
 
 /// What one tick saw, for the board orchestrator.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(in crate::runtime::orchestrator_host) struct BoardSeen {
+pub(in crate::runtime::orchestrator_runner) struct BoardSeen {
     open_items: BTreeSet<i64>,
     answered_own: BTreeSet<i64>,
     down: BTreeSet<EpicId>,
@@ -23,7 +23,7 @@ pub(in crate::runtime::orchestrator_host) struct BoardSeen {
 
 /// `board-orchestrator.allium: slots_taken` over a tick's rows, with
 /// `items` for its open items.
-pub(in crate::runtime::orchestrator_host) fn slots_in(
+pub(in crate::runtime::orchestrator_runner) fn slots_in(
     s: &OrchestratorTickInputs,
     items: &[crate::models::WaitingItem],
     hidden: &HashSet<EpicId>,
@@ -37,7 +37,7 @@ pub(in crate::runtime::orchestrator_host) fn slots_in(
     crate::models::slots_taken(&board, &s.epics, &s.tasks, &|e| hidden.contains(&e))
 }
 
-pub(in crate::runtime::orchestrator_host) fn board_seen(
+pub(in crate::runtime::orchestrator_runner) fn board_seen(
     s: &OrchestratorTickInputs,
     hidden: &HashSet<EpicId>,
 ) -> BoardSeen {
@@ -104,7 +104,7 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
 }
 
 /// The events between two ticks, each naming ids only.
-pub(in crate::runtime::orchestrator_host) fn board_events(
+pub(in crate::runtime::orchestrator_runner) fn board_events(
     prev: &BoardSeen,
     now: &BoardSeen,
 ) -> Vec<String> {
@@ -151,12 +151,12 @@ pub(in crate::runtime::orchestrator_host) fn board_events(
 }
 
 /// The one line a tick sends.
-pub(in crate::runtime::orchestrator_host) fn board_wake_line(events: &[String]) -> String {
+pub(in crate::runtime::orchestrator_runner) fn board_wake_line(events: &[String]) -> String {
     format!("[dispatch] Board: {}.", events.join("; "))
 }
 
 /// The line to a session this board did not start.
-pub(in crate::runtime::orchestrator_host) const BOARD_RESTARTED: &str =
+pub(in crate::runtime::orchestrator_runner) const BOARD_RESTARTED: &str =
     "[dispatch] Board: the board restarted, so it does not know what changed while it was down; read board-orchestrator_read.";
 
 #[cfg(test)]

@@ -35,7 +35,7 @@ mod wiring;
 mod tests;
 
 pub use callers::SdkReducerCaller;
-pub(in crate::sync) use queries::subscription_queries;
+pub(in crate::sync) use queries::SUBSCRIPTION_QUERIES;
 
 use crate::unpoisoned::Unpoisoned;
 use spacetimedb_sdk::{DbContext as _, SubscriptionHandle as _};

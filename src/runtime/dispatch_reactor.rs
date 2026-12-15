@@ -1,4 +1,4 @@
-//! The board's host reactor for dispatch request rows (`store-split.allium: DispatchRequest`).
+//! The board's reactor for dispatch request rows (`store-split.allium: DispatchRequest`).
 //!
 //! Spec: `docs/specs/store-split.allium` — `HostClaimsDispatch`,
 //! `HostRestartFailsInterrupted` and D5 — and `docs/specs/dispatch.allium:
@@ -17,7 +17,7 @@ use crate::unpoisoned::Unpoisoned;
 /// What the reactor needs, cloned into the row pump so a pushed row is served
 /// without going through the event loop.
 #[derive(Clone)]
-pub(super) struct DispatchHost {
+pub(super) struct DispatchReactor {
     database: Arc<dyn store::TaskReadStore>,
     task_svc: Arc<dyn crate::service::TaskServiceApi>,
     msg_tx: mpsc::UnboundedSender<Message>,
@@ -26,7 +26,7 @@ pub(super) struct DispatchHost {
     observer: Arc<std::sync::Mutex<crate::dispatch::DispatchRequestObserver>>,
 }
 
-impl DispatchHost {
+impl DispatchReactor {
     /// Serve every `requested` row that has not been served
     /// yet, each on its own task. The handles are for tests; production drops
     /// them.
@@ -48,8 +48,8 @@ impl DispatchHost {
         to_serve
             .into_iter()
             .map(|row| {
-                let host = self.clone();
-                tokio::spawn(async move { host.serve_one(row).await })
+                let reactor = self.clone();
+                tokio::spawn(async move { reactor.serve_one(row).await })
             })
             .collect()
     }
@@ -99,8 +99,8 @@ impl DispatchHost {
 }
 
 impl TuiRuntime {
-    pub(super) fn dispatch_host(&self) -> DispatchHost {
-        DispatchHost {
+    pub(super) fn dispatch_reactor(&self) -> DispatchReactor {
+        DispatchReactor {
             database: Arc::clone(&self.database),
             task_svc: Arc::clone(&self.task_svc),
             msg_tx: self.msg_tx.clone(),
@@ -111,7 +111,7 @@ impl TuiRuntime {
     /// `HostClaimsDispatch` for every `requested` row that has not been
     /// served yet.
     pub(super) async fn serve_dispatch_requests(&self) -> Vec<tokio::task::JoinHandle<()>> {
-        self.dispatch_host().serve().await
+        self.dispatch_reactor().serve().await
     }
 
     /// Startup, on the first connection: `HostRestartFailsInterrupted`
@@ -121,7 +121,7 @@ impl TuiRuntime {
     /// claim.
     pub(super) async fn recover_dispatch_requests(&self) -> Vec<tokio::task::JoinHandle<()>> {
         if let Err(e) = self.task_svc.fail_interrupted_dispatch_requests().await {
-            tracing::warn!("could not fail this host's interrupted dispatch requests: {e}");
+            tracing::warn!("could not fail interrupted dispatch requests: {e}");
         }
         self.serve_dispatch_requests().await
     }

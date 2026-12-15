@@ -1039,9 +1039,9 @@ struct TuiRuntime {
     feed_runner: Option<crate::feed::FeedRunner>,
     /// The orchestrator runner (`orchestrators.allium:
     /// BoardRunsItsOrchestrators`), started beside the feed runner.
-    orchestrator_host: Option<orchestrator_host::OrchestratorHost>,
+    orchestrator_runner: Option<orchestrator_runner::OrchestratorRunner>,
     /// Asks the runner for a session and its window now (`OrchestratorKey`).
-    orchestrator_opener: orchestrator_host::OrchestratorOpener,
+    orchestrator_opener: orchestrator_runner::OrchestratorOpener,
     /// Fires the `FeedRunner`'s feed-command cache invalidation. Cloned from
     /// `feed_runner.epic_invalidate_tx()` at construction so both mutation-
     /// carrying MCP events (`Refresh` and `EpicChanged`) can reset the cache
@@ -1102,30 +1102,30 @@ struct TuiRuntime {
     /// connection loop). Aborted when the runtime drops, so a dropped runtime
     /// cannot keep reconnecting behind a later launch on the same address.
     background_tasks: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
-    /// Which of this host's `requested` dispatch request rows the reactor has
-    /// already handed out (`dispatch_host`). Shared with the row pump, so a
+    /// Which of the `requested` dispatch request rows the reactor has
+    /// already handed out (`dispatch_reactor`). Shared with the row pump, so a
     /// redelivered row is served once.
     dispatch_observer: Arc<std::sync::Mutex<crate::dispatch::DispatchRequestObserver>>,
-    /// Which of this host's session request rows the reactor has already handed
-    /// out, and which exit_session rows it has seen open (`session_host`).
+    /// Which of the session request rows the reactor has already handed
+    /// out, and which exit_session rows it has seen open (`session_reactor`).
     /// Shared with the row pump, so a redelivered row is served once.
     session_observer: Arc<std::sync::Mutex<crate::dispatch::SessionRequestObserver>>,
 }
 
 mod budget;
 mod commands;
-mod dispatch_host;
+mod dispatch_reactor;
 mod editor;
 mod epics;
 mod event_loop;
 mod keep_awake;
 mod learnings;
-mod orchestrator_host;
+mod orchestrator_runner;
 mod orchestrator_wake;
 mod orchestrators;
 mod people;
 mod pr;
-mod session_host;
+mod session_reactor;
 mod settings;
 mod split;
 mod store_target;
@@ -1279,7 +1279,7 @@ impl TuiRuntime {
         app.set_home(home_str);
         app.install_key_table(&key_table);
         app.set_store_server(Some(store_server.clone()));
-        // The App's first look at this host's dispatch requests is its
+        // The App's first look at the dispatch requests is its
         // BASELINE: finished rows in it are history and raise nothing. Taken
         // before the restart sweep below, so the rows that sweep fails ("host
         // restarted") are reported like any later failure.
@@ -1366,7 +1366,7 @@ impl TuiRuntime {
         );
         let feed_invalidate_tx = Some(feed_runner.epic_invalidate_tx());
         let feed_sync_guard = feed_runner.sync_guard();
-        let orchestrators = orchestrator_host::OrchestratorHost::new(
+        let orchestrators = orchestrator_runner::OrchestratorRunner::new(
             database.clone(),
             runner.clone(),
             inputs.data_dir.to_path_buf(),
@@ -1383,7 +1383,7 @@ impl TuiRuntime {
             learning_svc: services.learnings,
             feed_runner: Some(feed_runner),
             orchestrator_opener: orchestrators.opener(),
-            orchestrator_host: Some(orchestrators),
+            orchestrator_runner: Some(orchestrators),
             feed_invalidate_tx,
             feed_sync_guard,
             feed_db: database.clone(),

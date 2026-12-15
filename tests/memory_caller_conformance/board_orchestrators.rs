@@ -70,7 +70,7 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
@@ -212,7 +212,7 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));

@@ -37,7 +37,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));

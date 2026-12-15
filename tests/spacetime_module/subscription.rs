@@ -47,7 +47,7 @@ fn a_cold_start_reaches_a_live_subscription_promptly() {
         // allow-test-sleep: see above.
         let before_subscribe = Instant::now();
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("cold-start subscribe: {e}"));
         // allow-test-sleep: see above.
@@ -85,12 +85,12 @@ fn a_released_connection_is_acknowledged_and_stays_down() {
     runtime.block_on(async {
         let connector =
             SpacetimeSdkConnector::new(instance.database(), Arc::new(SharedRows::new()));
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -131,7 +131,7 @@ fn a_connect_in_flight_when_the_board_releases_is_not_installed() {
             assert!(e.to_string().contains("released"), "{e}");
         }
         let error = connector
-            .subscribe(&SubscriptionRequest::new("c0ffee"))
+            .subscribe()
             .await
             .expect_err("a released connector holds no connection");
         assert!(error.to_string().contains("before connecting"), "{error}");
@@ -151,7 +151,7 @@ fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
     runtime.block_on(async {
         let rows = Arc::new(SharedRows::new());
         let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
@@ -160,7 +160,7 @@ fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
             "connected, not applied"
         );
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         assert!(rows.orchestrator_tick(&[], "").is_some());
@@ -194,7 +194,7 @@ fn a_write_waits_for_the_applied_subscription_not_the_installed_transport() {
         // the subscription comes up must not quote it.
         status.set_last_error(Some("connection refused".into()));
         let caller = SdkReducerCaller::new(connector.clone(), status);
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
@@ -209,7 +209,7 @@ fn a_write_waits_for_the_applied_subscription_not_the_installed_transport() {
         assert!(!text.contains("connection refused"), "{text}");
 
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         caller
@@ -253,12 +253,12 @@ fn a_row_written_elsewhere_arrives_through_the_subscription() {
 
     runtime.block_on(async {
         let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -303,7 +303,7 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
 
     runtime.block_on(async {
         let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
@@ -322,7 +322,7 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
         }
 
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -353,7 +353,7 @@ fn every_epic_at_any_depth_arrives_live() {
 
     runtime.block_on(async {
         let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
@@ -369,7 +369,7 @@ fn every_epic_at_any_depth_arrives_live() {
         );
 
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
@@ -442,7 +442,7 @@ fn a_learning_recorded_elsewhere_is_retrievable_and_rag_ranked_from_here() {
 
     runtime.block_on(async {
         let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
-        let accepted = connector
+        connector
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
@@ -457,7 +457,7 @@ fn a_learning_recorded_elsewhere_is_retrievable_and_rag_ranked_from_here() {
             serde_json::json!([task_json(1, "source", "backlog", 1, "host-a")]),
         );
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 

@@ -77,26 +77,6 @@ impl fmt::Display for ConnectError {
 
 impl std::error::Error for ConnectError {}
 
-/// Everything this board is asking the store to send it: this person's own
-/// user board, and the epics they follow. A colleague's user board is not
-/// absent from this struct because it is refused somewhere; it is absent
-/// because there is nowhere to put it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubscriptionRequest {
-    /// The identity whose own user board is wanted. Always this connection's
-    /// own — the type carries one identity, so asking for somebody else's is
-    /// not expressible.
-    pub owner_board: String,
-}
-
-impl SubscriptionRequest {
-    pub fn new(owner_board: impl Into<String>) -> Self {
-        Self {
-            owner_board: owner_board.into(),
-        }
-    }
-}
-
 /// A shared store this board can connect to.
 ///
 /// Implementations own the transport and nothing else: no retry, no backoff and
@@ -121,13 +101,13 @@ pub trait StoreConnector: Send + Sync {
     /// see rather than a `Connecting` state it never leaves.
     async fn connect(&self, server: &str, token: Option<&str>) -> Result<Accepted, ConnectError>;
 
-    /// Ask the store for exactly `request`, replacing any previous ask.
+    /// Subscribe to the board's fixed set of tables and views.
     ///
     /// Called on every connection, including the reconnects where nothing
     /// changed: subscriptions are per-connection and a dropped connection takes
     /// them with it. Re-asserting an unchanged set costs a round trip; assuming
     /// it survived costs a board that silently stops updating.
-    async fn subscribe(&self, request: &SubscriptionRequest) -> Result<(), ConnectError>;
+    async fn subscribe(&self) -> Result<(), ConnectError>;
 
     /// Hand over a drop the transport has observed, if there is one.
     ///

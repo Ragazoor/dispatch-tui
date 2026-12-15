@@ -70,7 +70,7 @@ pub use connection::{
     backoff, BoardConnection, ConnectionEvent, ConnectionStatus, CONNECT_TIMEOUT, MUTATION_TIMEOUT,
     RECONNECT_BACKOFF_BASE, RECONNECT_BACKOFF_MAX,
 };
-pub use connector::{Accepted, ConnectError, StoreConnector, SubscriptionRequest};
+pub use connector::{Accepted, ConnectError, StoreConnector};
 pub use decode::DecodeError;
 pub use decode_support::decode_fallback_count;
 use decode_support::{bump_decode_fallback, drop_undecodable, parse_datetime};

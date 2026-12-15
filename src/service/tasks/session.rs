@@ -10,8 +10,8 @@
 //!   `RequestCloseTask`). Thin reducer calls. The module checks them, sets the
 //!   Conflict sub_status, applies the close (terminal write, epic rollup,
 //!   phoenix respawn) and records the exit token as the row; nothing is rebased or killed here.
-//! - **Serving** — [`TaskService::serve_session_request`], this host's reaction
-//!   to a `requested` row naming it (`HostClaimsSessionRequest` ->
+//! - **Serving** — [`TaskService::serve_session_request`], the board's reaction
+//!   to a `requested` row (`HostClaimsSessionRequest` ->
 //!   `pr-workflow.allium: WrapUpRebase` / `ExitSessionTeardown`, which an
 //!   exit_session and a close row are both served by): claim the row,
 //!   do the host work under the row's deadline, report done or failed. The host
@@ -64,7 +64,7 @@ pub enum SessionOutcome {
     ClaimNotSent(String),
     /// The host work was done and the module accepted the report.
     Done,
-    /// The row ended failed: this host's work failed or stopped at the deadline
+    /// The row ended failed: the board's work failed or stopped at the deadline
     /// (and was reported), or the row failed under it. The string is the reason
     /// the row records.
     Failed(String),
@@ -83,10 +83,10 @@ impl ServedSession {
 }
 
 impl TaskService {
-    /// `RequestWrapUp`: write a wrap_up row for `task_id` naming THIS host. The
+    /// `RequestWrapUp`: write a wrap_up row for `task_id`. The
     /// host-local checks (committed, verified, branch) have already passed in
     /// the caller. `done` and `pr` come back with a row already done, whose id is
-    /// the exit token; a `rebase` row is `requested` for this host's board to
+    /// the exit token; a `rebase` row is `requested` for the board to
     /// serve. Provisions nothing.
     ///
     /// A refusal is an ordinary [`SessionRequestAnswer::Refused`], not an error:
@@ -102,7 +102,7 @@ impl TaskService {
     /// `RequestExitSession`: the token check, the close and the exit_session
     /// row, in one module transaction. The close is whole or
     /// absent: a refusal changes nothing and leaves `token` valid. Tears
-    /// nothing down; this host's board serves the exit_session row.
+    /// nothing down; the board serves the exit_session row.
     pub async fn request_exit_session(
         &self,
         task_id: TaskId,
@@ -148,8 +148,8 @@ impl TaskService {
         Ok(())
     }
 
-    /// `HostRestartFailsInterruptedSessionRequests`: fail the rows this host
-    /// left `running` when its previous board stopped. Run once, on the first
+    /// `HostRestartFailsInterruptedSessionRequests`: fail the rows the previous board
+    /// left `running`. Run once, on the first
     /// connection, before any `requested` row is served (W8).
     pub async fn fail_interrupted_session_requests(&self) -> Result<(), ServiceError> {
         self.db.fail_interrupted_session_requests().await?;
@@ -329,7 +329,7 @@ impl TaskService {
             .await;
         let reason = match report {
             Ok(true) => return ServedSession::plain(SessionOutcome::Done),
-            // Refused: the row failed under this host, or its deadline passed
+            // Refused: the row failed while the board was serving it, or its deadline passed
             // before the report landed — the module's clock decides. The rebase
             // stays in git and no token was issued.
             Ok(false) | Err(_) if self.session_deadline_passed(request) => {
@@ -478,7 +478,7 @@ impl TaskService {
     }
 
     /// Report `reason` and answer with the reason the row ends up recording —
-    /// the module's own when the row had already failed under this host.
+    /// the module's own when the row had already failed while the board was serving it.
     async fn report_session_failure(
         &self,
         request: &SessionRequest,

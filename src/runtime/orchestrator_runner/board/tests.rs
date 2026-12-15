@@ -263,7 +263,7 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
     ]));
-    let host = OrchestratorHost::new(
+    let host = OrchestratorRunner::new(
         db.clone(),
         runner.clone(),
         tmp.path().join("data"),
@@ -328,7 +328,7 @@ async fn an_open_as_its_window_goes_starts_it_again_and_shows_it() {
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
     ]));
-    let host = OrchestratorHost::new(
+    let host = OrchestratorRunner::new(
         db.clone(),
         runner.clone(),
         tmp.path().join("data"),
@@ -395,7 +395,7 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
         MockProcessRunner::ok_with_stdout(listed.as_bytes()),
         MockProcessRunner::ok_with_stdout(listed.as_bytes()),
     ]));
-    let host = OrchestratorHost::new(
+    let host = OrchestratorRunner::new(
         db.clone(),
         runner,
         tmp.path().join("data"),
@@ -530,7 +530,7 @@ async fn work_starts_it_and_two_deaths_raise_the_down_item_once() {
     let runner = Arc::new(MockProcessRunner::new(
         start().into_iter().chain(start()).collect(),
     ));
-    let host = OrchestratorHost::new(
+    let host = OrchestratorRunner::new(
         db.clone(),
         runner.clone(),
         tmp.path().join("data"),

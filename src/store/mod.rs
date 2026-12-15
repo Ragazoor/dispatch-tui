@@ -448,7 +448,7 @@ pub trait DispatchRequestRead: Send + Sync {
     /// An error when the board holds the row but cannot decode it
     /// (observability.allium: `ReadByIdReportsAnUnreadableRequestRow`).
     async fn dispatch_request(&self, id: DispatchRequestId) -> Result<Option<DispatchRequest>>;
-    /// Every row this host's subscription holds, oldest first.
+    /// Every row the subscription holds, oldest first.
     async fn dispatch_requests(&self) -> Vec<DispatchRequest>;
     /// `task`'s most recent request this subscription holds, if any — the
     /// row `task_search`'s `[Dispatch request]` line shows.
@@ -545,7 +545,7 @@ pub enum SessionRequestAnswer {
 pub trait SessionRequestRead: Send + Sync {
     /// An error when the board holds the row but cannot decode it.
     async fn session_request(&self, id: SessionRequestId) -> Result<Option<SessionRequest>>;
-    /// Every row this host's subscription holds, oldest first.
+    /// Every row the subscription holds, oldest first.
     async fn session_requests(&self) -> Vec<SessionRequest>;
     /// Fires whenever the subscribed rows move — a session row among them. What
     /// a caller WAITING on a row's outcome waits on (`session_wrap-up`,
@@ -2071,7 +2071,7 @@ impl Store {
     }
 }
 
-/// The repo filter and epic hide-list this host's board last saved
+/// The repo filter and epic hide-list the board last saved
 /// (`board-layout.allium`, "Hidden Epics and Work Packages"). The one reader of
 /// those rows: the board restores its filter from it at startup, and the pane
 /// handler narrows its agent list by it (`agent-tree.allium:

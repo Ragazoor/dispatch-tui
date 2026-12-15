@@ -101,9 +101,9 @@ This file is intentionally slim — it is loaded into every agent's context. Sea
 
 - **`FieldUpdate`/`TaskPatch`** nullable mutations — also read [docs/conventions.md](docs/conventions.md) before writing an update handler.
 - **Mutation boundary** — task/epic writes go through `TaskServiceApi`/`EpicServiceApi`, never `state.db`.
-- **Dispatch seam** — every launch path writes a request (`TaskService::request_dispatch`); only this host's reactor provisions (`TaskService::serve_dispatch_request`). Never provision anywhere else.
+- **Dispatch seam** — every launch path writes a request (`TaskService::request_dispatch`); only the board's reactor provisions (`TaskService::serve_dispatch_request`). Never provision anywhere else.
 - **PR state seam** — the host posts raw `gh pr view` strings (`TaskService::report_pr_status`, `report_pr_unreadable`); the module derives merged/closed/review sub-status/unreachable. Never parse them or write a PR-driven `status`/`sub_status` on the board.
-- **Session seam** — `session_wrap-up` and `session_exit` write request rows (`TaskService::request_wrap_up`, `request_exit_session`); the module owns the exit token, the Conflict sub_status, the close and the epic chain; only this host's reactor rebases and tears windows down (`TaskService::serve_session_request`). Never do either anywhere else.
+- **Session seam** — `session_wrap-up` and `session_exit` write request rows (`TaskService::request_wrap_up`, `request_exit_session`); the module owns the exit token, the Conflict sub_status, the close and the epic chain; only the board's reactor rebases and tears windows down (`TaskService::serve_session_request`). Never do either anywhere else.
 - **Layout-cache coherence**, **board read source**, **one store, no routing layer**, **DB connection model** — the TUI and storage seams.
 - **Render-panic policy**, **unsafe policy**, **tag system**, **read-side layering**, **module layering**, **`#[cfg(test)]` gating**, **workhorse macros**, **timing constants**.
 - The tree has no `unwrap()`/`expect()` outside `cfg(test)` code, and clippy's `unwrap_used`/`expect_used` under `cargo clippy --all-targets -- -D warnings` (the pre-push hook and CI's Clippy job) keeps it so. The lints are `warn` in `Cargo.toml`, so a new one hard-fails only under that command. Test modules may use them freely.

@@ -1,4 +1,4 @@
-//! The board's host reactor for session request rows (`store-split.allium: SessionRequest`).
+//! The board's reactor for session request rows (`store-split.allium: SessionRequest`).
 //!
 //! Spec: `docs/specs/store-split.allium` — `HostClaimsSessionRequest`,
 //! `HostRestartFailsInterruptedSessionRequests` and W8 — and
@@ -18,7 +18,7 @@ use crate::unpoisoned::Unpoisoned;
 /// What the reactor needs, cloned into the row pump so a pushed row is served
 /// without going through the event loop.
 #[derive(Clone)]
-pub(super) struct SessionHost {
+pub(super) struct SessionReactor {
     #[cfg(test)]
     database: Arc<dyn store::TaskReadStore>,
     task_svc: Arc<dyn crate::service::TaskServiceApi>,
@@ -27,7 +27,7 @@ pub(super) struct SessionHost {
     observer: Arc<std::sync::Mutex<crate::dispatch::SessionRequestObserver>>,
 }
 
-impl SessionHost {
+impl SessionReactor {
     /// Serve every `requested` row that has not been served
     /// yet, each on its own task, and kill the windows of the exit_session rows
     /// seen failing. The handles are for tests; production drops them.
@@ -73,8 +73,8 @@ impl SessionHost {
         }
         handles.append(&mut kills);
         for row in work.serve {
-            let host = self.clone();
-            handles.push(tokio::spawn(async move { host.serve_one(row).await }));
+            let reactor = self.clone();
+            handles.push(tokio::spawn(async move { reactor.serve_one(row).await }));
         }
         handles
     }
@@ -119,8 +119,8 @@ impl SessionHost {
 }
 
 impl TuiRuntime {
-    pub(super) fn session_host(&self) -> SessionHost {
-        SessionHost {
+    pub(super) fn session_reactor(&self) -> SessionReactor {
+        SessionReactor {
             #[cfg(test)]
             database: Arc::clone(&self.database),
             task_svc: Arc::clone(&self.task_svc),
@@ -133,7 +133,7 @@ impl TuiRuntime {
     /// every exit_session row seen failing.
     #[cfg(test)]
     pub(super) async fn serve_session_requests(&self) -> Vec<tokio::task::JoinHandle<()>> {
-        self.session_host().serve().await
+        self.session_reactor().serve().await
     }
 
     /// Startup, on the first connection: note the rows a previous board left
@@ -143,16 +143,16 @@ impl TuiRuntime {
     /// touches tmux), THEN catch up on the rows still `requested` (W8). In that
     /// order, so a board never fails its own fresh claim.
     pub(super) async fn recover_session_requests(&self) -> Vec<tokio::task::JoinHandle<()>> {
-        let host = self.session_host();
+        let reactor = self.session_reactor();
         let before = self.database.session_requests().await;
-        host.observer().note_open(&before);
+        reactor.observer().note_open(&before);
         if let Err(e) = self.task_svc.fail_interrupted_session_requests().await {
-            tracing::warn!("could not fail this host's interrupted session requests: {e}");
+            tracing::warn!("could not fail interrupted session requests: {e}");
         }
         // The kills first and awaited: a rebase served below must not race them
         // for tmux.
         let after = self.database.session_requests().await;
-        let work = host.observer().observe(&after);
-        host.act(work, true).await
+        let work = reactor.observer().observe(&after);
+        reactor.act(work, true).await
     }
 }

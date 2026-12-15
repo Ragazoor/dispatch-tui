@@ -62,7 +62,7 @@ use dispatch_tui::models::{
 use dispatch_tui::spacetime::bindings;
 use dispatch_tui::sync::{
     MemoryReducerCaller, ReducerCaller, ReducerOutcome, SdkReducerCaller, SettledIdentity,
-    SharedRows, SpacetimeSdkConnector, StoreConnector, SubscriptionRequest,
+    SharedRows, SpacetimeSdkConnector, StoreConnector,
 };
 
 /// A wire-format timestamp (`encode::stamp`'s spelling) as an instant.

@@ -205,7 +205,7 @@ impl TuiRuntime {
         self.exec_save_repo_path(app, repo_path).await;
         // A request like every other launch path (tasks.allium:
         // CreateQuickTask): origin `quick`, and the `quick` mode the module
-        // never derives on its own, so this host's provisioning launches the
+        // never derives on its own, so the board's provisioning launches the
         // quick-dispatch agent. Nothing is provisioned here.
         let requested = self
             .request_for_dispatch(
@@ -650,7 +650,7 @@ impl TuiRuntime {
     /// `dispatch.allium: DispatchTask` / `DispatchResearchTask` (and, through
     /// the same command, retry-fresh): write a `user` request naming this host
     /// with the operator's mode — or none, for retry-fresh, so the module
-    /// derives it (`store-split.allium` D3) — and provision NOTHING here — this host's
+    /// derives it (`store-split.allium` D3) — and provision NOTHING here — the board's
     /// reactor claims and provisions the row (`serve_dispatch_requests`).
     ///
     /// The request is the guard, not the caller's snapshot:
@@ -999,8 +999,8 @@ impl TuiRuntime {
         let reads = Arc::clone(&self.board_reads);
         let tx = self.msg_tx.clone();
         let watermark = Arc::clone(&self.last_change_count);
-        let dispatch_host = self.dispatch_host();
-        let session_host = self.session_host();
+        let dispatch_reactor = self.dispatch_reactor();
+        let session_reactor = self.session_reactor();
         tokio::spawn(async move {
             let mut changed = rows.changed();
             // Every wake-up reads the WHOLE board rather than applying a delta.
@@ -1019,12 +1019,12 @@ impl TuiRuntime {
                 // provision (store-split.allium: HostClaimsDispatch). After the
                 // reload, so the App has seen the row open before it is
                 // claimed, and from the reload's own read of the rows.
-                drop(dispatch_host.serve_rows(&requests).await);
+                drop(dispatch_reactor.serve_rows(&requests).await);
                 // The same for a session request this host must rebase or tear
                 // down for (store-split.allium: HostClaimsSessionRequest), and
                 // for an exit_session row seen failing.
                 let sessions = reads.session_requests().await;
-                drop(session_host.serve_rows(&sessions).await);
+                drop(session_reactor.serve_rows(&sessions).await);
             }
         })
     }
@@ -1095,7 +1095,7 @@ impl TuiRuntime {
                 db.list_repo_paths().await,
                 db.list_all_base_branches().await,
                 db.list_repo_wrap_up_defaults().await,
-                // This host's dispatch requests, from the same read as the
+                // All dispatch requests, from the same read as the
                 // cards, so DispatchingFeedback follows the row (dispatch.allium).
                 db.dispatch_requests().await,
                 db.orchestration_board().await,

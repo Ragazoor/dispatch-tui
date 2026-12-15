@@ -363,7 +363,7 @@ impl App {
         }
     }
 
-    /// This host's reactor provisioned a dispatch request and the module
+    /// The board's reactor provisioned a dispatch request and the module
     /// recorded it (`store-split.allium: HostReportsDispatched`). The worktree
     /// and window are already written — by the module, not here — so this
     /// only brings the board's copy up to date ahead of the next reload, drains

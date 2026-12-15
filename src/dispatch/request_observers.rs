@@ -1,4 +1,4 @@
-//! The host's side of dispatch request rows (`store-split.allium: DispatchRequest`).
+//! Observers and deadlines for dispatch and session requests (`store-split.allium: DispatchRequest`).
 //!
 //! Spec: `docs/specs/store-split.allium` (`HostClaimsDispatch`, D4, D5) and
 //! `docs/specs/dispatch.allium` (`ProvisionDispatch`,

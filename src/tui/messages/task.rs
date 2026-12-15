@@ -94,7 +94,7 @@ pub enum TaskMessage {
     /// nothing, and no client releases a claim.
     DispatchAbandoned(TaskId),
     MarkDispatching(TaskId),
-    /// This host's dispatch request rows, every state, as the latest board
+    /// All dispatch request rows, every state, as the latest board
     /// reload read them (`store-split.allium: DispatchRequest`). They drive DispatchingFeedback's
     /// open membership and `FailedRequestReported`. The FIRST one an App receives is its
     /// baseline: rows already failed in it are history and raise nothing.

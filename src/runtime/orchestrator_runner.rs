@@ -206,7 +206,7 @@ pub(super) fn plan_orchestrators(
 
 /// The runner, cloned into its own background task.
 #[derive(Clone)]
-pub(super) struct OrchestratorHost {
+pub(super) struct OrchestratorRunner {
     database: Arc<dyn store::TaskReadStore>,
     runner: Arc<dyn ProcessRunner>,
     data_dir: PathBuf,
@@ -295,7 +295,7 @@ impl OrchestratorOpener {
     }
 }
 
-impl OrchestratorHost {
+impl OrchestratorRunner {
     pub(super) fn new(
         database: Arc<dyn store::TaskReadStore>,
         runner: Arc<dyn ProcessRunner>,
@@ -941,7 +941,7 @@ impl OrchestratorHost {
     }
 
     fn failed(&self, text: String) {
-        tracing::error!("the orchestrator host failed: {text}");
+        tracing::error!("the orchestrator runner failed: {text}");
         self.tell_error(text);
     }
 
@@ -1629,7 +1629,7 @@ mod tests {
 
         // Tick 1, on a host of its own: the plan's listing; the row is
         // created, and its name is the window the session will open under.
-        let first = OrchestratorHost::new(
+        let first = OrchestratorRunner::new(
             db.clone(),
             Arc::new(MockProcessRunner::new(vec![listing("")])),
             tmp.path().join("data"),
@@ -1668,7 +1668,7 @@ mod tests {
             .with_windows(&[window.as_str()]),
         );
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -1798,7 +1798,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -1923,7 +1923,7 @@ mod tests {
         );
         let tmp = tempfile::tempdir().unwrap();
         let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -1989,7 +1989,7 @@ mod tests {
             .with_windows(&[window.as_str()]),
         );
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2064,7 +2064,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2125,7 +2125,7 @@ mod tests {
         db.plant_undecodable_task_in_epic(99, epic.id.0);
         let runner = Arc::new(MockProcessRunner::new(vec![]));
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2172,7 +2172,7 @@ mod tests {
         db.plant_undecodable_task_in_epic(99, epic.id.0);
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             Arc::new(MockProcessRunner::new(vec![])),
             tmp.path().join("data"),
@@ -2218,7 +2218,7 @@ mod tests {
             .with_windows(&[window.as_str()]),
         );
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2266,7 +2266,7 @@ mod tests {
                 .with_windows(&[window.as_str()]),
         );
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2300,7 +2300,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
         let runner = Arc::new(MockProcessRunner::new(vec![]));
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2328,7 +2328,7 @@ mod tests {
         let epic = db.create_epic("E", "", None).await.unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             Arc::new(MockProcessRunner::new(vec![])),
             tmp.path().join("data"),
@@ -2404,7 +2404,7 @@ mod tests {
         );
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2486,7 +2486,7 @@ mod tests {
             .with_windows(&[window.as_str()]),
         );
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2563,7 +2563,7 @@ mod tests {
         );
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2618,7 +2618,7 @@ mod tests {
         );
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2661,7 +2661,7 @@ mod tests {
             window.as_str()
         ))]));
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2706,7 +2706,7 @@ mod tests {
         ]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner,
             tmp.path().join("data"),
@@ -2784,7 +2784,7 @@ mod tests {
             MockProcessRunner::ok(),
         ]));
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2832,7 +2832,7 @@ mod tests {
         let runner = Arc::new(MockProcessRunner::new(vec![listing("")]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner,
             tmp.path().join("data"),
@@ -2880,7 +2880,7 @@ mod tests {
         let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner,
             tmp.path().join("data"),
@@ -2928,7 +2928,7 @@ mod tests {
         let runner = Arc::new(MockProcessRunner::new(vec![]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2994,7 +2994,7 @@ mod tests {
         }
         let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner,
             tmp.path().join("data"),
@@ -3028,7 +3028,7 @@ mod tests {
         Arc<crate::store::Store>,
         EpicId,
         Orchestrator,
-        OrchestratorHost,
+        OrchestratorRunner,
         tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>,
     ) {
         let db = crate::runtime::tests::test_db().await;
@@ -3058,7 +3058,7 @@ mod tests {
         db.start_orchestrator_session(row.id, false).await.unwrap();
         let row = db.list_orchestrators().await.remove(0);
         let (board, heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             Arc::new(MockProcessRunner::new(vec![])),
             tmp.join("data"),
@@ -3278,7 +3278,7 @@ mod tests {
     ) -> (
         EpicId,
         Orchestrator,
-        OrchestratorHost,
+        OrchestratorRunner,
         store::OrchestratorTickInputs,
     ) {
         let (db, epic, row, host, _heard) = reviewed_epic_host(tmp).await;
@@ -3402,7 +3402,7 @@ mod tests {
         let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -3438,7 +3438,7 @@ mod tests {
         let runner = Arc::new(MockProcessRunner::new(vec![]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner,
             tmp.path().join("data"),

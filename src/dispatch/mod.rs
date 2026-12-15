@@ -90,7 +90,7 @@ pub(crate) mod mock_sequence;
 mod orchestrator;
 mod orchestrator_rules;
 mod prompts;
-mod request_host;
+mod request_observers;
 mod split_panes;
 mod trust;
 mod worktree;
@@ -128,7 +128,7 @@ pub use orchestrator_rules::{
 #[cfg(test)]
 pub(crate) use prompts::RESEARCH_AGENT_INTRO;
 pub use prompts::{effective_review_command, EpicContext};
-pub use request_host::{
+pub use request_observers::{
     is_setup_refusal, DeadlineRunner, DispatchRequestObserver, SessionRequestObserver, SessionWork,
     SetupRefusal, DEADLINE_PASSED, EXIT_SESSION_TEARDOWN_TIMEOUT, MOVED_BACK_TO_BACKLOG,
     MOVED_TO_DONE, WRAP_UP_REBASE_TIMEOUT,

@@ -5,7 +5,7 @@
 //! The board compares an orchestrated epic's subtree with what it saw at its
 //! last tick and turns what changed, and the timers that came due, into one
 //! line sent to the orchestrator's inbox. Everything here is pure; the
-//! runner in `orchestrator_host` reads the store and sends the line.
+//! runner in `orchestrator_runner` reads the store and sends the line.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -624,7 +624,7 @@ mod off_board_dispatch {
 
     // A launch the board did not ask for (the task_dispatch tool, or an
     // orchestrator's start). Every request is
-    // provisioned by this host's reactor, so an off-board request reaches the
+    // provisioned by the board's reactor, so an off-board request reaches the
     // board as the same `Dispatched` message a key press does.
     #[tokio::test]
     async fn an_off_board_request_reaches_the_board_as_dispatched() {

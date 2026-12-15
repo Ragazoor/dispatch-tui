@@ -11,11 +11,11 @@ use tokio::sync::oneshot;
 use crate::spacetime::bindings::{DbConnection, RulesVersionTableAccess as _, SubscriptionHandle};
 use crate::sync::rules_gate;
 use crate::sync::SharedRows;
-use crate::sync::{Accepted, ConnectError, StoreConnector, SubscriptionRequest, CONNECT_TIMEOUT};
+use crate::sync::{Accepted, ConnectError, StoreConnector, CONNECT_TIMEOUT};
 
 use super::answer::answer_once;
-use super::subscription_queries;
 use super::SpacetimeSdkConnector;
+use super::SUBSCRIPTION_QUERIES;
 
 impl SpacetimeSdkConnector {
     /// Build the SDK connection and hand back the channel its identity will
@@ -192,13 +192,10 @@ impl StoreConnector for SpacetimeSdkConnector {
         self.dropped.lock_unpoisoned().take()
     }
 
-    async fn subscribe(&self, request: &SubscriptionRequest) -> Result<(), ConnectError> {
+    async fn subscribe(&self) -> Result<(), ConnectError> {
         let connection = self
             .current()
             .ok_or_else(|| ConnectError::new("cannot subscribe before connecting"))?;
-        let queries = subscription_queries(request)
-            .map_err(|e| ConnectError::new(format!("refusing to subscribe: {e}")))?;
-
         let (answer, applied) = answer_once::<Result<(), String>>();
         let on_error = answer.clone();
         let rows = Arc::clone(&self.rows);
@@ -220,7 +217,7 @@ impl StoreConnector for SpacetimeSdkConnector {
                 watch.errored(&reason);
                 on_error(Err(reason))
             })
-            .subscribe(queries);
+            .subscribe(SUBSCRIPTION_QUERIES);
         self.replace_subscription(handle);
 
         match tokio::time::timeout(CONNECT_TIMEOUT, applied).await {

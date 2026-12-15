@@ -4,7 +4,7 @@
 use super::*;
 use crate::models::test_tmux_window;
 
-/// Serve the dispatch requests an arm wrote, the way this host's reactor would
+/// Serve the dispatch requests an arm wrote, the way the board's reactor would
 /// once the row pump delivers them (`store-split.allium: HostClaimsDispatch`),
 /// and wait for each to land. No launch arm provisions
 /// inline.
@@ -1401,7 +1401,7 @@ async fn exec_quick_dispatch_creates_task_and_dispatches() {
     // Repo path was saved
     assert!(app.repo_paths().contains(&repo.to_string()));
 
-    // The request is served by this host's reactor, and the Dispatched message
+    // The request is served by the board's reactor, and the Dispatched message
     // arrives asynchronously.
     prepare_test_worktree(&rt).await;
     serve(&rt).await;

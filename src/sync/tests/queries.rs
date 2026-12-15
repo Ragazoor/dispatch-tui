@@ -3,81 +3,13 @@
 //! `docs/specs/sync.allium`: `TheBoardAsksOnlyForTheListedViews`. The
 //! invariant is about the ASK, because that is the half this system controls.
 
-use crate::sync::sdk_connector::subscription_queries;
-use crate::sync::SubscriptionRequest;
+use crate::sync::sdk_connector::SUBSCRIPTION_QUERIES;
 
-/// A well-formed identity: the store issues hex and nothing else is one.
-const ID: &str = "c200e1f4bcae4a1b9f0e7d2a3c5b8e60";
-const OTHER: &str = "ffee0011223344556677889900aabbcc";
-
-fn queries() -> Vec<String> {
-    subscription_queries(&SubscriptionRequest::new(ID)).unwrap()
-}
-
-/// The private tables a view serves. A board that asked for one
-/// directly would be refused by the store. They are private as schema left
-/// from the multi-user store: one person uses it now, but the board still
-/// reads them through the views.
-const PRIVATE_TABLES: [&str; 26] = [
-    "tasks",
-    "epics",
-    "work_packages",
-    "work_package_links",
-    "agents",
-    "dispatch_requests",
-    "session_requests",
-    "unseen_tasks",
-    "poll_owners",
-    "learnings",
-    "learning_retrievals",
-    "learning_verdicts",
-    "settings",
-    "usage_events",
-    "task_subagents",
-    "task_watchers",
-    "todos",
-    "task_shells",
-    "retired_feed_items",
-    "filter_presets",
-    "epic_orchestrations",
-    "ready_marks",
-    "orchestrators",
-    "orchestrator_log",
-    "epic_notes",
-    "waiting_items",
-];
-
-fn asks_for(queries: &[String], source: &str) -> bool {
-    queries
-        .iter()
-        .any(|q| q.split_whitespace().nth(3) == Some(source))
-}
-
-/// **No private table is asked for by name.** `sync.allium:
-/// SubscribeOnceIdentityIsSettled`: the board reads through the views, and a
-/// subscription to a private table is refused by the store, which would fail
-/// the whole ask.
+/// SubscribeOnceIdentityIsSettled lists every source. The store scopes
+/// unseen marks and bookmarks to the connection. No SQL needs a predicate.
 #[test]
-fn no_private_table_is_asked_for_directly() {
-    let queries = queries();
-    for table in PRIVATE_TABLES {
-        assert!(
-            !asks_for(&queries, table),
-            "`{table}` is private; the board reads it through a view: {queries:?}"
-        );
-    }
-    for table in ["dispatch_request_timeouts", "session_request_timeouts"] {
-        assert!(!asks_for(&queries, table), "{table} is the module's own");
-    }
-}
-
-/// **The ask covers every source the board draws from.** The board has no
-/// second copy to fall back on: a source nothing subscribes to renders empty,
-/// in a way that looks exactly like having no rows.
-#[test]
-fn every_source_the_board_reads_is_asked_for() {
-    let queries = queries();
-    for source in [
+fn the_board_subscribes_once_to_each_listed_source_without_filters() {
+    let mut expected = [
         "user_profiles",
         "repo_paths",
         "repo_base_branches",
@@ -99,150 +31,14 @@ fn every_source_the_board_reads_is_asked_for() {
         "visible_dispatch_requests",
         "visible_session_requests",
         "visible_agents",
-    ] {
-        assert!(
-            asks_for(&queries, source),
-            "nothing asks for `{source}`, so the board would draw it empty: {queries:?}"
-        );
-    }
-}
-
-/// **No ask names an epic.** The views serve every epic, so no ask names one
-/// by id or by parent.
-#[test]
-fn no_ask_names_an_epic_by_id() {
-    for query in queries() {
-        assert!(
-            !query.contains("epic_id =")
-                && !query.contains("parent_epic_id")
-                && !query.contains("id = "),
-            "every epic is served; an ask by epic would narrow it: {query}"
-        );
-    }
-}
-
-/// No ask names a person: the store narrows the unseen marks and bookmarks
-/// to the connection's own identity itself.
-#[test]
-fn nothing_asked_for_can_reach_another_persons_user_board() {
-    let queries = queries();
-
-    for query in &queries {
-        assert!(
-            !query.contains(OTHER),
-            "a query named an identity that is not this board's: {query}"
-        );
-        assert!(
-            !query.contains("owner =") && !query.contains("created_by ="),
-            "a view ask needs no identity filter: {query}"
-        );
-    }
-    let by_person: Vec<&String> = queries.iter().filter(|q| q.contains(ID)).collect();
-    assert!(by_person.is_empty(), "{by_person:?}");
-}
-
-/// The identity is validated against a closed alphabet rather than escaped.
-///
-/// A quoting rule is a thing to get subtly wrong; hex is not. The value reaches
-/// this code from the store, so this is not the last line of defence — but it
-/// is the one that would matter if a stored identity were ever tampered with on
-/// disk, which is an ordinary text file in the settings table.
-#[test]
-fn an_identity_outside_the_hex_alphabet_is_refused() {
-    for bad in [
-        "",
-        "not-hex",
-        "c200'; DROP TABLE tasks; --",
-        "c200e1f4 OR 1=1",
-        "c200e1f4'",
-    ] {
-        let result = subscription_queries(&SubscriptionRequest::new(bad));
-        assert!(
-            result.is_err(),
-            "{bad:?} should not have produced a subscription"
-        );
-    }
-}
-
-/// The hosts table is not asked for: nothing on the board reads it
-/// (`core.allium: Host`).
-#[test]
-fn the_hosts_table_is_not_asked_for() {
-    assert!(!asks_for(&queries(), "hosts"), "{:?}", queries());
-}
-
-/// An empty ask would subscribe to nothing at all, which is indistinguishable
-/// from a store with no rows.
-#[test]
-fn the_ask_is_never_empty() {
-    assert!(!queries().is_empty());
-}
-
-/// Every setting is asked for: a setting is found by its key, whatever host
-/// its row names (settings.allium: SettingsAreStoredByKey).
-#[test]
-fn every_setting_is_asked_for() {
-    let queries = queries();
-
-    let asked: Vec<&String> = queries
-        .iter()
-        .filter(|q| q.contains("FROM own_settings"))
-        .collect();
-    assert_eq!(asked, vec!["SELECT * FROM own_settings"]);
-}
-
-/// The repo lists are asked for unfiltered, and that is the decision rather
-/// than an oversight: a repo path and its base-branch history describe the
-/// WORK, not the person, and carry no private content.
-#[test]
-fn the_repo_lists_are_shared_by_design() {
-    let queries = queries();
-
-    for table in ["repo_paths", "repo_base_branches"] {
-        let asked: Vec<&String> = queries
-            .iter()
-            .filter(|q| q.contains(&format!("FROM {table}")))
-            .collect();
-        assert_eq!(asked.len(), 1);
-        assert!(
-            !asked[0].contains("WHERE"),
-            "{table} is deliberately unfiltered: {}",
-            asked[0]
-        );
-    }
-}
-
-/// `sync.allium: SubscribeToDispatchRequests`, `SubscribeToSessionRequests`
-/// and `SubscribeToFeedRequests`. One board serves the store, so each ask
-/// takes every row whatever host it names, in every state: a row leaving a
-/// state-filtered query would arrive as a delete and its outcome would be lost.
-#[test]
-fn requests_are_asked_for_whatever_their_host_in_every_state() {
-    let queries = queries();
-
-    for view in [
-        "visible_dispatch_requests",
-        "visible_session_requests",
+        "visible_board_orchestrators",
+        "visible_board_log",
+        "visible_task_changes",
         "visible_feed_requests",
-    ] {
-        let asked: Vec<&String> = queries
-            .iter()
-            .filter(|q| q.contains(&format!("FROM {view}")))
-            .collect();
-        assert_eq!(asked.len(), 1, "expected one ask for {view}: {queries:?}");
-        assert!(
-            !asked[0].contains("WHERE"),
-            "{view} is asked for whatever host or state a row names: {}",
-            asked[0]
-        );
-    }
-}
-
-/// The name ledger is not asked for: only the module's picker reads it, and it
-/// stays public for that reason alone.
-#[test]
-fn the_agent_name_ledger_is_not_asked_for() {
-    assert!(!queries()
-        .iter()
-        .any(|q| q.contains("handed_out_agent_names")));
+    ]
+    .map(|source| format!("SELECT * FROM {source}"));
+    expected.sort_unstable();
+    let mut actual = SUBSCRIPTION_QUERIES.to_vec();
+    actual.sort_unstable();
+    assert_eq!(actual, expected);
 }

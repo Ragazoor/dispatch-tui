@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use super::{
     settle_identity, BoardConnection, ConnectionEvent, ConnectionStatus, IdentityVerdict,
-    StoreConnector, SubscriptionRequest,
+    StoreConnector,
 };
 
 // ---------------------------------------------------------------------------
@@ -310,7 +310,7 @@ impl SyncSession {
                         .map_err(|error| error.to_string())?;
                 }
                 self.connector
-                    .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+                    .subscribe()
                     .await
                     .map_err(|error| error.reason().to_string())?;
                 Ok(())

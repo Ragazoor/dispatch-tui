@@ -184,10 +184,10 @@ pub(in crate::tui) struct InteractionState {
 }
 
 // ---------------------------------------------------------------------------
-// DispatchRequestView — this host's dispatch request rows, as the App follows them
+// DispatchRequestView — the dispatch request rows, as the App follows them
 // ---------------------------------------------------------------------------
 
-/// What the App keeps of this host's dispatch request rows (`store-split.allium: DispatchRequest`),
+/// What the App keeps of the dispatch request rows (`store-split.allium: DispatchRequest`),
 /// rebuilt from every `TaskMessage::DispatchRequestsRefreshed`.
 #[derive(Debug, Default)]
 pub(in crate::tui) struct DispatchRequestView {
@@ -262,7 +262,7 @@ pub struct App {
     /// Space would (`split-pane.allium: GoToTaskSpaceResumed`). The actor is
     /// who asked, which the resumed task's write names.
     pub(in crate::tui) resuming: HashMap<TaskId, (bool, crate::models::ChangeActor)>,
-    /// DispatchingFeedback's OPEN part: this host's dispatch request rows as
+    /// DispatchingFeedback's OPEN part: the dispatch request rows as
     /// the last board reload delivered them. See [`DispatchRequestView`].
     pub(in crate::tui) dispatch_requests: DispatchRequestView,
     /// When this board last asked to dispatch each due scheduled task
@@ -452,7 +452,7 @@ impl App {
     }
 
     /// Whether `id` is a DispatchingFeedback member: this board has asked and
-    /// the request has not reached it yet (pending), or this host's
+    /// the request has not reached it yet (pending), or the board's
     /// subscription holds an open request for it — including MCP's and
     /// orchestrators' requests, and requests that survived a board restart. Not the whole "may be in flight" picture — see
     /// [`Self::dispatch_may_be_in_flight`].
@@ -464,10 +464,8 @@ impl App {
     /// still running, rather than because one died
     /// (`dispatch.allium: UnprovisionedIndicator`).
     ///
-    /// Membership first ([`Self::is_dispatching`]). A board sees only the
-    /// request rows naming its own host, so a teammate's request for a task
-    /// in a shared epic is invisible here; for that, fall back to the row
-    /// itself: every claim seeds `last_pre_tool_use_at`, and a stamp younger
+    /// Check [`Self::is_dispatching`] first. If no open request is visible,
+    /// use the stamp each claim seeds in `last_pre_tool_use_at`. A stamp younger
     /// than the request timeout (`DISPATCH_REQUEST_TIMEOUT`, the module's
     /// `config.dispatch_request_timeout`) may still belong to an open request.
     /// Past it, the module has failed that request and released the claim.

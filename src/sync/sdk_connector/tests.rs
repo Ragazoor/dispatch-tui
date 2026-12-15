@@ -261,7 +261,7 @@ mod unconnected {
     use super::*;
     use crate::models::TaskId;
     use crate::sync::writes::{ReducerCaller, SettledIdentity};
-    use crate::sync::{SharedRows, StoreConnector, SubscriptionRequest};
+    use crate::sync::{SharedRows, StoreConnector};
     use std::sync::Arc;
 
     use super::super::{SdkReducerCaller, SpacetimeSdkConnector};
@@ -275,10 +275,7 @@ mod unconnected {
 
     #[tokio::test]
     async fn subscribing_before_connecting_is_refused_by_name() {
-        let error = connector()
-            .subscribe(&SubscriptionRequest::new("ab12"))
-            .await
-            .unwrap_err();
+        let error = connector().subscribe().await.unwrap_err();
         assert!(error.to_string().contains("before connecting"), "{error}");
     }
 

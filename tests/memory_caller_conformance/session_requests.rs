@@ -40,7 +40,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         // sync.allium: SubscribeToSessionRequests and
         // SubscribeToDispatchRequests.
         connector
-            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
+            .subscribe()
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
