@@ -19,7 +19,7 @@ pub(super) struct MemAgentStore<'a> {
 }
 
 impl module::AgentStore for MemAgentStore<'_> {
-    fn agents_of_task(&self, task_id: i64) -> Vec<module::Agent> {
+    fn agents_of_task(&self, task_id: u128) -> Vec<module::Agent> {
         self.tables
             .agents
             .values()
@@ -45,10 +45,10 @@ impl module::AgentStore for MemAgentStore<'_> {
             self.caller.rows.remove_agent(AgentId(id));
         }
     }
-    fn delete_subagent_entries_of(&mut self, task_id: i64) {
+    fn delete_subagent_entries_of(&mut self, task_id: u128) {
         self.tables.task_subagents.retain(|e| e.task_id != task_id);
     }
-    fn adopt_subagent_entries(&mut self, task_id: i64, agent_id: i64) {
+    fn adopt_subagent_entries(&mut self, task_id: u128, agent_id: i64) {
         for entry in self
             .tables
             .task_subagents
@@ -58,7 +58,7 @@ impl module::AgentStore for MemAgentStore<'_> {
             entry.agent_row = agent_id;
         }
     }
-    fn blank_task_session_facts(&mut self, task_id: i64) {
+    fn blank_task_session_facts(&mut self, task_id: u128) {
         if let Some(task) = self.tables.tasks.get(&task_id).cloned() {
             let task = module::without_session_facts(task);
             self.tables.tasks.insert(task_id, task.clone());
@@ -93,11 +93,16 @@ impl MemoryReducerCaller {
     /// Start a current agent for `task_id` as the dispatch claim does, without
     /// the claim (`Store::give_agent`, the tests' way to give a task a
     /// session). Does nothing for a task that does not exist.
-    pub fn start_agent_for(&self, task_id: i64) {
+    pub fn start_agent_for(&self, task_id: u128) {
         let mut tables = self.lock();
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return;
         };
-        module::start_agent_on_fresh_launch(&mut self.agent_store(&mut tables), &task, "dispatch");
+        module::start_agent_on_fresh_launch(
+            &mut self.agent_store(&mut tables),
+            &task,
+            "dispatch",
+            uuid::Uuid::now_v7().as_u128(),
+        );
     }
 }

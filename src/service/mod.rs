@@ -104,11 +104,10 @@ pub async fn task_missing<D: crate::store::TaskRead + ?Sized>(
         return ServiceError::RowsIncomplete;
     }
     match db.get_undecodable_task_reason(id).await {
-        Some(reason) => ServiceError::Undecodable(crate::models::cannot_decode(
-            format!("task {}", id.0),
-            reason,
-        )),
-        None => ServiceError::NotFound(format!("Task {} not found", id.0)),
+        Some(reason) => {
+            ServiceError::Undecodable(crate::models::cannot_decode(format!("task {}", id), reason))
+        }
+        None => ServiceError::NotFound(format!("Task {} not found", id)),
     }
 }
 
@@ -131,7 +130,7 @@ pub async fn epic_missing<D: crate::store::TaskRead + ?Sized>(
         Some(reason) => {
             ServiceError::Undecodable(crate::models::cannot_decode(format!("epic {key}"), reason))
         }
-        None => ServiceError::NotFound(format!("Epic {} not found", id.0)),
+        None => ServiceError::NotFound(format!("Epic {} not found", id)),
     }
 }
 

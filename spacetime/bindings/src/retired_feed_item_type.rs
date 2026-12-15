@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct RetiredFeedItem {
     pub id: i64,
-    pub feed_epic_id: i64,
+    pub feed_epic_id: u128,
     pub external_id: String,
     pub retired_at: String,
 }
@@ -22,7 +22,7 @@ impl __sdk::InModule for RetiredFeedItem {
 /// Provides typed access to columns for query building.
 pub struct RetiredFeedItemCols {
     pub id: __sdk::__query_builder::Col<RetiredFeedItem, i64>,
-    pub feed_epic_id: __sdk::__query_builder::Col<RetiredFeedItem, i64>,
+    pub feed_epic_id: __sdk::__query_builder::Col<RetiredFeedItem, u128>,
     pub external_id: __sdk::__query_builder::Col<RetiredFeedItem, String>,
     pub retired_at: __sdk::__query_builder::Col<RetiredFeedItem, String>,
 }
@@ -43,7 +43,7 @@ impl __sdk::__query_builder::HasCols for RetiredFeedItem {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct RetiredFeedItemIxCols {
-    pub feed_epic_id: __sdk::__query_builder::IxCol<RetiredFeedItem, i64>,
+    pub feed_epic_id: __sdk::__query_builder::IxCol<RetiredFeedItem, u128>,
     pub id: __sdk::__query_builder::IxCol<RetiredFeedItem, i64>,
 }
 

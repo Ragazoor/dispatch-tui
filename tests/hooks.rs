@@ -53,7 +53,7 @@ async fn run_pr_gate(port: u16, id: &str) -> (Option<i32>, String) {
 /// takes.
 async fn seed(board: &Board, title: &str) -> (dispatch_tui::models::TaskId, String) {
     let id = seed_running_task(&board.db, title, SubStatus::Active).await;
-    (id, id.0.to_string())
+    (id, id.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -65,7 +65,7 @@ async fn hook_pre_tool_use_stamps_activity_through_the_board() {
     let board = spawn_board().await;
     let id = seed_running_task(&board.db, "PreToolUse", SubStatus::Active).await;
 
-    let (ok, stderr) = run_hook(board.port, &["hook", &id.0.to_string(), "pre_tool_use"]).await;
+    let (ok, stderr) = run_hook(board.port, &["hook", &id.to_string(), "pre_tool_use"]).await;
     assert!(ok, "stderr: {stderr}");
 
     let task = board.task(id).await;
@@ -80,7 +80,7 @@ async fn hook_notification_sets_needs_input_through_the_board() {
     let board = spawn_board().await;
     let id = seed_running_task(&board.db, "Notification", SubStatus::Active).await;
 
-    let (ok, stderr) = run_hook(board.port, &["hook", &id.0.to_string(), "notification"]).await;
+    let (ok, stderr) = run_hook(board.port, &["hook", &id.to_string(), "notification"]).await;
     assert!(ok, "stderr: {stderr}");
 
     let task = board.task(id).await;
@@ -99,7 +99,7 @@ async fn hook_notification_kind_reaches_the_board() {
         board.port,
         &[
             "hook",
-            &id.0.to_string(),
+            &id.to_string(),
             "notification",
             "--kind",
             "auth_success",
@@ -121,7 +121,7 @@ async fn hook_stop_defers_or_flips_through_the_board() {
     let board = spawn_board().await;
     let id = seed_running_task(&board.db, "Stop", SubStatus::Active).await;
 
-    let (ok, stderr) = run_hook(board.port, &["hook", &id.0.to_string(), "stop"]).await;
+    let (ok, stderr) = run_hook(board.port, &["hook", &id.to_string(), "stop"]).await;
     assert!(ok, "stderr: {stderr}");
 
     let task = board.task(id).await;
@@ -146,11 +146,7 @@ async fn hook_user_prompt_submit_returns_to_running_through_the_board() {
     .unwrap();
     drop(conn);
 
-    let (ok, stderr) = run_hook(
-        board.port,
-        &["hook", &id.0.to_string(), "user_prompt_submit"],
-    )
-    .await;
+    let (ok, stderr) = run_hook(board.port, &["hook", &id.to_string(), "user_prompt_submit"]).await;
     assert!(ok, "stderr: {stderr}");
 
     let task = board.task(id).await;
@@ -161,7 +157,7 @@ async fn hook_user_prompt_submit_returns_to_running_through_the_board() {
 async fn hook_subagent_start_then_stop_round_trips_through_the_board() {
     let board = spawn_board().await;
     let id = seed_running_task(&board.db, "Subagent", SubStatus::Active).await;
-    let task_id = id.0.to_string();
+    let task_id = id.to_string();
 
     let (ok, stderr) = run_hook(
         board.port,
@@ -200,7 +196,7 @@ async fn hook_subagent_start_then_stop_round_trips_through_the_board() {
 async fn hook_subagent_clear_voids_a_pending_stop_through_the_board() {
     let board = spawn_board().await;
     let id = seed_running_task(&board.db, "Subagent clear", SubStatus::Active).await;
-    let task_id = id.0.to_string();
+    let task_id = id.to_string();
 
     for args in [
         vec![
@@ -239,9 +235,9 @@ async fn hook_peer_message_stamps_sender_and_target_through_the_board() {
         board.port,
         &[
             "hook-peer-message",
-            &sender.0.to_string(),
+            &sender.to_string(),
             "--target",
-            &format!("task-{}", target.0),
+            &format!("task-{}", target),
             "--body",
             "ping",
         ],
@@ -270,7 +266,7 @@ async fn hook_peer_message_trajectory_is_written_by_the_board() {
         board.port,
         &[
             "hook-peer-message",
-            &sender.0.to_string(),
+            &sender.to_string(),
             "--target",
             "task-999999",
             "--body",
@@ -288,7 +284,7 @@ async fn hook_peer_message_trajectory_is_written_by_the_board() {
         .dir
         .path()
         .join(dispatch_tui::mcp::trajectory::TRAJECTORIES_SUBDIR)
-        .join(format!("{}.jsonl", sender.0));
+        .join(format!("{}.jsonl", sender));
     let body = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("expected {} to exist: {e}", path.display()));
     assert!(body.contains("SendMessage"), "got: {body}");
@@ -356,7 +352,11 @@ async fn hook_unknown_task_is_a_silent_skip() {
     let board = spawn_board().await;
 
     for kind in ["notification", "stop", "user_prompt_submit"] {
-        let (ok, stderr) = run_hook(board.port, &["hook", "99999", kind]).await;
+        let (ok, stderr) = run_hook(
+            board.port,
+            &["hook", "0194ed5b-f38a-71a7-93fe-7d246f200002", kind],
+        )
+        .await;
         assert!(
             ok,
             "{kind} must exit 0 for a missing task, stderr: {stderr}"
@@ -377,20 +377,28 @@ async fn hook_unknown_task_is_named_by_the_events_that_read_the_row_first() {
     let board = spawn_board().await;
 
     for args in [
-        vec!["hook", "99999", "pre_tool_use"],
+        vec![
+            "hook",
+            "0194ed5b-f38a-71a7-93fe-7d246f200002",
+            "pre_tool_use",
+        ],
         vec![
             "hook-subagent",
-            "99999",
+            "0194ed5b-f38a-71a7-93fe-7d246f200002",
             "start",
             "--agent-id",
             "a1",
             "--session-id",
             "s1",
         ],
-        vec!["hook-subagent", "99999", "clear"],
+        vec![
+            "hook-subagent",
+            "0194ed5b-f38a-71a7-93fe-7d246f200002",
+            "clear",
+        ],
         vec![
             "hook-peer-message",
-            "99999",
+            "0194ed5b-f38a-71a7-93fe-7d246f200002",
             "--target",
             "task-1",
             "--body",
@@ -411,7 +419,15 @@ async fn hook_unknown_task_is_named_by_the_events_that_read_the_row_first() {
 #[tokio::test]
 async fn hook_subagent_missing_agent_id_is_a_noop_even_with_no_board() {
     let dead = dead_port().await;
-    let (ok, stderr) = run_hook(dead, &["hook-subagent", "1", "start"]).await;
+    let (ok, stderr) = run_hook(
+        dead,
+        &[
+            "hook-subagent",
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
+            "start",
+        ],
+    )
+    .await;
     assert!(
         ok,
         "an information-free event must not attempt delivery, stderr: {stderr}"
@@ -423,7 +439,11 @@ async fn hook_subagent_missing_agent_id_is_a_noop_even_with_no_board() {
 #[tokio::test]
 async fn hook_unknown_kind_fails_before_delivery() {
     let dead = dead_port().await;
-    let (ok, _) = run_hook(dead, &["hook", "1", "bogus"]).await;
+    let (ok, _) = run_hook(
+        dead,
+        &["hook", "0194ed5b-f38a-71a7-93fe-7d246f200001", "bogus"],
+    )
+    .await;
     assert!(!ok);
 }
 
@@ -435,7 +455,7 @@ async fn hook_unknown_kind_fails_before_delivery() {
 /// call produces. Returns the task id alongside it, for the tests that go on
 /// to make a second attempt.
 async fn pr_gate_first_reminder(board: &Board) -> (String, String) {
-    let id = seed_task(&board.db, "gate me").await.0.to_string();
+    let id = seed_task(&board.db, "gate me").await.to_string();
     let (code, stderr) = run_pr_gate(board.port, &id).await;
     assert_eq!(code, Some(2), "first call must block, got: {stderr}");
     (id, stderr)
@@ -457,7 +477,7 @@ async fn pr_gate_blocks_first_then_allows_through_the_board() {
 #[tokio::test]
 async fn pr_gate_missing_task_allows_through_the_board() {
     let board = spawn_board().await;
-    let (code, stderr) = run_pr_gate(board.port, "999999").await;
+    let (code, stderr) = run_pr_gate(board.port, "0194ed5b-f38a-71a7-93fe-7d246f200003").await;
     assert_eq!(code, Some(0), "got: {stderr}");
 }
 
@@ -470,7 +490,7 @@ async fn pr_gate_missing_task_allows_through_the_board() {
 #[tokio::test]
 async fn pr_gate_with_no_board_fails_open() {
     let dead = dead_port().await;
-    let (code, stderr) = run_pr_gate(dead, "1").await;
+    let (code, stderr) = run_pr_gate(dead, "0194ed5b-f38a-71a7-93fe-7d246f200001").await;
     assert_ne!(code, Some(2), "a missing board must never block a PR");
     assert_ne!(code, Some(0), "it must still report, got: {stderr}");
     assert!(
@@ -627,14 +647,14 @@ async fn undelivered_message_to_a_paused_agent_tells_the_sender_to_resume_it() {
     assert!(ok, "stderr: {stderr}");
     let context = context.expect("a paused target must produce a hint");
     assert!(
-        context.contains(&format!("task_resume(task_id: {}", target.0)),
+        context.contains(&format!("task_resume(task_id: {}", target)),
         "the hint must give the exact call, got: {context}"
     );
     assert!(context.contains(&name), "got: {context}");
     assert!(context.contains("not running"), "got: {context}");
     // The task is named by id, display name and title.
     assert!(
-        context.contains(&format!("Task {} ({name}, \"Target\")", target.0)),
+        context.contains(&format!("Task {} ({name}, \"Target\")", target)),
         "got: {context}"
     );
 
@@ -665,7 +685,7 @@ async fn undelivered_message_to_an_ended_agent_names_the_current_one() {
     assert!(ok, "stderr: {stderr}");
     let context = context.expect("a paused target must produce a hint");
     assert!(
-        context.contains(&format!("task_resume(task_id: {}", target.0)),
+        context.contains(&format!("task_resume(task_id: {}", target)),
         "got: {context}"
     );
     assert!(
@@ -681,11 +701,11 @@ async fn undelivered_message_by_task_window_name_resolves_the_same_task() {
     let (target, _dir) = seed_detached(&board, "Target").await;
 
     let (ok, context, stderr) =
-        run_undelivered(board.port, &sender_arg, &format!("task-{}", target.0)).await;
+        run_undelivered(board.port, &sender_arg, &format!("task-{}", target)).await;
     assert!(ok, "stderr: {stderr}");
     let context = context.expect("a paused target must produce a hint");
     assert!(
-        context.contains(&format!("task_resume(task_id: {}", target.0)),
+        context.contains(&format!("task_resume(task_id: {}", target)),
         "got: {context}"
     );
 }
@@ -717,7 +737,7 @@ async fn undelivered_message_to_a_task_whose_worktree_is_gone_says_so() {
     drop(dir);
 
     let (ok, context, stderr) =
-        run_undelivered(board.port, &sender_arg, &format!("task-{}", target.0)).await;
+        run_undelivered(board.port, &sender_arg, &format!("task-{}", target)).await;
     assert!(ok, "stderr: {stderr}");
     let context = context.expect("a known but unresumable target must produce a reason");
     assert!(context.contains("no longer on disk"), "got: {context}");
@@ -733,7 +753,7 @@ async fn undelivered_message_to_a_task_with_an_open_window_points_at_the_operato
     let (target, _window, _dir) = seed_attached(&board, "Target").await;
 
     let (ok, context, stderr) =
-        run_undelivered(board.port, &sender_arg, &format!("task-{}", target.0)).await;
+        run_undelivered(board.port, &sender_arg, &format!("task-{}", target)).await;
     assert!(ok, "stderr: {stderr}");
     let context = context.expect("a known target must produce a reason");
     assert!(context.contains("operator"), "got: {context}");
@@ -884,12 +904,19 @@ fn hook_entry_point_subcommands() -> Vec<String> {
 /// knows what argv it takes.
 fn hook_entry_point_invocations() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![
-        ("hook", vec!["hook", "1", "pre_tool_use"]),
+        (
+            "hook",
+            vec![
+                "hook",
+                "0194ed5b-f38a-71a7-93fe-7d246f200001",
+                "pre_tool_use",
+            ],
+        ),
         (
             "hook-subagent",
             vec![
                 "hook-subagent",
-                "1",
+                "0194ed5b-f38a-71a7-93fe-7d246f200001",
                 "start",
                 "--agent-id",
                 "a1",
@@ -901,14 +928,17 @@ fn hook_entry_point_invocations() -> Vec<(&'static str, Vec<&'static str>)> {
             "hook-peer-message",
             vec![
                 "hook-peer-message",
-                "1",
+                "0194ed5b-f38a-71a7-93fe-7d246f200001",
                 "--target",
                 "task-1",
                 "--body",
                 "x",
             ],
         ),
-        ("pr-gate", vec!["pr-gate", "1"]),
+        (
+            "pr-gate",
+            vec!["pr-gate", "0194ed5b-f38a-71a7-93fe-7d246f200001"],
+        ),
         (
             "hook-orchestrator",
             vec!["hook-orchestrator", "zlata", "stop"],

@@ -147,7 +147,7 @@ fn memory_caller_stamps_the_caller() {
         // each naming another author and a dead workspace; both stores keep
         // the same row, stamped with the caller.
         let sent =
-            |scope: &str, scope_ref: Option<String>, source: Option<i64>| bindings::Learning {
+            |scope: &str, scope_ref: Option<String>, source: Option<u128>| bindings::Learning {
                 scope: scope.into(),
                 scope_ref,
                 source_task_id: source,
@@ -157,7 +157,7 @@ fn memory_caller_stamps_the_caller() {
             };
         for row in [
             sent("user", None, None),
-            sent("epic", Some(e.to_string()), None),
+            sent("epic", Some(uuid::Uuid::from_u128(e).to_string()), None),
             sent("repo", Some("/repo".into()), Some(d.0)),
             sent("repo", Some("/repo".into()), None),
         ] {

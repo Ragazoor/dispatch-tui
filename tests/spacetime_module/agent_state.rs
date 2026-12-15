@@ -27,19 +27,32 @@ fn a_repeated_subagent_start_for_the_same_agent_does_not_duplicate() {
 
     let first = instance.call(
         "subagent_start",
-        &["1", "agent-1", "session-1", "2026-09-19T10:00:00Z"],
+        &[
+            &key(1).to_string(),
+            "agent-1",
+            "session-1",
+            "2026-09-19T10:00:00Z",
+        ],
     );
     assert!(first.status.success(), "{}", describe(&first));
     let second = instance.call(
         "subagent_start",
-        &["1", "agent-1", "session-1", "2026-09-19T10:00:01Z"],
+        &[
+            &key(1).to_string(),
+            "agent-1",
+            "session-1",
+            "2026-09-19T10:00:01Z",
+        ],
     );
     assert!(second.status.success(), "{}", describe(&second));
 
     assert_eq!(
         column(
             &instance,
-            "SELECT COUNT(*) AS n FROM task_subagents WHERE task_id = 1"
+            &format!(
+                "SELECT COUNT(*) AS n FROM task_subagents WHERE task_id = {}",
+                key(1)
+            )
         ),
         "1",
         "a repeated start for the same agent must replace, not duplicate, its row"
@@ -59,16 +72,29 @@ fn two_different_subagents_both_count() {
 
     instance.call(
         "subagent_start",
-        &["1", "agent-1", "session-1", "2026-09-19T10:00:00Z"],
+        &[
+            &key(1).to_string(),
+            "agent-1",
+            "session-1",
+            "2026-09-19T10:00:00Z",
+        ],
     );
     instance.call(
         "subagent_start",
-        &["1", "agent-2", "session-1", "2026-09-19T10:00:00Z"],
+        &[
+            &key(1).to_string(),
+            "agent-2",
+            "session-1",
+            "2026-09-19T10:00:00Z",
+        ],
     );
 
     assert_eq!(current_agent_column(&instance, "live_subagents", 1), "2");
 
-    let stopped = instance.call("subagent_stop", &["1", "agent-1", "session-1"]);
+    let stopped = instance.call(
+        "subagent_stop",
+        &[&key(1).to_string(), "agent-1", "session-1"],
+    );
     assert!(stopped.status.success(), "{}", describe(&stopped));
     assert_eq!(current_agent_column(&instance, "live_subagents", 1), "1");
 }
@@ -85,29 +111,43 @@ fn try_record_stop_defers_while_a_subagent_is_live_and_the_drain_applies_it() {
     running_task(&instance, 1);
     instance.call(
         "subagent_start",
-        &["1", "agent-1", "session-1", "2026-09-19T10:00:00Z"],
+        &[
+            &key(1).to_string(),
+            "agent-1",
+            "session-1",
+            "2026-09-19T10:00:00Z",
+        ],
     );
 
     let stopped = instance.call(
         "try_record_stop",
         &[
-            "1",
+            &key(1).to_string(),
             "2026-09-19T10:00:01.000",
             "{\"shells\":0,\"workflows\":0,\"monitors\":0,\"mcp_tasks\":0}",
         ],
     );
     assert!(stopped.status.success(), "{}", describe(&stopped));
     assert_eq!(
-        column(&instance, "SELECT status FROM tasks WHERE id = 1"),
+        column(
+            &instance,
+            &format!("SELECT status FROM tasks WHERE id = {}", key(1))
+        ),
         "running",
         "a live subagent must withhold the flip"
     );
     assert_eq!(current_agent_column(&instance, "stop_pending", 1), "true");
 
-    let drained = instance.call("subagent_stop", &["1", "agent-1", "session-1"]);
+    let drained = instance.call(
+        "subagent_stop",
+        &[&key(1).to_string(), "agent-1", "session-1"],
+    );
     assert!(drained.status.success(), "{}", describe(&drained));
     assert_eq!(
-        column(&instance, "SELECT status FROM tasks WHERE id = 1"),
+        column(
+            &instance,
+            &format!("SELECT status FROM tasks WHERE id = {}", key(1))
+        ),
         "review",
         "draining the last subagent must apply the deferred Stop"
     );
@@ -126,13 +166,18 @@ fn a_stop_listing_background_work_survives_the_subagent_drain() {
     running_task(&instance, 1);
     instance.call(
         "subagent_start",
-        &["1", "agent-1", "session-1", "2026-09-19T10:00:00Z"],
+        &[
+            &key(1).to_string(),
+            "agent-1",
+            "session-1",
+            "2026-09-19T10:00:00Z",
+        ],
     );
 
     let stopped = instance.call(
         "try_record_stop",
         &[
-            "1",
+            &key(1).to_string(),
             "2026-09-19T10:00:01.000",
             "{\"shells\":1,\"workflows\":0,\"monitors\":0,\"mcp_tasks\":0}",
         ],
@@ -140,10 +185,16 @@ fn a_stop_listing_background_work_survives_the_subagent_drain() {
     assert!(stopped.status.success(), "{}", describe(&stopped));
     assert_eq!(current_agent_column(&instance, "background_shells", 1), "1");
 
-    let drained = instance.call("subagent_stop", &["1", "agent-1", "session-1"]);
+    let drained = instance.call(
+        "subagent_stop",
+        &[&key(1).to_string(), "agent-1", "session-1"],
+    );
     assert!(drained.status.success(), "{}", describe(&drained));
     assert_eq!(
-        column(&instance, "SELECT status FROM tasks WHERE id = 1"),
+        column(
+            &instance,
+            &format!("SELECT status FROM tasks WHERE id = {}", key(1))
+        ),
         "running",
         "a shell still listed must keep the task running past the drain"
     );

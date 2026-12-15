@@ -33,7 +33,7 @@ pub struct Agent {
     pub id: i64,
     /// Indexed: every task write looks up the task's current agent.
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     /// Picked by the store when the agent is assigned or starts, and never
     /// changed (A5). Unique across every agent row (A4); deleting a task frees
     /// its agents' names.
@@ -86,6 +86,7 @@ pub struct Agent {
     /// window counts one ([`apply_session_patch`], the dispatch report).
     #[default(0)]
     pub window_launch: i64,
+    pub dispatch_session_id: Option<u128>,
 }
 
 /// `core.allium: BackgroundWork`: one Stop payload's in-flight background
@@ -412,7 +413,7 @@ pub fn pick_agent_name(seed: u64, is_taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// `Agent.created(...)` as every rule that starts one writes it.
-pub fn new_agent(task_id: i64, name: &str, host: &str, start_mode: &str, now: &str) -> Agent {
+pub fn new_agent(task_id: u128, name: &str, host: &str, start_mode: &str, now: &str) -> Agent {
     Agent {
         task_id,
         name: name.into(),
@@ -512,7 +513,7 @@ pub fn check_session_patch(has_current_agent: bool, patch: &TaskPatch) -> Result
 
 /// The window of `task_id`'s current agent, `""` when it has none or the
 /// agent holds no window (`core.allium: Task.current_window`).
-pub fn session_window<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> String {
+pub fn session_window<S: AgentStore + ?Sized>(store: &S, task_id: u128) -> String {
     current_agent(store, task_id)
         .map(|a| a.tmux_window)
         .unwrap_or_default()
@@ -520,7 +521,7 @@ pub fn session_window<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> String
 
 /// `session_window` over [`StoreReads`], for a check that reads before it
 /// writes.
-pub fn current_window(r: &impl StoreReads, task_id: i64) -> String {
+pub fn current_window(r: &impl StoreReads, task_id: u128) -> String {
     r.agents_of(task_id)
         .into_iter()
         .find(|a| a.state == AGENT_CURRENT)
@@ -530,7 +531,7 @@ pub fn current_window(r: &impl StoreReads, task_id: i64) -> String {
 
 /// What a close writes to the task's current agent: the window cleared, and a
 /// deferred Stop with it (both leave running).
-pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: i64) {
+pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: u128) {
     update_current_agent(store, task_id, |agent| Agent {
         tmux_window: String::new(),
         stop_pending: false,
@@ -666,7 +667,7 @@ fn validate_seeded_assigned_agent(row: &Agent) -> Result<(), String> {
 /// No method decides anything.
 pub trait AgentStore {
     /// Every agent `task_id` has had, current and ended.
-    fn agents_of_task(&self, task_id: i64) -> Vec<Agent>;
+    fn agents_of_task(&self, task_id: u128) -> Vec<Agent>;
     /// Whether an agent or an orchestrator row holds `name` (A4: a held name
     /// is taken; `OrchestratorNamesAreUnique`).
     fn name_held(&self, name: &str) -> bool;
@@ -676,12 +677,12 @@ pub trait AgentStore {
     fn delete_agent(&mut self, id: i64);
     /// Delete every `SubagentEntry` of `task_id` (`EndedAgentHoldsNothing`:
     /// they all belong to its current agent, or to none).
-    fn delete_subagent_entries_of(&mut self, task_id: i64);
+    fn delete_subagent_entries_of(&mut self, task_id: u128);
     /// Point every entry of `task_id` not yet owned by an agent at `agent_id`.
-    fn adopt_subagent_entries(&mut self, task_id: i64, agent_id: i64);
+    fn adopt_subagent_entries(&mut self, task_id: u128, agent_id: i64);
     /// Blank the six session facts on `task_id`'s Task row, bypassing the
     /// task write seam: the backfill's own write.
-    fn blank_task_session_facts(&mut self, task_id: i64);
+    fn blank_task_session_facts(&mut self, task_id: u128);
     /// The transaction's timestamp, in the store's spelling.
     fn now(&self) -> String;
     /// Where the name picker starts; the module seeds it from its clock.
@@ -690,7 +691,7 @@ pub trait AgentStore {
 
 /// The task's one agent in `state`, or `None`. One per task for current
 /// (`OneCurrentAgentPerTask`) and assigned (`OneOpenAgentPerTask`).
-fn agent_in_state<S: AgentStore + ?Sized>(store: &S, task_id: i64, state: &str) -> Option<Agent> {
+fn agent_in_state<S: AgentStore + ?Sized>(store: &S, task_id: u128, state: &str) -> Option<Agent> {
     store
         .agents_of_task(task_id)
         .into_iter()
@@ -698,12 +699,12 @@ fn agent_in_state<S: AgentStore + ?Sized>(store: &S, task_id: i64, state: &str) 
 }
 
 /// `current_agent(task)`: the task's one current agent, or `None`.
-pub fn current_agent<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> Option<Agent> {
+pub fn current_agent<S: AgentStore + ?Sized>(store: &S, task_id: u128) -> Option<Agent> {
     agent_in_state(store, task_id, AGENT_CURRENT)
 }
 
 /// `assigned_agent(task)`: the task's one assigned agent, or `None`.
-pub fn assigned_agent<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> Option<Agent> {
+pub fn assigned_agent<S: AgentStore + ?Sized>(store: &S, task_id: u128) -> Option<Agent> {
     agent_in_state(store, task_id, AGENT_ASSIGNED)
 }
 
@@ -727,7 +728,7 @@ pub fn display_agent(agents: &[Agent]) -> Option<&Agent> {
 /// The task id is mixed into the store's seed: the clock does not move inside
 /// one reducer, so a backfill naming many tasks would otherwise start every
 /// pick at the same name and walk past the names just picked.
-fn free_agent_name<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> String {
+fn free_agent_name<S: AgentStore + ?Sized>(store: &S, task_id: u128) -> String {
     let seed = store.name_seed().wrapping_add(task_id as u64);
     pick_agent_name(seed, |n| store.name_held(n))
 }
@@ -735,7 +736,7 @@ fn free_agent_name<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> String {
 /// `AssignAgentOnTaskCreated` (A17): give a newly created task its assigned
 /// agent. Called by the one task write seam on each side, on a true create
 /// (generated id) only — a seed brings its own agents.
-pub fn assign_agent_on_task_created<S: AgentStore + ?Sized>(store: &mut S, task_id: i64) {
+pub fn assign_agent_on_task_created<S: AgentStore + ?Sized>(store: &mut S, task_id: u128) {
     let name = free_agent_name(store, task_id);
     store.insert_agent(Agent {
         task_id,
@@ -749,7 +750,7 @@ pub fn assign_agent_on_task_created<S: AgentStore + ?Sized>(store: &mut S, task_
 /// window.
 fn create_agent<S: AgentStore + ?Sized>(
     store: &mut S,
-    task_id: i64,
+    task_id: u128,
     host: &str,
     start_mode: &str,
     shape: impl FnOnce(Agent) -> Agent,
@@ -760,7 +761,7 @@ fn create_agent<S: AgentStore + ?Sized>(
 }
 
 /// End `task_id`'s current agent, if it has one, for `reason`.
-pub fn end_current_agent<S: AgentStore + ?Sized>(store: &mut S, task_id: i64, reason: &str) {
+pub fn end_current_agent<S: AgentStore + ?Sized>(store: &mut S, task_id: u128, reason: &str) {
     if let Some(agent) = current_agent(store, task_id) {
         let now = store.now();
         store.update_agent(ended_agent(agent, reason, &now));
@@ -776,6 +777,7 @@ pub fn start_agent_on_fresh_launch<S: AgentStore + ?Sized>(
     store: &mut S,
     task: &Task,
     start_mode: &str,
+    dispatch_session_id: u128,
 ) {
     // The task's launch count carries over (`core.allium: Agent.window_launch`).
     let launches = store
@@ -794,6 +796,7 @@ pub fn start_agent_on_fresh_launch<S: AgentStore + ?Sized>(
     // measures from the claim (`agent-health.allium`, `DispatchTask`).
     let claimed_at = store.now();
     let launched = Agent {
+        dispatch_session_id: Some(dispatch_session_id),
         last_pre_tool_use_at: claimed_at.clone(),
         window_launch: launches,
         ..new_agent(task.id, &name, "", start_mode, &claimed_at)
@@ -823,7 +826,7 @@ pub fn follow_task_write<S: AgentStore + ?Sized>(store: &mut S, prior: Option<&T
 /// (decision A15).
 pub fn update_current_agent<S: AgentStore + ?Sized>(
     store: &mut S,
-    task_id: i64,
+    task_id: u128,
     change: impl FnOnce(Agent) -> Agent,
 ) -> bool {
     match current_agent(store, task_id) {
@@ -837,7 +840,7 @@ pub fn update_current_agent<S: AgentStore + ?Sized>(
 
 /// `AgentsGoWithTheirTask`: delete every agent `task_id` has had, which frees
 /// their names (A4).
-pub fn delete_agents_of<S: AgentStore + ?Sized>(store: &mut S, task_id: i64) {
+pub fn delete_agents_of<S: AgentStore + ?Sized>(store: &mut S, task_id: u128) {
     for agent in store.agents_of_task(task_id) {
         store.delete_agent(agent.id);
     }
@@ -887,7 +890,7 @@ pub fn backfill_agents_into<S: AgentStore + ?Sized>(
 pub(crate) struct AgentTables<'a>(pub(crate) &'a ReducerContext);
 
 impl AgentStore for AgentTables<'_> {
-    fn agents_of_task(&self, task_id: i64) -> Vec<Agent> {
+    fn agents_of_task(&self, task_id: u128) -> Vec<Agent> {
         self.0.db.agents().task_id().filter(&task_id).collect()
     }
     fn name_held(&self, name: &str) -> bool {
@@ -902,10 +905,10 @@ impl AgentStore for AgentTables<'_> {
     fn delete_agent(&mut self, id: i64) {
         self.0.db.agents().id().delete(id);
     }
-    fn delete_subagent_entries_of(&mut self, task_id: i64) {
+    fn delete_subagent_entries_of(&mut self, task_id: u128) {
         delete_all_subagents(self.0, task_id);
     }
-    fn adopt_subagent_entries(&mut self, task_id: i64, agent_id: i64) {
+    fn adopt_subagent_entries(&mut self, task_id: u128, agent_id: i64) {
         for row in self
             .0
             .db
@@ -923,7 +926,7 @@ impl AgentStore for AgentTables<'_> {
             });
         }
     }
-    fn blank_task_session_facts(&mut self, task_id: i64) {
+    fn blank_task_session_facts(&mut self, task_id: u128) {
         if let Some(task) = self.0.db.tasks().id().find(task_id) {
             self.0.db.tasks().id().update(without_session_facts(task));
         }

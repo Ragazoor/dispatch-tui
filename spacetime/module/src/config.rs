@@ -588,8 +588,8 @@ pub fn own_usage_summary(
 #[spacetimedb::procedure]
 pub fn check_deletable(
     ctx: &mut spacetimedb::ProcedureContext,
-    task_ids: Vec<i64>,
-    epic_ids: Vec<i64>,
+    task_ids: Vec<u128>,
+    epic_ids: Vec<u128>,
 ) -> DeleteCheck {
     ctx.with_tx(|tx| delete_check_for(tx, &task_ids, &epic_ids))
 }
@@ -598,7 +598,7 @@ pub fn check_deletable(
 /// the archive, which grows without bound. Every record is served to anyone who asks.
 #[cfg(target_arch = "wasm32")]
 #[spacetimedb::procedure]
-pub fn read_archived_task(ctx: &mut spacetimedb::ProcedureContext, id: i64) -> Option<ArchivedTask> {
+pub fn read_archived_task(ctx: &mut spacetimedb::ProcedureContext, id: u128) -> Option<ArchivedTask> {
     ctx.with_tx(|tx| tx.archived_task(id))
 }
 
@@ -609,7 +609,7 @@ pub fn read_archived_task(ctx: &mut spacetimedb::ProcedureContext, id: i64) -> O
 #[spacetimedb::procedure]
 pub fn list_archived_tasks(
     ctx: &mut spacetimedb::ProcedureContext,
-    epic_id: i64,
+    epic_id: u128,
     repo_paths: Vec<String>,
 ) -> Vec<ArchivedTask> {
     ctx.with_tx(|tx| archived_tasks_for(tx, epic_id, &repo_paths))

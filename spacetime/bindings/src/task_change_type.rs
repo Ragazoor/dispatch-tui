@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct TaskChange {
     pub id: i64,
-    pub task_id: i64,
+    pub task_id: u128,
     pub at: String,
     pub field: String,
     pub from_value: String,
@@ -25,7 +25,7 @@ impl __sdk::InModule for TaskChange {
 /// Provides typed access to columns for query building.
 pub struct TaskChangeCols {
     pub id: __sdk::__query_builder::Col<TaskChange, i64>,
-    pub task_id: __sdk::__query_builder::Col<TaskChange, i64>,
+    pub task_id: __sdk::__query_builder::Col<TaskChange, u128>,
     pub at: __sdk::__query_builder::Col<TaskChange, String>,
     pub field: __sdk::__query_builder::Col<TaskChange, String>,
     pub from_value: __sdk::__query_builder::Col<TaskChange, String>,
@@ -53,7 +53,7 @@ impl __sdk::__query_builder::HasCols for TaskChange {
 /// Provides typed access to indexed columns for query building.
 pub struct TaskChangeIxCols {
     pub id: __sdk::__query_builder::IxCol<TaskChange, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<TaskChange, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<TaskChange, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for TaskChange {

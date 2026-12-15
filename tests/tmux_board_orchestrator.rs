@@ -61,6 +61,9 @@ fn setup_or_skip(with_entry: bool) -> Option<Fixture> {
 fn launch(f: &Fixture) -> anyhow::Result<()> {
     dispatch::launch_board_orchestrator(
         &dispatch::BoardOrchestratorLaunch {
+            session: dispatch_tui::models::DispatchSessionId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f201bae,
+            ),
             name: NAME,
             window: &f.window,
             dir: &f.dir,
@@ -89,7 +92,10 @@ fn the_board_orchestrator_runs_alone_in_its_window_as_itself() {
         serde_json::from_str(&std::fs::read_to_string(f.dir.join("dispatch-mcp.json")).unwrap())
             .unwrap();
     let entry = &written["mcpServers"]["dispatch"];
-    assert_eq!(entry["headers"]["X-Caller-Board-Orchestrator"], NAME);
+    assert_eq!(
+        entry["headers"]["X-Caller-Session-Id"],
+        "0194ed5b-f38a-71a7-93fe-7d246f201bae"
+    );
     assert!(entry.get("headersHelper").is_none());
     let panes = f.server.pane_ids(NAME);
     let session: Vec<&String> = panes

@@ -664,7 +664,7 @@ fn an_action_that_differs_from_the_tokens_is_refused_naming_both() {
 #[test]
 fn a_task_with_no_window_has_no_active_session() {
     let why = validate_exit_session(&running_task(), "", &token("done"), "done", "").unwrap_err();
-    assert_eq!(why, "task #1 has no active session");
+    assert_eq!(why, "task #00000000-0000-0000-0000-000000000001 has no active session");
 }
 
 #[test]
@@ -1094,7 +1094,7 @@ fn leaving_running_clears_a_pending_stop_unless_the_patch_names_it() {
 const OLD: &str = "2026-09-01 00:00:00.000";
 const CUTOFF: &str = "2026-10-01 00:00:00.000";
 
-fn old_failed_dispatch(id: i64, task_id: i64) -> DispatchRequest {
+fn old_failed_dispatch(id: i64, task_id: u128) -> DispatchRequest {
     DispatchRequest {
         id,
         task_id,

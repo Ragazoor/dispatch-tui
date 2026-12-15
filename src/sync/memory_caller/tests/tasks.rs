@@ -3,7 +3,7 @@ use super::*;
 // -- Tasks ----------------------------------------------------------------
 
 #[tokio::test]
-async fn create_task_generates_sequential_ids_starting_at_one() {
+async fn create_task_generates_distinct_uuid_v7_keys() {
     let (caller, rows) = caller();
     let id1 = caller
         .create_task(blank_task(), "operator".to_string())
@@ -13,8 +13,10 @@ async fn create_task_generates_sequential_ids_starting_at_one() {
         .create_task(blank_task(), "operator".to_string())
         .await
         .unwrap();
-    assert_eq!(id1, TaskId(1));
-    assert_eq!(id2, TaskId(2));
+    assert_ne!(id1, id2);
+    for id in [id1, id2] {
+        assert_eq!(id.to_string().parse::<TaskId>(), Ok(id));
+    }
     assert_eq!(rows.tasks().len(), 2);
 }
 
@@ -78,7 +80,7 @@ async fn patch_task_on_a_missing_id_is_refused() {
         .await
         .unwrap();
     assert!(
-        matches!(&outcome, ReducerOutcome::Refused(why) if why == "task 999 not found"),
+        matches!(&outcome, ReducerOutcome::Refused(why) if why == &format!("task {} not found", TaskId(999))),
         "{outcome:?}"
     );
 }

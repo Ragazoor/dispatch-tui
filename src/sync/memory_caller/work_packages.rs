@@ -21,7 +21,8 @@ impl MemoryReducerCaller {
             .map_err(|why| anyhow::anyhow!("the shared store refused: {why}"))?;
         let scope = self.scope();
         let mut tables = self.lock();
-        let row = tables.settle_new_package(&scope, row.mirror());
+        let mut row = tables.settle_new_package(&scope, row.mirror());
+        row.sort_order = tables.creation_rank(row.sort_order).map_err(StoreRefusal)?;
         let id = Self::assign_id(0, &mut tables.next_work_package_id);
         let row = module::WorkPackage {
             id,
@@ -44,7 +45,10 @@ impl MemoryReducerCaller {
         module::validate_work_package_title(&row.title).map_err(StoreRefusal)?;
         let scope = self.scope();
         let mut tables = self.lock();
-        let candidate = tables.settle_new_package(&scope, row.mirror());
+        let mut candidate = tables.settle_new_package(&scope, row.mirror());
+        candidate.sort_order = tables
+            .creation_rank(candidate.sort_order)
+            .map_err(StoreRefusal)?;
         for item in &links {
             Self::require_item(&tables, *item).map_err(StoreRefusal)?;
         }
@@ -176,7 +180,11 @@ impl MemoryReducerCaller {
         if exists {
             Ok(())
         } else {
-            Err(format!("no {} {}", item.kind(), item.raw_id()))
+            Err(format!(
+                "no {} {}",
+                item.kind(),
+                uuid::Uuid::from_u128(item.raw_id())
+            ))
         }
     }
 
@@ -216,7 +224,7 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         kind: &str,
-        item_id: i64,
+        item_id: u128,
     ) {
         let links: Vec<String> = tables
             .work_package_links

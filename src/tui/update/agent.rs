@@ -973,7 +973,7 @@ mod tick_tests {
     }
 
     /// A local running task whose agent waits on background work since `ago`.
-    fn waiting_task(id: i64, ago: chrono::Duration) -> Task {
+    fn waiting_task(id: u128, ago: chrono::Duration) -> Task {
         let mut task = make_task(id, TaskStatus::Running);
         task.host = Some("this-host".into());
         task.tmux_window = Some(crate::models::test_tmux_window(&format!("task-{id}")));

@@ -196,7 +196,8 @@ async fn update_task_entering_done_stamps_completed_at() {
         "expected a completion time on entering Done"
     );
     assert_eq!(
-        task.sort_order, None,
+        task.sort_order,
+        Some(1),
         "and the status transition must not touch sort_order"
     );
 }
@@ -489,7 +490,7 @@ async fn get_task_not_found() {
     assert!(matches!(err, ServiceError::NotFound(_)));
 }
 
-/// A store holding task 42 in a form this board cannot decode.
+/// A store holding task 00000000-0000-0000-0000-00000000002a in a form this board cannot decode.
 fn store_with_undecodable_task() -> Arc<dyn store::TaskStore> {
     let db = Store::open_in_memory().unwrap();
     db.plant_undecodable_task(42);
@@ -502,7 +503,10 @@ fn assert_reports_undecodable(err: ServiceError) {
         "an undecodable task is not a missing one: {err}"
     );
     let msg = err.to_string();
-    assert!(msg.contains("task 42"), "{msg}");
+    assert!(
+        msg.contains("task 00000000-0000-0000-0000-00000000002a"),
+        "{msg}"
+    );
     assert!(msg.contains("cannot decode"), "{msg}");
     assert!(msg.contains("teleported"), "the reason is named: {msg}");
     assert!(msg.contains("do not recreate"), "{msg}");

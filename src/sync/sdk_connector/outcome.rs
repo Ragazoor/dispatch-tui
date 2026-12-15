@@ -6,12 +6,12 @@ use anyhow::anyhow;
 use crate::models::TaskStatus;
 use crate::spacetime::bindings;
 use crate::spacetime::bindings::{OwnTasksTableAccess as _, VisibleAgentsTableAccess as _};
-use crate::sync::writes::{DrainReadBack, ReducerOutcome, StoreRefusal};
+use crate::sync::writes::{DrainReadBack, ReducerOutcome};
 use spacetimedb_sdk::Table as _;
 
 /// `live_subagents` of the task's current agent, `0` when it has none (agents
 /// A4: the count is the agent's, not the task row's).
-pub(super) fn current_live_subagents(ctx: &bindings::ReducerEventContext, task_id: i64) -> i64 {
+pub(super) fn current_live_subagents(ctx: &bindings::ReducerEventContext, task_id: u128) -> i64 {
     ctx.db
         .visible_agents()
         .iter()
@@ -21,7 +21,7 @@ pub(super) fn current_live_subagents(ctx: &bindings::ReducerEventContext, task_i
 
 /// The task `id`, if the board holds it. The view has no primary key in the
 /// bindings, so this is a scan of its cache.
-pub(super) fn held_task(db: &bindings::RemoteTables, id: i64) -> Option<bindings::Task> {
+pub(super) fn held_task(db: &bindings::RemoteTables, id: u128) -> Option<bindings::Task> {
     db.own_tasks().iter().find(|t| t.id == id)
 }
 
@@ -32,7 +32,7 @@ pub(super) fn held_task(db: &bindings::RemoteTables, id: i64) -> Option<bindings
 /// near-duplicates.
 pub(super) fn subagent_drain_read_back(
     ctx: &bindings::ReducerEventContext,
-    task_id: i64,
+    task_id: u128,
 ) -> DrainReadBack {
     match held_task(&ctx.db, task_id) {
         Some(t) => DrainReadBack {
@@ -130,35 +130,23 @@ pub(super) fn outcome_of(
     }
 }
 
-/// Pull the generated id out of a create's answer.
-///
-/// # Why this can work at all
-///
-/// The view the callback reads is the client's subscription cache, so a
-/// created row is findable only where a subscription already covers it
-/// (`subscription_queries` above is the list). Task #4911 is the reason the
-/// `own_tasks` and `own_epics` views are on that list unconditionally, for
-/// exactly this: a brand-new epic nobody follows yet, or a task landing in an
-/// epic this board does not follow, is still this identity's own creation, and
-/// the store serves it through those views (`SubscribeOnceIdentityIsSettled`
-/// subscribes to them the moment identity settles, before any create this
-/// board makes could exist). The view's update reaches the client cache before
-/// the reducer's reply does, which the memory caller conformance scenario
-/// checks against a live store.
-///
-/// An applied create with NO matching row is a real anomaly — the own views
-/// cover every create this identity can see — and the message still says what
-/// it would mean: the store made the row, and this board's subscriptions do
-/// not cover where it landed.
-pub(super) fn generated_id(answer: ReducerOutcome, what: &str) -> anyhow::Result<i64> {
+/// A create can only be attributed to one newly visible matching row.
+/// UUID order cannot distinguish two concurrent identical submissions.
+pub(super) fn generated_id<T>(
+    answer: ReducerOutcome,
+    what: &str,
+    ids: impl FnOnce() -> Vec<T>,
+) -> anyhow::Result<T> {
     match answer {
-        ReducerOutcome::Applied(ids) => ids.into_iter().max().ok_or_else(|| {
-            anyhow!(
-                "the shared store created the {what} but it is outside this board's \
-                 subscriptions, so its id could not be read back"
-            )
-        }),
-        ReducerOutcome::Refused(why) => Err(StoreRefusal(why).into()),
+        ReducerOutcome::Applied(_) => {
+            let mut keys = ids().into_iter();
+            match (keys.next(), keys.next()) {
+                (Some(key), None) => Ok(key),
+                (None, _) => Err(anyhow!("the shared store created the {what} but it is outside this board's subscriptions, so its id could not be read back")),
+                _ => Err(anyhow!("ambiguous created {what} ID")),
+            }
+        }
+        ReducerOutcome::Refused(why) => Err(crate::sync::writes::StoreRefusal(why).into()),
     }
 }
 

@@ -94,7 +94,11 @@ async fn create_with_an_unknown_item_writes_nothing() {
         .await
         .unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)), "{err}");
-    assert!(err.to_string().contains("no epic 404"), "{err}");
+    assert!(
+        err.to_string()
+            .contains("no epic 00000000-0000-0000-0000-000000000194"),
+        "{err}"
+    );
     assert!(f.db.list_work_packages().await.is_empty());
     assert!(f.db.list_work_package_links().await.is_empty());
 }

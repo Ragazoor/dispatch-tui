@@ -290,7 +290,7 @@ usually the right answer.",
                     "description": "Absolute file path to the implementation plan (optional)."
                 },
                 "epic_id": {
-                    "type": ["integer", "null"],
+                    "type": ["string", "null"],
                     "description": "The epic this task belongs to. Required — there is no default and the caller's own epic is never assumed. Pass null to create a deliberately standalone task with no epic."
                 },
                 "sort_order": {
@@ -357,7 +357,7 @@ also moves on later edits.",
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "Return this one task in full (archived tasks too). It takes no other argument: every other argument below is for the list form and is refused alongside it."
                 },
                 "status": {
@@ -368,7 +368,7 @@ also moves on later edits.",
                     ]
                 },
                 "epic_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "List form: filter to only tasks belonging to this epic itself; tasks of its sub-epics need recursive. Without it tasks of every epic are listed, whoever you are."
                 },
                 "repo_paths": {
@@ -438,7 +438,7 @@ passing it here is rejected.",
                 "title": { "type": "string", "description": "Epic title" },
                 "description": { "type": "string", "description": "Epic description" },
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
-                "parent_epic_id": { "type": "integer", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." },
+                "parent_epic_id": { "type": "string", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." },
                 "orchestrator_model": { "type": "string", "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Left out, the orchestrator runs on Claude Code's own default model. A sub-epic does not take its parent's.", "enum": crate::models::TaskModel::orchestrator_models().map(|m| m.as_str()).collect::<Vec<_>>() },
                 "ongoing": { "type": "boolean", "description": "Marks the epic for ongoing iteration: it does not go to done when its tasks run out. Instead its orchestrator, if one covers it, is asked to get the next step from the operator. Clear it with epic_update to let the epic finish. Defaults to false." }
             },
@@ -456,8 +456,8 @@ epic_id for those. Each row shows the epic's updated and completed times (ISO 86
         {
             "type": "object",
             "properties": {
-                "epic_id": { "type": "integer", "description": "Return this one epic in full instead of a list. Takes no other argument, the time filters included." },
-                "parent_epic_id": { "type": "integer", "description": "List only the sub-epics of this epic." },
+                "epic_id": { "type": "string", "description": "Return this one epic in full instead of a list. Takes no other argument, the time filters included." },
+                "parent_epic_id": { "type": "string", "description": "List only the sub-epics of this epic." },
                 "recursive": { "type": "boolean", "description": "With parent_epic_id, list every descendant rather than only direct children." },
                 "query": {
                     "type": "string",
@@ -500,7 +500,7 @@ the default.",
         {
             "type": "object",
             "properties": {
-                "epic_id": { "type": "integer", "description": "The epic ID" },
+                "epic_id": { "type": "string", "description": "The epic ID" },
                 "orchestrator": { "type": "boolean", "description": "Switch the epic's orchestrator on (true) or off (false). An orchestrator starts the epic's tasks, watches their agents and answers their questions; it covers the epic's whole subtree, so switching on is refused while an epic above or below has one. Switching off takes no start_rule or max_parallel." },
                 "start_rule": { "type": "string", "description": "Which backlog tasks the orchestrator may start: marked_only (only tasks marked ready, the default when switching on) or everything (every backlog task counts as ready).", "enum": crate::models::StartRule::ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>() },
                 "max_parallel": { "type": "integer", "minimum": 0, "description": "How many of the epic's task agents may run at once on a machine. Without it a newly switched-on epic follows the default of 3. In a settings change, 0 sets it back to that default." },
@@ -513,7 +513,7 @@ the default.",
                 "feed_interval_secs": { "type": ["integer", "null"], "description": "Polling interval in seconds (overrides the default). Minimum 60; a lower value is rejected. Pass null to clear (falls back to the 60s default)." },
                 "group_by_repo": { "type": "boolean", "description": "When true, group feed tasks by repository path in the TUI. Pass false to disable grouping." },
                 "feed_append_only": { "type": "boolean", "description": "When true, this epic's feed only ever adds tasks: one whose item is missing from a later emission is kept, not removed. For a feed whose source emits events that are never retracted (a log scan), where absence means nothing. Close such a task from the TUI once it is done: deleting it retires its external id under this epic forever, so an append-only feed never recreates it. Pass false to restore the default, where the feed mirrors its source and removes what the emission omits." },
-                "parent_epic_id": { "type": ["integer", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." },
+                "parent_epic_id": { "type": ["string", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." },
                 "orchestrator_model": { "type": ["string", "null"], "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Pass null to clear it, so the orchestrator runs on Claude Code's own default model. Kept while the orchestrator is off; a change takes effect at the orchestrator's next session start. Not one of the orchestrator arguments: it goes with the other epic fields.", "enum": crate::models::TaskModel::orchestrator_models().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() },
                 "ongoing": { "type": "boolean", "description": "true marks the epic for ongoing iteration: it does not go to done when its tasks run out, a done epic goes back to backlog, and when its tasks are all done its orchestrator is asked to get the next step from the operator. false lets it finish: an epic whose tasks are all done goes to done now." }
             },
@@ -532,8 +532,8 @@ epic_create instead.",
             "properties": {
                 "title": { "type": "string", "description": "Package title, for example the maintenance window it covers. Must not be blank." },
                 "description": { "type": "string", "description": "Free-text notes, for example the plan for the window." },
-                "link_task_ids": { "type": "array", "items": { "type": "integer" }, "description": "Ids of existing tasks to link." },
-                "link_epic_ids": { "type": "array", "items": { "type": "integer" }, "description": "Ids of existing epics to link. A linked epic shows as one card; its subtasks are not linked one by one." }
+                "link_task_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of existing tasks to link." },
+                "link_epic_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of existing epics to link. A linked epic shows as one card; its subtasks are not linked one by one." }
             },
             "required": ["title"]
         };
@@ -572,10 +572,10 @@ and at least one must be given. To delete a package, call work-package_delete.",
                 "title": { "type": "string", "description": "New title. Must not be blank." },
                 "description": { "type": "string", "description": "New description." },
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
-                "link_task_ids": { "type": "array", "items": { "type": "integer" }, "description": "Ids of existing tasks to link." },
-                "unlink_task_ids": { "type": "array", "items": { "type": "integer" }, "description": "Ids of tasks to unlink." },
-                "link_epic_ids": { "type": "array", "items": { "type": "integer" }, "description": "Ids of existing epics to link." },
-                "unlink_epic_ids": { "type": "array", "items": { "type": "integer" }, "description": "Ids of epics to unlink." }
+                "link_task_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of existing tasks to link." },
+                "unlink_task_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of tasks to unlink." },
+                "link_epic_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of existing epics to link." },
+                "unlink_epic_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids of epics to unlink." }
             },
             "required": ["work_package_id"]
         };
@@ -603,7 +603,7 @@ A task tagged pr-review, dependabot or release-please is refused.",
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "The task ID to wrap up"
                 },
                 "action": {
@@ -632,7 +632,7 @@ backlog status or the dispatch fails.",
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "The task ID to dispatch"
                 },
                 "reason": {
@@ -651,7 +651,7 @@ agent as a message. The entry shows on the task's read and the epic's.",
         {
             "type": "object",
             "properties": {
-                "task_id": {"type": "integer", "description": "The task whose agent asked; a task of your epic"},
+                "task_id": {"type": "string", "description": "The task whose agent asked; a task of your epic"},
                 "question": {"type": "string", "description": "What the agent asked, in one line"},
                 "answer": {"type": "string", "description": "Your decision, in one line"},
                 "reason": {"type": "string", "description": "Why, in one line"}
@@ -669,7 +669,7 @@ the task was started again): then raise a waiting item with waiting-item_create 
         {
             "type": "object",
             "properties": {
-                "task_id": {"type": "integer", "description": "The task in trouble; a task of your epic"},
+                "task_id": {"type": "string", "description": "The task in trouble; a task of your epic"},
                 "trouble": {"type": "string", "enum": ["stale", "crashed", "start_failed", "conflict"], "description": "Which trouble"},
                 "text": {"type": "string", "description": "What you do about it, in one line"}
             },
@@ -777,7 +777,7 @@ orchestrator calls it.",
         {
             "type": "object",
             "properties": {
-                "epic_id": {"type": "integer", "description": "The epic to switch"},
+                "epic_id": {"type": "string", "description": "The epic to switch"},
                 "on": {"type": "boolean", "description": "true switches on, false switches off"},
                 "reason": {"type": "string", "description": "Why, for your log: the ready work, or the move"},
                 "restructure": {"type": "boolean", "description": "Switch-off only: true when this is part of a restructuring move along the epic's path. Defaults to false."}
@@ -803,8 +803,8 @@ and text. The epic's read shows only the newest entries.",
         {
             "type": "object",
             "properties": {
-                "epic_id": {"type": "integer", "description": "The orchestrated epic whose log to read"},
-                "task_id": {"type": "integer", "description": "Only the entries about this task"},
+                "epic_id": {"type": "string", "description": "The orchestrated epic whose log to read"},
+                "task_id": {"type": "string", "description": "Only the entries about this task"},
                 "before": {"type": "integer", "description": "An entry id: list only older entries. The last line of a cut page gives it."},
                 "limit": {"type": "integer", "minimum": 1, "description": "At most this many entries. Defaults to 50."}
             },
@@ -821,7 +821,7 @@ decide from the item alone, without reading the agents' messages or the spec.",
         {
             "type": "object",
             "properties": {
-                "task_id": {"type": "integer", "description": "The task it is about. Leave it out for the epic as a whole."},
+                "task_id": {"type": "string", "description": "The task it is about. Leave it out for the epic as a whole."},
                 "about": {"type": "string", "description": "The question or the problem in one plain line; explain any term an agent made up"},
                 "tried": {"type": "string", "description": "Why the question came up, what you already did about it, and what the answer blocks"},
                 "options": {
@@ -924,7 +924,7 @@ refused.",
         {
             "type": "object",
             "properties": {
-                "epic_id": {"type": "integer", "description": "The orchestrated epic, or any epic below it"}
+                "epic_id": {"type": "string", "description": "The orchestrated epic, or any epic below it"}
             },
             "required": ["epic_id"]
         };
@@ -982,7 +982,7 @@ task_dispatch for those); errors when its agent is already attached (contact it 
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "The task ID of the detached agent to resume"
                 },
                 "message": {
@@ -999,8 +999,8 @@ task_dispatch for those); errors when its agent is already attached (contact it 
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": ["integer", "string"],
-                    "description": "ID of the task this learning was discovered during. An epic's orchestrator passes its own name; it records at repo or user scope only, and repo scope needs scope_ref."
+                    "type": "string",
+                    "description": "ID of the task this learning was discovered during. An epic's orchestrator passes its full epic UUID; it records at repo or user scope only, and repo scope needs scope_ref."
                 },
                 "kind": {
                     "type": "string",
@@ -1043,16 +1043,16 @@ With list=true it is the curators' read instead: unsorted entries, unranked.",
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": ["integer", "string"],
-                    "description": "ID of the calling task — determines which repo/project/epic to use for scope boosting. An epic's orchestrator passes its own name: its search covers its epic, the epics above it and the repos of its tasks, and makes nothing rateable."
+                    "type": "string",
+                    "description": "ID of the calling task — determines which repo/project/epic to use for scope boosting. An epic's orchestrator passes its full epic UUID: its search covers its epic, the epics above it and the repos of its tasks, and makes nothing rateable."
                 },
                 "list": {
                     "type": "boolean",
                     "description": "The list form, for curators: unsorted approved entries with who recorded them; no ranking. With epic_id, that epic's entries oldest first. Without it, the gardener's batch: entries with no epic, then the rest, oldest first within each; entries an open epic with an orchestrator still holds are left out and counted. Takes no query or tag_filter. Default limit 20, max 50."
                 },
                 "epic_id": {
-                    "type": ["integer", "string"],
-                    "description": "List form only: just this epic's entries, those scoped to an epic of its subtree and those its subtree's tasks recorded. Takes an epic id or an orchestrator's name."
+                    "type": "string",
+                    "description": "List form only: just this epic's entries, those scoped to an epic of its subtree and those its subtree's tasks recorded. Takes the full epic UUID."
                 },
                 "include_sorted": {
                     "type": "boolean",
@@ -1086,7 +1086,7 @@ The call is all or nothing: if any pair is refused, none is written and the erro
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "ID of the task that acted on these entries"
                 },
                 "ratings": {
@@ -1280,7 +1280,7 @@ Review and sets the PR url. The action must match the one passed to session_wrap
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
+                    "type": "string",
                     "description": "The ID of the task whose session to close"
                 },
                 "token": {
@@ -1329,11 +1329,11 @@ Review and sets the PR url. The action must match the one passed to session_wrap
 ;
 
     async write "message_send" => message::handle_message_send,
-        "Send a message to another agent by its agent name: a task's agent, an epic's \
+        "Send a message to another agent by its full session UUIDv7: a task's agent, an epic's \
 orchestrator or the board orchestrator, whether it runs on Claude Code or Codex. The message goes \
 straight into that agent's running session, which reads it at once when idle or right after its \
 current turn, and it starts with your name so the agent can answer you the same way. Use it to ask \
-a question, report an outcome or pass on an answer; task_search shows each task's agent name. A \
+a question, report an outcome or pass on an answer; task_search shows each live agent's session UUID. A \
 failed send returns an error. For Codex, queued means accepted for delivery. If you are a Codex \
 agent asking a question, end your turn to receive the reply.",
         {
@@ -1341,7 +1341,7 @@ agent asking a question, end your turn to receive the reply.",
             "properties": {
                 "to": {
                     "type": "string",
-                    "description": "The agent name of the recipient, as task details, task listings or your prompt show it. A task id is not accepted."
+                    "description": "The full lowercase hyphenated UUIDv7 of the live recipient session."
                 },
                 "text": {
                     "type": "string",
@@ -1431,10 +1431,7 @@ agent asking a question, end your turn to receive the reply.",
 /// policy and per-task rules stay in the prompt — see
 /// `InstructionsCoverOnlyConventionsNoSchemaStates` in
 /// `docs/specs/mcp-task-tools.allium`.
-const SERVER_INSTRUCTIONS: &str = "Task details and listings show each agent name. Wherever \
-these tools take a task id, that agent name works too. A message reaches an agent, an epic \
-orchestrator or the board orchestrator by that name, whichever harness runs it. Tasks in the same \
-epic are siblings.";
+const SERVER_INSTRUCTIONS: &str = "Use the full task or epic UUIDv7 for operations. Names are display labels. Send messages to a live agent or orchestrator with its full session UUIDv7. Tasks in the same epic are siblings.";
 
 /// The `"initialize"` arm of [`handle_mcp`]. Per spec: if the client offers a
 /// version we support, echo it back to use that version for the session;
@@ -1561,7 +1558,7 @@ async fn handle_tools_call(
         };
         let entry = trajectory::TrajectoryEntry {
             timestamp: start_utc,
-            task_id: task_id.0,
+            task_id: *task_id,
             method: tool_name.to_string(),
             args,
             result: result_value,
@@ -1632,30 +1629,7 @@ pub(super) async fn answer_tool(
     args: &mut Value,
     entry: Option<u64>,
 ) -> JsonRpcResponse {
-    // The name of one of a task's agents is a second name for its id
-    // (`AgentNameResolvesToTask`); swap it for the id before any handler
-    // parses the arguments. The agent list is read only when a call actually
-    // names one.
-    let resolution = if super::task_refs::holds_name(args) {
-        let ((agents, orchestrators), complete) = crate::store::read_whole(&*state.db, async {
-            let agents = state.db.list_agents().await;
-            (agents, super::task_refs::orchestrator_refs(state).await)
-        })
-        .await;
-        if !complete {
-            return tool_error(id, ROWS_INCOMPLETE);
-        }
-        super::task_refs::resolve_task_refs(tool_name, args, &agents, &orchestrators)
-    } else {
-        Ok(())
-    };
-    // A name that resolves to nothing is a tool failure like any other: it is
-    // recorded by the caller and answered as an `isError` result, not a
-    // protocol error.
-    let mut resp = match resolution {
-        Ok(()) => dispatch_tool(state, id, identity, tool_name, args.clone()).await,
-        Err(bad) => tool_error(id, bad.message_from(state).await),
-    };
+    let mut resp = dispatch_tool(state, id, identity, tool_name, args.clone()).await;
     name_unreadable_rows(state, tool_name, &mut resp).await;
     if is_read_only(tool_name)
         && needs_complete_rows(tool_name)

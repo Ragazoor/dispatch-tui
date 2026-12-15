@@ -86,14 +86,14 @@ impl Tables {
 
     /// The module's `require_epic`: the epic `id`, or the refusal naming it
     /// missing.
-    pub(super) fn require_epic(&self, id: i64) -> Result<&module::Epic, String> {
+    pub(super) fn require_epic(&self, id: u128) -> Result<&module::Epic, String> {
         self.epics
             .get(&id)
-            .ok_or_else(|| format!("epic {id} does not exist"))
+            .ok_or_else(|| format!("epic {} does not exist", crate::models::EpicId(id)))
     }
 
     /// The module's `check_epic_exists`.
-    pub(super) fn check_epic_exists(&self, label: &str, epic_id: i64) -> Result<(), String> {
+    pub(super) fn check_epic_exists(&self, label: &str, epic_id: u128) -> Result<(), String> {
         if epic_id == 0 {
             return Ok(());
         }

@@ -6,11 +6,11 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-const MISSING: i64 = 9_999;
+const MISSING: u128 = 9_999;
 
 fn assert_no_dangling_parent(store: &Store) {
-    let ids: std::collections::HashSet<i64> = store.db().epics().iter().map(|e| e.id).collect();
-    let dangling: Vec<(i64, i64)> = store
+    let ids: std::collections::HashSet<u128> = store.db().epics().iter().map(|e| e.id).collect();
+    let dangling: Vec<(u128, u128)> = store
         .db()
         .epics()
         .iter()
@@ -23,7 +23,7 @@ fn assert_no_dangling_parent(store: &Store) {
     );
 }
 
-fn reparent(parent: i64) -> EpicPatch {
+fn reparent(parent: u128) -> EpicPatch {
     EpicPatch {
         parent_epic_id: Some(parent),
         ..EpicPatch::default()
@@ -68,7 +68,7 @@ fn deleting_a_parent_takes_its_whole_subtree() {
         .expect("delete_epic");
 
     assert_no_dangling_parent(&store);
-    let left: Vec<i64> = store.db().epics().iter().map(|e| e.id).collect();
+    let left: Vec<u128> = store.db().epics().iter().map(|e| e.id).collect();
     assert_eq!(left, vec![other]);
 }
 
@@ -118,6 +118,6 @@ fn deleting_a_middle_epic_leaves_its_parent_and_takes_its_children() {
         .expect("delete_epic");
 
     assert_no_dangling_parent(&store);
-    let left: Vec<i64> = store.db().epics().iter().map(|e| e.id).collect();
+    let left: Vec<u128> = store.db().epics().iter().map(|e| e.id).collect();
     assert_eq!(left, vec![root]);
 }

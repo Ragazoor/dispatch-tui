@@ -11,7 +11,7 @@ fn key(app: &mut App, c: char) -> Vec<Command> {
     without_usage(app.handle_key(make_key(KeyCode::Char(c))))
 }
 
-fn select(app: &mut App, ids: &[i64]) {
+fn select(app: &mut App, ids: &[u128]) {
     for &id in ids {
         app.update(Message::Task(
             crate::tui::messages::TaskMessage::ToggleSelect(TaskId(id)),
@@ -46,7 +46,7 @@ fn bookmark_writes(cmds: &[Command]) -> Vec<(TaskId, bool)> {
     })
 }
 
-fn mark_ready(app: &mut App, id: i64) {
+fn mark_ready(app: &mut App, id: u128) {
     app.board
         .orchestration
         .ready_marks

@@ -4,7 +4,7 @@
 use super::*;
 
 #[tokio::test]
-async fn a_numeric_string_is_still_an_id() {
+async fn a_full_uuid_is_an_id() {
     let state = test_state().await;
     let id = state
         .db_write()
@@ -17,7 +17,7 @@ async fn a_numeric_string_is_still_an_id() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_search", "arguments": {"task_id": id.0.to_string()}})),
+        Some(json!({"name": "task_search", "arguments": {"task_id": id.to_string()}})),
     )
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
@@ -100,7 +100,7 @@ async fn task_with_agent(state: &Arc<McpState>) -> (crate::models::TaskId, Strin
 }
 
 #[tokio::test]
-async fn get_task_accepts_an_agent_name_in_place_of_the_id() {
+async fn get_task_rejects_an_agent_name_in_place_of_the_id() {
     let state = test_state().await;
     let (id, name) = task_with_agent(&state).await;
 
@@ -110,13 +110,12 @@ async fn get_task_accepts_an_agent_name_in_place_of_the_id() {
         Some(json!({"name": "task_search", "arguments": {"task_id": name}})),
     )
     .await;
-    assert!(resp.error.is_none(), "{:?}", resp.error);
-    let text = extract_response_text(&resp);
-    assert!(text.starts_with(&format!("Task {}:", id.0)), "{text}");
+    assert_error(&resp, "UUIDv7");
+    assert!(state.db.get_task(id).await.unwrap().is_some());
 }
 
 #[tokio::test]
-async fn update_tasks_accepts_agent_names_in_task_ids() {
+async fn update_tasks_rejects_agent_names_in_task_ids() {
     let state = test_state().await;
     let (id, name) = task_with_agent(&state).await;
 
@@ -129,8 +128,8 @@ async fn update_tasks_accepts_agent_names_in_task_ids() {
         })),
     )
     .await;
-    assert!(resp.error.is_none(), "{:?}", resp.error);
-    assert_eq!(
+    assert_error(&resp, "UUIDv7");
+    assert_ne!(
         state.db.get_task(id).await.unwrap().unwrap().title,
         "by agent name"
     );
@@ -139,12 +138,12 @@ async fn update_tasks_accepts_agent_names_in_task_ids() {
 #[tokio::test]
 async fn get_task_shows_the_current_agent_and_that_it_is_not_live() {
     let state = test_state().await;
-    let (_, name) = task_with_agent(&state).await;
+    let (id, name) = task_with_agent(&state).await;
 
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_search", "arguments": {"task_id": name}})),
+        Some(json!({"name": "task_search", "arguments": {"task_id": id}})),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -170,7 +169,7 @@ async fn list_tasks_shows_the_current_agent_beside_the_title() {
     let text = extract_response_text(&resp);
     let line = text
         .lines()
-        .find(|l| l.starts_with(&format!("- [{}]", id.0)))
+        .find(|l| l.starts_with(&format!("- [{}]", id)))
         .unwrap_or_else(|| panic!("no row for the task in {text}"));
     assert!(
         line.contains(&format!(" agent:{name} (unprovisioned)")),
@@ -193,7 +192,7 @@ async fn a_task_not_yet_launched_shows_its_agent_as_not_started() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_search", "arguments": {"task_id": id.0}})),
+        Some(json!({"name": "task_search", "arguments": {"task_id": id}})),
     )
     .await;
     // Every task has an agent from creation (A17): not started, until launch.
@@ -222,7 +221,7 @@ async fn the_pane_view_carries_the_current_agents_name() {
         )
         .await
         .unwrap();
-    let window = crate::models::test_tmux_window(&format!("task-{}", named.0));
+    let window = crate::models::test_tmux_window(&format!("task-{}", named));
     state
         .db_write()
         .patch_task(
@@ -301,7 +300,7 @@ async fn the_pane_view_carries_each_agents_epic_and_own_title() {
         .await
         .unwrap();
     for id in [in_sub, bare] {
-        let window = crate::models::test_tmux_window(&format!("task-{}", id.0));
+        let window = crate::models::test_tmux_window(&format!("task-{}", id));
         state
             .db_write()
             .patch_task(

@@ -95,7 +95,7 @@ impl MemoryReducerCaller {
     fn fail_dispatch_requests_of(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
         selected: impl Fn(&module::DispatchRequest) -> bool,
         reason: &str,
     ) -> Result<(), String> {
@@ -117,7 +117,7 @@ impl MemoryReducerCaller {
     pub(super) fn fail_open_dispatch_requests_of(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
         reason: &str,
     ) -> Result<(), String> {
         self.fail_dispatch_requests_of(
@@ -134,7 +134,7 @@ impl MemoryReducerCaller {
     pub(super) fn fail_waiting_dispatch_requests_of(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
         reason: &str,
     ) -> Result<(), String> {
         self.fail_dispatch_requests_of(tables, task_id, module::is_waiting_dispatch_request, reason)
@@ -143,7 +143,7 @@ impl MemoryReducerCaller {
     /// Mirrors the module's `delete_request_rows_of`
     /// (`DeletingATaskDeletesItsRequestRows`): every request row of the task,
     /// open ones already failed by the caller.
-    pub(super) fn delete_request_rows_of(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn delete_request_rows_of(&self, tables: &mut Tables, task_id: u128) {
         let dispatches: Vec<i64> = tables
             .dispatch_requests
             .values()
@@ -198,7 +198,7 @@ impl MemoryReducerCaller {
 
     fn request_dispatch_body(
         &self,
-        task_id: i64,
+        task_id: u128,
         origin: &str,
         mode: &str,
         actor: &str,
@@ -212,7 +212,7 @@ impl MemoryReducerCaller {
     pub(super) fn request_dispatch_locked(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
         origin: &str,
         mode: &str,
         actor: &str,
@@ -220,7 +220,10 @@ impl MemoryReducerCaller {
         module::validate_actor(&*tables, actor)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
-            return Err(format!("task {task_id} no longer exists"));
+            return Err(format!(
+                "task {} no longer exists",
+                crate::models::TaskId(task_id)
+            ));
         };
         module::check_dispatch_request(&*tables, &row, origin, &self.now())?;
         let mode = module::choose_dispatch_mode(&row, mode)?;
@@ -246,7 +249,12 @@ impl MemoryReducerCaller {
         let claimed = module::apply_dispatch_claim(task, &stamp);
         self.write_task(tables, claimed.clone(), actor)?;
         // agents.allium: StartAgentOnFreshLaunch.
-        module::start_agent_on_fresh_launch(&mut self.agent_store(tables), &claimed, mode);
+        module::start_agent_on_fresh_launch(
+            &mut self.agent_store(tables),
+            &claimed,
+            mode,
+            uuid::Uuid::now_v7().as_u128(),
+        );
         Self::delete_all_subagents(tables, task_id);
         self.recalculate_epic_chain(tables, epic_id);
         Ok(self.write_dispatch_request(
@@ -310,7 +318,10 @@ impl MemoryReducerCaller {
             ));
         }
         let Some(task) = tables.tasks.get(&row.task_id).cloned() else {
-            return Err(format!("task {} no longer exists", row.task_id));
+            return Err(format!(
+                "task {} no longer exists",
+                crate::models::TaskId(row.task_id)
+            ));
         };
         module::validate_dispatched_report_for_task(&task)?;
         let row =

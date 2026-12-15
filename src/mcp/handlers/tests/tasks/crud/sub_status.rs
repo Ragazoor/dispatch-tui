@@ -25,7 +25,7 @@ async fn update_task_sets_sub_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "sub_status": "needs_input" }
+            "arguments": { "task_ids": [task_id], "sub_status": "needs_input" }
         })),
     )
     .await;
@@ -61,7 +61,7 @@ async fn update_task_rejects_invalid_sub_status_for_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "sub_status": "approved" }
+            "arguments": { "task_ids": [task_id], "sub_status": "approved" }
         })),
     )
     .await;
@@ -89,7 +89,7 @@ async fn update_task_rejects_bogus_sub_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "sub_status": "bogus" }
+            "arguments": { "task_ids": [task_id], "sub_status": "bogus" }
         })),
     )
     .await;
@@ -118,7 +118,7 @@ async fn update_task_sub_status_with_status_change() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "review", "sub_status": "approved" }
+            "arguments": { "task_ids": [task_id], "status": "review", "sub_status": "approved" }
         })),
     )
     .await;
@@ -152,7 +152,7 @@ async fn update_task_status_running_with_needs_input() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "running", "sub_status": "needs_input" }
+            "arguments": { "task_ids": [task_id], "status": "running", "sub_status": "needs_input" }
         })),
     )
     .await;
@@ -185,7 +185,7 @@ async fn update_task_sub_status_invalid_for_new_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "review", "sub_status": "active" }
+            "arguments": { "task_ids": [task_id], "status": "review", "sub_status": "active" }
         })),
     )
     .await;
@@ -260,7 +260,7 @@ async fn get_task_shows_sub_status() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -283,11 +283,11 @@ async fn update_task_nonexistent_task_returns_error() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [9999], "status": "running" }
+            "arguments": { "task_ids": ["0194ed5b-f38a-71a7-93fe-7d246f20270f"], "status": "running" }
         })),
     )
     .await;
-    assert_error(&resp, "Task 9999 not found");
+    assert_error(&resp, "Task 0194ed5b-f38a-71a7-93fe-7d246f20270f not found");
 }
 
 #[tokio::test]
@@ -300,7 +300,7 @@ async fn update_task_invalid_tag() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "tag": "invalid_tag" }
+            "arguments": { "task_ids": [task_id], "tag": "invalid_tag" }
         })),
     )
     .await;
@@ -318,7 +318,7 @@ async fn update_task_valid_tag() {
             "tools/call",
             Some(json!({
                 "name": "task_update",
-                "arguments": { "task_ids": [task_id.0], "tag": tag }
+                "arguments": { "task_ids": [task_id], "tag": tag }
             })),
         )
         .await;
@@ -344,7 +344,7 @@ async fn update_task_rejects_epic_tag() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "tag": "epic" }
+            "arguments": { "task_ids": [task_id], "tag": "epic" }
         })),
     )
     .await;
@@ -369,7 +369,7 @@ async fn update_task_sets_epic_id() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "epic_id": epic.id.0 }
+            "arguments": { "task_ids": [task_id], "epic_id": epic.id }
         })),
     )
     .await;
@@ -394,7 +394,7 @@ async fn update_task_sort_order() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "sort_order": 42 }
+            "arguments": { "task_ids": [task_id], "sort_order": 42 }
         })),
     )
     .await;
@@ -467,7 +467,7 @@ async fn create_task_with_nonexistent_epic() {
         "tools/call",
         Some(json!({
             "name": "task_create",
-            "arguments": { "title": "Orphan", "repo_path": "/repo", "epic_id": 9999 }
+            "arguments": { "title": "Orphan", "repo_path": "/repo", "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
@@ -483,7 +483,7 @@ async fn create_task_with_nonexistent_epic() {
     // src/mcp/handlers/types.rs), so the message is the whole observable surface.
     let msg = error_message(&resp);
     assert!(
-        msg.contains("9999"),
+        msg.contains("0194ed5b-f38a-71a7-93fe-7d246f20270f"),
         "the refusal must name the epic the caller asked for, got: {msg}"
     );
     assert!(
@@ -539,7 +539,7 @@ async fn list_tasks_filters_by_epic_id() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "epic_id": epic.id.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "epic_id": epic.id } })),
     )
     .await;
     assert!(resp.error.is_none());
@@ -601,7 +601,7 @@ async fn list_tasks_filters_by_status_and_epic_id() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "status": "backlog", "epic_id": epic.id.0 }
+            "arguments": { "status": "backlog", "epic_id": epic.id }
         })),
     )
     .await;
@@ -635,12 +635,15 @@ async fn list_tasks_epic_filter_no_match() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "epic_id": 9999 } })),
+        Some(json!({ "name": "task_search", "arguments": { "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" } })),
     )
     .await;
     assert!(resp.error.is_none());
     let text = extract_response_text(&resp);
-    assert!(text.contains("No tasks match epic_id=9999"), "{text}");
+    assert!(
+        text.contains("No tasks match epic_id=0194ed5b-f38a-71a7-93fe-7d246f20270f"),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -719,7 +722,7 @@ async fn wrap_up_rebase_does_not_change_status() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -776,7 +779,7 @@ async fn wrap_up_rebase_does_not_recalculate_epic_status() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -822,7 +825,7 @@ async fn wrap_up_accepts_string_task_id() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0.to_string(), "action": "rebase" }
+            "arguments": { "task_id": task_id.to_string(), "action": "rebase" }
         })),
     )
     .await;
@@ -892,7 +895,7 @@ async fn get_task_shows_all_fields() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -932,7 +935,7 @@ async fn get_task_without_epic_omits_epic_line() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;

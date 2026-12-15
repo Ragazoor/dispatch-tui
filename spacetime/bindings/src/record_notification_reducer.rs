@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RecordNotificationArgs {
-    pub id: i64,
+    pub id: u128,
     pub mode: String,
     pub at: String,
 }
@@ -37,7 +37,7 @@ pub trait record_notification {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`record_notification:record_notification_then`] to run a callback after the reducer completes.
-    fn record_notification(&self, id: i64, mode: String, at: String) -> __sdk::Result<()> {
+    fn record_notification(&self, id: u128, mode: String, at: String) -> __sdk::Result<()> {
         self.record_notification_then(id, mode, at, |_, _| {})
     }
 
@@ -49,7 +49,7 @@ pub trait record_notification {
     ///  and its status can be observed with the `callback`.
     fn record_notification_then(
         &self,
-        id: i64,
+        id: u128,
         mode: String,
         at: String,
 
@@ -62,7 +62,7 @@ pub trait record_notification {
 impl record_notification for super::RemoteReducers {
     fn record_notification_then(
         &self,
-        id: i64,
+        id: u128,
         mode: String,
         at: String,
 

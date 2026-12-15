@@ -34,11 +34,17 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         match module::check_start_orchestrator_session(&*tables, id) {
             Ok(row) => {
+                let dispatch_session_id =
+                    module::conversation_id(row.dispatch_session_id, resumed, || {
+                        Ok(uuid::Uuid::now_v7().as_u128())
+                    })
+                    .map_err(super::super::writes::StoreRefusal)?;
                 self.insert_log_entry(
                     &mut tables,
                     module::session_entry(&row, module::start_entry_text(resumed)),
                 );
                 let row = module::Orchestrator {
+                    dispatch_session_id: Some(dispatch_session_id),
                     started_at: self.now(),
                     ..row
                 };
@@ -104,7 +110,7 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `delete_orchestrators_of`, called with the
     /// switch's delete.
-    pub(super) fn delete_orchestrators_of(&self, tables: &mut Tables, epic_id: i64) {
+    pub(super) fn delete_orchestrators_of(&self, tables: &mut Tables, epic_id: u128) {
         let ids: Vec<i64> = tables
             .orchestrators
             .values()

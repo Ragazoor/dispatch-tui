@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct Subscription {
     pub id: String,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub subscriber: String,
 }
 
@@ -21,7 +21,7 @@ impl __sdk::InModule for Subscription {
 /// Provides typed access to columns for query building.
 pub struct SubscriptionCols {
     pub id: __sdk::__query_builder::Col<Subscription, String>,
-    pub epic_id: __sdk::__query_builder::Col<Subscription, i64>,
+    pub epic_id: __sdk::__query_builder::Col<Subscription, u128>,
     pub subscriber: __sdk::__query_builder::Col<Subscription, String>,
 }
 

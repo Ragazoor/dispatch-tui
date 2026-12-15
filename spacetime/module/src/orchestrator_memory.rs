@@ -85,11 +85,11 @@ pub fn orchestrator_writing(r: &impl StoreReads, name: &str) -> Result<Orchestra
 }
 
 /// A log entry of `o`'s epic, its `at` left for the caller.
-pub fn log_entry(o: &Orchestrator, kind: &str, task_id: i64, text: &str) -> OrchestratorLogEntry {
+pub fn log_entry(o: &Orchestrator, kind: &str, task_id: u128, text: &str) -> OrchestratorLogEntry {
     entry_of(o.epic_id, kind, task_id, text)
 }
 
-fn entry_of(epic_id: i64, kind: &str, task_id: i64, text: &str) -> OrchestratorLogEntry {
+fn entry_of(epic_id: u128, kind: &str, task_id: u128, text: &str) -> OrchestratorLogEntry {
     OrchestratorLogEntry {
         id: 0,
         epic_id,
@@ -110,15 +110,15 @@ pub fn session_entry(o: &Orchestrator, text: &str) -> OrchestratorLogEntry {
 }
 
 /// A task the orchestrator's epic covers, or the refusal naming it.
-fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: i64) -> Result<Task, String> {
+fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: u128) -> Result<Task, String> {
     let task = r
         .task(task_id)
-        .ok_or_else(|| format!("task {task_id} not found"))?;
+        .ok_or_else(|| format!("task {} not found", spacetimedb::Uuid::from_u128(task_id)))?;
     match covering_orchestration(r, task.epic_id)? {
         Some(on) if on.epic_id == o.epic_id => Ok(task),
         _ => Err(format!(
-            "task {task_id} is not in epic {}, which {} orchestrates",
-            o.epic_id, o.name
+            "task {} is not in epic {}, which {} orchestrates",
+            spacetimedb::Uuid::from_u128(task_id), spacetimedb::Uuid::from_u128(o.epic_id), o.name
         )),
     }
 }
@@ -128,7 +128,7 @@ fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: i64) -> Result<T
 fn check_orchestrator_task_act(
     r: &impl StoreReads,
     name: &str,
-    task_id: i64,
+    task_id: u128,
     reason: &str,
     kind: &str,
 ) -> Result<(OrchestratorLogEntry, Task), String> {
@@ -143,7 +143,7 @@ fn check_orchestrator_task_act(
 pub fn check_orchestrator_start(
     r: &impl StoreReads,
     name: &str,
-    task_id: i64,
+    task_id: u128,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
     check_orchestrator_task_act(r, name, task_id, reason, LOG_STARTED_TASK).map(|(entry, _)| entry)
@@ -154,14 +154,14 @@ pub fn check_orchestrator_start(
 pub fn check_orchestrator_close(
     r: &impl StoreReads,
     name: &str,
-    task_id: i64,
+    task_id: u128,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
     let (entry, task) = check_orchestrator_task_act(r, name, task_id, reason, LOG_CLOSED_TASK)?;
     let instead = "raise a waiting item for the operator instead of closing it";
     check_live_agent(r, &task, instead)?;
     if has_pr_to_close(&task) {
-        return Err(format!("task {task_id} has a PR ({}): {instead}", task.url));
+        return Err(format!("task {} has a PR ({}): {instead}", spacetimedb::Uuid::from_u128(task_id), task.url));
     }
     Ok(entry)
 }
@@ -206,7 +206,7 @@ pub fn check_orchestrator_move(
 pub fn check_orchestrator_answer(
     r: &impl StoreReads,
     name: &str,
-    task_id: i64,
+    task_id: u128,
     question: &str,
     answer: &str,
     reason: &str,
@@ -231,7 +231,7 @@ pub fn check_orchestrator_summary(
     let o = orchestrator_writing(r, name)?;
     let epic = r
         .epic(o.epic_id)
-        .ok_or_else(|| format!("epic {} does not exist", o.epic_id))?;
+        .ok_or_else(|| format!("epic {} does not exist", spacetimedb::Uuid::from_u128(o.epic_id)))?;
     if epic.status != DONE {
         return Err(format!(
             "epic {} is not done, so it has no closing summary yet",
@@ -245,7 +245,7 @@ pub fn check_orchestrator_summary(
 /// `already_retried(task, trouble)`, as built: an `acted_on_trouble` entry
 /// for the pair newer than every resolved item of the task and, but for
 /// `start_failed`, newer than the task's newest `started_task` entry.
-pub fn already_retried(r: &impl StoreReads, epic_id: i64, task_id: i64, trouble: &str) -> bool {
+pub fn already_retried(r: &impl StoreReads, epic_id: u128, task_id: u128, trouble: &str) -> bool {
     let log = r.log_of_epic(epic_id);
     let of_task = || log.iter().filter(|e| e.task_id == task_id);
     let Some(retry) = of_task()
@@ -277,7 +277,7 @@ pub fn already_retried(r: &impl StoreReads, epic_id: i64, task_id: i64, trouble:
 pub fn check_orchestrator_trouble(
     r: &impl StoreReads,
     name: &str,
-    task_id: i64,
+    task_id: u128,
     trouble: &str,
     text: &str,
 ) -> Result<OrchestratorLogEntry, String> {
@@ -324,7 +324,7 @@ pub fn review_entries(
 pub fn check_raise_waiting_item(
     r: &impl StoreReads,
     name: &str,
-    task_id: i64,
+    task_id: u128,
     about: &str,
     tried: &str,
     options: &[WaitingItemOption],
@@ -373,8 +373,8 @@ pub(crate) fn checked_options(options: &[WaitingItemOption]) -> Result<Vec<Waiti
 }
 
 fn raised(
-    epic_id: i64,
-    task_id: i64,
+    epic_id: u128,
+    task_id: u128,
     about: &str,
     tried: &str,
     options: Option<Vec<WaitingItemOption>>,
@@ -660,7 +660,7 @@ pub fn check_remove_epic_note(r: &impl StoreReads, name: &str, id: i64) -> Resul
 }
 
 /// The open items of `epic_id` (`SwitchOrchestratorOff`).
-pub fn open_items_of_epic(r: &impl StoreReads, epic_id: i64) -> Vec<WaitingItem> {
+pub fn open_items_of_epic(r: &impl StoreReads, epic_id: u128) -> Vec<WaitingItem> {
     r.items_of_epic(epic_id)
         .into_iter()
         .filter(|i| i.resolved_at.is_empty())
@@ -690,7 +690,7 @@ pub(crate) fn insert_raised(
 }
 
 /// Apply [`settle_next_step`] to epic `id` in this transaction.
-pub(crate) fn settle_next_step_of(ctx: &ReducerContext, id: i64) {
+pub(crate) fn settle_next_step_of(ctx: &ReducerContext, id: u128) {
     let Some(epic) = ctx.db.epics().id().find(id) else {
         return;
     };
@@ -735,12 +735,12 @@ pub(crate) fn log_entering_review(
 }
 
 /// Called with the switch's delete.
-pub(crate) fn resolve_items_of_epic(ctx: &ReducerContext, epic_id: i64) {
+pub(crate) fn resolve_items_of_epic(ctx: &ReducerContext, epic_id: u128) {
     resolve_all(ctx, open_items_of_epic(ctx, epic_id));
 }
 
 /// `DeletingAnEpicRemovesItsOrchestratorMemory`.
-pub(crate) fn delete_orchestrator_memory(ctx: &ReducerContext, epic_id: i64) {
+pub(crate) fn delete_orchestrator_memory(ctx: &ReducerContext, epic_id: u128) {
     ctx.db.orchestrator_log().epic_id().delete(epic_id);
     ctx.db.epic_notes().epic_id().delete(epic_id);
     ctx.db.waiting_items().epic_id().delete(epic_id);
@@ -751,7 +751,7 @@ pub(crate) fn delete_orchestrator_memory(ctx: &ReducerContext, epic_id: i64) {
 #[spacetimedb::reducer]
 pub fn orchestrator_request_dispatch(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     name: String,
     reason: String,
 ) -> Result<(), String> {
@@ -773,7 +773,7 @@ pub fn orchestrator_request_dispatch(
 #[spacetimedb::reducer]
 pub fn orchestrator_close_task(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     name: String,
     reason: String,
 ) -> Result<(), String> {
@@ -787,7 +787,7 @@ pub fn orchestrator_close_task(
 pub fn record_orchestrator_answer(
     ctx: &ReducerContext,
     name: String,
-    task_id: i64,
+    task_id: u128,
     question: String,
     answer: String,
     reason: String,
@@ -801,7 +801,7 @@ pub fn record_orchestrator_answer(
 pub fn record_orchestrator_trouble(
     ctx: &ReducerContext,
     name: String,
-    task_id: i64,
+    task_id: u128,
     trouble: String,
     text: String,
 ) -> Result<(), String> {
@@ -821,7 +821,7 @@ pub fn record_orchestrator_summary(ctx: &ReducerContext, name: String, text: Str
 pub fn raise_waiting_item(
     ctx: &ReducerContext,
     name: String,
-    task_id: i64,
+    task_id: u128,
     about: String,
     tried: String,
     options: Vec<WaitingItemOption>,

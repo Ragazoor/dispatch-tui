@@ -1,6 +1,5 @@
 ---
 source: src/tui/tests/snapshots.rs
-assertion_line: 67
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -10,7 +9,7 @@ expression: rendered
                               │                           │                              │
                               │                           │  ── awaiting review          │
                               │                           │ ╭──────────────────────────╮ │
-                              │                           │ │  ▎ collapse sub-status   │ │
+                              │                           │ │  ▎ collapse su… #00000004│ │
                               │                           │ │   ● PR #1                │ │
                               │                           │ ╰──────────────────────────╯ │
                               │                           │                              │

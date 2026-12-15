@@ -81,7 +81,7 @@ impl HiddenHere {
     /// "epic N (title)", naming the listed epic that hides `epic`.
     fn hider(&self, epic: Option<EpicId>) -> Option<String> {
         let (id, title) = self.hides_epic(epic?)?;
-        Some(format!("epic {} ({title})", id.0))
+        Some(format!("epic {} ({title})", id))
     }
 
     /// GetTaskViaMcp's Hidden line, with its leading newline, or nothing.

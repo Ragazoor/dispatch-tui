@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct UnseenTask {
     pub id: String,
-    pub task_id: i64,
+    pub task_id: u128,
     pub subscriber: String,
 }
 
@@ -21,7 +21,7 @@ impl __sdk::InModule for UnseenTask {
 /// Provides typed access to columns for query building.
 pub struct UnseenTaskCols {
     pub id: __sdk::__query_builder::Col<UnseenTask, String>,
-    pub task_id: __sdk::__query_builder::Col<UnseenTask, i64>,
+    pub task_id: __sdk::__query_builder::Col<UnseenTask, u128>,
     pub subscriber: __sdk::__query_builder::Col<UnseenTask, String>,
 }
 
@@ -42,7 +42,7 @@ impl __sdk::__query_builder::HasCols for UnseenTask {
 pub struct UnseenTaskIxCols {
     pub id: __sdk::__query_builder::IxCol<UnseenTask, String>,
     pub subscriber: __sdk::__query_builder::IxCol<UnseenTask, String>,
-    pub task_id: __sdk::__query_builder::IxCol<UnseenTask, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<UnseenTask, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for UnseenTask {

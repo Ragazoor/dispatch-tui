@@ -19,7 +19,7 @@ async fn get_task_text(state: &Arc<McpState>, id: TaskId) -> String {
         &call(
             state,
             "tools/call",
-            Some(json!({ "name": "task_search", "arguments": { "task_id": id.0 } })),
+            Some(json!({ "name": "task_search", "arguments": { "task_id": id } })),
         )
         .await,
     )
@@ -82,7 +82,7 @@ async fn update_tasks_sets_and_clears_a_schedule() {
 
     let resp = update(
         &state,
-        json!({ "task_ids": [task_id.0], "schedule": "30 6 * * *" }),
+        json!({ "task_ids": [task_id], "schedule": "30 6 * * *" }),
     )
     .await;
     assert!(!is_error(&resp), "{}", extract_response_text(&resp));
@@ -90,7 +90,7 @@ async fn update_tasks_sets_and_clears_a_schedule() {
     assert_eq!(task.schedule.as_deref(), Some("30 6 * * *"));
     assert!(task.next_due.is_some());
 
-    update(&state, json!({ "task_ids": [task_id.0], "schedule": "" })).await;
+    update(&state, json!({ "task_ids": [task_id], "schedule": "" })).await;
     let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!((task.schedule, task.next_due), (None, None));
 }
@@ -99,15 +99,11 @@ async fn update_tasks_sets_and_clears_a_schedule() {
 async fn update_tasks_refuses_a_one_off_schedule_outside_backlog() {
     let state = test_state().await;
     let task_id = create_task_fixture(&state).await;
-    update(
-        &state,
-        json!({ "task_ids": [task_id.0], "status": "review" }),
-    )
-    .await;
+    update(&state, json!({ "task_ids": [task_id], "status": "review" })).await;
 
     let resp = update(
         &state,
-        json!({ "task_ids": [task_id.0], "schedule": "0 9 * * 1" }),
+        json!({ "task_ids": [task_id], "schedule": "0 9 * * 1" }),
     )
     .await;
     let text = format!("{}{}", extract_response_text(&resp), error_message(&resp));
@@ -126,15 +122,11 @@ async fn update_tasks_refuses_a_one_off_schedule_outside_backlog() {
 async fn update_tasks_arms_phoenix_and_schedule_together_outside_backlog() {
     let state = test_state().await;
     let task_id = create_task_fixture(&state).await;
-    update(
-        &state,
-        json!({ "task_ids": [task_id.0], "status": "review" }),
-    )
-    .await;
+    update(&state, json!({ "task_ids": [task_id], "status": "review" })).await;
 
     let resp = update(
         &state,
-        json!({ "task_ids": [task_id.0], "phoenix": true, "schedule": "0 9 * * 1" }),
+        json!({ "task_ids": [task_id], "phoenix": true, "schedule": "0 9 * * 1" }),
     )
     .await;
     assert!(!is_error(&resp), "{}", extract_response_text(&resp));
@@ -150,7 +142,7 @@ async fn done_cannot_travel_with_a_schedule() {
     let task_id = create_task_fixture(&state).await;
     let resp = update(
         &state,
-        json!({ "task_ids": [task_id.0], "status": "done", "schedule": "0 9 * * 1" }),
+        json!({ "task_ids": [task_id], "status": "done", "schedule": "0 9 * * 1" }),
     )
     .await;
     let text = format!("{}{}", extract_response_text(&resp), error_message(&resp));
@@ -169,7 +161,7 @@ async fn get_task_shows_the_schedule_only_when_set() {
 
     update(
         &state,
-        json!({ "task_ids": [task_id.0], "schedule": "0 9 * * 1" }),
+        json!({ "task_ids": [task_id], "schedule": "0 9 * * 1" }),
     )
     .await;
     let text = get_task_text(&state, task_id).await;

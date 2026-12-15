@@ -6,7 +6,7 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-fn done_user_task(store: &Store, title: &str, owner: &str) -> i64 {
+fn done_user_task(store: &Store, title: &str, owner: &str) -> u128 {
     let id = store.create(
         owner,
         Task {
@@ -23,17 +23,17 @@ fn done_user_task(store: &Store, title: &str, owner: &str) -> i64 {
     id
 }
 
-fn archived(store: &Store, id: i64) -> Option<ArchivedTask> {
+fn archived(store: &Store, id: u128) -> Option<ArchivedTask> {
     store.db().archived_tasks().id().find(id)
 }
 
-fn read_as(store: &Store, who: &str, id: i64) -> Option<ArchivedTask> {
+fn read_as(store: &Store, who: &str, id: u128) -> Option<ArchivedTask> {
     store
         .call(who, |ctx| Ok(ctx.archived_task(id)))
         .expect("read")
 }
 
-fn agent_name_of(store: &Store, task: i64) -> String {
+fn agent_name_of(store: &Store, task: u128) -> String {
     store
         .db()
         .agents()
@@ -162,7 +162,7 @@ fn deleting_an_epic_archives_every_task_of_its_subtree_with_the_epic_title() {
             )
         })
         .expect("create child epic");
-    let child = store.db().epics().iter().map(|e| e.id).max().expect("epic");
+    let child = store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id;
     let a = store.create("alice", epic_task("a", epic, "done"));
     let b = store.create("alice", epic_task("b", child, "done"));
 
@@ -232,9 +232,9 @@ fn the_listing_filters_by_epic_and_repo() {
     let by_epic = store
         .call("alice", |ctx| Ok(archived_tasks_for(ctx, epic, &[])))
         .expect("list");
-    let mut ids: Vec<i64> = by_epic.iter().map(|r| r.id).collect();
+    let mut ids: Vec<u128> = by_epic.iter().map(|r| r.id).collect();
     ids.sort_unstable();
-    assert_eq!(ids, vec![in_epic, other]);
+    let mut expected = vec![in_epic, other]; expected.sort_unstable(); assert_eq!(ids, expected);
 
     let by_repo = store
         .call("alice", |ctx| {

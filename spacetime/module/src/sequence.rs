@@ -56,8 +56,7 @@ pub fn burn_id_sequence(ctx: &ReducerContext, table: String, ceiling: i64) -> Re
     }
 
     match table.as_str() {
-        "tasks" => burn_table!(tasks, blank_task()),
-        "epics" => burn_table!(epics, blank_epic()),
+        "tasks" | "epics" => return Err("UUID keys have no sequence".into()),
         "todos" => burn_table!(todos, blank_todo()),
         "task_watchers" => burn_table!(task_watchers, blank_watcher()),
         "work_packages" => burn_table!(work_packages, blank_work_package()),

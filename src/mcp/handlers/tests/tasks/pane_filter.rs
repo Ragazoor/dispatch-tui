@@ -63,7 +63,7 @@ async fn a_hidden_epic_hides_its_agents_and_its_sub_epics_agents() {
     let in_sub = detached_in(&state, "/r", Some(sub.id)).await;
     let in_other = create_running_task_with_window_in(&state, "/r", Some(other.id)).await;
     let epicless = create_running_task_with_window_in(&state, "/r", None).await;
-    save(&state, "hidden_epics", &format!("[{}]", root.id.0)).await;
+    save(&state, "hidden_epics", &json!([root.id]).to_string()).await;
 
     let view = pane_view_for(&state, in_other).await;
 
@@ -89,7 +89,7 @@ async fn a_hidden_sub_epic_leaves_its_parents_own_agents_listed() {
         .unwrap();
     let in_root = create_running_task_with_window_in(&state, "/r", Some(root.id)).await;
     let _in_sub = create_running_task_with_window_in(&state, "/r", Some(sub.id)).await;
-    save(&state, "hidden_epics", &format!("[{}]", sub.id.0)).await;
+    save(&state, "hidden_epics", &json!([sub.id]).to_string()).await;
 
     let view = pane_view_for(&state, in_root).await;
 
@@ -139,7 +139,7 @@ async fn the_asking_panes_own_hidden_agent_is_left_out_but_its_task_is_answered(
         .await
         .unwrap();
     let own = create_running_task_with_window_in(&state, "/r", Some(epic.id)).await;
-    save(&state, "hidden_epics", &format!("[{}]", epic.id.0)).await;
+    save(&state, "hidden_epics", &json!([epic.id]).to_string()).await;
 
     let view = pane_view_for(&state, own).await;
 
@@ -232,7 +232,7 @@ async fn an_orchestrator_of_a_hidden_epic_is_left_out_and_not_counted() {
         .unwrap();
     orchestrator_of(&state, "Under root", Some(root.id), true).await;
     let own = create_running_task_with_window_in(&state, "/r", None).await;
-    save(&state, "hidden_epics", &format!("[{}]", root.id.0)).await;
+    save(&state, "hidden_epics", &json!([root.id]).to_string()).await;
 
     let view = pane_view_for(&state, own).await;
 
@@ -255,8 +255,10 @@ async fn the_repo_filter_leaves_an_orchestrator_listed() {
 
 #[test]
 fn an_orchestrator_is_listed_whatever_host_its_row_names() {
-    let orchestrator = |host: &str, epic: i64| crate::models::Orchestrator {
-        id: epic,
+    let orchestrator = |host: &str, epic: u128| crate::models::Orchestrator {
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
+        id: i64::try_from(epic).unwrap(),
         epic_id: crate::models::EpicId(epic),
         host: host.to_string(),
         name: format!("orch {epic}"),

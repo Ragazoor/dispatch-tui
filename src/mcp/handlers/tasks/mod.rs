@@ -58,7 +58,7 @@ mcp_args! {
 
     #[serde(deserialize_with = "deserialize_flexible_id")]
     required task_id: TaskId = [manual] {
-        "type": "integer",
+        "type": "string",
         "description": "The task ID"
     };
 
@@ -131,7 +131,7 @@ mcp_args! {
 
     #[serde(default, deserialize_with = "deserialize_optional_flexible_id")]
     optional epic_id: Option<EpicId> = [set(epic_id)] {
-        "type": "integer",
+        "type": "string",
         "description": "Link this task to an epic by ID"
     };
 
@@ -222,7 +222,7 @@ pub(super) fn update_tasks_schema() -> serde_json::Value {
             "task_ids".into(),
             serde_json::json!({
                 "type": "array",
-                "items": { "type": "integer" },
+                "items": { "type": "string" },
                 "minItems": 1,
                 "description": "The tasks to update. Each is updated independently, whatever its status."
             }),
@@ -639,14 +639,14 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     let named: Vec<String> = paused
         .iter()
         .take(PAUSED_AGENTS_NAMED)
-        .map(|(id, name)| format!("{name} (#{})", id.0))
+        .map(|(id, name)| format!("{name} (#{id})"))
         .collect();
     let mut line = format!("\nPaused agents (with sub-epics): {}", named.join(", "));
     if paused.len() > PAUSED_AGENTS_NAMED {
         line.push_str(&format!(
             ", +{} more: task_search epic_id={} recursive=true agent_state=paused",
             paused.len() - PAUSED_AGENTS_NAMED,
-            epic.0
+            epic
         ));
     }
     line
@@ -675,6 +675,9 @@ fn format_task_detail(
             agent.name,
             ShownAgentState::of(agent, task).label()
         ));
+        if let Some(session) = agent.dispatch_session_id {
+            text.push_str(&format!("\nSession UUID: {session}"));
+        }
     }
     text.push_str(&format!("\nSub-status: {}", task.sub_status.as_str()));
     if let Some(epic_id) = task.epic_id {
@@ -803,7 +806,15 @@ fn format_task_line(
         None => String::new(),
     };
     let agent_indicator = agent.map_or(String::new(), |a| {
-        format!(" agent:{} ({})", a.name, ShownAgentState::of(a, t).label())
+        let session = a
+            .dispatch_session_id
+            .map(|id| format!(" session:{id}"))
+            .unwrap_or_default();
+        format!(
+            " agent:{} ({}){session}",
+            a.name,
+            ShownAgentState::of(a, t).label()
+        )
     });
     let epic_indicator = match t.epic_id {
         Some(eid) => match epic_titles.get(&eid) {
@@ -903,6 +914,7 @@ mod tests {
 
     fn make_agent(window: Option<&str>) -> crate::models::Agent {
         crate::models::Agent {
+            dispatch_session_id: None,
             id: crate::models::AgentId(1),
             task_id: crate::models::TaskId(1),
             name: "ada".into(),

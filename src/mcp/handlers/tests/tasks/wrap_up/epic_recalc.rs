@@ -43,7 +43,7 @@ async fn wrap_up_done_recalculates_epic_status() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "done" } })),
+        Some(json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "done" } })),
     )
     .await;
     assert!(
@@ -65,7 +65,7 @@ async fn wrap_up_done_recalculates_epic_status() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -122,7 +122,7 @@ async fn wrap_up_pr_recalculates_epic_status() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "pr" } })),
+        Some(json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "pr" } })),
     )
     .await;
     assert!(
@@ -145,7 +145,7 @@ async fn wrap_up_pr_recalculates_epic_status() {
         Some(json!({
             "name": "session_exit",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "token": token,
                 "action": "pr",
                 "pr_url": "https://github.com/owner/repo/pull/99"
@@ -206,7 +206,7 @@ async fn dispatch_task_recalculates_epic_status() {
     std::fs::create_dir_all(
         dir.path()
             .join(".worktrees")
-            .join(format!("{}-dispatch-me", task_id.0)),
+            .join(format!("{}-dispatch-me", task_id)),
     )
     .unwrap();
 
@@ -215,7 +215,7 @@ async fn dispatch_task_recalculates_epic_status() {
         "tools/call",
         Some(json!({
             "name": "task_dispatch",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;

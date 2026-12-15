@@ -224,7 +224,7 @@ pub fn render_epic(
     let empty = match section.read {
         EpicRead::NotYet => Some("Waiting for the board…".to_string()),
         EpicRead::Missing => Some(match section.epic {
-            Some(epic) => format!("The board does not hold epic {}.", epic.0),
+            Some(epic) => format!("The board does not hold epic {}.", epic),
             None => "The board does not hold this epic.".to_string(),
         }),
         EpicRead::Found(_) if section.rows.is_empty() => Some("No open tasks.".to_string()),
@@ -281,7 +281,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
 
-    fn task(id: i64, name: &str, stage: EpicPaneStage) -> EpicPaneTask {
+    fn task(id: u128, name: &str, stage: EpicPaneStage) -> EpicPaneTask {
         EpicPaneTask {
             id: TaskId(id),
             agent_name: name.into(),
@@ -382,7 +382,8 @@ mod tests {
         assert!(draw(&mut section, 40, 4).contains("Waiting for the board"));
 
         section.adopt(&EpicPaneView::default());
-        assert!(draw(&mut section, 40, 4).contains("does not hold epic 4"));
+        assert!(draw(&mut section, 100, 4)
+            .contains("does not hold epic 00000000-0000-0000-0000-000000000004"));
 
         section.adopt(&view(Vec::new()));
         assert!(draw(&mut section, 40, 4).contains("No open tasks."));

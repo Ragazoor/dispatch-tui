@@ -25,7 +25,7 @@ impl MemoryReducerCaller {
     pub(super) fn record_ready_change(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
         set: bool,
         actor: &str,
     ) {
@@ -34,7 +34,7 @@ impl MemoryReducerCaller {
         self.trim_task_changes(tables, task_id);
     }
 
-    fn trim_task_changes(&self, tables: &mut Tables, task_id: i64) {
+    fn trim_task_changes(&self, tables: &mut Tables, task_id: u128) {
         let doomed = module::task_changes_past_the_cap(
             tables
                 .task_changes
@@ -53,7 +53,7 @@ impl MemoryReducerCaller {
         self.rows.upsert_task_change(&row.mirror());
     }
 
-    pub(super) fn delete_task_changes(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn delete_task_changes(&self, tables: &mut Tables, task_id: u128) {
         let ids: Vec<i64> = tables
             .task_changes
             .values()
@@ -67,7 +67,7 @@ impl MemoryReducerCaller {
     }
 
     /// The module's `hook_actor` for `task_id`.
-    pub(super) fn hook_actor(&self, tables: &mut Tables, task_id: i64) -> String {
+    pub(super) fn hook_actor(&self, tables: &mut Tables, task_id: u128) -> String {
         module::hook_actor(module::current_agent(&self.agent_store(tables), task_id).as_ref())
     }
 }

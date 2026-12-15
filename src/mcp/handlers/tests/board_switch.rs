@@ -65,7 +65,7 @@ async fn switch(
     tool_as(
         state,
         "orchestrator-switch_set",
-        json!({ "epic_id": epic.0, "on": on, "reason": "task 4 is ready", "restructure": restructure }),
+        json!({ "epic_id": epic, "on": on, "reason": "task 4 is ready", "restructure": restructure }),
         who.clone(),
     )
     .await
@@ -98,7 +98,7 @@ async fn a_switch_on_with_a_free_slot_switches_and_logs_its_reason() {
 
     let reply = text_of(&switch(&state, &who, epic, true, false).await);
 
-    assert!(reply.contains(&format!("epic {} on", epic.0)), "{reply}");
+    assert!(reply.contains(&format!("epic {} on", epic)), "{reply}");
     assert!(switched(&state.db.list_epic_orchestrations().await, epic));
     let log = state.db.board_log().await;
     assert!(
@@ -127,7 +127,7 @@ async fn a_full_limit_raises_the_limit_full_item_once() {
     assert!(
         reply.contains(&format!(
             "limit full: no slot to switch on the orchestrator of epic #{} (Fifth)",
-            fifth.0
+            fifth
         )),
         "{reply}"
     );
@@ -144,14 +144,14 @@ async fn a_hidden_epic_is_refused() {
     let epic = epic_with_work(&state, "E").await;
     state
         .db
-        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &json!([epic]).to_string())
         .await
         .unwrap();
 
     let resp = switch(&state, &who, epic, true, false).await;
 
     assert!(
-        error_message(&resp).contains(&format!("epic {} is hidden on the board", epic.0)),
+        error_message(&resp).contains(&format!("epic {} is hidden on the board", epic)),
         "{}",
         error_message(&resp)
     );
@@ -172,7 +172,7 @@ async fn an_unfinished_epic_goes_off_only_as_a_restructuring_move() {
     );
 
     let reply = text_of(&switch(&state, &who, epic, false, true).await);
-    assert!(reply.contains(&format!("epic {} off", epic.0)), "{reply}");
+    assert!(reply.contains(&format!("epic {} off", epic)), "{reply}");
     assert!(!switched(&state.db.list_epic_orchestrations().await, epic));
 }
 
@@ -223,7 +223,7 @@ async fn the_board_orchestrator_resolves_the_keeps_dying_item_after_a_turn() {
         &tool_as(
             &state,
             "orchestrator_restart",
-            json!({ "epic_id": epic.0 }),
+            json!({ "epic_id": epic }),
             who.clone(),
         )
         .await,
@@ -278,7 +278,7 @@ async fn after_a_second_death_the_board_orchestrator_passes_the_item_on() {
         tool_as(
             &state,
             "orchestrator_restart",
-            json!({ "epic_id": epic.0 }),
+            json!({ "epic_id": epic }),
             who.clone(),
         )
     };
@@ -328,7 +328,7 @@ async fn a_blank_reason_is_refused() {
     let resp = tool_as(
         &state,
         "orchestrator-switch_set",
-        json!({ "epic_id": epic.0, "on": true, "reason": "  " }),
+        json!({ "epic_id": epic, "on": true, "reason": "  " }),
         who,
     )
     .await;
@@ -372,7 +372,7 @@ async fn the_board_orchestrators_restart_is_once_more() {
         &tool_as(
             &state,
             "orchestrator_restart",
-            json!({ "epic_id": epic.0 }),
+            json!({ "epic_id": epic }),
             who.clone(),
         )
         .await,
@@ -389,7 +389,7 @@ async fn the_board_orchestrators_restart_is_once_more() {
     let refused = tool_as(
         &state,
         "orchestrator_restart",
-        json!({ "epic_id": epic.0 }),
+        json!({ "epic_id": epic }),
         who,
     )
     .await;

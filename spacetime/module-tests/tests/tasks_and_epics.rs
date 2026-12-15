@@ -77,7 +77,7 @@ fn patching_a_missing_task_is_refused() {
             patch_task(ctx, 404, status_patch("done"), "operator".to_string())
         })
         .expect_err("a missing id is refused");
-    assert!(why.contains("task 404 not found"), "{why}");
+    assert!(why.contains("task 00000000-0000-0000-0000-000000000194 not found"), "{why}");
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn moving_a_task_that_does_not_exist_is_refused() {
     assert!(why.contains("not found"), "{why}");
 }
 
-fn blank_learning(id: i64, summary: &str, source_task_id: Option<i64>) -> Learning {
+fn blank_learning(id: i64, summary: &str, source_task_id: Option<u128>) -> Learning {
     Learning {
         id,
         kind: "pitfall".into(),
@@ -180,7 +180,7 @@ fn blank_learning(id: i64, summary: &str, source_task_id: Option<i64>) -> Learni
     }
 }
 
-fn retrieval(id: i64, task_id: i64, learning_id: i64) -> LearningRetrieval {
+fn retrieval(id: i64, task_id: u128, learning_id: i64) -> LearningRetrieval {
     LearningRetrieval {
         id,
         task_id,
@@ -494,7 +494,7 @@ fn update_task_keeps_a_named_completion_on_a_task_already_done() {
 // -- An epic's own patch recalculates its parent chain, never the epic itself
 // (epics.allium: RecalculateEpicStatus, MoveEpicForward, MoveEpicBackward).
 
-fn set_epic(store: &Store, id: i64, patch: EpicPatch) {
+fn set_epic(store: &Store, id: u128, patch: EpicPatch) {
     store
         .call("alice", |ctx| patch_epic(ctx, id, patch))
         .expect("patch_epic");

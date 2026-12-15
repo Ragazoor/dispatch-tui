@@ -87,16 +87,19 @@ fn a_create_scans_for_ids_only_when_it_was_accepted() {
 }
 
 #[test]
-fn the_newest_generated_id_is_the_one_read_back() {
+fn only_a_unique_generated_id_can_be_read_back() {
+    let answer = ReducerOutcome::Applied(vec![]);
+    let err = generated_id(answer, "task", || vec![4u128, 9]).unwrap_err();
+    assert!(err.to_string().contains("ambiguous"));
     assert_eq!(
-        generated_id(ReducerOutcome::Applied(vec![4, 9, 2]), "task").unwrap(),
-        9
+        generated_id(ReducerOutcome::Applied(vec![]), "task", || vec![4u128]).unwrap(),
+        4
     );
 }
 
 #[test]
 fn an_applied_create_with_no_matching_row_names_the_subscription_gap() {
-    let err = generated_id(ReducerOutcome::Applied(vec![]), "epic").unwrap_err();
+    let err = generated_id(ReducerOutcome::Applied(vec![]), "epic", Vec::<u128>::new).unwrap_err();
     let text = err.to_string();
     assert!(text.contains("created the epic"), "{text}");
     assert!(
@@ -107,7 +110,12 @@ fn an_applied_create_with_no_matching_row_names_the_subscription_gap() {
 
 #[test]
 fn a_refused_create_carries_the_stores_reason() {
-    let err = generated_id(ReducerOutcome::Refused("bad epic".into()), "task").unwrap_err();
+    let err = generated_id(
+        ReducerOutcome::Refused("bad epic".into()),
+        "task",
+        || -> Vec<u128> { panic!("refused") },
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("refused: bad epic"));
 }
 

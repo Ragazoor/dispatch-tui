@@ -33,7 +33,7 @@ pub struct DispatchRequest {
     /// Indexed: `RequestDispatch` asks "does this task hold an open request?"
     /// and every task delete fails the task's open one.
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     /// [`DISPATCH_REQUEST_KIND`] for every row in this table. Wrap-up,
     /// exit-session and close requests are rows of `session_request`, not further
     /// values here (D1).
@@ -139,7 +139,7 @@ pub fn dispatch_request_is_open(state: &str) -> bool {
 }
 
 /// Whether `task_id` holds a request that is still open.
-pub fn has_open_dispatch_request(r: &impl StoreReads, task_id: i64) -> bool {
+pub fn has_open_dispatch_request(r: &impl StoreReads, task_id: u128) -> bool {
     r.dispatch_requests_of(task_id)
         .iter()
         .any(|q| dispatch_request_is_open(&q.state))
@@ -183,7 +183,7 @@ pub fn dispatch_request_backstop_due_micros(requested_at_micros: i64) -> i64 {
 
 /// `RequestDispatch`'s `DispatchRequest.created(...)`.
 pub fn new_dispatch_request(
-    task_id: i64,
+    task_id: u128,
     mode: &str,
     origin: &str,
     now: &str,
@@ -231,7 +231,7 @@ pub fn validate_dispatch_request(
         ));
     }
     if origin == DISPATCH_ORIGIN_SCHEDULE && !task_is_due(task, now) {
-        return Err(format!("task {} is not due", task.id));
+        return Err(format!("task {} is not due", spacetimedb::Uuid::from_u128(task.id)));
     }
     Ok(())
 }
@@ -516,7 +516,7 @@ pub(crate) fn fail_dispatch_request(
 /// Fail every dispatch request of a task that `selected` picks, with `reason`.
 fn fail_dispatch_requests_of(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     selected: impl Fn(&DispatchRequest) -> bool,
     reason: &str,
 ) -> Result<(), String> {
@@ -541,7 +541,7 @@ fn fail_dispatch_requests_of(
 /// the release finds a task that is no longer a bare claim and leaves it alone.
 pub(crate) fn fail_open_dispatch_requests_of(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     reason: &str,
 ) -> Result<(), String> {
     fail_dispatch_requests_of(ctx, task_id, |r| dispatch_request_is_open(&r.state), reason)
@@ -554,7 +554,7 @@ pub(crate) fn fail_open_dispatch_requests_of(
 /// refusal rolls the whole patch back.
 pub(crate) fn fail_waiting_dispatch_requests_of(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     reason: &str,
 ) -> Result<(), String> {
     fail_dispatch_requests_of(ctx, task_id, is_waiting_dispatch_request, reason)
@@ -571,7 +571,7 @@ pub(crate) fn fail_waiting_dispatch_requests_of(
 #[spacetimedb::reducer]
 pub fn request_dispatch(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     origin: String,
     mode: String,
     actor: String,
@@ -579,7 +579,7 @@ pub fn request_dispatch(
     validate_actor(ctx, &actor)?;
     validate_dispatch_origin(&origin)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
-        return Err(format!("task {task_id} no longer exists"));
+        return Err(format!("task {} no longer exists", spacetimedb::Uuid::from_u128(task_id)));
     };
     check_dispatch_request(ctx, &task, &origin, &now(ctx))?;
     let mode = choose_dispatch_mode(&task, &mode)?;
@@ -605,7 +605,7 @@ fn create_dispatch_request(
     let claimed = apply_dispatch_claim(task, &stamp);
     write_task(ctx, claimed.clone(), actor)?;
     // agents.allium: StartAgentOnFreshLaunch, in the claim's transaction.
-    start_agent_on_fresh_launch(&mut AgentTables(ctx), &claimed, mode);
+    start_agent_on_fresh_launch(&mut AgentTables(ctx), &claimed, mode, fresh_uuid(ctx)?);
     delete_all_subagents(ctx, task_id);
     // The epic status rollup for the claimed task's epic chain, in this
     // reducer (`RequestDispatch`), like every later move of the request.
@@ -666,7 +666,7 @@ pub fn report_dispatch_provisioned(
         ));
     }
     let Some(task) = ctx.db.tasks().id().find(row.task_id) else {
-        return Err(format!("task {} no longer exists", row.task_id));
+        return Err(format!("task {} no longer exists", spacetimedb::Uuid::from_u128(row.task_id)));
     };
     validate_dispatched_report_for_task(&task)?;
     let row = dispatched_request_row(row, &worktree, &tmux_window, reused_worktree, &stamp);

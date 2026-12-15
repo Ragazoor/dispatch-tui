@@ -134,11 +134,14 @@ impl EpicContext {
         db: &dyn store::TaskReadStore,
     ) -> Result<Option<String>, store::RowsIncomplete> {
         match store::covering_orchestrator(db, epic.id).await {
-            Ok(found) => Ok(found.map(|o| o.name)),
+            Ok(found) => Ok(found.map(|o| match o.dispatch_session_id {
+                Some(id) => format!("{} (session UUID {id})", o.name),
+                None => format!("{} (no active session UUID)", o.name),
+            })),
             Err(e) if store::is_rows_incomplete(&e) => Err(store::RowsIncomplete),
             Err(e) => {
                 tracing::warn!(
-                    epic = epic.id.0,
+                    epic = %epic.id,
                     "no orchestrator named in the prompt: {e:#}"
                 );
                 Ok(None)
@@ -302,12 +305,12 @@ pub(super) fn epic_preamble(epic: Option<&EpicContext>, harness: Harness) -> (St
 /// `docs/specs/dispatch-prompt.allium`).
 pub(super) const NAME_TASKS_BY_AGENT: &str = "When you mention a task to the operator (the \
 user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an \
-orchestrator relays — name it by its agent name first, then its id, as in \"ifeoma3 (#99472)\", \
+orchestrator relays — name it by its agent name first, then its collision-checked short UUID suffix, \
 never by its id alone.";
 
 /// How every task agent reaches another agent (`TaskGuidanceMatchesTheLaunchHarness`).
 const MESSAGING_GUIDANCE: &str = "To reach another agent or an orchestrator, use message_send \
-with its agent name. Messages from others arrive starting \"[message from\"; answer them the same \
+with its full session UUIDv7. Names are labels only. Messages from others arrive starting \"[message from\"; answer them the same \
 way.";
 
 fn codex_guidance() -> String {
@@ -1100,7 +1103,7 @@ fn dependabot_review_addendum(
         "" => String::new(),
         body => format!("{body}\n\n"),
     };
-    let task_id_str = task_id.0.to_string();
+    let task_id_str = task_id.to_string();
     let pr = review_pr_line(&task_id_str, pr_url);
     let bots_named = bot_list(
         rendered_dependency_bots(bots),
@@ -1126,7 +1129,7 @@ fn dependabot_review_addendum(
 /// the task's pr-typed url when it has one; otherwise the agent finds it.
 /// See `RenderReleasePrRunbook` in `docs/specs/dispatch-prompt.allium`.
 fn release_please_addendum(task_id: TaskId, pr_url: Option<&str>, bots: &BotLogins) -> String {
-    let task_id_str = task_id.0.to_string();
+    let task_id_str = task_id.to_string();
     let pr = review_pr_line(&task_id_str, pr_url);
     let bots_named = bot_list(
         rendered_release_bots(bots),

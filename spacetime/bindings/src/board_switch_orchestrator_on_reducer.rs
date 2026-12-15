@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct BoardSwitchOrchestratorOnArgs {
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub reason: String,
     pub limit_full: bool,
 }
@@ -39,7 +39,7 @@ pub trait board_switch_orchestrator_on {
     /// /// Use [`board_switch_orchestrator_on:board_switch_orchestrator_on_then`] to run a callback after the reducer completes.
     fn board_switch_orchestrator_on(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait board_switch_orchestrator_on {
     ///  and its status can be observed with the `callback`.
     fn board_switch_orchestrator_on_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
 
@@ -67,7 +67,7 @@ pub trait board_switch_orchestrator_on {
 impl board_switch_orchestrator_on for super::RemoteReducers {
     fn board_switch_orchestrator_on_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
 

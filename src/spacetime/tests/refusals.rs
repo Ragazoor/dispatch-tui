@@ -189,7 +189,13 @@ async fn assert_store_untouched(store: &MemoryStore) {
 #[tokio::test]
 async fn an_absurd_id_is_refused_rather_than_burned_towards() {
     let mut snapshot = snapshot_of_a_populated_board().await;
-    snapshot.set_task_id_for_test(4096, 999_999_999_999);
+    snapshot
+        .extracts_mut()
+        .iter_mut()
+        .find(|e| e.table == SharedTable::WorkPackages)
+        .unwrap()
+        .rows[0]
+        .insert("id".into(), serde_json::json!(999_999_999_999_i64));
     let store = super::store_for(&snapshot);
 
     let refusal = restore(&store, &snapshot).await.unwrap_err().into_refusal();
@@ -224,7 +230,9 @@ async fn a_row_without_an_integer_id_is_refused_before_the_burn() {
             .copied()
             .map(|table| {
                 let rows = match table {
-                    SharedTable::Tasks => vec![vec![("id", json!(5))], vec![("id", json!("9000"))]],
+                    SharedTable::WorkPackages => {
+                        vec![vec![("id", json!(5))], vec![("id", json!("9000"))]]
+                    }
                     _ => vec![],
                 };
                 super::module_extract(table, &rows)
@@ -237,7 +245,7 @@ async fn a_row_without_an_integer_id_is_refused_before_the_burn() {
 
     assert_eq!(refusal.reason, RefusalReason::Incomplete);
     assert!(
-        refusal.detail.contains("tasks") && refusal.detail.contains("integer id"),
+        refusal.detail.contains("work_packages") && refusal.detail.contains("integer id"),
         "{}",
         refusal.detail
     );

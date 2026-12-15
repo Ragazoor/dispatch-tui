@@ -32,11 +32,26 @@ const PROMPT_FILE: &str = ".claude-prompt";
 pub fn orchestrator_dir(data_dir: &Path, epic_id: crate::models::EpicId) -> PathBuf {
     data_dir
         .join("orchestrators")
-        .join(format!("epic-{}", epic_id.0))
+        .join(format!("epic-{}", epic_id))
+}
+
+/// Migrated directories remain relative to this installation's data directory.
+pub fn conversation_dir(data_dir: &Path, epic: EpicId, migrated: &str) -> Result<PathBuf> {
+    if migrated.is_empty() {
+        return Ok(orchestrator_dir(data_dir, epic));
+    }
+    anyhow::ensure!(
+        migrated
+            .strip_prefix("epic-")
+            .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())),
+        "invalid migrated orchestrator directory"
+    );
+    Ok(data_dir.join("orchestrators").join(migrated))
 }
 
 /// What one launch needs.
 pub struct OrchestratorLaunch<'a> {
+    pub session: crate::models::DispatchSessionId,
     pub name: &'a str,
     /// The orchestrated epic, which its side pane shows.
     pub epic: crate::models::EpicId,
@@ -61,11 +76,11 @@ pub fn launch_orchestrator(
     launch: &OrchestratorLaunch<'_>,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
-    let config =
-        crate::setup::dispatch_entry_identifying_orchestrator(launch.claude_json, launch.name)
-            .context("cannot read the orchestrator's caller identity")?;
+    let config = crate::setup::dispatch_entry_identifying(launch.claude_json, launch.session)
+        .context("cannot read the orchestrator's caller identity")?;
     let dir = open_session(
         &SessionLaunch {
+            session: launch.session,
             name: launch.name,
             window: launch.window,
             dir: launch.dir,
@@ -93,6 +108,7 @@ pub fn board_orchestrator_dir(data_dir: &Path) -> PathBuf {
 /// What one board orchestrator launch needs: an epic orchestrator's, with no
 /// epic and no model of its own.
 pub struct BoardOrchestratorLaunch<'a> {
+    pub session: crate::models::DispatchSessionId,
     pub name: &'a str,
     pub window: &'a TmuxWindow,
     pub dir: &'a Path,
@@ -107,13 +123,11 @@ pub fn launch_board_orchestrator(
     launch: &BoardOrchestratorLaunch<'_>,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
-    let config = crate::setup::dispatch_entry_identifying_board_orchestrator(
-        launch.claude_json,
-        launch.name,
-    )
-    .context("cannot read the board orchestrator's caller identity")?;
+    let config = crate::setup::dispatch_entry_identifying(launch.claude_json, launch.session)
+        .context("cannot read the board orchestrator's caller identity")?;
     let dir = open_session(
         &SessionLaunch {
+            session: launch.session,
             name: launch.name,
             window: launch.window,
             dir: launch.dir,
@@ -134,6 +148,7 @@ pub fn launch_board_orchestrator(
 
 /// What both kinds of orchestrator launch share.
 struct SessionLaunch<'a> {
+    pub session: crate::models::DispatchSessionId,
     name: &'a str,
     window: &'a TmuxWindow,
     dir: &'a Path,
@@ -175,8 +190,20 @@ fn open_session(
         super::trust_at(launch.claude_json, &dir)?;
     }
     let config = super::caller_identity::write_mcp_config_at(launch.dir, &config)?;
-    std::fs::write(launch.dir.join(PROMPT_FILE), launch.prompt)
-        .with_context(|| format!("failed to write the prompt in {dir}"))?;
+    let prompt = if launch.resume {
+        crate::models::message::resume_prompt(
+            launch.claude_json.parent().context("missing home")?,
+            launch.session,
+            Some(launch.prompt),
+        )?
+    } else {
+        None
+    };
+    std::fs::write(
+        launch.dir.join(PROMPT_FILE),
+        prompt.as_deref().unwrap_or(launch.prompt),
+    )
+    .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
     let model = launch
         .model
@@ -191,12 +218,14 @@ fn open_session(
         prompt_launch_command_with(&runner.agent_binaries().claude_quoted(), &flags, extra);
     // Its hooks report its turns under this name (`agent-health.allium:
     // OrchestratorHooks`, `BoardOrchestratorHooks`).
+    let session_env = format!("DISPATCH_SESSION_ID={}", launch.session);
     let orchestrator_env = format!("DISPATCH_ORCHESTRATOR={}", launch.name);
     let argv = [
         "env",
         "-u",
         "DISPATCH_TASK_ID",
         orchestrator_env.as_str(),
+        session_env.as_str(),
         "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1",
         "sh",
         "-c",
@@ -302,7 +331,7 @@ pub fn build_orchestrator_prompt(
          status done and a reason, one line on why; the epic's log keeps it. Name each task you \
          close, with its agent name, and that reason in your reply. You talk to agents and use \
          the dispatch tools.\n",
-        id = epic.id.0,
+        id = epic.id,
         title = epic.title,
     );
     if !epic.description.trim().is_empty() {
@@ -381,7 +410,7 @@ pub fn build_orchestrator_prompt(
     );
     p.push_str(super::prompts::NAME_TASKS_BY_AGENT);
     p.push_str(
-        "\nReach a task's agent with message_send by its agent name, whether it runs on Claude \
+        "\nReach a task's agent with message_send using the full session UUID from task_search, whether it runs on Claude \
          Code or Codex; its answer arrives as a message that starts \"[message from\".\n",
     );
     let rule = match orchestration.start_rule {
@@ -412,7 +441,7 @@ pub fn build_orchestrator_prompt(
         "\nThe epic's tasks (agent (id), title, status, sub-status, ready). They include the \
          tasks of every epic below it; task_search with epic_id {id} and recursive true lists \
          them all, without recursive only the epic's own:\n",
-        id = epic.id.0,
+        id = epic.id,
     ));
     if tasks.is_empty() {
         p.push_str("- none\n");
@@ -425,8 +454,8 @@ pub fn build_orchestrator_prompt(
             _ => "",
         };
         let name = match t.agent.as_deref() {
-            Some(a) => format!("{a} (#{})", t.id.0),
-            None => format!("#{}", t.id.0),
+            Some(a) => format!("{a} (#{})", t.id),
+            None => format!("#{}", t.id),
         };
         let hidden = if t.hidden { ", hidden" } else { "" };
         p.push_str(&format!(
@@ -466,7 +495,7 @@ fn push_ongoing(p: &mut String, ongoing: &[(EpicId, String)]) {
     }
     let names: Vec<String> = ongoing
         .iter()
-        .map(|(id, title)| format!("#{} ({title})", id.0))
+        .map(|(id, title)| format!("#{id} ({title})"))
         .collect();
     p.push_str(&format!(
         "\nOngoing: {}. An ongoing epic does not finish when its tasks run out, so do not curate \
@@ -511,7 +540,7 @@ fn push_memory(p: &mut String, epic: &Epic, memory: &OrchestratorMemory) {
         p,
         &format!(
             "\nThe newest entries of the epic's log, newest first (orchestrator-log_search with epic_id {} reads the rest):\n",
-            epic.id.0
+            epic.id
         ),
         newest_first(&memory.log, |_| true)
             .into_iter()
@@ -538,7 +567,7 @@ fn push_memory(p: &mut String, epic: &Epic, memory: &OrchestratorMemory) {
          fold-in task, and an operator's personal preference a preferences task. You may delete \
          knowledge-base entries with learning_delete; that is the one delete you make. Your summary \
          names the entries you moved, the tasks you filed, and the entries you kept and deleted.\n",
-        id = epic.id.0,
+        id = epic.id,
     ));
 }
 
@@ -558,7 +587,7 @@ mod tests {
     }
 
     fn listed(
-        id: i64,
+        id: u128,
         status: TaskStatus,
         ready: Option<ReadyMarker>,
         agent: Option<&str>,
@@ -610,7 +639,7 @@ mod tests {
             },
         );
         assert!(
-            p.contains("\nOngoing: #8 (Hexed). An ongoing epic does not finish"),
+            p.contains("\nOngoing: #00000000-0000-0000-0000-000000000008 (Hexed). An ongoing epic does not finish"),
             "{p}"
         );
         assert!(p.contains("do not curate"), "{p}");
@@ -652,10 +681,17 @@ mod tests {
         );
 
         assert!(
-            p.contains("- ada (#1) T1 — backlog/none, ready, hidden\n"),
+            p.contains(
+                "- ada (#00000000-0000-0000-0000-000000000001) T1 — backlog/none, ready, hidden\n"
+            ),
             "{p}"
         );
-        assert!(p.contains("- linus (#2) T2 — backlog/none, ready\n"), "{p}");
+        assert!(
+            p.contains(
+                "- linus (#00000000-0000-0000-0000-000000000002) T2 — backlog/none, ready\n"
+            ),
+            "{p}"
+        );
         assert!(
             p.contains(
                 "Work marked hidden sits under an epic the operator hid on this machine's board: \
@@ -693,19 +729,19 @@ mod tests {
         );
 
         let order = [
-            "You are zlata, the orchestrator of epic #7 (Epic orchestrators)",
+            "You are zlata, the orchestrator of epic #00000000-0000-0000-0000-000000000007 (Epic orchestrators)",
             "you edit no file, have no worktree, and never merge",
             "or delete a task or an epic, or close an epic",
             "You may move a task of this epic to done",
             "Build the orchestrator.",
             "Its plan: docs/plans/p.md",
             "What you may answer for the operator",
-            "name it by its agent name first, then its id",
+            "name it by its agent name first, then its collision-checked short UUID suffix",
             "You start only backlog tasks marked ready. At most 2 task agents",
             "act once",
-            "- ada (#1) T1 — backlog/none, ready",
-            "- linus (#2) T2 — backlog/none, not ready",
-            "- grace (#3) T3 — running/none",
+            "- ada (#00000000-0000-0000-0000-000000000001) T1 — backlog/none, ready",
+            "- linus (#00000000-0000-0000-0000-000000000002) T2 — backlog/none, not ready",
+            "- grace (#00000000-0000-0000-0000-000000000003) T3 — running/none",
             "First, before anything else",
         ];
         let mut from = 0;
@@ -788,7 +824,7 @@ mod tests {
         let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
         for part in [
             "include the tasks of every epic below it",
-            "task_search with epic_id 7 and recursive true",
+            "task_search with epic_id 00000000-0000-0000-0000-000000000007 and recursive true",
         ] {
             assert!(flat.contains(part), "{part:?} missing in:\n{p}");
         }
@@ -871,8 +907,7 @@ mod tests {
         for needle in [
             "When you mention a task to the operator (the user)",
             "a waiting item, an outcome report or a summary, even one an orchestrator relays",
-            "name it by its agent name first, then its id",
-            "\"ifeoma3 (#99472)\"",
+            "name it by its agent name first, then its collision-checked short UUID suffix",
             "never by its id alone",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
@@ -893,7 +928,7 @@ mod tests {
         );
         let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(
-            flat.contains("Reach a task's agent with message_send by its agent name"),
+            flat.contains("Reach a task's agent with message_send using the full session UUID from task_search"),
             "{p}"
         );
         assert!(
@@ -1053,9 +1088,9 @@ mod tests {
             "- #2 use v3",
             "- #1 [done] ticked",
             "Items that wait for the operator:",
-            "- #5 task #9: may I drop it? — tried: read it — recommends: keep it",
-            "orchestrator-log_search with epic_id 7 reads the rest",
-            "started_task task #9 — first step",
+            "- #5 task #00000000-0000-0000-0000-000000000009: may I drop it? — tried: read it — recommends: keep it",
+            "orchestrator-log_search with epic_id 00000000-0000-0000-0000-000000000007 reads the rest",
+            "started_task task #00000000-0000-0000-0000-000000000009 — first step",
             "with every task_dispatch",
             "orchestrator-summary_record",
             "A note is a to-do or a fact",
@@ -1087,7 +1122,7 @@ mod tests {
         for needle in [
             "goes to the repo it concerns, or to the knowledge base when it is a fact about an outside system with no repo home",
             "curate its knowledge with the dispatch:curate-knowledge skill",
-            "learning_search lists with list=true and epic_id 7",
+            "learning_search lists with list=true and epic_id 00000000-0000-0000-0000-000000000007",
             "a home in a repo becomes a fold-in task",
             "a preferences task",
             "delete knowledge-base entries with learning_delete",
@@ -1171,8 +1206,11 @@ mod tests {
 
             let launched = launch_orchestrator(
                 &OrchestratorLaunch {
+                    session: crate::models::DispatchSessionId(
+                        0x0194ed5b_f38a_71a7_93fe_7d246f201bae,
+                    ),
                     name: "zlata",
-                    epic: crate::models::EpicId(1),
+                    epic: crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                     window: &window,
                     dir: &dir,
                     prompt: "go",
@@ -1200,7 +1238,11 @@ mod tests {
     fn a_launch_closes_only_its_own_window_under_its_name() {
         use crate::process::MockProcessRunner;
 
-        for (tag, own) in [("epic:1", true), ("", false), ("epic:2", false)] {
+        for (tag, own) in [
+            ("epic:0194ed5b-f38a-71a7-93fe-7d246f200001", true),
+            ("", false),
+            ("epic:0194ed5b-f38a-71a7-93fe-7d246f200002", false),
+        ] {
             let tmp = tempfile::tempdir().unwrap();
             let claude_json = tmp.path().join(".claude.json");
             let written = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
@@ -1224,8 +1266,11 @@ mod tests {
 
             let launched = launch_orchestrator(
                 &OrchestratorLaunch {
+                    session: crate::models::DispatchSessionId(
+                        0x0194ed5b_f38a_71a7_93fe_7d246f201bae,
+                    ),
                     name: "zlata",
-                    epic: crate::models::EpicId(1),
+                    epic: crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                     window: &window,
                     dir: &dir,
                     prompt: "go",
@@ -1267,8 +1312,11 @@ mod tests {
 
             launch_orchestrator(
                 &OrchestratorLaunch {
+                    session: crate::models::DispatchSessionId(
+                        0x0194ed5b_f38a_71a7_93fe_7d246f201bae,
+                    ),
                     name: "zlata",
-                    epic: crate::models::EpicId(1),
+                    epic: crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                     window: &window,
                     dir: &dir,
                     prompt: "go",
@@ -1293,4 +1341,19 @@ mod tests {
             assert_eq!(command.contains("--continue"), resume, "{command}");
         }
     }
+}
+
+#[test]
+fn migrated_directory_is_retained_and_never_escapes_its_root() {
+    let root = Path::new("/data");
+    let id = EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    assert_eq!(
+        conversation_dir(root, id, "epic-17").unwrap(),
+        root.join("orchestrators/epic-17")
+    );
+    assert_eq!(
+        conversation_dir(root, id, "").unwrap(),
+        orchestrator_dir(root, id)
+    );
+    assert!(conversation_dir(root, id, "../other").is_err());
 }

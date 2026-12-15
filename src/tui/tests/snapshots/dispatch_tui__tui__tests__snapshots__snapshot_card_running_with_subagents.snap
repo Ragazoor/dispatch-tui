@@ -1,6 +1,5 @@
 ---
 source: src/tui/tests/snapshots.rs
-assertion_line: 334
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -8,7 +7,7 @@ expression: rendered
 ──────────────────────────────│───────────────────────────│──────────────────────────────│──────────────────────────────
                               │  ── active                │                              │
                               │ ╭───────────────────────╮ │                              │
-                              │ │  ▎ running with subag…│ │                              │
+                              │ │  ▎ running … #00000001│ │                              │
                               │ │   ◉ running · 3 agents│ │                              │
                               │ ╰───────────────────────╯ │                              │
                               │                           │                              │

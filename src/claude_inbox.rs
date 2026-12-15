@@ -1,5 +1,5 @@
 //! Claude Code's inbox for one session: the board sends a line to the session
-//! registered under a name, never through its window's keys. The orchestrator
+//! bound to the Dispatch session UUID, never through its window's keys. The orchestrator
 //! wake (`agent-health.allium: WakeGoesToTheInbox`) and `message_send`
 //! (`mcp-task-tools.allium: MessageReachesAClaudeSessionThroughItsInbox`)
 //! both send through it.
@@ -24,17 +24,25 @@ const PEER_PROTOCOL: u64 = 1;
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Registered {
-    name: Option<String>,
+    session_id: Option<String>,
     messaging_socket_path: Option<PathBuf>,
     peer_protocol: Option<u64>,
-    #[serde(default)]
-    started_at: i64,
 }
 
-/// Send `text` to the inbox of the session named `name` in Claude Code's
-/// session registry `sessions` (`<claude dir>/sessions`).
-pub(crate) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
-    let session = newest_named(sessions, name)?;
+pub(crate) fn send_bound(
+    sessions: &Path,
+    name: &str,
+    conversation: &str,
+    text: &str,
+) -> Result<()> {
+    deliver(
+        registered_session(sessions, name, conversation)?,
+        name,
+        text,
+    )
+}
+
+fn deliver(session: Registered, name: &str, text: &str) -> Result<()> {
     match session.peer_protocol {
         Some(PEER_PROTOCOL) => {}
         other => bail!("session {name} speaks peer protocol {other:?}, not {PEER_PROTOCOL}"),
@@ -143,12 +151,12 @@ fn not_delivered(line: &str) -> Option<anyhow::Error> {
     }
 }
 
-/// The most recently started session registered under `name`.
-fn newest_named(sessions: &Path, name: &str) -> Result<Registered> {
+/// SessionStart binds a conversation, independent of its display name.
+fn registered_session(sessions: &Path, name: &str, conversation: &str) -> Result<Registered> {
     let entries = std::fs::read_dir(sessions)
         .with_context(|| format!("cannot read the session registry {}", sessions.display()))?;
     let mut unreadable = Vec::new();
-    let mut newest: Option<Registered> = None;
+    let mut matched: Option<Registered> = None;
     for entry in entries {
         let path = match entry {
             Ok(entry) => entry.path(),
@@ -176,22 +184,20 @@ fn newest_named(sessions: &Path, name: &str) -> Result<Registered> {
                 continue;
             }
         };
-        if registered.name.as_deref() == Some(name)
-            && newest
-                .as_ref()
-                .is_none_or(|n| registered.started_at > n.started_at)
+        if registered.session_id.as_deref() == Some(conversation)
+            && matched.replace(registered).is_some()
         {
-            newest = Some(registered);
+            bail!("ambiguous Claude session binding {conversation}")
         }
     }
-    match newest {
+    match matched {
         Some(session) => Ok(session),
         None if unreadable.is_empty() => bail!(
-            "no Claude Code session named {name} in {}",
+            "unknown Claude session binding {conversation} for {name} in {}",
             sessions.display()
         ),
         None => bail!(
-            "no Claude Code session named {name} in {}; could not read {}",
+            "unknown Claude session binding {conversation} for {name} in {}; could not read {}",
             sessions.display(),
             unreadable.join(", ")
         ),
@@ -207,6 +213,12 @@ pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
 
     /// Write `entry` as session `pid`'s registry entry.
+    pub(crate) fn bind(home: &Path, id: crate::models::DispatchSessionId, conversation: &str) {
+        let dir = home.join(".local/state/dispatch/bindings");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(id.to_string()), conversation).unwrap();
+    }
+
     pub(crate) fn register(sessions: &Path, pid: u32, entry: serde_json::Value) {
         std::fs::create_dir_all(sessions).unwrap();
         std::fs::write(sessions.join(format!("{pid}.json")), entry.to_string()).unwrap();
@@ -246,7 +258,7 @@ pub(crate) mod fake {
             sessions,
             1,
             serde_json::json!({
-                "name": name, "messagingSocketPath": socket, "peerProtocol": 1, "startedAt": 1,
+                "name": name, "sessionId": name, "messagingSocketPath": socket, "peerProtocol": 1, "startedAt": 1,
             }),
         );
         let lines = Inbox::default();
@@ -285,7 +297,7 @@ mod tests {
             sessions,
             pid,
             serde_json::json!({
-                "name": name,
+                "name": name, "sessionId": name,
                 "messagingSocketPath": socket,
                 "peerProtocol": 1,
                 "startedAt": started_at,
@@ -316,7 +328,13 @@ mod tests {
         register(&sessions, 11, "someone-else", &other, 2);
         let heard = listen(&socket);
 
-        send(&sessions, "orch-ada", "[dispatch] Epic #1: wake up.").unwrap();
+        send_bound(
+            &sessions,
+            "orch-ada",
+            "orch-ada",
+            "[dispatch] Epic #1: wake up.",
+        )
+        .unwrap();
 
         let line = heard.join().unwrap();
         assert!(line.ends_with('\n'), "{line:?}");
@@ -331,18 +349,15 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_session_of_the_name_is_the_one_sent_to() {
+    fn duplicate_conversation_bindings_are_rejected() {
         let tmp = tempfile::tempdir().unwrap();
         let sessions = tmp.path().join("sessions");
         let old = tmp.path().join("old.sock");
         let new = tmp.path().join("new.sock");
         register(&sessions, 20, "orch-ada", &old, 100);
         register(&sessions, 21, "orch-ada", &new, 200);
-        let heard = listen(&new);
-
-        send(&sessions, "orch-ada", "hello").unwrap();
-
-        assert!(heard.join().unwrap().contains("hello"));
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        assert!(err.to_string().contains("ambiguous"));
     }
 
     #[test]
@@ -351,7 +366,7 @@ mod tests {
         let sessions = tmp.path().join("sessions");
         register(&sessions, 30, "someone-else", &tmp.path().join("x.sock"), 1);
 
-        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
 
         assert!(format!("{err:#}").contains("orch-ada"), "{err:#}");
     }
@@ -363,10 +378,10 @@ mod tests {
         fake::register(
             &sessions,
             40,
-            serde_json::json!({"name": "orch-ada", "peerProtocol": 1}),
+            serde_json::json!({"name": "orch-ada", "sessionId":"orch-ada", "peerProtocol": 1}),
         );
 
-        assert!(send(&sessions, "orch-ada", "hello").is_err());
+        assert!(send_bound(&sessions, "orch-ada", "orch-ada", "hello").is_err());
     }
 
     #[test]
@@ -378,12 +393,12 @@ mod tests {
             &sessions,
             50,
             serde_json::json!({
-                "name": "orch-ada", "messagingSocketPath": socket, "peerProtocol": 2
+                "name": "orch-ada", "sessionId":"orch-ada", "messagingSocketPath": socket, "peerProtocol": 2
             }),
         );
         let _listener = UnixListener::bind(&socket).unwrap();
 
-        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
 
         assert!(format!("{err:#}").contains("protocol"), "{err:#}");
     }
@@ -394,7 +409,7 @@ mod tests {
         let sessions = tmp.path().join("sessions");
         register(&sessions, 60, "orch-ada", &tmp.path().join("gone.sock"), 1);
 
-        assert!(send(&sessions, "orch-ada", "hello").is_err());
+        assert!(send_bound(&sessions, "orch-ada", "orch-ada", "hello").is_err());
     }
 
     /// Answers the one connection with `reply` once its line has arrived.
@@ -421,7 +436,7 @@ mod tests {
             "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"held\",\"cause\":\"mode\"}\n",
         );
 
-        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
 
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("held"), "{err:#}");
@@ -439,7 +454,7 @@ mod tests {
             "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"dropped\",\"outcome\":\"refused\"}\n",
         );
 
-        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
 
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("refused"), "{err:#}");
@@ -452,7 +467,7 @@ mod tests {
         let sessions = tmp.path().join("sessions");
         let _inbox = fake::silent_session(&sessions, "orch-ada");
 
-        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
 
         assert!(err.downcast_ref::<NoAnswer>().is_some(), "{err:#}");
         assert!(may_still_arrive(&err), "{err:#}");
@@ -466,7 +481,7 @@ mod tests {
         register(&sessions, 82, "orch-ada", &socket, 1);
         let peer = answer(&socket, "");
 
-        send(&sessions, "orch-ada", "hello").unwrap();
+        send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap();
 
         peer.join().unwrap();
     }
@@ -481,7 +496,7 @@ mod tests {
         std::fs::write(sessions.join("70.abc.key"), "secret").unwrap();
         let heard = listen(&socket);
 
-        send(&sessions, "orch-ada", "hello").unwrap();
+        send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap();
 
         assert!(heard.join().unwrap().contains("hello"));
     }
@@ -493,8 +508,25 @@ mod tests {
         register(&sessions, 30, "someone-else", &tmp.path().join("x.sock"), 1);
         std::fs::write(sessions.join("71.json"), "not json").unwrap();
 
-        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
 
         assert!(format!("{err:#}").contains("71.json"), "{err:#}");
     }
+}
+
+#[test]
+fn same_name_replacement_cannot_take_bound_inbox_message() {
+    let registry = tempfile::tempdir().unwrap();
+    for (id, started) in [("original", 1), ("replacement", 2)] {
+        let row = serde_json::json!({"sessionId":id,"startedAt":started,"name":"sam"});
+        std::fs::write(registry.path().join(format!("{id}.json")), row.to_string()).unwrap();
+    }
+    assert_eq!(
+        registered_session(registry.path(), "sam", "original")
+            .unwrap()
+            .session_id
+            .as_deref(),
+        Some("original")
+    );
+    assert!(registered_session(registry.path(), "sam", "missing").is_err());
 }

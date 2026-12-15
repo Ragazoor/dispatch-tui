@@ -628,7 +628,7 @@ entity FeedRequest {
     -- The removed task's id, for logs only: the task row is gone by the time
     -- anyone reads this. A bare id, not a reference. Stored 0 on a refresh
     -- row.
-    task_id: Integer when kind = teardown
+    task_id: String when kind = teardown
     -- Teardown snapshots, taken from the task row in the same transaction,
     -- BEFORE the delete. A null worktree or window is one the task did not
     -- hold. There is no branch column: the teardown derives the branch from

@@ -616,7 +616,10 @@ contract ManagedStoreHost {
         -- where the managed store is started and then stopped by the board's
         -- exit, and once from a store the previous module wrote, where the
         -- same user then sees exactly the same tasks and epics as before the
-        -- upgrade. A change that makes startup abort, or that hides a user's
+        -- upgrade. A numeric-key store requires the checked offline UUID
+        -- cutover (identifiers.allium). Automatic replacement must refuse
+        -- it without changing the saved hash. Otherwise a startup abort
+        -- or a change that hides a user's
         -- existing rows, fails the suite rather than the operator's next
         -- launch.
 

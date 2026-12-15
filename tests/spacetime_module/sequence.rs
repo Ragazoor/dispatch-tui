@@ -14,7 +14,11 @@ fn every_shared_table_is_a_table_the_burn_accepts() {
     let instance = published_instance();
     for table in SharedTable::ALL {
         let out = instance.call("burn_id_sequence", &[&format!("\"{}\"", table.name()), "3"]);
-        assert!(out.status.success(), "{}: {}", table.name(), describe(&out));
+        if matches!(table.name(), "tasks" | "epics") {
+            assert!(!out.status.success() && describe(&out).contains("UUID keys have no sequence"));
+        } else {
+            assert!(out.status.success(), "{}: {}", table.name(), describe(&out));
+        }
     }
 }
 
@@ -60,10 +64,16 @@ fn burning_learning_verdicts_moves_its_counter_past_the_ceiling() {
     let seeded = instance.call("seed_tasks", &[&serde_json::json!([task]).to_string()]);
     assert!(seeded.status.success(), "{}", describe(&seeded));
 
-    let retrieved = instance.call("record_learning_retrieval", &["7", &learning_id, "\"rag\""]);
+    let retrieved = instance.call(
+        "record_learning_retrieval",
+        &[&key(7).to_string(), &learning_id, "\"rag\""],
+    );
     assert!(retrieved.status.success(), "{}", describe(&retrieved));
     let verdicts = serde_json::json!([{"learning_id": learning_id.parse::<i64>().unwrap(), "verdict": "helped"}]);
-    let rated = instance.call("apply_learning_verdicts", &["7", &verdicts.to_string()]);
+    let rated = instance.call(
+        "apply_learning_verdicts",
+        &[&key(7).to_string(), &verdicts.to_string()],
+    );
     assert!(rated.status.success(), "{}", describe(&rated));
 
     let id: i64 = column(&instance, "SELECT id FROM learning_verdicts")

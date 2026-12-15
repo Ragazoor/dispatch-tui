@@ -147,18 +147,28 @@ fn stop_resolves_the_launch_task_not_the_branch() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     let input = payload(&repo, "Stop", "");
-    let (code, calls) = run_script("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
-    assert_eq!(calls.trim(), "hook 42 stop");
+    assert_eq!(
+        calls.trim(),
+        "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop"
+    );
 }
 
 #[test]
-fn stop_falls_back_to_the_branch_without_the_env() {
+fn stop_refuses_to_guess_from_the_branch_without_the_env() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     let input = payload(&repo, "Stop", "");
     let (_, calls) = run_script("task-status-hook", &input, None, 0, &repo, dir.path());
-    assert_eq!(calls.trim(), "hook 7 stop");
+    assert!(calls.is_empty());
 }
 
 /// A Stop payload's `background_tasks` list counted by kind. Subagents and
@@ -181,11 +191,18 @@ fn stop_counts_the_background_work_by_kind() {
         {"id":"x1","type":"dream","status":"running","description":"d"}
     ]"#;
     let input = payload(&repo, "Stop", list);
-    let (code, calls) = run_script("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
     assert_eq!(
         calls.trim(),
-        "hook 42 stop --shells 2 --workflows 1 --monitors 1 --mcp-tasks 1"
+        "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop --shells 2 --workflows 1 --monitors 1 --mcp-tasks 1"
     );
 }
 
@@ -197,8 +214,19 @@ fn stop_with_an_empty_or_absent_background_list_is_a_plain_stop() {
         let dir = tempfile::tempdir().unwrap();
         let repo = repo_on_branch(dir.path(), "7-hotfix");
         let input = payload(&repo, "Stop", extra);
-        let (_, calls) = run_script("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
-        assert_eq!(calls.trim(), "hook 42 stop", "extra: {extra:?}");
+        let (_, calls) = run_script(
+            "task-status-hook",
+            &input,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
+        assert_eq!(
+            calls.trim(),
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop",
+            "extra: {extra:?}"
+        );
     }
 }
 
@@ -213,13 +241,20 @@ fn stop_falls_back_to_a_plain_stop_when_the_counts_are_rejected() {
         "Stop",
         r#","background_tasks":[{"id":"b1","type":"shell","status":"running","description":"d","command":"sleep 25"}]"#,
     );
-    let (_, calls) = run_script("task-status-hook", &input, Some("42"), 2, &repo, dir.path());
+    let (_, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        2,
+        &repo,
+        dir.path(),
+    );
     let lines: Vec<&str> = calls.lines().collect();
     assert_eq!(
         lines,
         [
-            "hook 42 stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0",
-            "hook 42 stop"
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop"
         ]
     );
 }
@@ -235,11 +270,18 @@ fn stop_survives_a_non_object_background_task_entry() {
         "Stop",
         r#","background_tasks":["oops",{"id":"b1","type":"shell","status":"running","description":"d","command":"sleep 25"}]"#,
     );
-    let (code, calls) = run_script("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
     assert_eq!(
         calls.trim(),
-        "hook 42 stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0"
+        "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0"
     );
 }
 
@@ -254,10 +296,17 @@ fn stop_does_not_fall_back_to_a_plain_stop_on_other_failures() {
         "Stop",
         r#","background_tasks":[{"id":"b1","type":"shell","status":"running","description":"d","command":"sleep 25"}]"#,
     );
-    let (_, calls) = run_script("task-status-hook", &input, Some("42"), 1, &repo, dir.path());
+    let (_, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        1,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(
         calls.lines().collect::<Vec<_>>(),
-        ["hook 42 stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0"]
+        ["hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0"]
     );
 }
 
@@ -268,10 +317,19 @@ fn stop_with_an_unreadable_background_list_is_marked_counts_unknown() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     let input = payload(&repo, "Stop", r#","background_tasks":5"#);
-    let (code, calls, stderr) =
-        run_script_with_stderr("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
+    let (code, calls, stderr) = run_script_with_stderr(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
-    assert_eq!(calls.trim(), "hook 42 stop --counts-unknown");
+    assert_eq!(
+        calls.trim(),
+        "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop --counts-unknown"
+    );
     assert!(stderr.contains("counts unknown"), "stderr: {stderr}");
 }
 
@@ -282,10 +340,20 @@ fn stop_with_unknown_counts_falls_back_to_a_plain_stop_on_an_old_binary() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     let input = payload(&repo, "Stop", r#","background_tasks":5"#);
-    let (_, calls) = run_script("task-status-hook", &input, Some("42"), 2, &repo, dir.path());
+    let (_, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        2,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(
         calls.lines().collect::<Vec<_>>(),
-        ["hook 42 stop --counts-unknown", "hook 42 stop"]
+        [
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop --counts-unknown",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop"
+        ]
     );
 }
 
@@ -319,8 +387,8 @@ fn a_hook_that_resolves_no_task_exits_cleanly_and_says_so() {
 }
 
 /// The plugin's session-state mod sends no cwd on older plugin copies; the
-/// script still reports to the launch task, or from the session's working
-/// directory to the branch's task (`agent-health.allium: HookSessionState`).
+/// script still reports to the launch task, without guessing from
+/// the branch or working directory (`agent-health.allium: HookSessionState`).
 #[test]
 fn a_session_state_with_no_cwd_still_reaches_its_task() {
     let input = r#"{"hook_event_name":"SessionState","status":"busy"}"#;
@@ -329,27 +397,30 @@ fn a_session_state_with_no_cwd_still_reaches_its_task() {
     let (code, calls, _) = run_script_with_env(
         "task-status-hook",
         input,
-        &[("DISPATCH_TASK_ID", "42")],
+        &[("DISPATCH_TASK_ID", "0194ed5b-f38a-71a7-93fe-7d246f201bae")],
         0,
         &repo,
         dir.path(),
     );
     assert_eq!(code, Some(0));
-    assert_eq!(calls.trim(), "hook 42 session_busy");
+    assert_eq!(
+        calls.trim(),
+        "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_busy"
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     let sub = repo.join("src/deep");
     std::fs::create_dir_all(&sub).unwrap();
     let (_, calls, _) = run_script_with_env("task-status-hook", input, &[], 0, &sub, dir.path());
-    assert_eq!(calls.trim(), "hook 7 session_busy");
+    assert!(calls.is_empty());
 
-    // Outside git, the walk up the working directory finds the id.
+    // A numeric path is never a substitute for the launch id.
     let dir = tempfile::tempdir().unwrap();
     let sub = dir.path().join("55-task/src");
     std::fs::create_dir_all(&sub).unwrap();
     let (_, calls, _) = run_script_with_env("task-status-hook", input, &[], 0, &sub, dir.path());
-    assert_eq!(calls.trim(), "hook 55 session_busy");
+    assert!(calls.is_empty());
 }
 
 /// A miss is logged in the board's data directory, which the board publishes
@@ -474,8 +545,18 @@ fn session_start_clears_the_launch_task_not_the_branch() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     let input = payload(&repo, "SessionStart", "");
-    let (_, calls) = run_script("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
-    assert_eq!(calls.trim(), "hook-subagent 42 clear");
+    let (_, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
+    assert_eq!(
+        calls.trim(),
+        "hook-subagent 0194ed5b-f38a-71a7-93fe-7d246f201bae clear"
+    );
 }
 
 #[test]
@@ -485,8 +566,15 @@ fn pr_gate_spends_the_launch_tasks_reminder() {
     let cmd = ["gh pr", "create"].join(" ");
     let extra = format!(r#","tool_name":"Bash","tool_input":{{"command":"{cmd}"}}"#);
     let input = payload(&repo, "PreToolUse", &extra);
-    let (_, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
-    assert_eq!(calls.trim(), "pr-gate 42");
+    let (_, calls) = run_script(
+        "pr-gate-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
+    assert_eq!(calls.trim(), "pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae");
 }
 
 #[test]
@@ -494,10 +582,19 @@ fn a_failing_board_call_does_not_skip_the_ask_user_question_notification() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "42-x");
     let input = payload(&repo, "PreToolUse", r#","tool_name":"AskUserQuestion""#);
-    let (code, calls) = run_script("task-status-hook", &input, Some("42"), 1, &repo, dir.path());
+    let (code, calls) = run_script(
+        "task-status-hook",
+        &input,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        1,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
     assert!(
-        calls.contains("hook 42 notification --kind elicitation_dialog"),
+        calls.contains(
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification --kind elicitation_dialog"
+        ),
         "got: {calls}"
     );
 }
@@ -651,8 +748,14 @@ fn a_pr_body_is_not_published_before_the_editor_ran() {
     let repo = repo_on_branch(dir.path(), "7-x");
     for command in [gh("pr create --draft"), gh("pr edit 5 --body-file b.md")] {
         let input = bash_payload(&repo, &command, "s1");
-        let (code, calls, stderr) =
-            run_script_with_stderr("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        let (code, calls, stderr) = run_script_with_stderr(
+            "pr-gate-hook",
+            &input,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
         assert_eq!(code, Some(2), "{command}: {stderr}");
         assert_eq!(calls, "", "{command} asked the board");
         assert!(stderr.contains(EDITOR), "{command}: {stderr}");
@@ -665,16 +768,37 @@ fn one_editor_run_buys_one_publish() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-x");
     let stop = editor_stopped(&repo, EDITOR, "s1");
-    let (code, _) = run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    let (code, _) = run_script(
+        "pr-gate-hook",
+        &stop,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
 
     let create = bash_payload(&repo, &gh("pr create --draft"), "s1");
-    let (code, calls) = run_script("pr-gate-hook", &create, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "pr-gate-hook",
+        &create,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
-    assert_eq!(calls.trim(), "pr-gate 42");
+    assert_eq!(calls.trim(), "pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae");
 
     let edit = bash_payload(&repo, &gh("pr edit 5 --body x"), "s1");
-    let (code, _) = run_script("pr-gate-hook", &edit, Some("42"), 0, &repo, dir.path());
+    let (code, _) = run_script(
+        "pr-gate-hook",
+        &edit,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(2), "the edit was spent by the create");
 }
 
@@ -683,9 +807,23 @@ fn a_body_edit_after_a_new_editor_run_does_not_ask_the_board() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-x");
     let stop = editor_stopped(&repo, EDITOR, "s1");
-    run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    run_script(
+        "pr-gate-hook",
+        &stop,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     let edit = bash_payload(&repo, &gh("pr edit 5 -F b.md"), "s1");
-    let (code, calls) = run_script("pr-gate-hook", &edit, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "pr-gate-hook",
+        &edit,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0));
     assert_eq!(calls, "", "PrLearningsGate is for gh pr create only");
 }
@@ -695,13 +833,36 @@ fn a_publish_the_reminder_blocks_keeps_the_edit() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-x");
     let stop = editor_stopped(&repo, EDITOR, "s1");
-    run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    run_script(
+        "pr-gate-hook",
+        &stop,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     let create = bash_payload(&repo, &gh("pr create"), "s1");
-    let (code, _) = run_script("pr-gate-hook", &create, Some("42"), 2, &repo, dir.path());
+    let (code, _) = run_script(
+        "pr-gate-hook",
+        &create,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        2,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(2), "the board's reminder blocks");
-    let (code, calls) = run_script("pr-gate-hook", &create, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "pr-gate-hook",
+        &create,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(0), "the rerun still holds the edit");
-    assert!(calls.trim().ends_with("pr-gate 42"));
+    assert!(calls
+        .trim()
+        .ends_with("pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae"));
 }
 
 #[test]
@@ -712,10 +873,24 @@ fn only_the_editor_agent_counts_and_only_in_its_session() {
         editor_stopped(&repo, "general-purpose", "s1"),
         editor_stopped(&repo, EDITOR, "s2"),
     ] {
-        run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+        run_script(
+            "pr-gate-hook",
+            &stop,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
     }
     let create = bash_payload(&repo, &gh("pr create"), "s1");
-    let (code, calls) = run_script("pr-gate-hook", &create, Some("42"), 0, &repo, dir.path());
+    let (code, calls) = run_script(
+        "pr-gate-hook",
+        &create,
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        0,
+        &repo,
+        dir.path(),
+    );
     assert_eq!(code, Some(2));
     assert_eq!(calls, "");
 }
@@ -730,7 +905,14 @@ fn a_pr_edit_without_a_body_is_not_gated() {
         format!("{}; grep -F x f", gh("pr edit 5 --title t")),
     ] {
         let input = bash_payload(&repo, &command, "s1");
-        let (code, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        let (code, calls) = run_script(
+            "pr-gate-hook",
+            &input,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
         assert_eq!(code, Some(0), "{command}");
         assert_eq!(calls, "", "{command}");
     }
@@ -752,10 +934,16 @@ fn a_payload_with_no_usable_session_lets_the_publish_through_and_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let repo = repo_on_branch(dir.path(), "7-x");
         let input = bash_payload(&repo, &gh("pr create"), session);
-        let (code, calls, stderr) =
-            run_script_with_stderr("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        let (code, calls, stderr) = run_script_with_stderr(
+            "pr-gate-hook",
+            &input,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
         assert_eq!(code, Some(0), "{session:?}: {stderr}");
-        assert_eq!(calls.trim(), "pr-gate 42");
+        assert_eq!(calls.trim(), "pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae");
         assert!(stderr.contains("session"), "{session:?}: {stderr}");
     }
 }
@@ -775,7 +963,14 @@ fn a_command_that_only_mentions_a_pr_command_is_not_gated() {
         format!("echo {}", gh("pr edit 5 --body x")),
     ] {
         let input = bash_payload(&repo, &command, "s1");
-        let (code, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        let (code, calls) = run_script(
+            "pr-gate-hook",
+            &input,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
         assert_eq!(code, Some(0), "{command}");
         assert_eq!(calls, "", "{command}");
     }
@@ -804,7 +999,14 @@ fn a_pr_command_after_another_command_is_gated() {
         ),
     ] {
         let input = bash_payload(&repo, &command, "s1");
-        let (code, _) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        let (code, _) = run_script(
+            "pr-gate-hook",
+            &input,
+            Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+            0,
+            &repo,
+            dir.path(),
+        );
         assert_eq!(code, Some(2), "{command}");
     }
 }

@@ -416,7 +416,7 @@ async fn update_epic_entering_done_stamps_completed_at() {
     assert!(updated.completed_at.is_some());
     assert_eq!(result.completed_at_after_write, Some(updated.completed_at));
     assert_eq!(
-        updated.sort_order, None,
+        updated.sort_order, epic.sort_order,
         "the status transition must not touch sort_order"
     );
 }

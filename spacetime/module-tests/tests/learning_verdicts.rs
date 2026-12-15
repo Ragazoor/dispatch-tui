@@ -29,10 +29,10 @@ fn learning(id: i64) -> Learning {
     }
 }
 
-fn retrieval(id: i64, task_id: i64, learning_id: i64) -> LearningRetrieval {
+fn retrieval(id: i64, task_id: u128, learning_id: i64) -> LearningRetrieval {
     LearningRetrieval {
         id,
-        task_id,
+        task_id: crate::common::fixture_uuid(task_id),
         learning_id,
         source: "prompt_injection".into(),
         retrieved_at: "2026-09-19 10:00:00".into(),
@@ -64,7 +64,7 @@ fn store_with_a_retrieved_learning() -> Store {
                 seed_tasks(
                     ctx,
                     vec![Task {
-                        id,
+                        id: crate::common::fixture_uuid(id),
                         ..user_task("t", "alice")
                     }],
                 )
@@ -84,9 +84,9 @@ fn score(store: &Store) -> i64 {
         .upvote_count
 }
 
-fn rate(store: &Store, task_id: i64, verdicts: Vec<LearningVerdictInput>) -> Result<(), String> {
+fn rate(store: &Store, task_id: u128, verdicts: Vec<LearningVerdictInput>) -> Result<(), String> {
     store.call("alice", |ctx| {
-        apply_learning_verdicts(ctx, task_id, verdicts)
+        apply_learning_verdicts(ctx, crate::common::fixture_uuid(task_id), verdicts)
     })
 }
 
@@ -130,7 +130,7 @@ fn a_verdict_needs_a_retrieval_for_the_same_task() {
     let refused = rate(&store, 9, vec![verdict(1, "helped")]);
     let message = refused.expect_err("task 9 never saw the learning");
     assert!(
-        message.contains("was not retrieved during task 9"),
+        message.contains("was not retrieved during task 0194ed5b-f38a-71a7-93fe-7d246f200009"),
         "{message}"
     );
     assert_eq!(score(&store), 0);

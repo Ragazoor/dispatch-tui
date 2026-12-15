@@ -160,7 +160,7 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
 }
 
 /// The items as both sides keep them, clock stamps read as set or not.
-fn items_of(rows: &SharedRows) -> Vec<(i64, String, bool, String, String, bool)> {
+fn items_of(rows: &SharedRows) -> Vec<(u128, String, bool, String, String, bool)> {
     let mut all: Vec<_> = rows
         .waiting_items()
         .into_iter()

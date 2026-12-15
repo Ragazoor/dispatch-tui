@@ -34,10 +34,10 @@ pub struct FeedRequest {
     #[index(btree)]
     pub host: String,
     /// On a refresh row: the feed epic to run. `0` on a teardown row.
-    pub epic_id: i64,
+    pub epic_id: u128,
     /// On a teardown row: the id of the removed task, for logs; the row is gone.
     /// `0` on a refresh row.
-    pub task_id: i64,
+    pub task_id: u128,
     /// Teardown snapshots, taken from the task row before it was deleted.
     /// Written on no new row (`kind`).
     pub repo_path: String,

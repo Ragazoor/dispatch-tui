@@ -1931,7 +1931,7 @@ use crate::process::MockProcessRunner;
 use crate::store::{RemovedFeedTask, TaskPatch};
 
 fn removed_task(
-    id: i64,
+    id: u128,
     repo: &str,
     worktree: Option<&str>,
     window: Option<&str>,

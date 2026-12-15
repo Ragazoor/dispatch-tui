@@ -5,7 +5,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 /// A feed-managed task row in `epic`, as the subscription would deliver it.
-fn feed_task_row(id: i64, epic: i64, external_id: &str) -> bindings::Task {
+fn feed_task_row(id: u128, epic: u128, external_id: &str) -> bindings::Task {
     let mut row = crate::sync::encode::create_task_row(
         &CreateTaskRequest {
             epic_id: Some(EpicId(epic)),
@@ -21,7 +21,7 @@ fn feed_task_row(id: i64, epic: i64, external_id: &str) -> bindings::Task {
 }
 
 /// Epic `id` as the subscription would deliver it.
-fn epic_row(id: i64) -> bindings::Epic {
+fn epic_row(id: u128) -> bindings::Epic {
     let mut row = crate::sync::encode::create_epic_row("Feed", "", None, "user-me", AT_STORED);
     row.id = id;
     row

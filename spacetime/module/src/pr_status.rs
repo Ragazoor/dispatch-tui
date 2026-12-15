@@ -245,7 +245,7 @@ pub fn apply_pr_unreadable(task: Task, now: &str) -> Option<Task> {
 #[spacetimedb::reducer]
 pub fn report_pr_status(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     state: String,
     review_decision: String,
     activity: String,
@@ -283,7 +283,7 @@ pub fn report_pr_status(
 #[spacetimedb::reducer]
 pub fn report_pr_unreadable(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     _reason: String,
 ) -> Result<(), String> {
     let Some(task) = ctx.db.tasks().id().find(task_id) else {

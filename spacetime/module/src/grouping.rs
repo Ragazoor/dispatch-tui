@@ -19,9 +19,9 @@ fn auto_groups(epic: &Epic) -> bool {
 /// Where a task of `repo_path` assigned to `epic_id` actually lives: the
 /// per-repo sub-epic when `epic_id` is a grouped non-feed epic (found, or
 /// created here), else `epic_id` unchanged. `0` (no epic) stays `0`.
-pub(crate) fn route_to_repo_group(ctx: &ReducerContext, epic_id: i64, repo_path: &str) -> i64 {
+pub(crate) fn route_to_repo_group(ctx: &ReducerContext, epic_id: u128, repo_path: &str) -> Result<u128, String> {
     if epic_id == 0 {
-        return 0;
+        return Ok(0);
     }
     match ctx.db.epics().id().find(epic_id) {
         Some(root) if auto_groups(&root) => find_or_create_repo_group(
@@ -30,7 +30,7 @@ pub(crate) fn route_to_repo_group(ctx: &ReducerContext, epic_id: i64, repo_path:
             &repo_name_from_path(repo_path),
             caller_identity(ctx),
         ),
-        _ => epic_id,
+        _ => Ok(epic_id),
     }
 }
 
@@ -43,10 +43,10 @@ pub(crate) fn route_to_repo_group(ctx: &ReducerContext, epic_id: i64, repo_path:
 /// `created_by` is written only on a genuine insert.
 pub(crate) fn find_or_create_repo_group(
     ctx: &ReducerContext,
-    root: i64,
+    root: u128,
     title: &str,
     created_by: String,
-) -> i64 {
+) -> Result<u128, String> {
     let existing = ctx
         .db
         .epics()
@@ -54,11 +54,9 @@ pub(crate) fn find_or_create_repo_group(
         .filter(&root)
         .find(|e| e.title == title && e.origin == REPO_GROUP_ORIGIN);
     if let Some(sub) = existing {
-        return sub.id;
+        return Ok(sub.id);
     }
-    ctx.db
-        .epics()
-        .insert(Epic {
+    insert_new_epic(ctx, Epic {
             title: title.to_string(),
             parent_epic_id: root,
             origin: REPO_GROUP_ORIGIN.to_string(),
@@ -67,13 +65,12 @@ pub(crate) fn find_or_create_repo_group(
             updated_at: now(ctx),
             ..blank_epic()
         })
-        .id
 }
 
 /// The grouping root governing `epic_id`, if any: the epic itself when it is a
 /// grouped non-feed root, else its parent when `epic_id` is a `repo-group`
 /// sub-epic of one.
-fn grouping_root_of(ctx: &ReducerContext, epic_id: i64) -> Option<i64> {
+fn grouping_root_of(ctx: &ReducerContext, epic_id: u128) -> Option<u128> {
     let epic = ctx.db.epics().id().find(epic_id)?;
     if auto_groups(&epic) {
         return Some(epic.id);
@@ -91,7 +88,7 @@ fn grouping_root_of(ctx: &ReducerContext, epic_id: i64) -> Option<i64> {
 /// children; otherwise recalculate it. Epic-scoped learnings are re-scoped to
 /// the parent first, so none is left with a dangling `scope_ref`
 /// (`learnings.allium: ReScopeLearningsOnEpicDelete`).
-fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
+fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: u128) -> Result<(), String> {
     let Some(epic) = ctx.db.epics().id().find(epic_id) else {
         return Ok(());
     };
@@ -122,7 +119,7 @@ fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: i64) -> Result<(), 
 /// tasks, or clean up after the move, and recalculate once at the end.
 ///
 /// Ownership follows `set_task_epic`: a task joining an epic loses its owner.
-fn relink_task(ctx: &ReducerContext, task: Task, target: i64) -> Result<(), String> {
+fn relink_task(ctx: &ReducerContext, task: Task, target: u128) -> Result<(), String> {
     let id = task.id;
     write_task(
         ctx,
@@ -143,7 +140,7 @@ fn relink_task(ctx: &ReducerContext, task: Task, target: i64) -> Result<(), Stri
 /// After a task's repo changed: move it to the sub-epic for the new repo and
 /// clean up the sub-epic it left. A no-op when the task is not in a grouped
 /// subtree (it sits in a hand-made sub-epic, or in no epic at all).
-pub(crate) fn reroute_on_repo_change(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
+pub(crate) fn reroute_on_repo_change(ctx: &ReducerContext, task_id: u128) -> Result<(), String> {
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Ok(());
     };
@@ -151,7 +148,7 @@ pub(crate) fn reroute_on_repo_change(ctx: &ReducerContext, task_id: i64) -> Resu
         return Ok(());
     };
     let current = task.epic_id;
-    let target = route_to_repo_group(ctx, root, &task.repo_path);
+    let target = route_to_repo_group(ctx, root, &task.repo_path)?;
     if target == current {
         return Ok(());
     }
@@ -173,7 +170,7 @@ pub(crate) fn reroute_on_repo_change(ctx: &ReducerContext, task_id: i64) -> Resu
 /// itself and nothing moves. Each sub-epic a task joined is recalculated once,
 /// then the root's chain once, rather than per moved task.
 #[spacetimedb::reducer]
-pub fn regroup_epic(ctx: &ReducerContext, root_id: i64) -> Result<(), String> {
+pub fn regroup_epic(ctx: &ReducerContext, root_id: u128) -> Result<(), String> {
     if ctx.db.epics().id().find(root_id).is_none() {
         return Ok(());
     }
@@ -182,11 +179,11 @@ pub fn regroup_epic(ctx: &ReducerContext, root_id: i64) -> Result<(), String> {
 
 /// [`regroup_epic`]'s body, shared with `set_epic_group_by_repo`; the caller
 /// has checked the epic exists.
-pub(crate) fn regroup_epic_rows(ctx: &ReducerContext, root_id: i64) -> Result<(), String> {
+pub(crate) fn regroup_epic_rows(ctx: &ReducerContext, root_id: u128) -> Result<(), String> {
     let tasks: Vec<Task> = ctx.db.tasks().epic_id().filter(&root_id).collect();
     let mut joined = std::collections::BTreeSet::new();
     for task in tasks {
-        let target = route_to_repo_group(ctx, root_id, &task.repo_path);
+        let target = route_to_repo_group(ctx, root_id, &task.repo_path)?;
         if target != root_id {
             relink_task(ctx, task, target)?;
             joined.insert(target);
@@ -208,7 +205,7 @@ pub(crate) fn regroup_epic_rows(ctx: &ReducerContext, root_id: i64) -> Result<()
 /// move FIRST: deleting an epic cascades to its tasks, so the order is
 /// load-bearing.
 #[spacetimedb::reducer]
-pub fn flatten_epic(ctx: &ReducerContext, root_id: i64) -> Result<(), String> {
+pub fn flatten_epic(ctx: &ReducerContext, root_id: u128) -> Result<(), String> {
     if ctx.db.epics().id().find(root_id).is_none() {
         return Ok(());
     }
@@ -217,7 +214,7 @@ pub fn flatten_epic(ctx: &ReducerContext, root_id: i64) -> Result<(), String> {
 
 /// [`flatten_epic`]'s body, shared with `set_epic_group_by_repo`; the caller
 /// has checked the epic exists.
-pub(crate) fn flatten_epic_rows(ctx: &ReducerContext, root_id: i64) -> Result<(), String> {
+pub(crate) fn flatten_epic_rows(ctx: &ReducerContext, root_id: u128) -> Result<(), String> {
     let subs: Vec<Epic> = ctx
         .db
         .epics()

@@ -40,7 +40,7 @@ pub struct SessionRequest {
     /// hold an open request?", the token checks read the task's rows, and every
     /// task delete fails the task's open one.
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     /// `wrap_up`, `exit_session` or `close`.
     pub kind: String,
     /// `rebase`, `done` or `pr`: on a wrap_up row the one asked for, on an
@@ -228,7 +228,7 @@ pub fn validate_wrap_up_request(task: &Task, has_open_request: bool) -> Result<(
 
 /// `OneOpenSessionRequestPerTask`, as a refusal.
 pub fn validate_no_open_session_request(
-    task_id: i64,
+    task_id: u128,
     has_open_request: bool,
 ) -> Result<(), String> {
     if has_open_request {
@@ -243,7 +243,7 @@ pub fn validate_no_open_session_request(
 /// for the board to claim; done and pr need no host work, so the row is written
 /// already done, with no deadline and no timer (W2).
 pub fn new_wrap_up_request(
-    task_id: i64,
+    task_id: u128,
     action: &str,
     now: &str,
 ) -> Result<SessionRequest, String> {
@@ -409,7 +409,7 @@ pub fn interrupted_session_requests(
 /// voided by a later dispatch is "invalid exit token". A task whose done
 /// wrap_up rows are all consumed is absent whatever `token_id` names.
 pub fn check_exit_token(
-    task_id: i64,
+    task_id: u128,
     token_id: i64,
     sessions: &[SessionRequest],
     dispatches: &[DispatchRequest],
@@ -463,7 +463,7 @@ pub fn validate_exit_session(
         ));
     }
     if window.is_empty() {
-        return Err(format!("task #{} has no active session", task.id));
+        return Err(format!("task #{} has no active session", spacetimedb::Uuid::from_u128(task.id)));
     }
     if action == ACTION_PR && pr_url.trim().is_empty() {
         return Err(
@@ -601,7 +601,7 @@ pub fn should_respawn_phoenix(prior_status: &str, closed: &Task) -> bool {
 /// `PhoenixRespawn`'s successor: everything the operator configured and nothing
 /// the previous run produced. `epic_id` is where the successor lands (already
 /// routed into a repo group), and a task on a user board keeps its owner.
-pub fn phoenix_successor(predecessor: &Task, epic_id: i64, now: &str, created_by: &str) -> Task {
+pub fn phoenix_successor(predecessor: &Task, epic_id: u128, now: &str, created_by: &str) -> Task {
     Task {
         id: 0,
         title: predecessor.title.clone(),
@@ -642,7 +642,7 @@ fn find_session_request(ctx: &ReducerContext, request_id: i64) -> Result<Session
         .ok_or_else(|| format!("session request {request_id} does not exist"))
 }
 
-fn task_has_open_session_request(ctx: &ReducerContext, task_id: i64) -> bool {
+fn task_has_open_session_request(ctx: &ReducerContext, task_id: u128) -> bool {
     ctx.db
         .session_requests()
         .task_id()
@@ -694,7 +694,7 @@ pub(crate) fn fail_session_request(ctx: &ReducerContext, row: SessionRequest, re
 
 /// `RequestCloseTask`'s first write: the task's open session request, if any,
 /// failed "task closed" (its timer cancelled).
-fn fail_open_session_requests_for_close(ctx: &ReducerContext, task_id: i64) {
+fn fail_open_session_requests_for_close(ctx: &ReducerContext, task_id: u128) {
     let open: Vec<SessionRequest> = ctx
         .db
         .session_requests()
@@ -709,7 +709,7 @@ fn fail_open_session_requests_for_close(ctx: &ReducerContext, task_id: i64) {
 
 /// `DeletingATaskFailsItsOpenSessionRequest`: called by every path that deletes
 /// a task row (through `delete_task_side_effects`).
-pub(crate) fn fail_open_session_requests_of(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn fail_open_session_requests_of(ctx: &ReducerContext, task_id: u128) {
     let open: Vec<SessionRequest> = ctx
         .db
         .session_requests()
@@ -729,7 +729,7 @@ pub(crate) fn respawn_phoenix_successor_of(
     closed: &Task,
     stamp: &str,
 ) -> bool {
-    let epic_id = route_to_repo_group(ctx, closed.epic_id, &closed.repo_path);
+    let Ok(epic_id) = route_to_repo_group(ctx, closed.epic_id, &closed.repo_path) else { return false; };
     let successor = phoenix_successor(closed, epic_id, stamp, &caller_identity(ctx));
     write_task(ctx, successor, &system_actor(SYSTEM_SCHEDULE)).is_ok()
 }
@@ -743,12 +743,12 @@ pub(crate) fn respawn_phoenix_successor_of(
 #[spacetimedb::reducer]
 pub fn request_wrap_up(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     action: String,
 ) -> Result<(), String> {
     validate_wrap_up_action(&action)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
-        return Err(format!("task {task_id} no longer exists"));
+        return Err(format!("task {} no longer exists", spacetimedb::Uuid::from_u128(task_id)));
     };
     validate_wrap_up_request(&task, task_has_open_session_request(ctx, task_id))?;
 
@@ -834,7 +834,7 @@ pub fn report_session_request_failed(
 #[spacetimedb::reducer]
 pub fn request_exit_session(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     token: i64,
     action: String,
     pr_url: String,
@@ -842,7 +842,7 @@ pub fn request_exit_session(
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
-        return Err(format!("task {task_id} no longer exists"));
+        return Err(format!("task {} no longer exists", spacetimedb::Uuid::from_u128(task_id)));
     };
     let sessions: Vec<SessionRequest> = ctx
         .db
@@ -899,12 +899,12 @@ pub fn request_exit_session(
 #[spacetimedb::reducer]
 pub fn close_task(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
-        return Err(format!("task {task_id} no longer exists"));
+        return Err(format!("task {} no longer exists", spacetimedb::Uuid::from_u128(task_id)));
     };
     let stamp = now(ctx);
     fail_open_session_requests_for_close(ctx, task_id);

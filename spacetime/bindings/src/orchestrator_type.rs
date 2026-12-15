@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct Orchestrator {
     pub id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub host: String,
     pub name: String,
     pub tmux_window: String,
@@ -17,6 +17,8 @@ pub struct Orchestrator {
     pub session_died: bool,
     pub last_turn_at: String,
     pub board_restarted: bool,
+    pub dispatch_session_id: Option<u128>,
+    pub migrated_directory: String,
 }
 
 impl __sdk::InModule for Orchestrator {
@@ -28,7 +30,7 @@ impl __sdk::InModule for Orchestrator {
 /// Provides typed access to columns for query building.
 pub struct OrchestratorCols {
     pub id: __sdk::__query_builder::Col<Orchestrator, i64>,
-    pub epic_id: __sdk::__query_builder::Col<Orchestrator, i64>,
+    pub epic_id: __sdk::__query_builder::Col<Orchestrator, u128>,
     pub host: __sdk::__query_builder::Col<Orchestrator, String>,
     pub name: __sdk::__query_builder::Col<Orchestrator, String>,
     pub tmux_window: __sdk::__query_builder::Col<Orchestrator, String>,
@@ -37,6 +39,8 @@ pub struct OrchestratorCols {
     pub session_died: __sdk::__query_builder::Col<Orchestrator, bool>,
     pub last_turn_at: __sdk::__query_builder::Col<Orchestrator, String>,
     pub board_restarted: __sdk::__query_builder::Col<Orchestrator, bool>,
+    pub dispatch_session_id: __sdk::__query_builder::Col<Orchestrator, Option<u128>>,
+    pub migrated_directory: __sdk::__query_builder::Col<Orchestrator, String>,
 }
 
 impl __sdk::__query_builder::HasCols for Orchestrator {
@@ -53,6 +57,11 @@ impl __sdk::__query_builder::HasCols for Orchestrator {
             session_died: __sdk::__query_builder::Col::new(table_name, "session_died"),
             last_turn_at: __sdk::__query_builder::Col::new(table_name, "last_turn_at"),
             board_restarted: __sdk::__query_builder::Col::new(table_name, "board_restarted"),
+            dispatch_session_id: __sdk::__query_builder::Col::new(
+                table_name,
+                "dispatch_session_id",
+            ),
+            migrated_directory: __sdk::__query_builder::Col::new(table_name, "migrated_directory"),
         }
     }
 }
@@ -61,7 +70,7 @@ impl __sdk::__query_builder::HasCols for Orchestrator {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct OrchestratorIxCols {
-    pub epic_id: __sdk::__query_builder::IxCol<Orchestrator, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<Orchestrator, u128>,
     pub id: __sdk::__query_builder::IxCol<Orchestrator, i64>,
     pub name: __sdk::__query_builder::IxCol<Orchestrator, String>,
 }

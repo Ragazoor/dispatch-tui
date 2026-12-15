@@ -8,11 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct OrchestratorLogEntry {
     pub id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub host: String,
     pub at: String,
     pub kind: String,
-    pub task_id: i64,
+    pub task_id: u128,
     pub text: String,
     pub question: String,
     pub trouble: String,
@@ -27,11 +27,11 @@ impl __sdk::InModule for OrchestratorLogEntry {
 /// Provides typed access to columns for query building.
 pub struct OrchestratorLogEntryCols {
     pub id: __sdk::__query_builder::Col<OrchestratorLogEntry, i64>,
-    pub epic_id: __sdk::__query_builder::Col<OrchestratorLogEntry, i64>,
+    pub epic_id: __sdk::__query_builder::Col<OrchestratorLogEntry, u128>,
     pub host: __sdk::__query_builder::Col<OrchestratorLogEntry, String>,
     pub at: __sdk::__query_builder::Col<OrchestratorLogEntry, String>,
     pub kind: __sdk::__query_builder::Col<OrchestratorLogEntry, String>,
-    pub task_id: __sdk::__query_builder::Col<OrchestratorLogEntry, i64>,
+    pub task_id: __sdk::__query_builder::Col<OrchestratorLogEntry, u128>,
     pub text: __sdk::__query_builder::Col<OrchestratorLogEntry, String>,
     pub question: __sdk::__query_builder::Col<OrchestratorLogEntry, String>,
     pub trouble: __sdk::__query_builder::Col<OrchestratorLogEntry, String>,
@@ -58,9 +58,9 @@ impl __sdk::__query_builder::HasCols for OrchestratorLogEntry {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct OrchestratorLogEntryIxCols {
-    pub epic_id: __sdk::__query_builder::IxCol<OrchestratorLogEntry, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<OrchestratorLogEntry, u128>,
     pub id: __sdk::__query_builder::IxCol<OrchestratorLogEntry, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<OrchestratorLogEntry, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<OrchestratorLogEntry, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for OrchestratorLogEntry {

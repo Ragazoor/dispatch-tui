@@ -95,7 +95,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             let (rows_real, rows_mem) = (&rows_real, &rows_mem);
             async move { create_task_both(real, mem, rows_real, rows_mem, row).await }
         };
-        let mine = |epic_id: i64, tag: &str| bindings::Task {
+        let mine = |epic_id: u128, tag: &str| bindings::Task {
             created_by: identity.clone(),
             // A task in an epic carries no owner (`OwnerTracksUserBoardTask`).
             owner: if epic_id == 0 {

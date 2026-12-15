@@ -46,13 +46,13 @@ mod tests {
     }
 
     #[test]
-    fn never_emits_a_task_identity() {
+    fn never_emits_a_dispatched_session_identity() {
         // The transport rejects a request carrying both identity headers
         // (`CallerIdentity::from_headers` -> `Conflict`), and an agent's launch
-        // supplies the task one. This must stay the only header here.
+        // supplies the dispatched session UUID. This must stay the only header here.
         let (out, _) = resolve_headers();
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert!(v.get("X-Caller-Task-Id").is_none());
+        assert!(v.get("X-Caller-Session-Id").is_none());
         assert_eq!(v.as_object().unwrap().len(), 1);
     }
 }

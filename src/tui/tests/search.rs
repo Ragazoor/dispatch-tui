@@ -1,15 +1,18 @@
 use super::*;
 use crate::models::{test_tmux_window, EpicId, TaskStatus};
 
-fn test_task(id: i64, title: &str) -> Task {
+const KEY: u128 = 0x0194ed5b_f38a_71a7_93fe_7d246f201bae;
+
+fn test_task(id: u128, title: &str) -> Task {
     test_task_repo(id, title, "/repo")
 }
 
-fn test_task_repo(id: i64, title: &str, repo: &str) -> Task {
+fn test_task_repo(id: u128, title: &str, repo: &str) -> Task {
     Task {
         title: title.to_string(),
         repo_path: repo.to_string(),
-        ..make_task(id, TaskStatus::Backlog)
+        id: TaskId(id),
+        ..make_task(1, TaskStatus::Backlog)
     }
 }
 
@@ -48,58 +51,58 @@ fn empty_search_query_is_noop() {
 }
 
 #[test]
-fn search_query_matches_task_id_prefix() {
+fn search_query_rejects_task_id_prefix() {
     let mut app = App::new(vec![
-        test_task(38, "alpha"),
+        test_task(KEY, "alpha"),
         test_task(380, "beta"),
-        test_task(3837, "gamma"),
+        test_task(KEY + 1, "gamma"),
         test_task(9, "delta"),
     ]);
-    app.search.query = "38".to_string();
-    let mut ids: Vec<i64> = app
+    app.search.query = "0194ed5b".to_string();
+    let mut ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
         .map(|t| t.id.0)
         .collect();
     ids.sort_unstable();
-    assert_eq!(ids, vec![38, 380, 3837]);
+    assert!(ids.is_empty());
 }
 
 #[test]
 fn search_query_matches_task_id_with_hash_prefix() {
-    let mut app = App::new(vec![test_task(3837, "alpha"), test_task(9, "beta")]);
-    app.search.query = "#3837".to_string();
-    let ids: Vec<i64> = app
+    let mut app = App::new(vec![test_task(KEY, "alpha"), test_task(9, "beta")]);
+    app.search.query = "#0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string();
+    let ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
         .map(|t| t.id.0)
         .collect();
-    assert_eq!(ids, vec![3837]);
+    assert_eq!(ids, vec![KEY]);
 }
 
 #[test]
 fn search_query_id_match_unions_with_title_match() {
     let mut app = App::new(vec![
-        test_task(3837, "alpha"),
-        test_task(7, "fix 3837 regression"),
+        test_task(KEY, "alpha"),
+        test_task(7, "fix 0194ed5b-f38a-71a7-93fe-7d246f201bae regression"),
         test_task(9, "beta"),
     ]);
-    app.search.query = "3837".to_string();
-    let mut ids: Vec<i64> = app
+    app.search.query = "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string();
+    let mut ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
         .map(|t| t.id.0)
         .collect();
     ids.sort_unstable();
-    assert_eq!(ids, vec![7, 3837]);
+    assert_eq!(ids, vec![7, KEY]);
 }
 
 #[test]
 fn search_query_non_numeric_does_not_id_match() {
-    let mut app = App::new(vec![test_task(3837, "alpha"), test_task(9, "beta")]);
+    let mut app = App::new(vec![test_task(KEY, "alpha"), test_task(9, "beta")]);
     // "38a" has a non-digit payload, so no id matching happens and neither
     // title is a subsequence match.
     app.search.query = "38a".to_string();
@@ -108,7 +111,7 @@ fn search_query_non_numeric_does_not_id_match() {
 
 #[test]
 fn search_query_bare_hash_does_not_id_match() {
-    let mut app = App::new(vec![test_task(3837, "alpha"), test_task(9, "beta")]);
+    let mut app = App::new(vec![test_task(KEY, "alpha"), test_task(9, "beta")]);
     // A lone "#" leaves an empty digit payload: title-only matching, and no
     // title contains '#'.
     app.search.query = "#".to_string();
@@ -119,31 +122,31 @@ fn search_query_bare_hash_does_not_id_match() {
 fn search_query_id_prefix_is_not_a_substring_match() {
     let mut app = App::new(vec![test_task(1385, "alpha"), test_task(38, "beta")]);
     app.search.query = "38".to_string();
-    let ids: Vec<i64> = app
+    let ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
         .map(|t| t.id.0)
         .collect();
-    assert_eq!(ids, vec![38]);
+    assert!(ids.is_empty());
 }
 
 #[test]
 fn search_id_match_composes_with_repo_filter() {
     let mut app = App::new(vec![
-        test_task_repo(3837, "alpha", "/repo/a"),
+        test_task_repo(KEY, "alpha", "/repo/a"),
         test_task_repo(3838, "beta", "/repo/b"),
     ]);
     app.filter.repos.insert("/repo/a".to_string());
     app.filter.mode = RepoFilterMode::Include;
-    app.search.query = "383".to_string();
-    let ids: Vec<i64> = app
+    app.search.query = "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string();
+    let ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
         .map(|t| t.id.0)
         .collect();
-    assert_eq!(ids, vec![3837]); // repo filter AND id-prefix match
+    assert_eq!(ids, vec![KEY]); // repo filter AND exact id match
 }
 
 #[test]
@@ -155,7 +158,7 @@ fn search_composes_with_repo_filter() {
     app.filter.repos.insert("/repo/a".to_string());
     app.filter.mode = RepoFilterMode::Include;
     app.search.query = "alpha".to_string();
-    let ids: Vec<i64> = app
+    let ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
@@ -169,7 +172,7 @@ fn search_composes_with_repo_filter() {
 // ---------------------------------------------------------------------------
 
 /// A subtask of `epic` with an explicit title.
-fn epic_child(id: i64, epic: i64, title: &str) -> Task {
+fn epic_child(id: u128, epic: u128, title: &str) -> Task {
     let mut t = test_task(id, title);
     t.epic_id = Some(EpicId(epic));
     t
@@ -195,26 +198,18 @@ fn epic_search_matches_own_title_fuzzy() {
 }
 
 #[test]
-fn epic_search_matches_own_id_prefix() {
+fn epic_search_matches_only_full_id() {
     let mut app = App::new(vec![]);
-    app.board.epics = vec![
-        make_epic_with_title(38, "alpha"),
-        make_epic_with_title(380, "beta"),
-        make_epic_with_title(1385, "gamma"),
-    ];
-    app.search.query = "38".to_string();
-    assert!(app.view().epic_search_matches(EpicId(38)));
-    assert!(app.view().epic_search_matches(EpicId(380)));
-    // Prefix, not substring: 1385 contains "38" but does not start with it.
-    assert!(!app.view().epic_search_matches(EpicId(1385)));
-}
-
-#[test]
-fn epic_search_matches_own_id_with_hash_prefix() {
-    let mut app = App::new(vec![]);
-    app.board.epics = vec![make_epic_with_title(38, "alpha")];
-    app.search.query = "#38".to_string();
-    assert!(app.view().epic_search_matches(EpicId(38)));
+    let mut epic = make_epic_with_title(1, "alpha");
+    epic.id = EpicId(KEY);
+    app.board.epics = vec![epic, make_epic_with_title(2, "beta")];
+    app.search.query = "0194ed5b".into();
+    assert!(!app.view().epic_search_matches(EpicId(KEY)));
+    for prefix in ["", "#"] {
+        app.search.query = format!("{prefix}{}", EpicId(KEY));
+        assert!(app.view().epic_search_matches(EpicId(KEY)));
+        assert!(!app.view().epic_search_matches(EpicId(2)));
+    }
 }
 
 #[test]
@@ -228,9 +223,9 @@ fn epic_search_matches_descendant_task_title() {
 
 #[test]
 fn epic_search_matches_descendant_task_id() {
-    let mut app = App::new(vec![epic_child(3837, 1, "alpha")]);
+    let mut app = App::new(vec![epic_child(KEY, 1, "alpha")]);
     app.board.epics = vec![make_epic_with_title(1, "Billing rework")];
-    app.search.query = "3837".to_string();
+    app.search.query = "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string();
     assert!(app.view().epic_search_matches(EpicId(1)));
 }
 
@@ -364,7 +359,7 @@ fn epic_matched_by_own_title_shows_its_subtasks_in_view() {
     app.search.query = "login".to_string();
     // The epic matches by its own title, so its subtask shows although its
     // own title does not match.
-    let ids: Vec<i64> = app
+    let ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
@@ -401,20 +396,12 @@ fn epic_search_query_bare_hash_does_not_id_match() {
 }
 
 #[test]
-fn epic_and_task_id_namespaces_are_independent() {
-    // Epic #1 and task #1 both exist; the two id sequences are separate and
-    // the predicates are independent, so both cards are shown.
+fn numeric_query_does_not_match_task_or_epic_ids() {
     let mut app = App::new(vec![test_task(1, "alpha")]);
     app.board.epics = vec![make_epic_with_title(1, "beta")];
     app.search.query = "1".to_string();
-    assert_eq!(visible_epic_ids(&app), vec![1]);
-    let ids: Vec<i64> = app
-        .view()
-        .tasks_for_current_view()
-        .iter()
-        .map(|t| t.id.0)
-        .collect();
-    assert_eq!(ids, vec![1]);
+    assert!(visible_epic_ids(&app).is_empty());
+    assert!(app.view().tasks_for_current_view().is_empty());
 }
 
 #[test]
@@ -568,7 +555,7 @@ fn visible_epic_cards_agree_with_the_single_epic_predicate() {
 
     // Same verdict, epic by epic, from the single-epic predicate. Root epics
     // only — the view pass shows root epics in Board mode.
-    let via_predicate: Vec<i64> = [1, 5, 6]
+    let via_predicate: Vec<u128> = [1, 5, 6]
         .into_iter()
         .filter(|&id| {
             let eid = EpicId(id);
@@ -622,7 +609,7 @@ fn search_does_not_narrow_the_move_task_epic_picker() {
         make_epic_with_title(2, "Billing rework"),
     ];
     app.search.query = "login".to_string();
-    let mut ids: Vec<i64> = app
+    let mut ids: Vec<u128> = app
         .view()
         .move_task_target_epics()
         .iter()
@@ -730,7 +717,7 @@ fn search_does_not_narrow_the_reparent_epic_picker() {
     ];
     app.search.query = "login".to_string();
     // Reparent targets for epic 3: everything except itself, unfiltered by search.
-    let mut ids: Vec<i64> = app
+    let mut ids: Vec<u128> = app
         .view()
         .reparent_target_epics(EpicId(3))
         .iter()

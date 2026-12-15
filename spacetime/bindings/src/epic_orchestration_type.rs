@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct EpicOrchestration {
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub start_rule: String,
     pub max_parallel: i64,
     pub switched_on_at: String,
@@ -21,7 +21,7 @@ impl __sdk::InModule for EpicOrchestration {
 ///
 /// Provides typed access to columns for query building.
 pub struct EpicOrchestrationCols {
-    pub epic_id: __sdk::__query_builder::Col<EpicOrchestration, i64>,
+    pub epic_id: __sdk::__query_builder::Col<EpicOrchestration, u128>,
     pub start_rule: __sdk::__query_builder::Col<EpicOrchestration, String>,
     pub max_parallel: __sdk::__query_builder::Col<EpicOrchestration, i64>,
     pub switched_on_at: __sdk::__query_builder::Col<EpicOrchestration, String>,
@@ -43,7 +43,7 @@ impl __sdk::__query_builder::HasCols for EpicOrchestration {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct EpicOrchestrationIxCols {
-    pub epic_id: __sdk::__query_builder::IxCol<EpicOrchestration, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<EpicOrchestration, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for EpicOrchestration {

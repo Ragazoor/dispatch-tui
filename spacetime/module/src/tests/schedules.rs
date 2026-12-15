@@ -253,10 +253,10 @@ fn a_schedule_origin_request_needs_a_due_task() {
         ..due_task()
     };
     let why = validate_dispatch_request(&ahead, "schedule", false, NOW).unwrap_err();
-    assert_eq!(why, "task 1 is not due");
+    assert_eq!(why, "task 00000000-0000-0000-0000-000000000001 is not due");
     let why =
         validate_dispatch_request(&backlog_task(), "schedule", false, NOW).unwrap_err();
-    assert_eq!(why, "task 1 is not due");
+    assert_eq!(why, "task 00000000-0000-0000-0000-000000000001 is not due");
 }
 
 #[test]

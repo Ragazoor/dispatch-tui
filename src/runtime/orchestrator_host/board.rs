@@ -236,13 +236,11 @@ impl OrchestratorHost {
             self.board_wake.lock_unpoisoned().seen = Some(current);
             return;
         };
-        let sessions = self.sessions.clone();
-        let name = b.name.clone();
-        let sent =
-            tokio::task::spawn_blocking(move || crate::claude_inbox::send(&sessions, &name, &line))
-                .await
-                .map_err(anyhow::Error::from)
-                .and_then(|r| r);
+        let sent = self
+            .send_to_session(b.dispatch_session_id, b.name.clone(), line)
+            .await
+            .map_err(anyhow::Error::from)
+            .and_then(|r| r);
         let commit = match sent {
             Ok(()) => true,
             Err(e) => {
@@ -344,13 +342,32 @@ impl OrchestratorHost {
             failed(&format!("the store refused the start: {e:#}"));
             return false;
         }
+        let session = match db.board_orchestrator().await {
+            Ok(Some(row)) if row.dispatch_session_id.is_some() => row.dispatch_session_id,
+            Ok(_) => {
+                failed("missing board session UUID");
+                None
+            }
+            Err(e) => {
+                failed(&format!("cannot read board session UUID: {e}"));
+                None
+            }
+        };
+        let Some(session) = session else {
+            if let Err(e) = db.end_board_orchestrator_session(true).await {
+                failed(&format!("cannot close board session: {e}"));
+            }
+            return false;
+        };
         let prompt = self.board_prompt(b, snapshot, hidden).await;
+        let prompt = format!("{prompt}\nYour Dispatch session UUID is {session}.\n");
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
         let name = b.name.clone();
         let launched = run_blocking(move || {
             crate::dispatch::launch_board_orchestrator(
                 &crate::dispatch::BoardOrchestratorLaunch {
+                    session,
                     name: &name,
                     window: &window,
                     dir: &dir,

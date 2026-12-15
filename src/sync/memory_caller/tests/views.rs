@@ -6,7 +6,7 @@ use dispatch_spacetime_module as module;
 
 use super::*;
 
-fn epic(id: i64, parent: i64, creator: &str) -> module::Epic {
+fn epic(id: u128, parent: u128, creator: &str) -> module::Epic {
     module::Epic {
         id,
         parent_epic_id: parent,
@@ -15,7 +15,7 @@ fn epic(id: i64, parent: i64, creator: &str) -> module::Epic {
     }
 }
 
-fn task(id: i64, epic_id: i64, creator: &str) -> module::Task {
+fn task(id: u128, epic_id: u128, creator: &str) -> module::Task {
     module::Task {
         id,
         epic_id,

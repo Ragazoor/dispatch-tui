@@ -14,19 +14,19 @@ fn ongoing_patch(ongoing: bool) -> EpicPatch {
     }
 }
 
-fn patch(store: &Store, epic: i64, p: EpicPatch) {
+fn patch(store: &Store, epic: u128, p: EpicPatch) {
     store
         .call("alice", |ctx| patch_epic(ctx, epic, p))
         .expect("patch_epic");
 }
 
-fn switch_on(store: &Store, epic: i64) {
+fn switch_on(store: &Store, epic: u128) {
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
 }
 
-fn finish(store: &Store, task: i64) {
+fn finish(store: &Store, task: u128) {
     store
         .call("alice", |ctx| {
             patch_task(ctx, task, status_patch("done"), "operator".to_string())
@@ -34,7 +34,7 @@ fn finish(store: &Store, task: i64) {
         .expect("patch_task");
 }
 
-fn open_items(store: &Store, epic: i64) -> Vec<WaitingItem> {
+fn open_items(store: &Store, epic: u128) -> Vec<WaitingItem> {
     store
         .db()
         .waiting_items()
@@ -51,7 +51,7 @@ fn resolve(store: &Store, item: i64) {
         .expect("resolve");
 }
 
-fn orchestrated_ongoing(store: &Store) -> (i64, i64) {
+fn orchestrated_ongoing(store: &Store) -> (u128, u128) {
     let epic = store.create_epic("alice", "Hexed");
     patch(store, epic, ongoing_patch(true));
     switch_on(store, epic);

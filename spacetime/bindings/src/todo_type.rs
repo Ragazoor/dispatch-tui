@@ -12,8 +12,8 @@ pub struct Todo {
     pub done: bool,
     pub sort_order: i64,
     pub created_at: String,
-    pub task_id: i64,
-    pub epic_id: i64,
+    pub task_id: u128,
+    pub epic_id: u128,
     pub parent_id: i64,
     pub owner: String,
 }
@@ -31,8 +31,8 @@ pub struct TodoCols {
     pub done: __sdk::__query_builder::Col<Todo, bool>,
     pub sort_order: __sdk::__query_builder::Col<Todo, i64>,
     pub created_at: __sdk::__query_builder::Col<Todo, String>,
-    pub task_id: __sdk::__query_builder::Col<Todo, i64>,
-    pub epic_id: __sdk::__query_builder::Col<Todo, i64>,
+    pub task_id: __sdk::__query_builder::Col<Todo, u128>,
+    pub epic_id: __sdk::__query_builder::Col<Todo, u128>,
     pub parent_id: __sdk::__query_builder::Col<Todo, i64>,
     pub owner: __sdk::__query_builder::Col<Todo, String>,
 }

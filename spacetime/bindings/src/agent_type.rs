@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct Agent {
     pub id: i64,
-    pub task_id: i64,
+    pub task_id: u128,
     pub name: String,
     pub host: String,
     pub start_mode: String,
@@ -28,6 +28,7 @@ pub struct Agent {
     pub background_mcp_tasks: i64,
     pub session_busy: bool,
     pub window_launch: i64,
+    pub dispatch_session_id: Option<u128>,
 }
 
 impl __sdk::InModule for Agent {
@@ -39,7 +40,7 @@ impl __sdk::InModule for Agent {
 /// Provides typed access to columns for query building.
 pub struct AgentCols {
     pub id: __sdk::__query_builder::Col<Agent, i64>,
-    pub task_id: __sdk::__query_builder::Col<Agent, i64>,
+    pub task_id: __sdk::__query_builder::Col<Agent, u128>,
     pub name: __sdk::__query_builder::Col<Agent, String>,
     pub host: __sdk::__query_builder::Col<Agent, String>,
     pub start_mode: __sdk::__query_builder::Col<Agent, String>,
@@ -59,6 +60,7 @@ pub struct AgentCols {
     pub background_mcp_tasks: __sdk::__query_builder::Col<Agent, i64>,
     pub session_busy: __sdk::__query_builder::Col<Agent, bool>,
     pub window_launch: __sdk::__query_builder::Col<Agent, i64>,
+    pub dispatch_session_id: __sdk::__query_builder::Col<Agent, Option<u128>>,
 }
 
 impl __sdk::__query_builder::HasCols for Agent {
@@ -101,6 +103,10 @@ impl __sdk::__query_builder::HasCols for Agent {
             ),
             session_busy: __sdk::__query_builder::Col::new(table_name, "session_busy"),
             window_launch: __sdk::__query_builder::Col::new(table_name, "window_launch"),
+            dispatch_session_id: __sdk::__query_builder::Col::new(
+                table_name,
+                "dispatch_session_id",
+            ),
         }
     }
 }
@@ -112,7 +118,7 @@ pub struct AgentIxCols {
     pub host: __sdk::__query_builder::IxCol<Agent, String>,
     pub id: __sdk::__query_builder::IxCol<Agent, i64>,
     pub name: __sdk::__query_builder::IxCol<Agent, String>,
-    pub task_id: __sdk::__query_builder::IxCol<Agent, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<Agent, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for Agent {

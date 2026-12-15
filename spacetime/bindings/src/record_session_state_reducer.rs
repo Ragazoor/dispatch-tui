@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RecordSessionStateArgs {
-    pub id: i64,
+    pub id: u128,
     pub busy: bool,
 }
 
@@ -35,7 +35,7 @@ pub trait record_session_state {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`record_session_state:record_session_state_then`] to run a callback after the reducer completes.
-    fn record_session_state(&self, id: i64, busy: bool) -> __sdk::Result<()> {
+    fn record_session_state(&self, id: u128, busy: bool) -> __sdk::Result<()> {
         self.record_session_state_then(id, busy, |_, _| {})
     }
 
@@ -47,7 +47,7 @@ pub trait record_session_state {
     ///  and its status can be observed with the `callback`.
     fn record_session_state_then(
         &self,
-        id: i64,
+        id: u128,
         busy: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +59,7 @@ pub trait record_session_state {
 impl record_session_state for super::RemoteReducers {
     fn record_session_state_then(
         &self,
-        id: i64,
+        id: u128,
         busy: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

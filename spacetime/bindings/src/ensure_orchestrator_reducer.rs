@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct EnsureOrchestratorArgs {
-    pub epic_id: i64,
+    pub epic_id: u128,
 }
 
 impl From<EnsureOrchestratorArgs> for super::Reducer {
@@ -33,7 +33,7 @@ pub trait ensure_orchestrator {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`ensure_orchestrator:ensure_orchestrator_then`] to run a callback after the reducer completes.
-    fn ensure_orchestrator(&self, epic_id: i64) -> __sdk::Result<()> {
+    fn ensure_orchestrator(&self, epic_id: u128) -> __sdk::Result<()> {
         self.ensure_orchestrator_then(epic_id, |_, _| {})
     }
 
@@ -45,7 +45,7 @@ pub trait ensure_orchestrator {
     ///  and its status can be observed with the `callback`.
     fn ensure_orchestrator_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,7 +56,7 @@ pub trait ensure_orchestrator {
 impl ensure_orchestrator for super::RemoteReducers {
     fn ensure_orchestrator_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

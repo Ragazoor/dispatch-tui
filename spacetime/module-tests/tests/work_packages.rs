@@ -33,7 +33,7 @@ fn new_package(store: &Store, title: &str) -> i64 {
         .expect("a package")
 }
 
-fn link(store: &Store, package: i64, kind: &str, item: i64) -> Result<(), String> {
+fn link(store: &Store, package: i64, kind: &str, item: u128) -> Result<(), String> {
     store.call("alice", |ctx| {
         link_work_package_item(ctx, package, kind.into(), item)
     })
@@ -49,7 +49,7 @@ fn link_ids(store: &Store) -> Vec<String> {
 }
 
 /// A done epic holding one done task: both can be deleted.
-fn done_epic(store: &Store, title: &str) -> (i64, i64) {
+fn done_epic(store: &Store, title: &str) -> (u128, u128) {
     let epic = store.create_epic("alice", title);
     let task = store.create("alice", epic_task(title, epic, "done"));
     assert_eq!(store.epic(epic).status, "done");
@@ -117,7 +117,7 @@ fn patching_a_work_package_writes_the_sort_order_and_omitting_it_keeps_it() {
             .find(id)
             .expect("row")
             .sort_order,
-        None
+        Some(1)
     );
 
     store
@@ -274,7 +274,7 @@ fn batch_delete_removes_the_links_of_everything_it_deletes() {
     assert!(store.db().epics().id().find(epic_f).is_some());
 }
 
-fn item(kind: &str, item_id: i64) -> WorkPackageItemRef {
+fn item(kind: &str, item_id: u128) -> WorkPackageItemRef {
     WorkPackageItemRef {
         kind: kind.into(),
         item_id,

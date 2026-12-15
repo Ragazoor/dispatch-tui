@@ -10,7 +10,7 @@ fn review_prompt(tag: TaskTag) -> String {
         ..PromptContext::default()
     };
     build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Bump serde from 1.0.0 to 1.0.1",
         "d",
         None,
@@ -20,7 +20,13 @@ fn review_prompt(tag: TaskTag) -> String {
 }
 
 fn research_prompt() -> String {
-    build_research_prompt(TaskId(42), "t", "d", None, &PromptContext::default())
+    build_research_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+        "t",
+        "d",
+        None,
+        &PromptContext::default(),
+    )
 }
 
 fn review_prompts() -> Vec<(TaskTag, String)> {

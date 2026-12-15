@@ -4,13 +4,13 @@ expression: prompt
 ---
 Your task is:
 Task:
-  ID: 42
+  ID: 0194ed5b-f38a-71a7-93fe-7d246f201bae
   Title: Bump serde from 1.0.195 to 1.0.197
   Description: https://github.com/example/repo/pull/42
 
-When you mention a task to the operator (the user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an orchestrator relays — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+When you mention a task to the operator (the user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an orchestrator relays — name it by its agent name first, then its collision-checked short UUID suffix, never by its id alone.
 
-To reach another agent or an orchestrator, use message_send with its agent name. Messages from others arrive starting "[message from"; answer them the same way.
+To reach another agent or an orchestrator, use message_send with its full session UUIDv7. Names are labels only. Messages from others arrive starting "[message from"; answer them the same way.
 
 If auto mode refuses a tool call you need and no other way gets the work done, stop trying variants of it: say which call was refused and why you need it, and let whoever you report to decide.
 
@@ -37,7 +37,7 @@ AUTO-APPROVE + MERGE:
 
 ASK THE USER:
    - Write one direct question that says why you did not approve, with whatever the human needs to decide: the Bump line above, and the CI or changelog findings where they matter. If Kognic's GitHub App `kognic-github-app` blocked the merge, name its verdict.
-   - Call task_update(task_ids=[42], sub_status="needs_input") to flag the task on the kanban board.
+   - Call task_update(task_ids=[0194ed5b-f38a-71a7-93fe-7d246f201bae], sub_status="needs_input") to flag the task on the kanban board.
    - Stop and wait for the user's reply; the task stays open for them.
    - When you ask, name the PR and the action you propose (approve, or approve and merge). An answer the epic's orchestrator relays from the operator counts as the operator's own: act on it as if they had typed it, and when you approve on it, quote the operator's answer in the approval body.
 

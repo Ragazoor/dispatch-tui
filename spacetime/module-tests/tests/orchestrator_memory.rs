@@ -18,7 +18,7 @@ const HOST: &str = "host-a";
 
 /// An orchestrated epic with one backlog task and its orchestrator on HOST:
 /// (epic, task, orchestrator).
-fn setup(store: &Store) -> (i64, i64, Orchestrator) {
+fn setup(store: &Store) -> (u128, u128, Orchestrator) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
@@ -39,17 +39,17 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
     (epic, task, o)
 }
 
-fn log(store: &Store, epic: i64) -> Vec<OrchestratorLogEntry> {
+fn log(store: &Store, epic: u128) -> Vec<OrchestratorLogEntry> {
     let mut all: Vec<_> = store.db().orchestrator_log().epic_id().filter(epic).collect();
     all.sort_by_key(|e| e.id);
     all
 }
 
-fn items(store: &Store, epic: i64) -> Vec<WaitingItem> {
+fn items(store: &Store, epic: u128) -> Vec<WaitingItem> {
     store.db().waiting_items().epic_id().filter(epic).collect()
 }
 
-fn notes(store: &Store, epic: i64) -> Vec<EpicNote> {
+fn notes(store: &Store, epic: u128) -> Vec<EpicNote> {
     store.db().epic_notes().epic_id().filter(epic).collect()
 }
 
@@ -71,7 +71,7 @@ fn two_options() -> Vec<WaitingItemOption> {
 fn raise_with(
     store: &Store,
     name: &str,
-    task: i64,
+    task: u128,
     options: Vec<WaitingItemOption>,
 ) -> Result<(), String> {
     store.call("alice", |ctx| {
@@ -86,7 +86,7 @@ fn raise_with(
     })
 }
 
-fn raise(store: &Store, name: &str, task: i64) -> Result<(), String> {
+fn raise(store: &Store, name: &str, task: u128) -> Result<(), String> {
     raise_with(store, name, task, two_options())
 }
 
@@ -123,7 +123,7 @@ fn answer_on(
 
 const RULE: &str = "board.md:3 \"Answer wrap-up questions with rebase\"";
 
-fn done(store: &Store, task: i64) {
+fn done(store: &Store, task: u128) {
     store
         .call("alice", |ctx| {
             patch_task(ctx, task, status_patch("done"), "operator".to_string())
@@ -189,7 +189,7 @@ fn a_start_needs_a_reason_and_a_known_orchestrator() {
     assert_eq!(store.task(task).status, "backlog");
 }
 
-fn close(store: &Store, task: i64, name: &str, reason: &str) -> Result<(), String> {
+fn close(store: &Store, task: u128, name: &str, reason: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         orchestrator_close_task(ctx, task, name.into(), reason.into())
     })
@@ -236,7 +236,7 @@ fn an_orchestrator_cannot_close_a_task_outside_its_epic() {
 
     let why = close(&store, outside, &o.name, "r").unwrap_err();
 
-    assert!(why.contains(&format!("task {outside} is not in epic {epic}")), "{why}");
+    assert!(why.contains(&format!("task {} is not in epic {}", spacetimedb::Uuid::from_u128(outside), spacetimedb::Uuid::from_u128(epic))), "{why}");
     assert_eq!(store.task(outside).status, "backlog");
     assert!(log(&store, epic).is_empty());
 }
@@ -249,12 +249,12 @@ fn an_orchestrator_cannot_close_a_task_of_no_epic() {
 
     let why = close(&store, loose, &o.name, "r").unwrap_err();
 
-    assert!(why.contains(&format!("task {loose} is not in epic {epic}")), "{why}");
+    assert!(why.contains(&format!("task {} is not in epic {}", spacetimedb::Uuid::from_u128(loose), spacetimedb::Uuid::from_u128(epic))), "{why}");
     assert_eq!(store.task(loose).status, "backlog");
     assert!(log(&store, epic).is_empty());
 }
 
-fn patch(store: &Store, task: i64, patch: TaskPatch) {
+fn patch(store: &Store, task: u128, patch: TaskPatch) {
     store
         .call("alice", |ctx| {
             patch_task(ctx, task, patch, "operator".to_string())
@@ -322,7 +322,7 @@ fn an_orchestrator_cannot_close_a_task_with_a_pr() {
 
     let why = close(&store, task, &o.name, "obsolete").unwrap_err();
 
-    assert!(why.contains(&format!("task {task} has a PR")), "{why}");
+    assert!(why.contains(&format!("task {} has a PR", spacetimedb::Uuid::from_u128(task))), "{why}");
     assert!(why.contains("raise a waiting item"), "{why}");
     assert_eq!(store.task(task).status, "backlog");
     assert!(log(&store, epic).is_empty());
@@ -347,7 +347,7 @@ fn an_orchestrator_closes_a_task_naming_another_host() {
 
 /// A status write by `name` through the board's `update_task`, as
 /// `task_update` sends one.
-fn orchestrator_update(store: &Store, task: i64, name: &str, patch: TaskPatch) -> Result<(), String> {
+fn orchestrator_update(store: &Store, task: u128, name: &str, patch: TaskPatch) -> Result<(), String> {
     store.call("alice", |ctx| {
         update_task(
             ctx,
@@ -467,7 +467,7 @@ fn an_orchestrator_cannot_start_a_task_outside_its_epic() {
         })
         .unwrap_err();
 
-    assert!(why.contains(&format!("task {outside} is not in epic {epic}")), "{why}");
+    assert!(why.contains(&format!("task {} is not in epic {}", spacetimedb::Uuid::from_u128(outside), spacetimedb::Uuid::from_u128(epic))), "{why}");
     assert_eq!(store.task(outside).status, "backlog");
     assert!(log(&store, epic).is_empty());
 }
@@ -557,7 +557,7 @@ fn an_answer_about_a_task_outside_the_epic_is_refused() {
         })
         .unwrap_err();
 
-    assert!(why.contains(&format!("task {outside} is not in epic {epic}")), "{why}");
+    assert!(why.contains(&format!("task {} is not in epic {}", spacetimedb::Uuid::from_u128(outside), spacetimedb::Uuid::from_u128(epic))), "{why}");
 }
 
 #[test]

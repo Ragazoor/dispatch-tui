@@ -472,7 +472,7 @@ fn malformed_identities() -> Vec<(&'static str, IdentityError)> {
         ),
         (
             "invalid task id",
-            IdentityError::InvalidTaskId("abc".to_string()),
+            IdentityError::InvalidSession("abc".to_string()),
         ),
     ]
 }
@@ -1011,7 +1011,7 @@ async fn reading_task_self_serves_get_tasks_rendering_of_the_callers_task() {
     let get = call_as(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": task.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": task } })),
         me.clone(),
     )
     .await;
@@ -1298,12 +1298,12 @@ async fn reading_a_task_by_id_serves_get_tasks_rendering_to_any_caller() {
     let state = test_state().await;
     let me = new_task(&state, "Asker 1c4").await;
     let other = new_task(&state, "Other task title 5be2").await;
-    let uri = format!("dispatch://task/{}", other.0);
+    let uri = format!("dispatch://task/{}", other);
 
     let get = call_as(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": other.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": other } })),
         CallerIdentity::Task(me),
     )
     .await;
@@ -1337,7 +1337,7 @@ async fn tasks_by_id_are_not_listed() {
     for identity in [CallerIdentity::Task(me), CallerIdentity::Session] {
         let listed = uris(&list_all(&state, identity).await);
         assert!(
-            !listed.contains(&format!("dispatch://task/{}", other.0)),
+            !listed.contains(&format!("dispatch://task/{}", other)),
             "task by id must not be listed"
         );
     }
@@ -1352,7 +1352,7 @@ async fn a_deleted_task_by_id_is_invalid_params() {
     assert_unknown_on_both(
         &state,
         CallerIdentity::Task(me),
-        &format!("dispatch://task/{}", gone.0),
+        &format!("dispatch://task/{}", gone),
     )
     .await;
 }
@@ -1407,7 +1407,7 @@ async fn reading_a_learning_records_no_retrieval_and_leaves_learning_rate_guarde
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task.0, "ratings": [{ "learning_id": id.0, "verdict": "helped" }] }
+            "arguments": { "task_id": task, "ratings": [{ "learning_id": id.0, "verdict": "helped" }] }
         })),
         me.clone(),
     )
@@ -1477,12 +1477,12 @@ async fn never_served_data_is_unreachable_under_any_uri() {
     let data_dir = state.data_dir.display().to_string();
 
     let probes = vec![
-        format!("dispatch://tasks/{}", other.0),
+        format!("dispatch://tasks/{}", other),
         "dispatch://tasks".to_string(),
-        format!("dispatch://epic/{}", epic.id.0),
-        format!("dispatch://epics/{}", epic.id.0),
-        format!("dispatch://trajectory/{}", me.0),
-        format!("dispatch://trajectories/{}", other.0),
+        format!("dispatch://epic/{}", epic.id),
+        format!("dispatch://epics/{}", epic.id),
+        format!("dispatch://trajectory/{}", me),
+        format!("dispatch://trajectories/{}", other),
         "dispatch://usage".to_string(),
         "dispatch://host".to_string(),
         "dispatch://host.json".to_string(),

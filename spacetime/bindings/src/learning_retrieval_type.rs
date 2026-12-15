@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct LearningRetrieval {
     pub id: i64,
-    pub task_id: i64,
+    pub task_id: u128,
     pub learning_id: i64,
     pub source: String,
     pub retrieved_at: String,
@@ -23,7 +23,7 @@ impl __sdk::InModule for LearningRetrieval {
 /// Provides typed access to columns for query building.
 pub struct LearningRetrievalCols {
     pub id: __sdk::__query_builder::Col<LearningRetrieval, i64>,
-    pub task_id: __sdk::__query_builder::Col<LearningRetrieval, i64>,
+    pub task_id: __sdk::__query_builder::Col<LearningRetrieval, u128>,
     pub learning_id: __sdk::__query_builder::Col<LearningRetrieval, i64>,
     pub source: __sdk::__query_builder::Col<LearningRetrieval, String>,
     pub retrieved_at: __sdk::__query_builder::Col<LearningRetrieval, String>,
@@ -48,7 +48,7 @@ impl __sdk::__query_builder::HasCols for LearningRetrieval {
 pub struct LearningRetrievalIxCols {
     pub id: __sdk::__query_builder::IxCol<LearningRetrieval, i64>,
     pub learning_id: __sdk::__query_builder::IxCol<LearningRetrieval, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<LearningRetrieval, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<LearningRetrieval, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for LearningRetrieval {

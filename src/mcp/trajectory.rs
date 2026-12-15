@@ -10,7 +10,7 @@ pub const TRAJECTORIES_SUBDIR: &str = "trajectories";
 #[derive(Debug, Serialize)]
 pub struct TrajectoryEntry {
     pub timestamp: DateTime<Utc>,
-    pub task_id: i64,
+    pub task_id: crate::models::TaskId,
     pub method: String,
     pub args: Value,
     pub result: Value,
@@ -100,7 +100,7 @@ pub async fn append_entry(data_dir: &Path, entry: &TrajectoryEntry) {
     struct WithVersion<'a> {
         schema_version: &'static str,
         timestamp: DateTime<Utc>,
-        task_id: i64,
+        task_id: crate::models::TaskId,
         method: &'a str,
         args: &'a Value,
         result: Value,
@@ -148,7 +148,7 @@ mod tests {
     fn make_entry(method: &str) -> TrajectoryEntry {
         TrajectoryEntry {
             timestamp: Utc::now(),
-            task_id: 42,
+            task_id: crate::models::TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             method: method.to_string(),
             args: json!({"task_id": 42}),
             result: json!({"content": [{"type": "text", "text": "ok"}]}),
@@ -161,14 +161,17 @@ mod tests {
         let dir = tempdir().unwrap();
         let entry = make_entry("task_update");
         append_entry(dir.path(), &entry).await;
-        let content =
-            tokio::fs::read_to_string(dir.path().join(TRAJECTORIES_SUBDIR).join("42.jsonl"))
-                .await
-                .unwrap();
+        let content = tokio::fs::read_to_string(
+            dir.path()
+                .join(TRAJECTORIES_SUBDIR)
+                .join("0194ed5b-f38a-71a7-93fe-7d246f201bae.jsonl"),
+        )
+        .await
+        .unwrap();
         assert!(!content.is_empty());
         let parsed: Value = serde_json::from_str(content.trim()).unwrap();
         assert_eq!(parsed["schema_version"], "1.0.0");
-        assert_eq!(parsed["task_id"], 42);
+        assert_eq!(parsed["task_id"], "0194ed5b-f38a-71a7-93fe-7d246f201bae");
         assert_eq!(parsed["method"], "task_update");
         assert_eq!(parsed["duration_ms"], 10);
     }
@@ -180,10 +183,13 @@ mod tests {
         let big = "é".repeat(MAX_RESULT_BYTES);
         entry.result = json!({"content": [{"type": "text", "text": big}]});
         append_entry(dir.path(), &entry).await;
-        let content =
-            tokio::fs::read_to_string(dir.path().join(TRAJECTORIES_SUBDIR).join("42.jsonl"))
-                .await
-                .unwrap();
+        let content = tokio::fs::read_to_string(
+            dir.path()
+                .join(TRAJECTORIES_SUBDIR)
+                .join("0194ed5b-f38a-71a7-93fe-7d246f201bae.jsonl"),
+        )
+        .await
+        .unwrap();
         assert!(
             content.len() < MAX_RESULT_BYTES * 2 + 1024,
             "line was not capped"
@@ -198,10 +204,13 @@ mod tests {
     async fn a_small_result_is_kept_as_json() {
         let dir = tempdir().unwrap();
         append_entry(dir.path(), &make_entry("task_search")).await;
-        let content =
-            tokio::fs::read_to_string(dir.path().join(TRAJECTORIES_SUBDIR).join("42.jsonl"))
-                .await
-                .unwrap();
+        let content = tokio::fs::read_to_string(
+            dir.path()
+                .join(TRAJECTORIES_SUBDIR)
+                .join("0194ed5b-f38a-71a7-93fe-7d246f201bae.jsonl"),
+        )
+        .await
+        .unwrap();
         let parsed: Value = serde_json::from_str(content.trim()).unwrap();
         assert_eq!(parsed["result"]["content"][0]["text"], "ok");
     }
@@ -211,8 +220,8 @@ mod tests {
         let dir = tempdir().unwrap();
         let t = dir.path().join(TRAJECTORIES_SUBDIR);
         tokio::fs::create_dir_all(&t).await.unwrap();
-        let old = t.join("1.jsonl");
-        let fresh = t.join("2.jsonl");
+        let old = t.join("0194ed5b-f38a-71a7-93fe-7d246f200001.jsonl");
+        let fresh = t.join("0194ed5b-f38a-71a7-93fe-7d246f200002.jsonl");
         let other = t.join("notes.txt");
         for f in [&old, &fresh, &other] {
             tokio::fs::write(f, "x").await.unwrap();
@@ -244,10 +253,13 @@ mod tests {
         let dir = tempdir().unwrap();
         append_entry(dir.path(), &make_entry("task_search")).await;
         append_entry(dir.path(), &make_entry("task_search")).await;
-        let content =
-            tokio::fs::read_to_string(dir.path().join(TRAJECTORIES_SUBDIR).join("42.jsonl"))
-                .await
-                .unwrap();
+        let content = tokio::fs::read_to_string(
+            dir.path()
+                .join(TRAJECTORIES_SUBDIR)
+                .join("0194ed5b-f38a-71a7-93fe-7d246f201bae.jsonl"),
+        )
+        .await
+        .unwrap();
         let lines: Vec<&str> = content.lines().collect();
         assert_eq!(lines.len(), 2);
         let _: Value = serde_json::from_str(lines[0]).unwrap();
@@ -322,14 +334,14 @@ mod tests {
     async fn append_auto_creates_trajectories_dir() {
         let dir = tempdir().unwrap();
         let entry = TrajectoryEntry {
-            task_id: 7,
+            task_id: crate::models::TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             ..make_entry("task_search")
         };
         append_entry(dir.path(), &entry).await;
         assert!(dir
             .path()
             .join(TRAJECTORIES_SUBDIR)
-            .join("7.jsonl")
+            .join("0194ed5b-f38a-71a7-93fe-7d246f200007.jsonl")
             .exists());
     }
 
@@ -337,11 +349,11 @@ mod tests {
     async fn different_tasks_get_separate_files() {
         let dir = tempdir().unwrap();
         let e1 = TrajectoryEntry {
-            task_id: 1,
+            task_id: crate::models::TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
             ..make_entry("task_search")
         };
         let e2 = TrajectoryEntry {
-            task_id: 2,
+            task_id: crate::models::TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200002),
             ..make_entry("task_search")
         };
         append_entry(dir.path(), &e1).await;
@@ -349,12 +361,12 @@ mod tests {
         assert!(dir
             .path()
             .join(TRAJECTORIES_SUBDIR)
-            .join("1.jsonl")
+            .join("0194ed5b-f38a-71a7-93fe-7d246f200001.jsonl")
             .exists());
         assert!(dir
             .path()
             .join(TRAJECTORIES_SUBDIR)
-            .join("2.jsonl")
+            .join("0194ed5b-f38a-71a7-93fe-7d246f200002.jsonl")
             .exists());
     }
 
@@ -364,13 +376,16 @@ mod tests {
         let entry = make_entry("task_search");
         let expected_ts = entry.timestamp;
         append_entry(dir.path(), &entry).await;
-        let content =
-            tokio::fs::read_to_string(dir.path().join(TRAJECTORIES_SUBDIR).join("42.jsonl"))
-                .await
-                .unwrap();
+        let content = tokio::fs::read_to_string(
+            dir.path()
+                .join(TRAJECTORIES_SUBDIR)
+                .join("0194ed5b-f38a-71a7-93fe-7d246f201bae.jsonl"),
+        )
+        .await
+        .unwrap();
         let parsed: Value = serde_json::from_str(content.trim()).unwrap();
         assert_eq!(parsed["schema_version"], SCHEMA_VERSION);
-        assert_eq!(parsed["task_id"], 42);
+        assert_eq!(parsed["task_id"], "0194ed5b-f38a-71a7-93fe-7d246f201bae");
         assert_eq!(parsed["method"], "task_search");
         assert_eq!(parsed["args"], json!({"task_id": 42}));
         assert_eq!(parsed["duration_ms"], 10);

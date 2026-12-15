@@ -1,17 +1,16 @@
 ---
 source: src/tui/tests/snapshots.rs
-assertion_line: 75
 expression: rendered
 ---
                                                                                                                   🔕  [N]
         ▸ BACKLOG 2 [ ]                ◦ RUNNING 1                   ◦ REVIEW 0                      ◦ DONE 1
 ──────────────────────────────│───────────────────────────│──────────────────────────────│──────────────────────────────
  ╭──────────────────────────╮ │  ── active                │                              │ ╭──────────────────────────╮
- │  ▎ Task 1            ╔ Help — j/Down/k/Up scroll, e edit keys, ? or Esc close ══════════════╗Task 4                │
+ │  ▎ Task 1 #00000001  ╔ Help — j/Down/k/Up scroll, e edit keys, ? or Esc close ══════════════╗Task 4 #00000004      │
  │   ◦ <1h              ║  == board.normal ==                                                  ║ <1h                  │
  ╰──────────────────────║  h, Left                                                             ║──────────────────────╯
  ╭──────────────────────║    Move to the previous column                                       ║
- │  ▎ Task 2            ║  l, Right                                                            ║
+ │  ▎ Task 2 #00000002  ║  l, Right                                                            ║
  │   ◦ <1h              ║    Move to the next column                                           ║
  ╰──────────────────────║  j, Down                                                             ║
                         ║    Move to the next card in the column                               ║

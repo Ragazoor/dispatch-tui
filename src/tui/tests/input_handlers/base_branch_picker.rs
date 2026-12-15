@@ -996,7 +996,7 @@ fn confirm_detach_tmux_clears_window() {
     );
     assert!(
         cmds.iter()
-            .any(|c| matches!(c, Command::Task(crate::tui::commands::TaskCommand::KillTmuxWindow { window }) if window == "task-1")),
+            .any(|c| matches!(c, Command::Task(crate::tui::commands::TaskCommand::KillTmuxWindow { window }) if window == "task-00000000-0000-0000-0000-000000000001")),
         "should emit KillTmuxWindow for task-1"
     );
     assert!(

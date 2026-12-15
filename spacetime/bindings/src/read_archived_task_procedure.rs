@@ -9,7 +9,7 @@ use super::archived_task_type::ArchivedTask;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 struct ReadArchivedTaskArgs {
-    pub id: i64,
+    pub id: u128,
 }
 
 impl __sdk::InModule for ReadArchivedTaskArgs {
@@ -21,13 +21,13 @@ impl __sdk::InModule for ReadArchivedTaskArgs {
 ///
 /// Implemented for [`super::RemoteProcedures`].
 pub trait read_archived_task {
-    fn read_archived_task(&self, id: i64) {
+    fn read_archived_task(&self, id: u128) {
         self.read_archived_task_then(id, |_, _| {});
     }
 
     fn read_archived_task_then(
         &self,
-        id: i64,
+        id: u128,
 
         __callback: impl FnOnce(
                 &super::ProcedureEventContext,
@@ -40,7 +40,7 @@ pub trait read_archived_task {
 impl read_archived_task for super::RemoteProcedures {
     fn read_archived_task_then(
         &self,
-        id: i64,
+        id: u128,
 
         __callback: impl FnOnce(
                 &super::ProcedureEventContext,

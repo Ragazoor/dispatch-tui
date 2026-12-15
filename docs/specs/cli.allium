@@ -125,7 +125,7 @@ entity CliInvocation {
 -- task.
 entity PaneRenderer {
     invocation: CliInvocation
-    task_id: Integer              -- the only argument it is given
+    task_id: String              -- the only argument it is given
     terminal_taken: Boolean       -- raw mode and the alternate screen are on
     status: running | ended
 

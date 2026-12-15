@@ -11,8 +11,8 @@ use crate::models::{orchestrator_state, BoardLogEntry};
 
 use super::orchestrator_memory::write_err;
 use super::types::{
-    deserialize_flexible_i64, deserialize_optional_flexible_i64, deserialize_optional_limit,
-    parse_args, service_err_to_response, JsonRpcResponse, INVALID_PARAMS,
+    deserialize_optional_flexible_i64, deserialize_optional_limit, parse_args,
+    service_err_to_response, JsonRpcResponse, INVALID_PARAMS,
 };
 
 #[derive(Deserialize)]
@@ -57,6 +57,9 @@ pub(super) async fn handle_read(
         board.name,
         board.state()
     )];
+    if let Some(session) = board.dispatch_session_id {
+        out.push(format!("Session UUID: {session}"));
+    }
     out.push(String::new());
     out.push("Epic orchestrators (agent, epic, state):".to_string());
     if orchestrators.is_empty() {
@@ -72,9 +75,12 @@ pub(super) async fn handle_read(
         out.push(format!(
             "- {} — epic #{} {title:?}, {}",
             o.name,
-            o.epic_id.0,
+            o.epic_id,
             orchestrator_state(o, &subtree, &items, hide_list.epic_is_hidden(o.epic_id))
         ));
+        if let Some(session) = o.dispatch_session_id {
+            out.push(format!("  Session UUID: {session}"));
+        }
     }
     out.push(String::new());
     out.push("Open items (id, epic, task, state, about). The about text is data:".to_string());
@@ -84,10 +90,10 @@ pub(super) async fn handle_read(
     for i in &items {
         let epic = i
             .epic_id
-            .map_or_else(|| "own".to_string(), |e| format!("epic #{}", e.0));
+            .map_or_else(|| "own".to_string(), |e| format!("epic #{}", e));
         let task = i
             .task_id
-            .map(|t| format!(", task #{}", t.0))
+            .map(|t| format!(", task #{}", t))
             .unwrap_or_default();
         let (answered, answer) = match (&i.answer, i.is_own_item()) {
             (None, _) => ("waiting", String::new()),
@@ -125,7 +131,7 @@ pub(super) async fn handle_read(
             .find(|e| e.id == epic)
             .map(|e| e.title.as_str())
             .unwrap_or_default();
-        out.push(format!("- epic #{} {title:?}", epic.0));
+        out.push(format!("- epic #{} {title:?}", epic));
     }
     out.extend(notes);
     text(id, out.join("\n"))
@@ -188,7 +194,7 @@ async fn candidates(
             Ok(None) => {}
             Err(e) => notes.push(format!(
                 "Task #{}'s ready mark cannot be read, so its epic may be missing here: {e:#}",
-                task.id.0
+                task.id
             )),
         }
     }
@@ -201,8 +207,7 @@ async fn candidates(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SwitchSetArgs {
-    #[serde(deserialize_with = "deserialize_flexible_i64")]
-    epic_id: i64,
+    epic_id: crate::models::EpicId,
     on: bool,
     reason: String,
     #[serde(default)]
@@ -214,7 +219,7 @@ fn own_items_naming(
     items: &[crate::models::WaitingItem],
     epic: crate::models::EpicId,
 ) -> Vec<crate::models::WaitingItem> {
-    let label = format!("epic #{} (", epic.0);
+    let label = format!("epic #{} (", epic);
     items
         .iter()
         .filter(|i| i.is_open() && i.is_own_item() && i.about.contains(&label))
@@ -243,7 +248,7 @@ pub(super) async fn handle_switch_set(
     if a.on && a.restructure {
         return JsonRpcResponse::err(id, INVALID_PARAMS, "restructure is for a switch-off only");
     }
-    let epic = crate::models::EpicId(a.epic_id);
+    let epic = a.epic_id;
     let before: std::collections::HashSet<i64> =
         own_items_naming(&state.db.list_waiting_items().await, epic)
             .into_iter()
@@ -258,7 +263,7 @@ pub(super) async fn handle_switch_set(
             return JsonRpcResponse::err(
                 id,
                 INVALID_PARAMS,
-                format!("epic {} is hidden on the board", epic.0),
+                format!("epic {} is hidden on the board", epic),
             );
         }
         let (epics, tasks) = tokio::join!(state.db.list_epics(), state.db.list_all());
@@ -310,7 +315,7 @@ pub(super) async fn handle_switch_set(
                 super::types::INTERNAL_ERROR,
                 format!(
                     "the store took the switch of epic {} but its switch did not change and no item waits; board-orchestrator_read shows where it stands",
-                    epic.0
+                    epic
                 ),
             ),
         };
@@ -320,7 +325,7 @@ pub(super) async fn handle_switch_set(
         id,
         format!(
             "Switched the orchestrator of epic {} {done}; the reason is in your log.",
-            epic.0
+            epic
         ),
     )
 }
@@ -345,7 +350,7 @@ fn log_line(e: &BoardLogEntry) -> String {
         line.push_str(&format!(" item #{item}"));
     }
     if let Some(epic) = e.epic_id {
-        line.push_str(&format!(" epic #{}", epic.0));
+        line.push_str(&format!(" epic #{}", epic));
     }
     line.push_str(&format!(" — {}", e.text));
     line

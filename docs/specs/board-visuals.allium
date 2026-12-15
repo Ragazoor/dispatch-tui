@@ -1473,16 +1473,10 @@ surface TaskCard {
         -- header label for a reader already oriented.
 
     @guarantee CardLeadsWithTheAgentName
-        -- Line 1 reads `<lead> <title>`, where the lead is the task's
-        -- display name (core.allium: Task.display_name, agents.allium: A18),
-        -- in muted grey. A name is the word a person scans fastest, and it is
-        -- the word a peer addresses the agent by. Every task has one, a
-        -- Backlog card's assigned agent and a Done card's ended agent
-        -- included, so no card shows its id (ids grow in jumps and are poor
-        -- names for people). A row the backfill has not reached
-        -- yet has no name and leads with its title alone. This is the same
-        -- rule as agent-tree.allium's AgentRowShowsAgentName, so a task reads
-        -- the same in both places. The task detail popup's title and the
+        -- Line 1 reads "<name> (#<suffix>) <title>" with a collision-checked
+        -- UUID suffix (identifiers.allium: PresentIdentity). A card without a
+        -- name shows the title followed by the suffix. Names are labels.
+        -- The task detail popup's title and the
         -- desktop notifications head the task with `<name>: <title>`; the
         -- popup's title is how it shows the task's title.
 
@@ -1547,13 +1541,9 @@ surface EpicCard {
         epic.title
 
     @guarantee EpicsAreShownByTitleNeverById
-        -- An epic is shown to people by its title alone: the
-        -- epic card, a folded epic header, the epic header row in flattened
-        -- view (board-layout.allium, "Flattened Mode"), the epic view's border
-        -- and the board filter's epic list carry no `#<id>`. Titles are not
-        -- unique, and that is accepted: where the tree shows them, their
-        -- place in it tells two "Staging" epics apart. The id stays the key
-        -- every tool takes.
+        -- The epic card shows its title followed by a collision-checked UUID
+        -- suffix. Folded headers, tree rows and filters use the title alone.
+        -- Only a full UUID is accepted for an operation on an epic.
 
     @guarantee PurpleInEveryColumn
         -- The stripe is purple wherever the card sits — in Done it is purple,

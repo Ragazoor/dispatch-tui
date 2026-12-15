@@ -49,7 +49,7 @@ async fn resume_task_hands_a_detached_task_to_the_board() {
     let (state, mut rx) = test_state_with_notify().await;
     let (id, _dir) = create_detached_task(&state).await;
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     let text = extract_response_text(&resp);
     assert!(text.contains(&task_ref_of(&state, id).await), "got: {text}");
@@ -81,18 +81,18 @@ async fn resume_task_warns_when_the_task_is_hidden_on_this_board() {
     std::fs::create_dir_all(&worktree).unwrap();
     state
         .db
-        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &json!([epic]).to_string())
         .await
         .unwrap();
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     let text = extract_response_text(&resp);
     assert!(
         text.contains(&format!(
             "Warning: {} is in epic {} (Hidden), which the operator hid on this board; start hidden work only when the operator asks.",
             task_ref_of(&state, id).await,
-            epic.0
+            epic
         )),
         "{text}"
     );
@@ -110,7 +110,7 @@ async fn resume_task_refuses_while_the_hide_list_is_unreadable() {
         .await
         .unwrap();
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     assert!(is_error(&resp), "{resp:?}");
     let message = extract_response_text(&resp);
@@ -128,7 +128,7 @@ async fn resume_task_carries_the_message_to_the_board() {
 
     let resp = resume(
         &state,
-        json!({ "task_id": id.0, "message": "rebase on main" }),
+        json!({ "task_id": id, "message": "rebase on main" }),
     )
     .await;
 
@@ -149,11 +149,11 @@ async fn resume_task_with_a_message_warns_that_a_live_window_drops_it() {
     let (state, _rx) = test_state_with_notify().await;
     let (id, _dir) = create_detached_task(&state).await;
 
-    let with = resume(&state, json!({ "task_id": id.0, "message": "hi" })).await;
+    let with = resume(&state, json!({ "task_id": id, "message": "hi" })).await;
     let text = extract_response_text(&with);
     assert!(text.contains("not delivered"), "got: {text}");
 
-    let without = resume(&state, json!({ "task_id": id.0 })).await;
+    let without = resume(&state, json!({ "task_id": id })).await;
     let text = extract_response_text(&without);
     assert!(!text.contains("not delivered"), "got: {text}");
 }
@@ -163,7 +163,7 @@ async fn resume_task_refuses_a_task_that_never_ran() {
     let (state, mut rx) = test_state_with_notify().await;
     let id = create_task_fixture(&state).await;
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     let msg = error_message(&resp);
     assert!(msg.contains("no resumable session"), "{}", msg);
@@ -186,7 +186,7 @@ async fn resume_task_refuses_a_running_task_without_a_worktree() {
         .await
         .unwrap();
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     let msg = error_message(&resp);
     assert!(msg.contains("no resumable session"), "{}", msg);
@@ -199,7 +199,7 @@ async fn resume_task_refuses_a_task_whose_agent_is_attached() {
     let (state, mut rx) = test_state_with_notify().await;
     let id = create_running_task_with_window(&state).await;
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     let msg = error_message(&resp);
     assert!(msg.contains("already"), "{}", msg);
@@ -230,7 +230,7 @@ async fn resume_task_hands_a_task_whose_host_names_another_machine_to_the_board(
         .await
         .unwrap();
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     assert!(!is_error(&resp), "{resp:?}");
     match rx.try_recv().expect("expected a board event") {
@@ -246,7 +246,7 @@ async fn resume_task_refuses_a_task_whose_worktree_is_gone_from_disk() {
     let worktree = state.task_svc.get_task(id).await.unwrap().worktree.unwrap();
     std::fs::remove_dir_all(&worktree).unwrap();
 
-    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+    let resp = resume(&state, json!({ "task_id": id })).await;
 
     let msg = error_message(&resp);
     assert!(msg.contains("no resumable session"), "{}", msg);
@@ -365,7 +365,7 @@ async fn the_board_orchestrator_resumes_a_task_without_a_message() {
         )
     };
 
-    let resp = as_board(json!({ "task_id": id.0, "message": "go on" })).await;
+    let resp = as_board(json!({ "task_id": id, "message": "go on" })).await;
     assert!(is_error(&resp));
     assert!(
         error_message(&resp).contains("the board orchestrator messages no task agent"),
@@ -374,7 +374,7 @@ async fn the_board_orchestrator_resumes_a_task_without_a_message() {
     );
     assert!(rx.try_recv().is_err(), "a refused resume reaches the board");
 
-    let resp = as_board(json!({ "task_id": id.0 })).await;
+    let resp = as_board(json!({ "task_id": id })).await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
     match rx.try_recv().expect("expected a board event") {
         BoardEvent::ResumeTask {

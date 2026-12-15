@@ -37,17 +37,17 @@ const EVERY_KEY: (std::ops::Bound<&str>, std::ops::Bound<&str>) = (
 /// Indexed reads of the store, as a view or a reducer makes them. One
 /// implementation per context (below) and one for the in-memory store.
 pub trait StoreReads {
-    fn epic(&self, id: i64) -> Option<Epic>;
-    fn task(&self, id: i64) -> Option<Task>;
+    fn epic(&self, id: u128) -> Option<Epic>;
+    fn task(&self, id: u128) -> Option<Task>;
     fn package(&self, id: i64) -> Option<WorkPackage>;
-    fn epics_under(&self, parent: i64) -> Vec<Epic>;
+    fn epics_under(&self, parent: u128) -> Vec<Epic>;
     fn all_epics(&self) -> Vec<Epic>;
-    fn tasks_in_epic(&self, epic_id: i64) -> Vec<Task>;
+    fn tasks_in_epic(&self, epic_id: u128) -> Vec<Task>;
     fn all_tasks(&self) -> Vec<Task>;
     fn all_packages(&self) -> Vec<WorkPackage>;
     fn links_of_package(&self, package_id: i64) -> Vec<WorkPackageLink>;
-    fn agents_of(&self, task_id: i64) -> Vec<Agent>;
-    fn dispatch_requests_of(&self, task_id: i64) -> Vec<DispatchRequest>;
+    fn agents_of(&self, task_id: u128) -> Vec<Agent>;
+    fn dispatch_requests_of(&self, task_id: u128) -> Vec<DispatchRequest>;
     fn all_agents(&self) -> Vec<Agent>;
     fn all_dispatch_requests(&self) -> Vec<DispatchRequest>;
     fn all_session_requests(&self) -> Vec<SessionRequest>;
@@ -56,42 +56,42 @@ pub trait StoreReads {
     fn bookmarks_of(&self, subscriber: &str) -> Vec<Bookmark>;
     /// The epic's switch (`orchestrators.allium: orchestration_of`): the
     /// lowest id when a store holds more than one.
-    fn orchestration_of(&self, epic_id: i64) -> Option<HostOrchestration> {
+    fn orchestration_of(&self, epic_id: u128) -> Option<HostOrchestration> {
         self.orchestrations_of_epic(epic_id)
             .into_iter()
             .min_by_key(|o| o.id)
     }
     /// Every switch row of the epic.
-    fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<HostOrchestration>;
-    fn ready_mark_of(&self, task_id: i64) -> Option<ReadyMark>;
-    fn changes_of_task(&self, task_id: i64) -> Vec<TaskChange>;
+    fn orchestrations_of_epic(&self, epic_id: u128) -> Vec<HostOrchestration>;
+    fn ready_mark_of(&self, task_id: u128) -> Option<ReadyMark>;
+    fn changes_of_task(&self, task_id: u128) -> Vec<TaskChange>;
     fn orchestrator(&self, id: i64) -> Option<Orchestrator>;
     fn orchestrator_named(&self, name: &str) -> Option<Orchestrator>;
-    fn orchestrators_of_epic(&self, epic_id: i64) -> Vec<Orchestrator>;
-    fn log_of_epic(&self, epic_id: i64) -> Vec<OrchestratorLogEntry>;
+    fn orchestrators_of_epic(&self, epic_id: u128) -> Vec<Orchestrator>;
+    fn log_of_epic(&self, epic_id: u128) -> Vec<OrchestratorLogEntry>;
     /// The board orchestrator: the lowest id should the store hold more
     /// than one (`ExactlyOneBoardOrchestrator`).
     fn board_orchestrator(&self) -> Option<BoardOrchestrator>;
     fn board_orchestrator_named(&self, name: &str) -> Option<BoardOrchestrator>;
     fn board_log_entries(&self) -> Vec<BoardLogEntry>;
     fn note(&self, id: i64) -> Option<EpicNote>;
-    fn notes_of_epic(&self, epic_id: i64) -> Vec<EpicNote>;
+    fn notes_of_epic(&self, epic_id: u128) -> Vec<EpicNote>;
     fn waiting_item(&self, id: i64) -> Option<WaitingItem>;
-    fn items_of_epic(&self, epic_id: i64) -> Vec<WaitingItem>;
-    fn items_of_task(&self, task_id: i64) -> Vec<WaitingItem>;
+    fn items_of_epic(&self, epic_id: u128) -> Vec<WaitingItem>;
+    fn items_of_task(&self, task_id: u128) -> Vec<WaitingItem>;
     fn agent_named(&self, name: &str) -> bool;
-    fn subagents_of(&self, task_id: i64) -> Vec<TaskSubagent>;
+    fn subagents_of(&self, task_id: u128) -> Vec<TaskSubagent>;
     /// Rows naming the task as the watcher or as the target.
-    fn watchers_of(&self, task_id: i64) -> Vec<TaskWatcher>;
-    fn retrievals_of(&self, task_id: i64) -> Vec<LearningRetrieval>;
-    fn verdicts_of(&self, task_id: i64) -> Vec<LearningVerdict>;
-    fn poll_owners_of(&self, scope_id: i64) -> Vec<PollOwner>;
+    fn watchers_of(&self, task_id: u128) -> Vec<TaskWatcher>;
+    fn retrievals_of(&self, task_id: u128) -> Vec<LearningRetrieval>;
+    fn verdicts_of(&self, task_id: u128) -> Vec<LearningVerdict>;
+    fn poll_owners_of(&self, scope_id: u128) -> Vec<PollOwner>;
     /// Every learning: `visible_learnings` serves them all.
     fn all_learnings(&self) -> Vec<Learning>;
     /// Every setting: `own_settings` serves them all.
     fn all_settings(&self) -> Vec<Setting>;
     fn usage_events_recorded_by(&self, who: &str) -> Vec<UsageEvent>;
-    fn archived_task(&self, id: i64) -> Option<ArchivedTask>;
+    fn archived_task(&self, id: u128) -> Option<ArchivedTask>;
     /// Every record: the archive listing reads the whole table.
     fn all_archived_tasks(&self) -> Vec<ArchivedTask>;
 }
@@ -101,22 +101,22 @@ pub trait StoreReads {
 macro_rules! impl_store_reads {
     ($ctx:ty, $all_archived:expr) => {
         impl StoreReads for $ctx {
-            fn epic(&self, id: i64) -> Option<Epic> {
+            fn epic(&self, id: u128) -> Option<Epic> {
                 self.db.epics().id().find(id)
             }
-            fn task(&self, id: i64) -> Option<Task> {
+            fn task(&self, id: u128) -> Option<Task> {
                 self.db.tasks().id().find(id)
             }
             fn package(&self, id: i64) -> Option<WorkPackage> {
                 self.db.work_packages().id().find(id)
             }
-            fn epics_under(&self, parent: i64) -> Vec<Epic> {
+            fn epics_under(&self, parent: u128) -> Vec<Epic> {
                 self.db.epics().parent_epic_id().filter(&parent).collect()
             }
             fn all_epics(&self) -> Vec<Epic> {
                 self.db.epics().created_by().filter(EVERY_KEY).collect()
             }
-            fn tasks_in_epic(&self, epic_id: i64) -> Vec<Task> {
+            fn tasks_in_epic(&self, epic_id: u128) -> Vec<Task> {
                 self.db.tasks().epic_id().filter(&epic_id).collect()
             }
             fn all_tasks(&self) -> Vec<Task> {
@@ -136,10 +136,10 @@ macro_rules! impl_store_reads {
                     .filter(&package_id)
                     .collect()
             }
-            fn agents_of(&self, task_id: i64) -> Vec<Agent> {
+            fn agents_of(&self, task_id: u128) -> Vec<Agent> {
                 self.db.agents().task_id().filter(&task_id).collect()
             }
-            fn dispatch_requests_of(&self, task_id: i64) -> Vec<DispatchRequest> {
+            fn dispatch_requests_of(&self, task_id: u128) -> Vec<DispatchRequest> {
                 self.db
                     .dispatch_requests()
                     .task_id()
@@ -172,13 +172,13 @@ macro_rules! impl_store_reads {
                     .filter(&subscriber.to_string())
                     .collect()
             }
-            fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<HostOrchestration> {
+            fn orchestrations_of_epic(&self, epic_id: u128) -> Vec<HostOrchestration> {
                 self.db.host_orchestrations().epic_id().filter(epic_id).collect()
             }
-            fn ready_mark_of(&self, task_id: i64) -> Option<ReadyMark> {
+            fn ready_mark_of(&self, task_id: u128) -> Option<ReadyMark> {
                 self.db.ready_marks().task_id().find(task_id)
             }
-            fn changes_of_task(&self, task_id: i64) -> Vec<TaskChange> {
+            fn changes_of_task(&self, task_id: u128) -> Vec<TaskChange> {
                 self.db.task_changes().task_id().filter(&task_id).collect()
             }
             fn orchestrator(&self, id: i64) -> Option<Orchestrator> {
@@ -187,10 +187,10 @@ macro_rules! impl_store_reads {
             fn orchestrator_named(&self, name: &str) -> Option<Orchestrator> {
                 self.db.orchestrators().name().find(&name.to_string())
             }
-            fn orchestrators_of_epic(&self, epic_id: i64) -> Vec<Orchestrator> {
+            fn orchestrators_of_epic(&self, epic_id: u128) -> Vec<Orchestrator> {
                 self.db.orchestrators().epic_id().filter(epic_id).collect()
             }
-            fn log_of_epic(&self, epic_id: i64) -> Vec<OrchestratorLogEntry> {
+            fn log_of_epic(&self, epic_id: u128) -> Vec<OrchestratorLogEntry> {
                 self.db.orchestrator_log().epic_id().filter(epic_id).collect()
             }
             fn board_orchestrator(&self) -> Option<BoardOrchestrator> {
@@ -209,29 +209,29 @@ macro_rules! impl_store_reads {
             fn note(&self, id: i64) -> Option<EpicNote> {
                 self.db.epic_notes().id().find(id)
             }
-            fn notes_of_epic(&self, epic_id: i64) -> Vec<EpicNote> {
+            fn notes_of_epic(&self, epic_id: u128) -> Vec<EpicNote> {
                 self.db.epic_notes().epic_id().filter(epic_id).collect()
             }
             fn waiting_item(&self, id: i64) -> Option<WaitingItem> {
                 self.db.waiting_items().id().find(id)
             }
-            fn items_of_epic(&self, epic_id: i64) -> Vec<WaitingItem> {
+            fn items_of_epic(&self, epic_id: u128) -> Vec<WaitingItem> {
                 self.db.waiting_items().epic_id().filter(epic_id).collect()
             }
-            fn items_of_task(&self, task_id: i64) -> Vec<WaitingItem> {
+            fn items_of_task(&self, task_id: u128) -> Vec<WaitingItem> {
                 self.db.waiting_items().task_id().filter(task_id).collect()
             }
             fn agent_named(&self, name: &str) -> bool {
                 self.db.agents().name().find(&name.to_string()).is_some()
             }
-            fn subagents_of(&self, task_id: i64) -> Vec<TaskSubagent> {
+            fn subagents_of(&self, task_id: u128) -> Vec<TaskSubagent> {
                 self.db
                     .task_subagents()
                     .task_id()
                     .filter(&task_id)
                     .collect()
             }
-            fn watchers_of(&self, task_id: i64) -> Vec<TaskWatcher> {
+            fn watchers_of(&self, task_id: u128) -> Vec<TaskWatcher> {
                 let mut rows: Vec<TaskWatcher> = self
                     .db
                     .task_watchers()
@@ -247,21 +247,21 @@ macro_rules! impl_store_reads {
                 );
                 rows
             }
-            fn retrievals_of(&self, task_id: i64) -> Vec<LearningRetrieval> {
+            fn retrievals_of(&self, task_id: u128) -> Vec<LearningRetrieval> {
                 self.db
                     .learning_retrievals()
                     .task_id()
                     .filter(&task_id)
                     .collect()
             }
-            fn verdicts_of(&self, task_id: i64) -> Vec<LearningVerdict> {
+            fn verdicts_of(&self, task_id: u128) -> Vec<LearningVerdict> {
                 self.db
                     .learning_verdicts()
                     .task_id()
                     .filter(&task_id)
                     .collect()
             }
-            fn poll_owners_of(&self, scope_id: i64) -> Vec<PollOwner> {
+            fn poll_owners_of(&self, scope_id: u128) -> Vec<PollOwner> {
                 self.db.poll_owners().scope_id().filter(&scope_id).collect()
             }
             fn all_learnings(&self) -> Vec<Learning> {
@@ -277,7 +277,7 @@ macro_rules! impl_store_reads {
                     .filter(&who.to_string())
                     .collect()
             }
-            fn archived_task(&self, id: i64) -> Option<ArchivedTask> {
+            fn archived_task(&self, id: u128) -> Option<ArchivedTask> {
                 self.db.archived_tasks().id().find(id)
             }
             fn all_archived_tasks(&self) -> Vec<ArchivedTask> {
@@ -336,7 +336,7 @@ pub fn packages_served(r: &impl StoreReads) -> Vec<WorkPackage> {
 /// Rows about a task, one read per task, ordered by `key`.
 fn rows_about_every_task<T, K: Ord>(
     r: &impl StoreReads,
-    rows_of: impl Fn(i64) -> Vec<T>,
+    rows_of: impl Fn(u128) -> Vec<T>,
     key: impl Fn(&T) -> K,
 ) -> Vec<T> {
     dedup_by(r.all_tasks().iter().flat_map(|t| rows_of(t.id)), key)
@@ -345,7 +345,7 @@ fn rows_about_every_task<T, K: Ord>(
 /// Rows about an epic, one read per epic, ordered by `key`.
 pub(crate) fn rows_about_every_epic<T, K: Ord>(
     r: &impl StoreReads,
-    rows_of: impl Fn(i64) -> Vec<T>,
+    rows_of: impl Fn(u128) -> Vec<T>,
     key: impl Fn(&T) -> K,
 ) -> Vec<T> {
     dedup_by(r.all_epics().iter().flat_map(|e| rows_of(e.id)), key)
@@ -544,8 +544,8 @@ pub struct DeleteBlocker {
     /// Always 0: only a task asked to be deleted on its own can block, as an
     /// epic delete has no status guard (`epics.allium: DeleteEpic`). Kept so
     /// the procedure's return type does not change.
-    pub epic_id: i64,
-    pub task_id: i64,
+    pub epic_id: u128,
+    pub task_id: u128,
     pub title: String,
     pub status: String,
 }
@@ -565,7 +565,7 @@ pub struct DeleteCheck {
 /// and over one snapshot: the rules those reducers apply before they delete
 /// anything. A row that is gone is skipped, as in the reducers (the delete is then a no-op). Mirrored by
 /// `MemoryReducerCaller::apply_check_deletable`.
-pub fn delete_check_for(r: &impl StoreReads, task_ids: &[i64], epic_ids: &[i64]) -> DeleteCheck {
+pub fn delete_check_for(r: &impl StoreReads, task_ids: &[u128], epic_ids: &[u128]) -> DeleteCheck {
     let mut check = DeleteCheck::default();
     let mut doomed = std::collections::HashSet::new();
     for &id in epic_ids {

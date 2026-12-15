@@ -12,7 +12,7 @@ fn at(seconds: i64) -> DateTime<Utc> {
 }
 
 /// A done task stamped with a completion time.
-fn done_at(id: i64, epic_id: Option<i64>, seconds: i64) -> crate::models::Task {
+fn done_at(id: u128, epic_id: Option<u128>, seconds: i64) -> crate::models::Task {
     crate::models::Task {
         epic_id: epic_id.map(EpicId),
         completed_at: Some(at(seconds)),
@@ -21,7 +21,7 @@ fn done_at(id: i64, epic_id: Option<i64>, seconds: i64) -> crate::models::Task {
 }
 
 /// The Done column's cards, in render order, as `("task"|"epic", id)`.
-fn done_cards(app: &App) -> Vec<(&'static str, i64)> {
+fn done_cards(app: &App) -> Vec<(&'static str, u128)> {
     app.view()
         .column_items_for_status(TaskStatus::Done)
         .into_iter()
@@ -36,7 +36,7 @@ fn done_cards(app: &App) -> Vec<(&'static str, i64)> {
 
 /// The Done column's task cards only, in render order: the flattened group
 /// order, with finished epics' cards left out.
-fn done_task_cards(app: &App) -> Vec<(&'static str, i64)> {
+fn done_task_cards(app: &App) -> Vec<(&'static str, u128)> {
     done_cards(app)
         .into_iter()
         .filter(|(kind, _)| *kind == "task")
@@ -179,7 +179,7 @@ fn the_done_key_does_not_reach_other_columns() {
     ]);
     app.board.epics.push(make_epic(10));
 
-    let backlog: Vec<i64> = app
+    let backlog: Vec<u128> = app
         .view()
         .column_items_for_status(TaskStatus::Backlog)
         .into_iter()
@@ -299,7 +299,7 @@ fn a_flattened_orphan_still_sorts_last_outside_done() {
     app.board.epics.push(make_epic(10));
     app.filter.lens = crate::tui::types::Lens::Flat;
 
-    let running: Vec<i64> = app
+    let running: Vec<u128> = app
         .view()
         .column_items_for_status(TaskStatus::Running)
         .into_iter()
@@ -351,7 +351,7 @@ fn reordering_a_task_card_in_done_swaps_completed_at() {
         vec![("task", 2), ("task", 1)],
         "task #1 moved down past #2"
     );
-    let task = |id: i64| {
+    let task = |id: u128| {
         app.tasks()
             .iter()
             .find(|t| t.id.0 == id)

@@ -141,7 +141,7 @@ contract BoardEpicPaneView {
     -- The board's answer for epic `epic_id`. A board that could not be
     -- reached or answered in a form the pane cannot read gives no answer:
     -- that is a failed read, never an empty view.
-    epic_pane_view: (epic_id: Integer) -> EpicPaneView
+    epic_pane_view: (epic_id: String) -> EpicPaneView
 
     @invariant AskingChangesNothing
         -- As BoardPaneView's: answering writes nothing anywhere.

@@ -9,7 +9,7 @@ use spacetimedb::Table;
 
 /// An orchestrated epic with one backlog task and its orchestrator:
 /// (epic, task, orchestrator).
-fn setup(store: &Store) -> (i64, i64, Orchestrator) {
+fn setup(store: &Store) -> (u128, u128, Orchestrator) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
@@ -30,20 +30,20 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
     (epic, task, o)
 }
 
-fn log(store: &Store, epic: i64) -> Vec<OrchestratorLogEntry> {
+fn log(store: &Store, epic: u128) -> Vec<OrchestratorLogEntry> {
     let mut all: Vec<_> = store.db().orchestrator_log().epic_id().filter(epic).collect();
     all.sort_by_key(|e| e.id);
     all
 }
 
-fn record(store: &Store, o: &Orchestrator, task: i64, trouble: &str) -> Result<(), String> {
+fn record(store: &Store, o: &Orchestrator, task: u128, trouble: &str) -> Result<(), String> {
     store.advance_secs(1);
     store.call("alice", |ctx| {
         record_orchestrator_trouble(ctx, o.name.clone(), task, trouble.into(), "resumed the agent".into())
     })
 }
 
-fn raise_and_resolve(store: &Store, o: &Orchestrator, task: i64) {
+fn raise_and_resolve(store: &Store, o: &Orchestrator, task: u128) {
     store.advance_secs(1);
     store
         .call("alice", |ctx| {

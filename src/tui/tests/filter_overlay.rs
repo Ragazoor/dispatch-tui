@@ -16,7 +16,7 @@ fn type_str(app: &mut App, s: &str) {
     }
 }
 
-fn epic(id: i64, parent: Option<i64>, title: &str, status: TaskStatus) -> crate::models::Epic {
+fn epic(id: u128, parent: Option<u128>, title: &str, status: TaskStatus) -> crate::models::Epic {
     crate::models::Epic {
         parent_epic_id: parent.map(EpicId),
         title: title.to_string(),

@@ -757,9 +757,9 @@ const MAX_ANCESTOR_WALK: usize = 1024;
 /// Walks `proposed_parent`'s ancestors; the epic appearing among them (or being
 /// the proposed parent itself) is a cycle.
 pub fn validate_epic_parent(
-    epic_id: i64,
-    proposed_parent: i64,
-    parent_of: impl Fn(i64) -> Option<i64>,
+    epic_id: u128,
+    proposed_parent: u128,
+    parent_of: impl Fn(u128) -> Option<u128>,
 ) -> Result<(), String> {
     const CYCLE: &str = "Setting this parent would create a cycle in the epic hierarchy";
     if proposed_parent == epic_id {
@@ -784,7 +784,7 @@ pub fn validate_epic_parent(
 /// refused by the delete's validation pass: the recursive delete stops at
 /// `max`, and stopping silently would strand the rows below it. Visited nodes
 /// are not walked twice, so a loop terminates.
-pub fn subtree_exceeds_depth(root: i64, children_of: impl Fn(i64) -> Vec<i64>, max: usize) -> bool {
+pub fn subtree_exceeds_depth(root: u128, children_of: impl Fn(u128) -> Vec<u128>, max: usize) -> bool {
     let mut seen = std::collections::HashSet::from([root]);
     let mut level = vec![root];
     for _ in 0..=max {
@@ -951,7 +951,7 @@ pub fn check_sub_status_write(prior: Option<&Task>, row: &Task) -> Result<(), St
 pub fn check_epic_patch(
     row: &Epic,
     patch: &EpicPatch,
-    parent_of: impl Fn(i64) -> Option<i64>,
+    parent_of: impl Fn(u128) -> Option<u128>,
 ) -> Result<(), String> {
     if let Some(parent) = patch.parent_epic_id {
         if row.origin == REPO_GROUP_ORIGIN {

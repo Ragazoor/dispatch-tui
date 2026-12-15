@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct FlattenEpicArgs {
-    pub root_id: i64,
+    pub root_id: u128,
 }
 
 impl From<FlattenEpicArgs> for super::Reducer {
@@ -33,7 +33,7 @@ pub trait flatten_epic {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`flatten_epic:flatten_epic_then`] to run a callback after the reducer completes.
-    fn flatten_epic(&self, root_id: i64) -> __sdk::Result<()> {
+    fn flatten_epic(&self, root_id: u128) -> __sdk::Result<()> {
         self.flatten_epic_then(root_id, |_, _| {})
     }
 
@@ -45,7 +45,7 @@ pub trait flatten_epic {
     ///  and its status can be observed with the `callback`.
     fn flatten_epic_then(
         &self,
-        root_id: i64,
+        root_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,7 +56,7 @@ pub trait flatten_epic {
 impl flatten_epic for super::RemoteReducers {
     fn flatten_epic_then(
         &self,
-        root_id: i64,
+        root_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

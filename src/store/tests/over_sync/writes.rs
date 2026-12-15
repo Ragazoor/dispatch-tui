@@ -63,41 +63,41 @@ enum Sent {
     PatchTask(TaskId, Box<bindings::TaskPatch>),
     UpdateTask(
         TaskId,
-        Option<i64>,
+        Option<u128>,
         String,
         Box<bindings::TaskPatch>,
         Option<bool>,
     ),
     DeleteTask(TaskId),
-    SetTaskEpic(TaskId, i64, String),
+    SetTaskEpic(TaskId, u128, String),
     CreateEpic(Box<bindings::Epic>),
-    PatchEpic(i64),
-    UpdateEpic(i64),
-    DeleteEpic(i64),
-    BatchDelete(Vec<i64>, Vec<i64>),
-    Regroup(i64),
-    Flatten(i64),
-    SetGroupByRepo(i64, bool),
-    EditEpic(i64, Option<bool>, Option<String>),
+    PatchEpic(u128),
+    UpdateEpic(u128),
+    DeleteEpic(u128),
+    BatchDelete(Vec<u128>, Vec<u128>),
+    Regroup(u128),
+    Flatten(u128),
+    SetGroupByRepo(u128, bool),
+    EditEpic(u128, Option<bool>, Option<String>),
     SaveRepoPath(String, String),
     DeleteRepoPath(String),
     SetVerifyCommand(String, String),
     SetDefaultWrapUpMode(String, String),
     RecordBaseBranch(String, String, String),
-    SubagentStart(i64, String, String, String),
-    SubagentStop(i64, String, String),
-    SubagentClear(i64),
-    SubagentClearAndVoidPendingStop(i64),
-    TryRecordStop(i64, String),
-    ExpireBackgroundWait(i64),
-    MarkAgentCrashed(i64),
-    ReleaseAgentWindow(i64),
-    RecordPreToolUse(i64, String, String),
-    RecordSessionState(i64, bool),
-    RecordNotification(i64, String, String),
-    RecordUserPromptSubmit(i64, String, String),
-    MarkPrLearningsGateShown(i64, String),
-    IngestFeed(i64, usize, bool, String),
+    SubagentStart(u128, String, String, String),
+    SubagentStop(u128, String, String),
+    SubagentClear(u128),
+    SubagentClearAndVoidPendingStop(u128),
+    TryRecordStop(u128, String),
+    ExpireBackgroundWait(u128),
+    MarkAgentCrashed(u128),
+    ReleaseAgentWindow(u128),
+    RecordPreToolUse(u128, String, String),
+    RecordSessionState(u128, bool),
+    RecordNotification(u128, String, String),
+    RecordUserPromptSubmit(u128, String, String),
+    MarkPrLearningsGateShown(u128, String),
+    IngestFeed(u128, usize, bool, String),
     ClaimFeedRequest(i64),
     ReportFeedRequestDone(i64),
     ReportFeedRequestFailed(i64, String),
@@ -111,8 +111,8 @@ enum Sent {
     ClaimSessionRequest(i64),
     ReportSessionRequestDone(i64),
     ReportSessionRequestFailed(i64, String, bool),
-    ReportPrStatus(i64, String, String, String),
-    ReportPrUnreadable(i64, String),
+    ReportPrStatus(u128, String, String, String),
+    ReportPrUnreadable(u128, String),
     RequestExitSession(TaskId, i64, String, String),
     CloseTask(TaskId),
     EnsureManagedEpics(String, i64, String, i64),
@@ -124,26 +124,26 @@ enum Sent {
     PatchLearning(i64, Box<bindings::LearningPatch>),
     DeleteLearning(i64),
     MarkLearningsSorted(Vec<i64>),
-    RecordLearningRetrieval(i64, i64, String),
+    RecordLearningRetrieval(u128, i64, String),
     ApplyLearningVerdicts(usize),
     ArchiveStaleLearnings(String),
     RecordUsageEvent(Box<bindings::UsageEvent>),
     OwnUsageSummary(Option<String>, Option<String>, Option<String>, i64),
     CreateWorkPackage(Box<bindings::WorkPackage>),
-    CreateWorkPackageWithLinks(Box<bindings::WorkPackage>, Vec<(String, i64)>),
+    CreateWorkPackageWithLinks(Box<bindings::WorkPackage>, Vec<(String, u128)>),
     PatchWorkPackage(i64, Box<bindings::WorkPackagePatch>),
     UpdateWorkPackageWithLinks {
         id: i64,
         patch: Box<bindings::WorkPackagePatch>,
-        unlink: Vec<(String, i64)>,
-        link: Vec<(String, i64)>,
+        unlink: Vec<(String, u128)>,
+        link: Vec<(String, u128)>,
     },
     DeleteWorkPackage(i64),
-    LinkWorkPackageItem(i64, String, i64),
-    UnlinkWorkPackageItem(i64, String, i64),
+    LinkWorkPackageItem(i64, String, u128),
+    UnlinkWorkPackageItem(i64, String, u128),
 }
 
-fn kind_ids(items: &[WorkPackageItem]) -> Vec<(String, i64)> {
+fn kind_ids(items: &[WorkPackageItem]) -> Vec<(String, u128)> {
     items
         .iter()
         .map(|i| (i.kind().to_string(), i.raw_id()))
@@ -180,7 +180,7 @@ struct RecordingCaller {
     /// effect.
     rows: Option<Arc<crate::sync::SharedRows>>,
     /// Task ids [`Self::rows`] removes when a feed write is answered.
-    removes_on_feed_write: Vec<i64>,
+    removes_on_feed_write: Vec<u128>,
 }
 
 impl RecordingCaller {
@@ -239,7 +239,7 @@ impl RecordingCaller {
     /// remove `ids` from `rows` as a side effect — simulating what the real
     /// reducer's delete does to the subscription cache, so a test can assert
     /// on `Store`'s post-call verify-read.
-    fn removing_on_feed_write(rows: Arc<crate::sync::SharedRows>, ids: &[i64]) -> Self {
+    fn removing_on_feed_write(rows: Arc<crate::sync::SharedRows>, ids: &[u128]) -> Self {
         Self {
             rows: Some(rows),
             removes_on_feed_write: ids.to_vec(),
@@ -431,7 +431,7 @@ impl ReducerCaller for RecordingCaller {
 
     async fn board_switch_orchestrator_on(
         &self,
-        _epic_id: i64,
+        _epic_id: u128,
         _reason: String,
         _limit_full: bool,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -440,7 +440,7 @@ impl ReducerCaller for RecordingCaller {
 
     async fn board_switch_orchestrator_off(
         &self,
-        _epic_id: i64,
+        _epic_id: u128,
         _restructure: bool,
         _reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -496,7 +496,7 @@ impl ReducerCaller for RecordingCaller {
     async fn raise_waiting_item(
         &self,
         _name: String,
-        _task: i64,
+        _task: u128,
         _about: String,
         _tried: String,
         _options: Vec<crate::models::ItemOption>,
@@ -642,8 +642,8 @@ impl ReducerCaller for RecordingCaller {
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
     ) -> anyhow::Result<ReducerOutcome> {
-        let task_ids: Vec<i64> = task_ids.into_iter().map(|id| id.0).collect();
-        let epic_ids: Vec<i64> = epic_ids.into_iter().map(|id| id.0).collect();
+        let task_ids: Vec<u128> = task_ids.into_iter().map(|id| id.0).collect();
+        let epic_ids: Vec<u128> = epic_ids.into_iter().map(|id| id.0).collect();
         self.answer(Sent::BatchDelete(task_ids, epic_ids))
     }
 
@@ -1305,7 +1305,7 @@ fn a_request() -> CreateTaskRequest<'static> {
 // The drain and resume/refresh tests need `writer_over` with a seeded row
 // instead, exactly as the claim tests already do for the same reason.
 
-fn seeded_row(id: i64, status: TaskStatus) -> bindings::Task {
+fn seeded_row(id: u128, status: TaskStatus) -> bindings::Task {
     let mut row =
         crate::sync::encode::create_task_row(&a_request(), "user-me", "user-me", AT_STORED);
     row.id = id;
@@ -1314,7 +1314,7 @@ fn seeded_row(id: i64, status: TaskStatus) -> bindings::Task {
 }
 
 fn writer_seeded_with(
-    id: i64,
+    id: u128,
     status: TaskStatus,
     caller: RecordingCaller,
 ) -> (Store, Arc<RecordingCaller>) {

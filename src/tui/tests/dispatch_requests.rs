@@ -22,7 +22,7 @@ use crate::tui::messages::{SystemMessage, TaskMessage};
 
 const HOST: &str = "test-host";
 
-fn row(id: i64, task: i64, state: DispatchRequestState) -> DispatchRequest {
+fn row(id: i64, task: u128, state: DispatchRequestState) -> DispatchRequest {
     let requested_at = chrono::Utc::now() - chrono::Duration::seconds(3);
     let finished = matches!(
         state,
@@ -47,7 +47,7 @@ fn row(id: i64, task: i64, state: DispatchRequestState) -> DispatchRequest {
     }
 }
 
-fn failed(id: i64, task: i64, reason: &str) -> DispatchRequest {
+fn failed(id: i64, task: u128, reason: &str) -> DispatchRequest {
     DispatchRequest {
         reason: Some(reason.to_string()),
         ..row(id, task, DispatchRequestState::Failed)
@@ -279,7 +279,7 @@ fn the_dispatch_watchdog_constant_is_gone() {
 
 // -- UnprovisionedIndicator ---------------------------------------------------------
 
-fn unprovisioned(id: i64, stamp_age_secs: Option<i64>) -> crate::models::Task {
+fn unprovisioned(id: u128, stamp_age_secs: Option<i64>) -> crate::models::Task {
     let mut task = make_task(id, TaskStatus::Running);
     task.worktree = None;
     task.tmux_window = None;

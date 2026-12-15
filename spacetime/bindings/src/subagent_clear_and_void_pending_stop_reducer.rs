@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SubagentClearAndVoidPendingStopArgs {
-    pub task_id: i64,
+    pub task_id: u128,
 }
 
 impl From<SubagentClearAndVoidPendingStopArgs> for super::Reducer {
@@ -33,7 +33,7 @@ pub trait subagent_clear_and_void_pending_stop {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`subagent_clear_and_void_pending_stop:subagent_clear_and_void_pending_stop_then`] to run a callback after the reducer completes.
-    fn subagent_clear_and_void_pending_stop(&self, task_id: i64) -> __sdk::Result<()> {
+    fn subagent_clear_and_void_pending_stop(&self, task_id: u128) -> __sdk::Result<()> {
         self.subagent_clear_and_void_pending_stop_then(task_id, |_, _| {})
     }
 
@@ -45,7 +45,7 @@ pub trait subagent_clear_and_void_pending_stop {
     ///  and its status can be observed with the `callback`.
     fn subagent_clear_and_void_pending_stop_then(
         &self,
-        task_id: i64,
+        task_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,7 +56,7 @@ pub trait subagent_clear_and_void_pending_stop {
 impl subagent_clear_and_void_pending_stop for super::RemoteReducers {
     fn subagent_clear_and_void_pending_stop_then(
         &self,
-        task_id: i64,
+        task_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

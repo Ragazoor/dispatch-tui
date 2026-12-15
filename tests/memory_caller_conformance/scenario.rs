@@ -43,7 +43,7 @@ fn memory_caller_matches_the_real_reducers() {
         // The board stamps its identity on every task it creates
         // (`src/sync/encode.rs`), and `own_tasks` serves the caller what they
         // created: a blank `created_by` would never come back.
-        let own_task_in_epic = |epic_id: i64| bindings::Task {
+        let own_task_in_epic = |epic_id: u128| bindings::Task {
             created_by: accepted.identity.clone(),
             ..blank_task_in_epic(epic_id)
         };
@@ -66,14 +66,14 @@ fn memory_caller_matches_the_real_reducers() {
             };
         }
 
-        let compare_task = |id: i64| {
+        let compare_task = |id: u128| {
             assert_eq!(
                 rows_real.task(TaskId(id)).map(|t| task_shape(&t)),
                 rows_mem.task(TaskId(id)).map(|t| task_shape(&t)),
                 "task {id}"
             );
         };
-        let compare_epic = |id: i64| {
+        let compare_epic = |id: u128| {
             assert_eq!(
                 rows_real.epic(EpicId(id)).map(|e| epic_shape(&e)),
                 rows_mem.epic(EpicId(id)).map(|e| epic_shape(&e)),
@@ -85,7 +85,7 @@ fn memory_caller_matches_the_real_reducers() {
         // over SQL on the real side, off `MemoryReducerCaller`'s own table on
         // the fake side. The one field `set_task_epic` mutates natively that
         // `compare_task` cannot see.
-        let compare_owner = |id: i64| {
+        let compare_owner = |id: u128| {
             assert_eq!(
                 column(
                     &instance,
@@ -2065,7 +2065,7 @@ fn memory_caller_matches_the_real_reducers() {
         // literal `"tester"` `blank_epic()` defaults to: nothing here follows
         // the new epic, so the `own_epics` view is what makes it visible for
         // the id read-back at all.
-        let feed_epic = |parent_epic_id: i64| bindings::Epic {
+        let feed_epic = |parent_epic_id: u128| bindings::Epic {
             title: "feed epic".into(),
             feed_command: "some-command".into(),
             parent_epic_id,

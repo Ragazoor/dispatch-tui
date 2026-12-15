@@ -781,7 +781,7 @@ surface AgentPrompt {
     @guarantee TaskGuidanceMatchesTheLaunchHarness
         -- Standard (including review), quick and research prompts use the
         -- launch model's harness. Both harnesses get one messaging line: reach
-        -- another agent or an orchestrator by name with message_send
+        -- another agent or an orchestrator by full session UUID with message_send
         -- (mcp-task-tools.allium: SendAgentMessageViaMcp), and messages from
         -- others arrive starting "[message from". No prompt names ListAgents or
         -- SendMessage. Codex names no other Claude-only tools or auto mode in
@@ -832,8 +832,8 @@ surface AgentPrompt {
         -- carries one line in the shared task block: when the
         -- agent mentions a task to the operator (the session's user) in a
         -- reply, a question, a waiting item, an outcome report or a summary,
-        -- it names the task by its agent name first and then its id, as in
-        -- "<agent name> (#<id>)", never by its id alone. A question or an outcome
+        -- it names the task by its agent name first and then its collision-checked UUID suffix, as in
+        -- "<agent name> (#<suffix>)", never by its id alone. A question or an outcome
         -- report sent to an orchestrator counts: the orchestrator relays it.
         -- Text for other readers (commit messages, PR bodies, code, specs) is
         -- outside the rule: they do not know agent names.
@@ -2069,7 +2069,7 @@ surface OrchestratorSessionPrompt {
         --   the naming line (AgentPrompt: TasksAreNamedByTheirAgentName), in
         --     the same words as the task-agent prompts: a task it mentions to
         --     the operator, waiting items and its closing summary included, is
-        --     named by its agent name first, then its id;
+        --     named by its agent name first, then its collision-checked UUID suffix;
         --   the start rule, said in words ("only backlog tasks marked ready"
         --     or "every backlog task"), and the limit, and that work marked
         --     hidden sits under an epic the operator hid on this machine's
@@ -2089,7 +2089,7 @@ surface OrchestratorSessionPrompt {
 --     is done it curates the epic's knowledge, then records its closing
 --     summary;
         --   one line per task of the subtree, in board order: the task named
-        --     as the naming line asks, "<agent name> (#<id>)", then title,
+        --     as the naming line asks, "<agent name> (#<suffix>)", then title,
         --     status, sub-status, ready (backlog only) and "hidden" when this
         --     machine's board hides the task's epic; the list's heading
         --     says these include the tasks of every epic below it, and that

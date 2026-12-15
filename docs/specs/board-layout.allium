@@ -315,7 +315,7 @@ given {
 --
 -- Scope, deliberately narrow:
 --   - Done only. Backlog, Running and Review keep the generic
---     `sort_order ?? id` key: those columns carry manual ordering and sections,
+--     `stored numeric rank` key: those columns carry manual ordering and sections,
 --     and nothing is stamped on the way into them.
 --   - Sections come first, as in every column. Done has none.
 --
@@ -461,7 +461,7 @@ given {
 --         drawn child of their own, then the drawn children that do: a
 --         flush block never sits below a deeper one under the same parent.
 --         Each of those two runs keeps the epics' order in the full epic
---         tree: depth first, siblings by card order (sort_order, else id).
+--         tree: depth first, siblings by card order (stored numeric rank).
 --         So two drawn siblings whose branches pass through skipped
 --         ancestors follow those ancestors' order, not their own. Top-level
 --         groups are ordered the same way.
@@ -1311,12 +1311,8 @@ given {
 --     title match: a case-insensitive forward subsequence of entity.title (every
 --       query char appears in the title, in order) — the same predicate used by
 --       the repo-path picker (fuzzy_matches).
---     id-prefix match: the query, after stripping one optional leading '#', is
---       non-empty and consists entirely of ASCII digits, and the decimal
---       spelling of entity.id starts with those digits. So "38" matches #38,
---       #380 and #3837 (progressive narrowing as the user types) but not
---       #1385; "#3837" matches #3837; "3a" and a bare "#" have no digit
---       payload and so fall back to title matching alone.
+--     id match: after one optional leading '#', the query equals the
+--       full canonical UUID of the entity. Partial ids never match by id.
 --     epic match (tasks only): an epic the task sits under, directly or
 --       through any ancestor, satisfies own_match by its own title or id. So
 --       a search for an epic's name lists every task in its subtree, in
@@ -1358,8 +1354,6 @@ given {
 --   drawn: a finished epic's card in Done, which its matching done tasks
 --   place.
 --
---   Epic ids and task ids are separate sequences, so one digit payload can match
---   both an epic card and a task card. Both are shown.
 --
 --   Epic-target pickers (reparent, move-task-to-epic) are NOT narrowed by the
 --   search query — they carry their own input buffers. See the guidance on
@@ -1517,7 +1511,7 @@ entity BoardView {
     -- == Visibility ==
 
     -- The search half of visibility. own_match is board_search_filter's
-    -- per-item predicate: a title subsequence match or an id-prefix match.
+    -- per-item predicate: a title subsequence match or an exact id match.
     matches_search(title, id): search_query = "" or own_match(title, id, search_query)
 
     -- A task's search half: own_match, its agent name matching the query,

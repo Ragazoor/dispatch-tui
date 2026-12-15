@@ -19,6 +19,8 @@ categories = ["command-line-utilities", "development-tools"]
 exclude = ["spacetime/module", "spacetime/bindings"]
 
 [dependencies]
+thiserror = "2"
+uuid = { version = "1", features = ["v7"] }
 shlex = "1.3"
 libc = "0.2"
 ratatui = { version = "0.29", features = ["unstable-rendered-line-info"] }
@@ -28,7 +30,7 @@ regex = "1"
 async-trait = "0.1.92"
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
 axum = "0.8"
 # Client side of the hook delivery in `src/hooks/` (see `HookDelivery` in
 # docs/specs/agent-health.allium). All three are already in the build tree as

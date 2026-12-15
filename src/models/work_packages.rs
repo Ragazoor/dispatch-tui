@@ -31,7 +31,7 @@ impl WorkPackage {
     /// `sort_order`, falling back to the id (`work-packages.allium:
     /// ReorderPackage`). Same shape as `Epic::sort_key`.
     pub fn sort_key(&self) -> i64 {
-        self.sort_order.unwrap_or(self.id.0)
+        self.sort_order.unwrap_or(i64::MAX)
     }
 }
 
@@ -52,7 +52,7 @@ impl WorkPackageItem {
     }
 
     /// The raw id of the item, whatever its kind.
-    pub fn raw_id(self) -> i64 {
+    pub fn raw_id(self) -> u128 {
         match self {
             WorkPackageItem::Task(id) => id.0,
             WorkPackageItem::Epic(id) => id.0,
@@ -61,7 +61,7 @@ impl WorkPackageItem {
 
     /// The inverse of [`Self::kind`] plus [`Self::raw_id`]; `None` for a kind
     /// this binary does not know.
-    pub fn from_parts(kind: &str, id: i64) -> Option<Self> {
+    pub fn from_parts(kind: &str, id: u128) -> Option<Self> {
         match kind {
             "task" => Some(WorkPackageItem::Task(TaskId(id))),
             "epic" => Some(WorkPackageItem::Epic(EpicId(id))),

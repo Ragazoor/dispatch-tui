@@ -45,11 +45,12 @@ fn metadata_lines(app: &App, task: &Task) -> Vec<Line<'static>> {
         ]));
     };
 
+    field("Task:  ", task.id.to_string());
     field("Repo:  ", task.repo_path.clone());
 
     if let Some(epic_id) = task.epic_id {
         let epic_title = app.board.epic_title(epic_id).unwrap_or("").to_string();
-        field("Epic:  ", epic_title);
+        field("Epic:  ", format!("{epic_title} ({epic_id})"));
     }
 
     if let Some(u) = &task.url {

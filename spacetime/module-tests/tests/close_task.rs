@@ -10,7 +10,7 @@ use spacetimedb::Table;
 
 /// Dispatch `task_id` through the public reducers, leaving it running on
 /// `HOST_A` with a worktree and the window `task-<id>`.
-fn dispatch_to_running(store: &Store, task_id: i64) {
+fn dispatch_to_running(store: &Store, task_id: u128) {
     store
         .call("alice", |ctx| {
             request_dispatch(
@@ -51,7 +51,7 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
 /// An epic with one running task per entry of `statuses` ("running" or
 /// "review"), each with a worktree, a window and `HOST_A`. Both hosts are
 /// alice's. Returns the epic and the task ids.
-fn wrappable(statuses: &[&str]) -> (Store, i64, Vec<i64>) {
+fn wrappable(statuses: &[&str]) -> (Store, u128, Vec<u128>) {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     let ids = statuses
@@ -68,19 +68,19 @@ fn wrappable(statuses: &[&str]) -> (Store, i64, Vec<i64>) {
     (store, epic, ids)
 }
 
-fn close(store: &Store, task: i64) -> Result<(), String> {
+fn close(store: &Store, task: u128) -> Result<(), String> {
     store.call("alice", |ctx| {
         close_task(ctx, task, "operator".to_string())
     })
 }
 
-fn patch(store: &Store, task: i64, patch: TaskPatch) -> Result<(), String> {
+fn patch(store: &Store, task: u128, patch: TaskPatch) -> Result<(), String> {
     store.call("alice", |ctx| {
         patch_task(ctx, task, patch, "operator".to_string())
     })
 }
 
-fn current_agent(store: &Store, task: i64) -> Agent {
+fn current_agent(store: &Store, task: u128) -> Agent {
     store
         .db()
         .agents()
@@ -89,7 +89,7 @@ fn current_agent(store: &Store, task: i64) -> Agent {
         .expect("a current agent")
 }
 
-fn session_rows(store: &Store, task: i64, kind: &str) -> Vec<SessionRequest> {
+fn session_rows(store: &Store, task: u128, kind: &str) -> Vec<SessionRequest> {
     store
         .db()
         .session_requests()
@@ -99,7 +99,7 @@ fn session_rows(store: &Store, task: i64, kind: &str) -> Vec<SessionRequest> {
 }
 
 /// The one row of `kind` the task has.
-fn session_row(store: &Store, task: i64, kind: &str) -> SessionRequest {
+fn session_row(store: &Store, task: u128, kind: &str) -> SessionRequest {
     let mut rows = session_rows(store, task, kind);
     assert_eq!(rows.len(), 1, "one {kind} row");
     rows.remove(0)
@@ -234,7 +234,7 @@ fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host() {
 }
 
 /// Hand the task to bob's host, as a dispatch from bob's board would have.
-fn hand_to_their_host(store: &Store, id: i64) {
+fn hand_to_their_host(store: &Store, id: u128) {
     let row = store.task(id);
     store.db().tasks().id().update(Task {
         host: "their-host".into(),
@@ -447,7 +447,7 @@ fn patch_task_into_done_respawns_a_phoenix_task() {
 // -- update_task's Done route (store-split.allium: UpdateTaskDoneWritesACloseRow)
 
 /// `update_task`, moving `id` to `status`, as `HOST_A`'s board would.
-fn update_to(store: &Store, id: i64, patch: TaskPatch) -> Result<(), String> {
+fn update_to(store: &Store, id: u128, patch: TaskPatch) -> Result<(), String> {
     store.call("alice", |ctx| {
         update_task(
             ctx,

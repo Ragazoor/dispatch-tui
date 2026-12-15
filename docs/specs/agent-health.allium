@@ -1347,10 +1347,8 @@ rule UndeliveredPeerMessage {
 --
 -- The task is the one the agent was launched for: dispatch sets
 -- DISPATCH_TASK_ID in the agent's window environment on every launch,
--- fresh or resumed, and the script uses it. Only when it is absent (a
--- session not started by dispatch, or one started before this variable)
--- does the script fall back to the task id at the front of the worktree's
--- branch name, then to a `<id>-` segment of the cwd. An agent that
+-- fresh or resumed, and the script uses it. A missing or invalid UUID stops
+-- delivery. Never infer identity from the branch or cwd. An agent that
 -- checks out another task's branch therefore cannot stamp, stop or
 -- gate that task.
 --
@@ -1436,9 +1434,8 @@ surface HookDelivery {
         -- HookUserPromptSubmit, when the human sends a new prompt.
 
     @guarantee AHookThatResolvesNoTaskSaysSo
-        -- A task hook resolves its task from DISPATCH_TASK_ID, else the
-        -- branch's leading id, else a cwd path segment that starts with an
-        -- id. When none gives one, the hook delivers nothing, exits 0 (a
+        -- A task hook resolves its task only from DISPATCH_TASK_ID.
+        -- On missing or invalid UUID, the hook delivers nothing, exits 0 (a
         -- non-zero exit would block the agent's Stop or tool call) and
         -- writes one line saying no task id resolved, so an agent that stops
         -- reporting leaves a trace. The line goes to stderr and, with the
@@ -1814,8 +1811,10 @@ rule WakeGoesToTheInbox {
         -- HOST-SIDE. Claude Code registers each live session in
         -- `<claude dir>/sessions/<pid>.json`, with its name, its inbox socket
         -- (messagingSocketPath) and its peer protocol. The board looks up
-        -- the session registered under the orchestrator's name (the
-        -- `--name` it launched it with), the newest when several are, and
+        -- the unique registry sessionId bound by SessionStart to the
+        -- orchestrator's Dispatch session UUID. This includes the board
+        -- orchestrator. Unknown or ambiguous bindings fail the wake, even
+        -- if a newer session has the same name. On success the board
         -- writes one line to its socket:
         -- {"type":"user","message":{"role":"user","content":<the line>}}.
         -- Claude Code reads it between tool calls, and an idle session

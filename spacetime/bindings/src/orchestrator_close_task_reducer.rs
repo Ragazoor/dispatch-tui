@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct OrchestratorCloseTaskArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub name: String,
     pub reason: String,
 }
@@ -39,7 +39,7 @@ pub trait orchestrator_close_task {
     /// /// Use [`orchestrator_close_task:orchestrator_close_task_then`] to run a callback after the reducer completes.
     fn orchestrator_close_task(
         &self,
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait orchestrator_close_task {
     ///  and its status can be observed with the `callback`.
     fn orchestrator_close_task_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
 
@@ -67,7 +67,7 @@ pub trait orchestrator_close_task {
 impl orchestrator_close_task for super::RemoteReducers {
     fn orchestrator_close_task_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
 

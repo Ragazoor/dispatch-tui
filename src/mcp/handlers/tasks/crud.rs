@@ -27,7 +27,7 @@ async fn handle_update_task(
         Err(resp) => return resp,
     };
     let task_id = parsed.task_id;
-    tracing::info!(task_id = task_id.0, status = ?parsed.status, "MCP task_update (one task)");
+    tracing::info!(task_id = %task_id, status = ?parsed.status, "MCP task_update (one task)");
     if let Some(refused) = super::archived::archived_refusal(state, &id, task_id, "changed").await {
         return refused;
     }
@@ -271,14 +271,14 @@ pub(crate) async fn handle_update_tasks(
     // Every task gets the same fields, so a field set the parser rejects
     // would fail each task identically: reject it once, before any write.
     let mut probe = fields.clone();
-    probe.insert("task_id".into(), json!(task_ids[0].0));
+    probe.insert("task_id".into(), json!(task_ids[0]));
     if let Err(resp) = parse_args::<UpdateTaskArgs>(&id, Value::Object(probe)) {
         return resp;
     }
     tracing::info!(count = task_ids.len(), "MCP task_update");
 
     if let [only] = task_ids[..] {
-        fields.insert("task_id".into(), json!(only.0));
+        fields.insert("task_id".into(), json!(only));
         return handle_update_task(state, id, identity, Value::Object(fields)).await;
     }
 
@@ -286,7 +286,7 @@ pub(crate) async fn handle_update_tasks(
     let mut updated = 0;
     for task_id in &task_ids {
         let mut one = fields.clone();
-        one.insert("task_id".into(), json!(task_id.0));
+        one.insert("task_id".into(), json!(task_id));
         match handle_update_task(state, id.clone(), identity, Value::Object(one))
             .await
             .into_text()
@@ -469,7 +469,7 @@ async fn handle_mark_task_done(
     match closed {
         Err(e) => {
             tracing::warn!(
-                task_id = task_id.0,
+                task_id = %task_id,
                 "task_update done: the close failed: {e}"
             );
             let text = match orchestrated {
@@ -672,7 +672,7 @@ pub(crate) async fn handle_task_search(
 }
 
 async fn get_task_detail(state: &McpState, id: Option<Value>, task_id: TaskId) -> JsonRpcResponse {
-    tracing::info!(task_id = task_id.0, "MCP task_search one task");
+    tracing::info!(task_id = %task_id, "MCP task_search one task");
 
     match state.task_svc.get_task(task_id).await {
         Ok(task) => {
@@ -713,7 +713,7 @@ async fn build_plan_goal_cache(tasks: &[Task]) -> HashMap<String, Result<Option<
 fn applied_filters(p: &TaskSearchArgs) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if let Some(e) = p.epic_id {
-        parts.push(format!("epic_id={}", e.0));
+        parts.push(format!("epic_id={e}"));
     }
     if p.recursive {
         parts.push("recursive=true".to_string());

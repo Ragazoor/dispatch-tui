@@ -332,7 +332,7 @@ async fn create_running_task_with_window_in(
         )
         .await
         .unwrap();
-    let worktree = format!("{repo_path}/.worktrees/{}-running-task", task_id.0);
+    let worktree = format!("{repo_path}/.worktrees/{}-running-task", task_id);
     let window = crate::models::TmuxWindow::legacy_for_task(task_id);
     // On this board's host, as a dispatched task is: the module only wraps up a
     // task whose worktree is on the machine asking (`RequestWrapUp`).
@@ -421,7 +421,7 @@ async fn close_session_via_mcp(
 ) -> JsonRpcResponse {
     let token = seed_exit_token(state, task_id, action).await;
     let mut arguments = json!({
-        "task_id": task_id.0,
+        "task_id": task_id,
         "token": token,
         "action": action.as_str(),
     });
@@ -542,13 +542,7 @@ async fn initialize_carries_server_instructions_on_agent_names() {
     ] {
         assert!(!text.contains(forbidden), "{text}");
     }
-    for needle in [
-        "agent name",
-        "task id",
-        "listings",
-        "epic",
-        "A message reaches an agent",
-    ] {
+    for needle in ["UUIDv7", "task", "epic", "session"] {
         assert!(
             text.contains(needle),
             "instructions must mention {needle:?}: {text}"
@@ -702,7 +696,7 @@ async fn a_store_tool_is_refused_while_the_rows_are_incomplete() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": task.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": task } })),
     )
     .await;
     assert!(is_error(&resp), "{resp:?}");
@@ -1495,8 +1489,8 @@ fn create_task_schema_requires_a_nullable_epic_id() {
         .filter_map(Value::as_str)
         .collect::<Vec<_>>();
     assert!(
-        members.contains(&"null") && members.contains(&"integer"),
-        "epic_id must be [integer, null], got: {members:?}"
+        members.contains(&"null") && members.contains(&"string"),
+        "epic_id must be [string, null], got: {members:?}"
     );
 }
 
@@ -1559,26 +1553,47 @@ async fn every_tool_with_args_rejects_unknown_field() {
     let state = test_state().await;
 
     let payloads: &[(&str, Value)] = &[
-        ("task_update", json!({"task_ids": [1]})),
-        ("task_search", json!({"task_id": 1})),
+        (
+            "task_update",
+            json!({"task_ids": ["0194ed5b-f38a-71a7-93fe-7d246f200001"]}),
+        ),
+        (
+            "task_search",
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
         (
             "task_create",
             json!({"title": "t", "repo_path": "/r", "epic_id": null}),
         ),
         ("epic_search", json!({})),
         ("epic_create", json!({"title": "t"})),
-        ("epic_update", json!({"epic_id": 1})),
-        ("session_wrap-up", json!({"task_id": 1, "action": "rebase"})),
-        ("task_dispatch", json!({"task_id": 1})),
-        ("task_resume", json!({"task_id": 1})),
+        (
+            "epic_update",
+            json!({"epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
+        (
+            "session_wrap-up",
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "action": "rebase"}),
+        ),
+        (
+            "task_dispatch",
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
+        (
+            "task_resume",
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
         (
             "learning_record",
-            json!({"task_id": 1, "kind": "pitfall", "summary": "s", "scope": "user"}),
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "kind": "pitfall", "summary": "s", "scope": "user"}),
         ),
-        ("learning_search", json!({"task_id": 1})),
+        (
+            "learning_search",
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
         (
             "learning_rate",
-            json!({"learning_id": 1, "task_id": 1, "verdict": "helped"}),
+            json!({"learning_id": 1, "task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "verdict": "helped"}),
         ),
         ("learning_delete", json!({"learning_id": 1})),
         ("learning_sort", json!({"learning_ids": [1]})),
@@ -1591,7 +1606,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("message_send", json!({"to": "ada", "text": "hi"})),
         (
             "session_exit",
-            json!({"task_id": 1, "token": "t", "action": "rebase"}),
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "token": "t", "action": "rebase"}),
         ),
         ("feed-config_read", json!({})),
         ("feed-config_set", json!({"reviews_command": null})),
@@ -1608,14 +1623,17 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("work-package_delete", json!({"work_package_id": 1})),
         (
             "orchestrator-answer_record",
-            json!({"task_id": 1, "question": "q", "answer": "a", "reason": "r"}),
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "question": "q", "answer": "a", "reason": "r"}),
         ),
         ("orchestrator-summary_record", json!({"text": "s"})),
         (
             "orchestrator-trouble_record",
-            json!({"task_id": 1, "trouble": "stale", "text": "t"}),
+            json!({"task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "trouble": "stale", "text": "t"}),
         ),
-        ("orchestrator-log_search", json!({"epic_id": 1})),
+        (
+            "orchestrator-log_search",
+            json!({"epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
         ("orchestrator-rules_read", json!({})),
         (
             "orchestrator-rule_propose",
@@ -1631,7 +1649,10 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ),
         ("waiting-item_answer", json!({"waiting_item_id": 1})),
         ("waiting-item_resolve", json!({"waiting_item_id": 1})),
-        ("orchestrator_restart", json!({"epic_id": 1})),
+        (
+            "orchestrator_restart",
+            json!({"epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200001"}),
+        ),
         ("epic-note_create", json!({"text": "t"})),
         ("epic-note_update", json!({"epic_note_id": 1})),
         ("epic-note_delete", json!({"epic_note_id": 1})),
@@ -1648,7 +1669,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ),
         (
             "orchestrator-switch_set",
-            json!({"epic_id": 1, "on": true, "reason": "r"}),
+            json!({"epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", "on": true, "reason": "r"}),
         ),
     ];
 

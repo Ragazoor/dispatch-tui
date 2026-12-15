@@ -138,35 +138,29 @@ macro_rules! answered_call {
     }};
 }
 
-/// A create-shaped reducer call: send it, then read the generated id back off
-/// the transaction by matching the row this board just sent.
-///
-/// The sibling of [`answered_call!`] for the calls whose answer is an id. What
-/// varies is the reducer, the table to search and the predicate that picks
-/// out the caller's own row; everything else — the callback, the read-back
-/// and the refusal text of [`generated_id`] — is written once here.
+/// Match only newly observed keys. Previous identical creates can have
+/// the same timestamp and payload. Concurrent ambiguous creates are errors.
 macro_rules! created_call {
     ($self:ident, $what:expr, $label:expr, $reducer:ident ( $($arg:expr),* $(,)? ), $table:ident, |$row:ident| $pred:expr) => {{
         let connection = $self.connection()?;
+        let before: std::collections::HashSet<_> = connection.db.$table().iter()
+            .filter(|$row| $pred).map(|row| row.id).collect();
         let answer = awaiting_answer($what, move |tx| {
             connection
                 .reducers
                 .$reducer($($arg,)* move |ctx, result| {
                     fire(
                         tx,
-                        outcome_with_ids(result, || {
-                            ctx.db
-                                .$table()
-                                .iter()
-                                .filter(|$row| $pred)
-                                .map(|$row| $row.id)
-                                .collect()
+                        generated_id(outcome_of(result), $label, || {
+                            ctx.db.$table().iter()
+                                .filter(|$row| !before.contains(&$row.id) && $pred)
+                                .map(|row| row.id).take(2).collect()
                         }),
                     );
                 })
         })
         .await?;
-        generated_id(answer, $label)
+        answer
     }};
 }
 
@@ -191,14 +185,7 @@ impl ReducerCaller for SdkReducerCaller {
     /// the row is there — the problem is saying which one it is. The row is
     /// matched on the fields this board just sent: the title, the repo, the
     /// owner, the epic, the creator and the creation instant, which is this
-    /// board's clock to the millisecond. The highest matching id is taken.
-    ///
-    /// **The tie is real and it is benign.** Two identical creates from the
-    /// same board inside one millisecond produce two indistinguishable rows,
-    /// and this returns the later one's id. Both were genuinely created and
-    /// both are the caller's; returning either returns a task the caller just
-    /// made. What it cannot do is return somebody else's row, because the
-    /// creator and the creation instant are ours.
+    /// board's clock to the millisecond. Exclude keys seen before this call.
     async fn create_task(&self, row: bindings::Task, actor: String) -> anyhow::Result<TaskId> {
         let wanted = row.clone();
         created_call!(
@@ -445,7 +432,7 @@ impl ReducerCaller for SdkReducerCaller {
 
     async fn board_switch_orchestrator_on(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -458,7 +445,7 @@ impl ReducerCaller for SdkReducerCaller {
 
     async fn board_switch_orchestrator_off(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         restructure: bool,
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
@@ -576,7 +563,7 @@ impl ReducerCaller for SdkReducerCaller {
     async fn raise_waiting_item(
         &self,
         name: String,
-        task: i64,
+        task: u128,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,
@@ -1039,8 +1026,8 @@ impl ReducerCaller for SdkReducerCaller {
         epic_ids: Vec<EpicId>,
     ) -> anyhow::Result<bindings::DeleteCheck> {
         let connection = self.connection()?;
-        let task_ids: Vec<i64> = task_ids.into_iter().map(|id| id.0).collect();
-        let epic_ids: Vec<i64> = epic_ids.into_iter().map(|id| id.0).collect();
+        let task_ids: Vec<u128> = task_ids.into_iter().map(|id| id.0).collect();
+        let epic_ids: Vec<u128> = epic_ids.into_iter().map(|id| id.0).collect();
         let answer = awaiting_answer("the delete check", move |tx| {
             connection
                 .procedures

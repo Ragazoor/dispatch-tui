@@ -192,6 +192,10 @@ impl SpacetimeCliStore {
             // with the one store that has sentinels. See
             // `SharedTable::sentinel_columns` for why they exist at all.
             let value = match table.sentinel_for(&shape.name) {
+                _ if uuid_column(table, &shape.name) && !value.is_null() => store_uuid(value)?,
+                None if uuid_column(table, &shape.name) && !shape.optional => {
+                    bail!("missing required UUID {}", shape.name)
+                }
                 Some(sentinel) if value.is_null() => sentinel.as_json(),
                 _ => value.clone(),
             };
@@ -400,6 +404,14 @@ impl SnapshotTarget for SpacetimeCliStore {
         // outright ("Unsupported: SELECT * FROM tasks ORDER BY id"), so the
         // ordering that makes two dumps of an unchanged database comparable —
         // and a diff between two backups readable — has to happen client-side.
+        for row in &mut rows {
+            for (name, value) in row.iter_mut() {
+                if uuid_column(table, name) {
+                    *value = snapshot_uuid(value)
+                        .with_context(|| format!("{}.{}", table.name(), name))?;
+                }
+            }
+        }
         order_rows(table, &mut rows);
         // The inverse of the encode above: a sentinel read back out is the
         // absence it stands for. Without this a dump from the shared store
@@ -549,5 +561,70 @@ fn decode_optional(value: &serde_json::Value) -> Result<serde_json::Value> {
             .ok_or_else(|| anyhow!("a present optional carries no payload"))?),
         Some(1) => Ok(serde_json::Value::Null),
         other => bail!("unrecognised optional tag {other:?}"),
+    }
+}
+
+/// Fields represented by UUID bits in the module and canonical strings in
+/// snapshots. Numeric row IDs (including the agents table's ID) stay numeric.
+pub(super) fn uuid_column(table: SharedTable, name: &str) -> bool {
+    match name {
+        "id" => matches!(
+            table,
+            SharedTable::Tasks | SharedTable::Epics | SharedTable::ArchivedTasks
+        ),
+        "item_id" => table == SharedTable::WorkPackageLinks,
+        "task_id"
+        | "watcher_task_id"
+        | "target_task_id"
+        | "source_task_id"
+        | "epic_id"
+        | "parent_epic_id"
+        | "feed_epic_id"
+        | "scope_id"
+        | "dispatch_session_id" => true,
+        _ => false,
+    }
+}
+
+fn snapshot_uuid(value: &serde_json::Value) -> Result<serde_json::Value> {
+    if value.is_null() || value.as_u64() == Some(0) {
+        return Ok(serde_json::Value::Null);
+    }
+    let bits = serde_json::from_value::<u128>(value.clone()).context("invalid UUID bits")?;
+    let key = uuid::Uuid::from_u128(bits).to_string();
+    key.parse::<crate::models::DispatchSessionId>()
+        .map_err(anyhow::Error::msg)?;
+    Ok(serde_json::Value::String(key))
+}
+
+fn store_uuid(value: &serde_json::Value) -> Result<serde_json::Value> {
+    let key = value
+        .as_str()
+        .ok_or_else(|| anyhow!("expected a UUIDv7 string"))?;
+    let id = key
+        .parse::<crate::models::DispatchSessionId>()
+        .map_err(anyhow::Error::msg)?;
+    Ok(serde_json::to_value(id.0)?)
+}
+
+#[cfg(test)]
+mod uuid_wire_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn snapshot_keeps_all_uuid_bits_across_store_json() {
+        let key = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
+        let bits = 0x0194ed5b_f38a_71a7_93fe_7d246f201bae_u128;
+        let raw: serde_json::Value = serde_json::from_str(&bits.to_string()).unwrap();
+        assert_eq!(snapshot_uuid(&raw).unwrap(), json!(key));
+        assert_eq!(
+            store_uuid(&json!(key)).unwrap().to_string(),
+            bits.to_string()
+        );
+        assert!(store_uuid(&json!(42)).is_err());
+        assert!(snapshot_uuid(&json!(42)).is_err());
+        assert!(snapshot_uuid(&json!(0)).unwrap().is_null());
+        assert!(snapshot_uuid(&serde_json::Value::Null).unwrap().is_null());
     }
 }

@@ -31,12 +31,16 @@ use crate::process::{stderr_str, stdout_str, ProcessRunner, SUBPROCESS_TIMEOUT};
 fn agent_launch_env(
     runner: &dyn ProcessRunner,
     task_id: crate::models::TaskId,
+    session: Option<crate::models::DispatchSessionId>,
     worktree_path: &str,
 ) -> Vec<(&'static str, String)> {
     let mut env = vec![
-        ("DISPATCH_TASK_ID", task_id.0.to_string()),
+        ("DISPATCH_TASK_ID", task_id.to_string()),
         ("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", "1".to_string()),
     ];
+    if let Some(session) = session {
+        env.push(("DISPATCH_SESSION_ID", session.to_string()));
+    }
     if runner.sccache_available() {
         runner.start_sccache_server();
         env.push(("RUSTC_WRAPPER", "sccache".to_string()));
@@ -103,14 +107,15 @@ pub use board_orchestrator_prompt::{
 pub use bot_logins::BotLogins;
 pub(crate) use build_jobs::cargo_config_sets_jobs;
 pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGNATURE};
-pub(crate) use codex::newest_thread as newest_codex_thread;
+pub(crate) use codex::bound_thread as bound_codex_thread;
 pub(crate) use codex::rollout_results as codex_rollouts;
 pub use codex::{codex_home, CODEX_HOME_ENV_VAR};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{
-    board_orchestrator_dir, build_orchestrator_prompt, end_orchestrator, holds_a_conversation,
-    launch_board_orchestrator, launch_orchestrator, ongoing_in_subtree, orchestrator_dir,
-    BoardOrchestratorLaunch, OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
+    board_orchestrator_dir, build_orchestrator_prompt, conversation_dir, end_orchestrator,
+    holds_a_conversation, launch_board_orchestrator, launch_orchestrator, ongoing_in_subtree,
+    orchestrator_dir, BoardOrchestratorLaunch, OrchestratorLaunch, OrchestratorMemory,
+    OrchestratorPromptTask,
 };
 pub use orchestrator_rules::{
     board_orchestrator_rules_text, changed_text, epic_orchestrator_rules_text,

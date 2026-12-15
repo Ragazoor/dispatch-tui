@@ -12,7 +12,7 @@ async fn wrap_up_task_not_found() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": 9999, "action": "rebase" }
+            "arguments": { "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f", "action": "rebase" }
         })),
     )
     .await;
@@ -39,7 +39,7 @@ async fn wrap_up_rejects_backlog_task() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -76,7 +76,7 @@ async fn wrap_up_accepts_running_blocked_task() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -116,7 +116,7 @@ async fn wrap_up_accepts_running_active_task() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -160,7 +160,7 @@ async fn wrap_up_rebase_response_demands_exit_session_imperatively() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -221,7 +221,7 @@ async fn wrap_up_task_no_worktree() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -258,7 +258,7 @@ async fn wrap_up_invalid_action() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "teleport" }
+            "arguments": { "task_id": task_id, "action": "teleport" }
         })),
     )
     .await;
@@ -293,7 +293,7 @@ async fn wrap_up_rebase_returns_started() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -326,7 +326,7 @@ async fn wrap_up_rebase_returns_exit_token() {
         &state,
         "tools/call",
         Some(
-            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "rebase" } }),
+            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "rebase" } }),
         ),
     )
     .await;
@@ -383,7 +383,7 @@ async fn wrap_up_done_returns_exit_token() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "done" } })),
+        Some(json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "done" } })),
     )
     .await;
 
@@ -456,7 +456,7 @@ async fn wrap_up_pr_defers_review_and_url_to_exit_session() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "pr" }
+            "arguments": { "task_id": task_id, "action": "pr" }
         })),
     )
     .await;
@@ -519,7 +519,7 @@ async fn wrap_up_pr_response_contains_token_and_no_retro_instruction() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "pr" }
+            "arguments": { "task_id": task_id, "action": "pr" }
         })),
     )
     .await;
@@ -578,7 +578,7 @@ async fn wrap_up_without_verdicts_still_succeeds() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -605,7 +605,7 @@ async fn wrap_up_success_omits_verify_line_when_unconfigured() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -658,7 +658,7 @@ async fn wrap_up_rebase_conflict_returns_error() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -709,7 +709,7 @@ async fn wrap_up_rebase_dirty_primary_worktree_returns_error() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -771,7 +771,7 @@ async fn wrap_up_rebase_not_on_main_returns_error() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -813,7 +813,7 @@ async fn update_task_status_recalculates_epic_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "running" }
+            "arguments": { "task_ids": [task_id], "status": "running" }
         })),
     )
     .await;

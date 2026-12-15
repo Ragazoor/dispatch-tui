@@ -29,8 +29,8 @@ fn the_backfill_moves_a_pre_a4_tasks_session_facts_onto_its_agent() {
     let seeded = instance.call("seed_tasks", &[&serde_json::json!([row]).to_string()]);
     assert!(seeded.status.success(), "{}", describe(&seeded));
     let entries = serde_json::json!([
-        {"task_id": 1, "agent_id": "a1", "session_id": "s1", "started_at": "t", "agent_row": 0},
-        {"task_id": 1, "agent_id": "a2", "session_id": "s1", "started_at": "t", "agent_row": 0},
+        {"task_id": key(1), "agent_id": "a1", "session_id": "s1", "started_at": "t", "agent_row": 0},
+        {"task_id": key(1), "agent_id": "a2", "session_id": "s1", "started_at": "t", "agent_row": 0},
     ]);
     let seeded = instance.call("seed_task_subagents", &[&entries.to_string()]);
     assert!(seeded.status.success(), "{}", describe(&seeded));
@@ -65,7 +65,7 @@ fn the_backfill_moves_a_pre_a4_tasks_session_facts_onto_its_agent() {
     // A newer agent fact survives a second run: the Task is blank now.
     let tool = instance.call(
         "record_pre_tool_use",
-        &["1", "active", "2026-10-16 12:00:00"],
+        &[&key(1).to_string(), "active", "2026-10-16 12:00:00"],
     );
     assert!(tool.status.success(), "{}", describe(&tool));
     backfill_agents(&instance);

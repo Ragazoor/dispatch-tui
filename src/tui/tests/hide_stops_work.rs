@@ -9,7 +9,7 @@ use crate::tui::messages::{BoardFilterMessage, EpicMessage};
 
 const HERE: &str = "here";
 
-fn live_task(id: i64, epic: i64, status: TaskStatus, host: Option<&str>) -> Task {
+fn live_task(id: u128, epic: u128, status: TaskStatus, host: Option<&str>) -> Task {
     Task {
         tmux_window: Some(TmuxWindow::parse(&format!("task-{id}")).unwrap()),
         host: host.map(str::to_string),
@@ -17,7 +17,7 @@ fn live_task(id: i64, epic: i64, status: TaskStatus, host: Option<&str>) -> Task
     }
 }
 
-fn orchestrated(epics: &[(i64, bool)]) -> OrchestrationBoard {
+fn orchestrated(epics: &[(u128, bool)]) -> OrchestrationBoard {
     OrchestrationBoard {
         orchestrations: epics
             .iter()
@@ -32,7 +32,9 @@ fn orchestrated(epics: &[(i64, bool)]) -> OrchestrationBoard {
         orchestrators: epics
             .iter()
             .map(|&(e, live)| Orchestrator {
-                id: e * 100,
+                dispatch_session_id: None,
+                migrated_directory: String::new(),
+                id: i64::try_from(e * 100).unwrap(),
                 epic_id: EpicId(e),
                 host: HERE.to_string(),
                 name: format!("orch{e}"),
@@ -74,7 +76,7 @@ fn filter(app: &mut App, message: BoardFilterMessage) -> Vec<Command> {
     app.update(Message::BoardFilter(message))
 }
 
-fn hide_and_close(app: &mut App, epics: &[i64]) -> Vec<Command> {
+fn hide_and_close(app: &mut App, epics: &[u128]) -> Vec<Command> {
     filter(app, BoardFilterMessage::Start);
     for &e in epics {
         filter(app, BoardFilterMessage::ToggleEpic(EpicId(e)));
@@ -338,7 +340,11 @@ fn an_unreadable_saved_hide_list_is_said_until_a_hide_saves_a_new_one() {
 
     let cmds = press(&mut app, KeyCode::Char('q'));
 
-    assert_eq!(saved_hide_list(&cmds).as_deref(), Some("[1]"), "{cmds:?}");
+    assert_eq!(
+        saved_hide_list(&cmds).as_deref(),
+        Some(r#"["00000000-0000-0000-0000-000000000001"]"#),
+        "{cmds:?}"
+    );
     press(&mut app, KeyCode::Esc);
     press(&mut app, KeyCode::Char('f'));
     assert!(!screen_has(&mut app, "Saved hide-list was unreadable"));
@@ -413,5 +419,8 @@ fn a_toggle_in_a_later_visit_saves_the_whole_list() {
     let toggled = hide_and_close(&mut app, &[3]);
 
     assert_eq!(saved_hide_list(&untouched), None);
-    assert_eq!(saved_hide_list(&toggled).as_deref(), Some("[1,3]"));
+    assert_eq!(
+        saved_hide_list(&toggled).as_deref(),
+        Some(r#"["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000003"]"#)
+    );
 }

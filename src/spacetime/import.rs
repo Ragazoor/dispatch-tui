@@ -22,7 +22,7 @@ use super::snapshot_target::{key_columns, row_key, SnapshotTarget};
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ImportReport {
     /// Tasks that lost their epic and were handed to the importer, by id.
-    pub orphaned: Vec<i64>,
+    pub orphaned: Vec<crate::models::TaskId>,
     imported: BTreeMap<SharedTable, usize>,
     kept: BTreeMap<SharedTable, usize>,
     dropped: BTreeMap<SharedTable, usize>,
@@ -62,7 +62,7 @@ impl ImportReport {
             ));
         }
         if !self.orphaned.is_empty() {
-            let ids: Vec<String> = self.orphaned.iter().map(i64::to_string).collect();
+            let ids: Vec<String> = self.orphaned.iter().map(ToString::to_string).collect();
             out.push_str(&format!(
                 "  {} task(s) sit in an archived epic and have no epic here: {}\n",
                 self.orphaned.len(),
@@ -102,8 +102,8 @@ fn natural_identity(table: SharedTable, row: &Row) -> Option<String> {
     )
 }
 
-fn id_of(row: &Row, column: &str) -> Option<i64> {
-    row.get(column).and_then(Value::as_i64)
+fn id_of<'a>(row: &'a Row, column: &str) -> Option<&'a str> {
+    row.get(column).and_then(Value::as_str)
 }
 
 pub(super) fn is_dropped_status(row: &Row) -> bool {
@@ -264,8 +264,8 @@ fn row_key_display(table: SharedTable, row: &Row) -> String {
 
 /// The ids of the removed-status tasks and epics `prepare` leaves out.
 struct DroppedIds {
-    tasks: BTreeSet<i64>,
-    epics: BTreeSet<i64>,
+    tasks: BTreeSet<String>,
+    epics: BTreeSet<String>,
 }
 
 impl DroppedIds {
@@ -291,31 +291,23 @@ impl DroppedIds {
             },
             // A link naming a dropped item names nothing
             // (`work-packages.allium: DeletingAnItemRemovesItsLinks`).
-            SharedTable::WorkPackageLinks => {
-                use crate::models::WorkPackageItem;
-                let item = row
-                    .get("kind")
-                    .and_then(Value::as_str)
-                    .zip(id_of(row, "item_id"))
-                    .and_then(|(kind, id)| WorkPackageItem::from_parts(kind, id));
-                match item {
-                    Some(WorkPackageItem::Task(t)) => self.tasks.contains(&t.0),
-                    Some(WorkPackageItem::Epic(e)) => self.epics.contains(&e.0),
-                    None => false,
-                }
-            }
+            SharedTable::WorkPackageLinks => match row.get("kind").and_then(Value::as_str) {
+                Some("task") => self.task_in(row, "item_id"),
+                Some("epic") => self.epic_in(row, "item_id"),
+                _ => false,
+            },
             _ => false,
         }
     }
 
     /// Whether `row`'s `column` names a dropped task.
     fn task_in(&self, row: &Row, column: &str) -> bool {
-        id_of(row, column).is_some_and(|t| self.tasks.contains(&t))
+        id_of(row, column).is_some_and(|t| self.tasks.contains(t))
     }
 
     /// Whether `row`'s `column` names a dropped epic.
     fn epic_in(&self, row: &Row, column: &str) -> bool {
-        id_of(row, column).is_some_and(|e| self.epics.contains(&e))
+        id_of(row, column).is_some_and(|e| self.epics.contains(e))
     }
 
     /// Point a kept row whose epic was dropped at the root instead: a task
@@ -332,15 +324,15 @@ impl DroppedIds {
             SharedTable::Epics => ("parent_epic_id", false),
             _ => return,
         };
-        if !id_of(row, parent_column).is_some_and(|e| self.epics.contains(&e)) {
+        if !id_of(row, parent_column).is_some_and(|e| self.epics.contains(e)) {
             return;
         }
-        row.insert(parent_column.into(), Value::from(0));
+        row.insert(parent_column.into(), Value::Null);
         if !is_task {
             return;
         }
         row.insert("owner".into(), Value::from(operator));
-        if let Some(id) = id_of(row, "id") {
+        if let Some(Ok(id)) = id_of(row, "id").map(str::parse) {
             report.orphaned.push(id);
         }
     }
@@ -349,14 +341,14 @@ impl DroppedIds {
 /// The source with removed-status rows and their dependents gone, and orphans
 /// re-homed. A copy: the source is never altered.
 fn prepare(source: &Snapshot, operator: &str, report: &mut ImportReport) -> Snapshot {
-    let ids_of = |table: SharedTable| -> BTreeSet<i64> {
+    let ids_of = |table: SharedTable| -> BTreeSet<String> {
         source
             .extract(table)
             .map(|e| {
                 e.rows
                     .iter()
                     .filter(|r| is_dropped_status(r))
-                    .filter_map(|r| id_of(r, "id"))
+                    .filter_map(|r| id_of(r, "id").map(str::to_owned))
                     .collect()
             })
             .unwrap_or_default()

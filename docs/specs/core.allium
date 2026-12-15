@@ -703,6 +703,7 @@ entity TaskChange {
 -- (SwitchOrchestratorOff, and the epic's delete and re-parent through it). A
 -- snapshot does not carry it (spacetime-seed.allium).
 entity Orchestrator {
+    dispatch_session_id: String?  -- assigned at first launch, stable on resume (identifiers.allium)
     orchestration: EpicOrchestration
     -- Kept column: new rows write "", never compared (ADR 0007).
     host: Host
@@ -748,6 +749,7 @@ entity OrchestratorLogEntry {
 -- snapshot does not carry it (spacetime-seed.allium). A board reads the one
 -- row, whatever host it names.
 entity BoardOrchestrator {
+    dispatch_session_id: String?  -- assigned at first launch, stable on resume (identifiers.allium)
     host: Host               -- kept column: new rows write "", never compared (ADR 0007)
     name: String             -- picked by the store from the pool agent names come from; never changes
     tmux_window: TmuxWindow?
@@ -903,6 +905,7 @@ invariant RuleProposalsAreAnsweredOnTheBoard {
 }
 
 entity Task {
+    id: String  -- permanent canonical UUIDv7 (identifiers.allium)
     title: String
     description: String
     repo_path: String
@@ -916,7 +919,7 @@ entity Task {
     epic: Epic?
     url: TaskUrl?    -- the single typed URL attached to this task
     tag: TaskTag?
-    sort_order: Integer?  -- manual and feed-driven ordering, and nothing else; lower sorts first, and a null sorts as if it were the row's id (src/models/tasks.rs::sort_key). No status transition reads or writes it — see completed_at
+    sort_order: Integer?  -- manual and feed-driven ordering, and nothing else; lower sorts first, and new unranked cards take the next cross-kind rank (src/models/tasks.rs::sort_key). No status transition reads or writes it — see completed_at
     completed_at: Timestamp?  -- when this task last entered done; null until it first does. The Done column's ordering key (board-layout.allium, "Done Column Ordering"), stamped by every transition into done and by creation directly into done. Survives a move back out of done: it records the last completion, not the current status. Also writable without a status transition, by a manual reorder of this task's card in the Done column (tasks.allium: ReorderItem) -- the same override the Epic twin below carries
     labels: List<String> = []  -- free-form badges rendered on the card's second line; set by feed scripts via FeedItem.labels.
                                -- Ordered, and the order is load-bearing: badges render in
@@ -1089,6 +1092,7 @@ entity Task {
 -- is_unprovisioned) read them. Their rules are in agents.allium.
 
 entity Agent {
+    dispatch_session_id: String?  -- assigned at first launch, stable on resume (identifiers.allium)
     task: Task
     name: String              -- picked by the store when the agent is assigned or starts; never changes (A5)
     host: Host when state in {current, ended}  -- kept column: "" on an agent a dispatch starts, the task's host on a backfilled one; never compared. An assigned agent has none
@@ -1185,6 +1189,7 @@ entity SubagentEntry {
 -- auto_dispatch backed the epic chain, which an orchestrator replaced
 -- (orchestrators.allium, O8).
 entity Epic {
+    id: String  -- permanent canonical UUIDv7 (identifiers.allium)
     title: String
     description: String
     status: TaskStatus
@@ -1431,7 +1436,7 @@ entity LearningVerdict {
 -- the claims it names (orchestrators.allium).
 entity PollOwner {
     scope: task | epic     -- which kind of scope_id this row names
-    scope_id: Integer      -- the Task or Epic id, per `scope`. No foreign
+    scope_id: String       -- the Task or Epic id, per `scope`. No foreign
                             -- key: the id is stored rather than referencing
                             -- Task or Epic directly.
     host: Host
@@ -1505,7 +1510,7 @@ entity RetiredFeedItem {
 -- Lifetime: kept forever. There is no expiry, no purge, no restore and no
 -- edit. Redoing the work means creating a new task.
 entity ArchivedTask {
-    id: Integer               -- the deleted task's own id, kept as-is
+    id: String                -- the deleted task's own id, kept as-is
     title: String
     description: String
     repo_path: String
@@ -1519,7 +1524,7 @@ entity ArchivedTask {
     owner: UserIdentity?              -- set for an epic-less task, as on Task; kept, not shown: stored-only history
     created_at: Timestamp
     completed_at: Timestamp?
-    epic_id: Integer?         -- the epic it sat in; that epic may since be gone
+    epic_id: String?          -- the epic it sat in; that epic may since be gone
     epic_title: String?       -- that epic's title at archive time
     agent_name: String?       -- the task's display agent at archive time
     archived_at: Timestamp

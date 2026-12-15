@@ -105,10 +105,37 @@ wait_for 300 mcp_post '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 # ---- seed ------------------------------------------------------------------
 SF=$D/repos/storefront
 PA=$D/repos/payments-api
-epic() { mcp epic_create "$1" >/dev/null; }
+# Fixture numbers below are local array indexes. Capture actual keys from
+# the create responses and send only full UUIDs to the board.
+epics=(null)
+tasks=(null)
+created_key() {
+    local reply=$1
+    if [[ $reply =~ ^(Task|Epic)\ ([a-f0-9-]{36})\  ]]; then
+        printf '%s' "${BASH_REMATCH[2]}"
+    else
+        echo "create failed: $reply" >&2
+        return 1
+    fi
+}
+epic() {
+    local payload id
+    payload=$(jq -c --args 'if has("parent_epic_id") then .parent_epic_id = $ARGS.positional[.parent_epic_id] else . end' "${epics[@]}" <<<"$1")
+    id=$(created_key "$(mcp epic_create "$payload")")
+    epics+=("$id")
+}
 task() {
-    mcp task_create "$(jq -nc --arg t "$1" --arg r "$2" --argjson e "$3" --arg g "$4" --arg d "$5" \
-        '{title:$t,repo_path:$r,epic_id:$e,tag:$g,description:$d}')" >/dev/null
+    local parent=null payload id
+    if [[ $3 != null ]]; then parent=${epics[$3]}; fi
+    payload=$(jq -nc --arg t "$1" --arg r "$2" --arg e "$parent" --arg g "$4" --arg d "$5" \
+        '{title:$t,repo_path:$r,epic_id:(if $e=="null" then null else $e end),tag:$g,description:$d}')
+    id=$(created_key "$(mcp task_create "$payload")")
+    tasks+=("$id")
+}
+update_tasks() {
+    local payload
+    payload=$(jq -c --args '.task_ids |= map($ARGS.positional[.])' "${tasks[@]}" <<<"$1")
+    mcp task_update "$payload" >/dev/null
 }
 
 epic '{"title":"Checkout v2","description":"Rebuild checkout as one page with saved payment methods."}' # 1
@@ -138,27 +165,29 @@ task "Add refund reason codes" "$PA" null feature "For the finance report." # 19
 task "Fix currency rounding in refunds" "$PA" null bug "JPY rounds to cents." # 20
 task "Single-page checkout layout" "$SF" 1 feature "One page, three steps." # 21
 
-mcp work-package_create '{"title":"Black Friday launch","description":"Must ship before 28 November.","link_epic_ids":[1,4],"link_task_ids":[11]}' >/dev/null
-mcp task_update '{"task_ids":[5,13,18,19,20,21],"status":"done"}' >/dev/null
-mcp task_update '{"task_ids":[1,7,10,15],"status":"running"}' >/dev/null
-mcp task_update '{"task_ids":[2,8,12],"status":"review"}' >/dev/null
+mcp work-package_create "$(jq -nc --arg e "${epics[1]}" --arg f "${epics[4]}" --arg t "${tasks[11]}" \
+    '{title:"Black Friday launch",description:"Must ship before 28 November.",link_epic_ids:[$e,$f],link_task_ids:[$t]}')" >/dev/null
+update_tasks '{"task_ids":[5,13,18,19,20,21],"status":"done"}'
+update_tasks '{"task_ids":[1,7,10,15],"status":"running"}'
+update_tasks '{"task_ids":[2,8,12],"status":"review"}'
 
 # Stage the agents: a worktree and a tmux window per card, then the hook
 # events a live agent would send.
 HOST=$(sql_rows "SELECT id FROM hosts")
 sql_rows "SELECT id, repo_path FROM tasks WHERE status = 'running' OR status = 'review'" |
-    while IFS='|' read -r id repo; do
+    while IFS='|' read -r key repo; do
+        id=$(python3 -c 'import uuid,sys; print(uuid.UUID(int=int(sys.argv[1])))' "$key")
         wt=$repo/.worktrees/$id-demo
         git -C "$repo" worktree add -q "$wt" -b "$id-demo"
         tm new-window -d -t dispatch -n "task-$id" -c "$wt"
-        sql "UPDATE tasks SET worktree = '$wt', tmux_window = 'task-$id', host = '$HOST' WHERE id = $id"
+        sql "UPDATE tasks SET worktree = '$wt', tmux_window = 'task-$id', host = '$HOST' WHERE id = $key"
     done
-for id in 1 7 10 15; do hook hook "$id" pre_tool_use; done
-hook hook 10 notification --kind permission_prompt
-for a in explore-1 explore-2; do hook hook-subagent 1 start --agent-id "$a" --session-id demo; done
-mcp task_update '{"task_ids":[2],"sub_status":"approved"}' >/dev/null
-mcp task_update '{"task_ids":[8],"sub_status":"changes_requested"}' >/dev/null
-mcp task_update '{"task_ids":[12],"sub_status":"awaiting_review"}' >/dev/null
+for id in 1 7 10 15; do hook hook "${tasks[$id]}" pre_tool_use; done
+hook hook "${tasks[10]}" notification --kind permission_prompt
+for a in explore-1 explore-2; do hook hook-subagent "${tasks[1]}" start --agent-id "$a" --session-id demo; done
+update_tasks '{"task_ids":[2],"sub_status":"approved"}' >/dev/null
+update_tasks '{"task_ids":[8],"sub_status":"changes_requested"}' >/dev/null
+update_tasks '{"task_ids":[12],"sub_status":"awaiting_review"}' >/dev/null
 wait_for 100 pane_has "Retry webhooks"
 
 # ---- capture -----------------------------------------------------------------

@@ -10,9 +10,9 @@ use super::waiting_item_option_type::WaitingItemOption;
 #[sats(crate = __lib)]
 pub struct WaitingItem {
     pub id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub host: String,
-    pub task_id: i64,
+    pub task_id: u128,
     pub about: String,
     pub tried: String,
     pub recommendation: String,
@@ -36,9 +36,9 @@ impl __sdk::InModule for WaitingItem {
 /// Provides typed access to columns for query building.
 pub struct WaitingItemCols {
     pub id: __sdk::__query_builder::Col<WaitingItem, i64>,
-    pub epic_id: __sdk::__query_builder::Col<WaitingItem, i64>,
+    pub epic_id: __sdk::__query_builder::Col<WaitingItem, u128>,
     pub host: __sdk::__query_builder::Col<WaitingItem, String>,
-    pub task_id: __sdk::__query_builder::Col<WaitingItem, i64>,
+    pub task_id: __sdk::__query_builder::Col<WaitingItem, u128>,
     pub about: __sdk::__query_builder::Col<WaitingItem, String>,
     pub tried: __sdk::__query_builder::Col<WaitingItem, String>,
     pub recommendation: __sdk::__query_builder::Col<WaitingItem, String>,
@@ -81,9 +81,9 @@ impl __sdk::__query_builder::HasCols for WaitingItem {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct WaitingItemIxCols {
-    pub epic_id: __sdk::__query_builder::IxCol<WaitingItem, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<WaitingItem, u128>,
     pub id: __sdk::__query_builder::IxCol<WaitingItem, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<WaitingItem, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<WaitingItem, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for WaitingItem {

@@ -135,22 +135,24 @@ pub(in crate::tui) fn resolve_pending_g_via_idle_tick(app: &mut App) -> Vec<Comm
 /// has a worktree and a window, and leaving them null would make the default
 /// fixture `is_unprovisioned` (rendering "⚠ no worktree" on every card). Tests
 /// that want an unprovisioned or detached task clear the fields explicitly.
-pub(in crate::tui) fn make_task(id: i64, status: TaskStatus) -> Task {
+pub(in crate::tui) fn make_task(id: u128, status: TaskStatus) -> Task {
     let builder = TaskBuilder::new(id)
         .status(status)
         .sub_status(SubStatus::default_for(status));
-    if matches!(status, TaskStatus::Running | TaskStatus::Review) {
+    let mut task = if matches!(status, TaskStatus::Running | TaskStatus::Review) {
         builder.provisioned().build()
     } else {
         builder.build()
-    }
+    };
+    task.sort_order = Some(i64::try_from(id).unwrap());
+    task
 }
 
 /// A Running/Review task with neither a worktree nor a window — the state
 /// `UnprovisionedIndicator` in `docs/specs/dispatch.allium` covers. Also
 /// carries no activity stamp, so `App::dispatch_may_be_in_flight` reads it as
 /// a dead claim rather than one still provisioning.
-pub(in crate::tui) fn make_unprovisioned_task(id: i64, status: TaskStatus) -> Task {
+pub(in crate::tui) fn make_unprovisioned_task(id: u128, status: TaskStatus) -> Task {
     Task {
         worktree: None,
         tmux_window: None,
@@ -181,20 +183,25 @@ pub(in crate::tui) fn hint_keys<'a>(hints: &'a [ratatui::text::Span<'static>]) -
         .collect()
 }
 
-pub(in crate::tui) fn make_epic(id: i64) -> Epic {
-    EpicBuilder::new(id).build()
+pub(in crate::tui) fn make_epic(id: u128) -> Epic {
+    EpicBuilder::new(id)
+        .sort_order(i64::try_from(id).ok())
+        .build()
 }
 
-pub(in crate::tui) fn make_epic_with_title(id: i64, title: &str) -> Epic {
-    EpicBuilder::new(id).title(title).build()
+pub(in crate::tui) fn make_epic_with_title(id: u128, title: &str) -> Epic {
+    EpicBuilder::new(id)
+        .title(title)
+        .sort_order(i64::try_from(id).ok())
+        .build()
 }
 
 /// Ids of the epic cards the current view would render, ascending — the
 /// view-pass path (`visible_epics_for_effective_view`), not the per-epic
 /// predicate. Shared so a signature change to that pass touches one call site.
-pub(in crate::tui) fn visible_epic_ids(app: &super::App) -> Vec<i64> {
+pub(in crate::tui) fn visible_epic_ids(app: &super::App) -> Vec<u128> {
     let pass = app.view().epic_search_pass();
-    let mut ids: Vec<i64> = app
+    let mut ids: Vec<u128> = app
         .view()
         .visible_epics_for_effective_view(&pass)
         .map(|e| e.id.0)
@@ -233,7 +240,7 @@ pub(in crate::tui) fn make_reparent_picker(epic_id: EpicId) -> crate::tui::Repar
     }
 }
 
-pub(in crate::tui) fn make_review_subtask(id: i64, epic_id: i64, sort_order: i64) -> Task {
+pub(in crate::tui) fn make_review_subtask(id: u128, epic_id: u128, sort_order: i64) -> Task {
     let mut task = make_task(id, TaskStatus::Review);
     task.epic_id = Some(EpicId(epic_id));
     task.worktree = Some(format!("/repo/.worktrees/{id}-task-{id}"));
@@ -307,7 +314,7 @@ pub(in crate::tui) fn link(
 }
 
 /// A task of `status` under epic `epic_id`.
-pub(in crate::tui) fn epic_task(id: i64, epic_id: i64, status: TaskStatus) -> Task {
+pub(in crate::tui) fn epic_task(id: u128, epic_id: u128, status: TaskStatus) -> Task {
     Task {
         epic_id: Some(EpicId(epic_id)),
         ..make_task(id, status)

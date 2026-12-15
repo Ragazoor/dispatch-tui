@@ -296,7 +296,7 @@ contract BoardPaneView {
     -- gives no PaneView at all: that is a failed read, never an empty view,
     -- so "no agents are running" and "the board did not answer" cannot read
     -- the same.
-    pane_view: (task_id: Integer) -> PaneView
+    pane_view: (task_id: String) -> PaneView
 
     @invariant AskingChangesNothing
         -- Answering writes nothing — not to the store, not to the board's
@@ -368,7 +368,7 @@ contract BoardPaneView {
 
     -- Ask the board to resume a detached agent. The one call here that writes:
     -- it is not a read, and AskingChangesNothing does not cover it.
-    resume_agent: (task_id: Integer) -> PaneResumeAnswer
+    resume_agent: (task_id: String) -> PaneResumeAnswer
 
     @invariant ResumeIsTheBoardsOwnResume
         -- The board answers resume_agent by raising the same ResumeTask

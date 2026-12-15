@@ -45,7 +45,7 @@ async fn epic(state: &Arc<McpState>, title: &str, parent: Option<EpicId>) -> Epi
 }
 
 async fn task_in(state: &Arc<McpState>, epic: EpicId, extra: Value) -> TaskId {
-    let mut arguments = json!({ "title": "T", "repo_path": "/repo", "epic_id": epic.0 });
+    let mut arguments = json!({ "title": "T", "repo_path": "/repo", "epic_id": epic });
     arguments
         .as_object_mut()
         .unwrap()
@@ -62,11 +62,11 @@ async fn task_in(state: &Arc<McpState>, epic: EpicId, extra: Value) -> TaskId {
 }
 
 async fn detail(state: &Arc<McpState>, task: TaskId) -> String {
-    ok_text(&tool(state, "task_search", json!({ "task_id": task.0 })).await)
+    ok_text(&tool(state, "task_search", json!({ "task_id": task })).await)
 }
 
 async fn epic_detail(state: &Arc<McpState>, epic: EpicId) -> String {
-    ok_text(&tool(state, "epic_search", json!({ "epic_id": epic.0 })).await)
+    ok_text(&tool(state, "epic_search", json!({ "epic_id": epic })).await)
 }
 
 async fn agent_name(state: &Arc<McpState>, task: TaskId) -> String {
@@ -147,7 +147,7 @@ async fn an_agent_marks_a_task_ready_under_its_own_name_and_clears_it() {
     let set = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "ready": true }),
+        json!({ "task_ids": [task], "ready": true }),
         CallerIdentity::Task(caller),
     )
     .await;
@@ -163,7 +163,7 @@ async fn an_agent_marks_a_task_ready_under_its_own_name_and_clears_it() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "ready": false }),
+            json!({ "task_ids": [task], "ready": false }),
         )
         .await,
     );
@@ -181,7 +181,7 @@ async fn a_ready_only_call_leaves_updated_at_alone() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "ready": true }),
+            json!({ "task_ids": [task], "ready": true }),
         )
         .await,
     );
@@ -201,7 +201,7 @@ async fn ready_on_a_task_leaving_backlog_is_refused_before_any_write() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "review", "ready": true }),
+        json!({ "task_ids": [task], "status": "review", "ready": true }),
     )
     .await;
     assert!(is_error(&resp));
@@ -226,7 +226,7 @@ async fn ready_on_a_task_outside_backlog_is_refused() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "status": "review" }),
+            json!({ "task_ids": [task], "status": "review" }),
         )
         .await,
     );
@@ -234,7 +234,7 @@ async fn ready_on_a_task_outside_backlog_is_refused() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "ready": true }),
+        json!({ "task_ids": [task], "ready": true }),
     )
     .await;
     assert!(is_error(&resp));
@@ -251,7 +251,7 @@ async fn moving_back_to_backlog_and_marking_ready_is_one_call() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "status": "review" }),
+            json!({ "task_ids": [task], "status": "review" }),
         )
         .await,
     );
@@ -260,7 +260,7 @@ async fn moving_back_to_backlog_and_marking_ready_is_one_call() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "status": "backlog", "ready": true }),
+            json!({ "task_ids": [task], "status": "backlog", "ready": true }),
         )
         .await,
     );
@@ -276,7 +276,7 @@ async fn ready_cannot_travel_with_status_done() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done", "ready": false }),
+        json!({ "task_ids": [task], "status": "done", "ready": false }),
     )
     .await;
     assert!(is_error(&resp));
@@ -309,7 +309,7 @@ async fn switching_on_takes_the_defaults_and_the_read_shows_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true }),
+            json!({ "epic_id": e, "orchestrator": true }),
         )
         .await,
     );
@@ -331,7 +331,7 @@ async fn switching_on_with_settings_and_changing_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true, "start_rule": "everything", "max_parallel": 2 }),
+            json!({ "epic_id": e, "orchestrator": true, "start_rule": "everything", "max_parallel": 2 }),
         )
         .await,
     );
@@ -343,7 +343,7 @@ async fn switching_on_with_settings_and_changing_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "max_parallel": 5 }),
+            json!({ "epic_id": e, "max_parallel": 5 }),
         )
         .await,
     );
@@ -361,7 +361,7 @@ async fn settings_on_an_epic_that_is_off_are_refused() {
     let resp = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e.0, "start_rule": "everything" }),
+        json!({ "epic_id": e, "start_rule": "everything" }),
     )
     .await;
     assert!(is_error(&resp));
@@ -380,14 +380,14 @@ async fn switching_on_twice_is_refused_with_the_stores_wording() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true }),
+            json!({ "epic_id": e, "orchestrator": true }),
         )
         .await,
     );
     let resp = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e.0, "orchestrator": true }),
+        json!({ "epic_id": e, "orchestrator": true }),
     )
     .await;
     assert!(
@@ -404,7 +404,7 @@ async fn a_limit_below_one_is_refused() {
     let resp = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e.0, "orchestrator": true, "max_parallel": 0 }),
+        json!({ "epic_id": e, "orchestrator": true, "max_parallel": 0 }),
     )
     .await;
     assert!(is_error(&resp));
@@ -419,7 +419,7 @@ async fn switching_off_removes_the_switch_and_takes_no_settings() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true }),
+            json!({ "epic_id": e, "orchestrator": true }),
         )
         .await,
     );
@@ -427,7 +427,7 @@ async fn switching_off_removes_the_switch_and_takes_no_settings() {
     let mixed = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e.0, "orchestrator": false, "max_parallel": 2 }),
+        json!({ "epic_id": e, "orchestrator": false, "max_parallel": 2 }),
     )
     .await;
     assert!(is_error(&mixed));
@@ -437,7 +437,7 @@ async fn switching_off_removes_the_switch_and_takes_no_settings() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": false }),
+            json!({ "epic_id": e, "orchestrator": false }),
         )
         .await,
     );
@@ -452,7 +452,7 @@ async fn the_orchestrator_arguments_go_in_a_call_of_their_own() {
     let resp = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e.0, "orchestrator": true, "title": "renamed" }),
+        json!({ "epic_id": e, "orchestrator": true, "title": "renamed" }),
     )
     .await;
     assert!(is_error(&resp));
@@ -475,24 +475,23 @@ async fn a_covered_epic_and_task_name_the_epic_that_orchestrates_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": root.0, "orchestrator": true, "start_rule": "everything" }),
+            json!({ "epic_id": root, "orchestrator": true, "start_rule": "everything" }),
         )
         .await,
     );
 
-    assert!(epic_detail(&state, child).await.contains(&format!(
-        "\nOrchestrator: covered by epic {} (Root)",
-        root.0
-    )));
+    assert!(epic_detail(&state, child)
+        .await
+        .contains(&format!("\nOrchestrator: covered by epic {} (Root)", root)));
     let text = detail(&state, task).await;
     assert!(
-        text.contains(&format!("\nOrchestrated by: epic {} (Root)", root.0)),
+        text.contains(&format!("\nOrchestrated by: epic {} (Root)", root)),
         "{text}"
     );
     assert!(
         text.contains(&format!(
             "\nReady: no mark; epic {} starts every backlog task",
-            root.0
+            root
         )),
         "{text}"
     );
@@ -508,7 +507,7 @@ async fn a_move_under_an_orchestrated_epic_names_the_switch_it_turned_off() {
             &tool(
                 &state,
                 "epic_update",
-                json!({ "epic_id": e.0, "orchestrator": true }),
+                json!({ "epic_id": e, "orchestrator": true }),
             )
             .await,
         );
@@ -518,14 +517,14 @@ async fn a_move_under_an_orchestrated_epic_names_the_switch_it_turned_off() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": moved.0, "parent_epic_id": above.0 }),
+            json!({ "epic_id": moved, "parent_epic_id": above }),
         )
         .await,
     );
     assert!(
         reply.contains(&format!(
             "Switched off the orchestrator of epic {} (Moved): epic {} above it has one.",
-            moved.0, above.0
+            moved, above
         )),
         "{reply}"
     );
@@ -570,7 +569,7 @@ async fn a_switch_whose_row_names_another_host_is_shown_and_turned_here() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": false }),
+            json!({ "epic_id": e, "orchestrator": false }),
         )
         .await,
     );
@@ -586,7 +585,7 @@ async fn a_move_turns_off_a_switch_whatever_host_its_row_names() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": above.0, "orchestrator": true }),
+            json!({ "epic_id": above, "orchestrator": true }),
         )
         .await,
     );
@@ -596,14 +595,14 @@ async fn a_move_turns_off_a_switch_whatever_host_its_row_names() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": moved.0, "parent_epic_id": above.0 }),
+            json!({ "epic_id": moved, "parent_epic_id": above }),
         )
         .await,
     );
     assert!(
         reply.contains(&format!(
             "Switched off the orchestrator of epic {} (Moved): epic {} above it has one.",
-            moved.0, above.0
+            moved, above
         )),
         "{reply}"
     );
@@ -650,7 +649,7 @@ async fn the_epics_read_shows_its_memory_whatever_host_the_rows_name() {
     for shown in ["their fact", "their question", their_line.as_str()] {
         assert!(read.contains(shown), "{shown}: {read}");
     }
-    let log = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e.0 })).await);
+    let log = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e })).await);
     assert!(log.contains("their answer"), "{log}");
     let board = crate::store::BoardReads::orchestration_board(&*store).await;
     assert_eq!(board.open_items.len(), 1, "{board:?}");
@@ -667,7 +666,7 @@ async fn an_agent_with_no_name_cannot_mark_and_nothing_is_written() {
     let resp = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "title": "renamed", "ready": true }),
+        json!({ "task_ids": [task], "title": "renamed", "ready": true }),
         CallerIdentity::Task(TaskId(9999)),
     )
     .await;
@@ -742,7 +741,7 @@ async fn a_refused_mark_after_the_fields_says_the_fields_landed() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "title": "renamed", "ready": true }),
+        json!({ "task_ids": [task], "title": "renamed", "ready": true }),
     )
     .await;
     assert!(is_error(&resp));
@@ -765,7 +764,7 @@ async fn a_refused_mark_after_creation_names_the_created_task() {
     let resp = tool(
         &state,
         "task_create",
-        json!({ "title": "T", "repo_path": "/repo", "epic_id": e.0, "ready": true }),
+        json!({ "title": "T", "repo_path": "/repo", "epic_id": e, "ready": true }),
     )
     .await;
     assert!(is_error(&resp));
@@ -796,38 +795,15 @@ async fn orchestrator_of(state: &Arc<McpState>, epic: EpicId) -> String {
         .name
 }
 
-/// agents.allium: OrchestratorNameIsNotATask.
 #[tokio::test]
-async fn an_orchestrators_name_given_as_a_task_says_what_it_is() {
+async fn orchestrator_names_are_neither_task_nor_epic_ids() {
     let state = test_state().await;
     let e = epic(&state, "Orchestrated", None).await;
     let name = orchestrator_of(&state, e).await;
-
-    let resp = tool(&state, "task_search", json!({ "task_id": name })).await;
-
-    assert!(is_error(&resp));
-    assert_eq!(
-        extract_response_text(&resp),
-        format!(
-            "'{name}' is the orchestrator of epic {} (Orchestrated), not a task",
-            e.0
-        )
-    );
-}
-
-/// agents.allium: OrchestratorNameResolvesToItsEpic.
-#[tokio::test]
-async fn an_orchestrators_name_given_as_an_epic_reads_its_epic() {
-    let state = test_state().await;
-    let e = epic(&state, "Orchestrated", None).await;
-    let name = orchestrator_of(&state, e).await;
-
-    let text = ok_text(&tool(&state, "epic_search", json!({ "epic_id": name })).await);
-
-    assert!(
-        text.contains(&format!("Epic {}: Orchestrated", e.0)),
-        "{text}"
-    );
+    for (op, key) in [("epic_search", "epic_id"), ("task_search", "task_id")] {
+        let response = tool(&state, op, json!({key:name})).await;
+        assert_error(&response, "UUIDv7");
+    }
 }
 
 /// mcp-task-tools.allium, UpdateTaskViaMcp's "Who marked it": an orchestrator
@@ -843,7 +819,7 @@ async fn an_orchestrators_ready_mark_names_it() {
         &tool_as(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "ready": true }),
+            json!({ "task_ids": [task], "ready": true }),
             CallerIdentity::Orchestrator(name.clone()),
         )
         .await,
@@ -868,7 +844,7 @@ async fn a_ready_mark_from_an_unknown_orchestrator_is_refused() {
     let resp = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "ready": true }),
+        json!({ "task_ids": [task], "ready": true }),
         CallerIdentity::Orchestrator("nobody".into()),
     )
     .await;
@@ -904,7 +880,7 @@ async fn an_orchestrator_starts_tasks_up_to_its_limit() {
         tool_as(
             &state,
             "task_dispatch",
-            json!({ "task_id": task.0, "reason": "next in the plan" }),
+            json!({ "task_id": task, "reason": "next in the plan" }),
             CallerIdentity::Orchestrator(name.clone()),
         )
     };
@@ -922,7 +898,7 @@ async fn an_orchestrator_starts_tasks_up_to_its_limit() {
     let refused = start(second).await;
     assert!(is_error(&refused));
     assert!(
-        error_message(&refused).contains(&format!("epic {} already runs 1 of 1 tasks", e.0)),
+        error_message(&refused).contains(&format!("epic {} already runs 1 of 1 tasks", e)),
         "{}",
         error_message(&refused)
     );
@@ -961,7 +937,7 @@ async fn an_orchestrators_start_is_logged_with_its_reason() {
     let missing = tool_as(
         &state,
         "task_dispatch",
-        json!({ "task_id": task.0 }),
+        json!({ "task_id": task }),
         as_orchestrator(&name),
     )
     .await;
@@ -973,7 +949,7 @@ async fn an_orchestrators_start_is_logged_with_its_reason() {
     let foreign = tool(
         &state,
         "task_dispatch",
-        json!({ "task_id": task.0, "reason": "r" }),
+        json!({ "task_id": task, "reason": "r" }),
     )
     .await;
     assert!(
@@ -987,7 +963,7 @@ async fn an_orchestrators_start_is_logged_with_its_reason() {
         &tool_as(
             &state,
             "task_dispatch",
-            json!({ "task_id": task.0, "reason": "first step of the plan" }),
+            json!({ "task_id": task, "reason": "first step of the plan" }),
             as_orchestrator(&name),
         )
         .await,
@@ -1030,7 +1006,7 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
     let missing = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done" }),
+        json!({ "task_ids": [task], "status": "done" }),
         as_orchestrator(&name),
     )
     .await;
@@ -1042,7 +1018,7 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
     let foreign = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done", "reason": "r" }),
+        json!({ "task_ids": [task], "status": "done", "reason": "r" }),
     )
     .await;
     assert!(
@@ -1053,7 +1029,7 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
     let not_a_close = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "title": "x", "reason": "r" }),
+        json!({ "task_ids": [task], "title": "x", "reason": "r" }),
         as_orchestrator(&name),
     )
     .await;
@@ -1065,12 +1041,12 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
     let refused = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [outside.0], "status": "done", "reason": "r" }),
+        json!({ "task_ids": [outside], "status": "done", "reason": "r" }),
         as_orchestrator(&name),
     )
     .await;
     assert!(
-        error_message(&refused).contains(&format!("is not in epic {}", e.0)),
+        error_message(&refused).contains(&format!("is not in epic {}", e)),
         "{}",
         error_message(&refused)
     );
@@ -1083,7 +1059,7 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
             &state,
             "task_update",
             json!({
-                "task_ids": [task.0, in_child.0],
+                "task_ids": [task, in_child],
                 "status": "done",
                 "reason": "the operator scoped it out"
             }),
@@ -1116,7 +1092,7 @@ async fn an_orchestrators_close_of_a_task_with_a_pr_is_refused() {
             &state,
             "task_update",
             json!({
-                "task_ids": [task.0],
+                "task_ids": [task],
                 "url": "https://github.com/a/b/pull/1",
                 "url_type": "pr"
             }),
@@ -1127,14 +1103,14 @@ async fn an_orchestrators_close_of_a_task_with_a_pr_is_refused() {
     let refused = tool_as(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done", "reason": "obsolete" }),
+        json!({ "task_ids": [task], "status": "done", "reason": "obsolete" }),
         as_orchestrator(&name),
     )
     .await;
 
     let message = error_message(&refused);
     assert!(
-        message.contains(&format!("task {} has a PR", task.0)),
+        message.contains(&format!("task {} has a PR", task)),
         "{message}"
     );
     assert!(message.contains("raise a waiting item"), "{message}");
@@ -1221,7 +1197,7 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
         &tool_as(
             &state,
             "waiting-item_create",
-            json!({ "task_id": task.0, "about": "may I drop it?", "tried": "read it", "options": two_options() }),
+            json!({ "task_id": task, "about": "may I drop it?", "tried": "read it", "options": two_options() }),
             me.clone(),
         )
         .await,
@@ -1230,7 +1206,7 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
         &tool_as(
             &state,
             "orchestrator-answer_record",
-            json!({ "task_id": task.0, "question": "rebase?", "answer": "yes", "reason": "the epic says so" }),
+            json!({ "task_id": task, "question": "rebase?", "answer": "yes", "reason": "the epic says so" }),
             me.clone(),
         )
         .await,
@@ -1240,7 +1216,7 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
     assert!(read.contains(&format!("Orchestrator {name}: ")), "{read}");
     assert!(read.contains("Waiting for the operator:"), "{read}");
     assert!(
-        read.contains(&format!("#{item} task #{}: may I drop it?", task.0)),
+        read.contains(&format!("#{item} task #{}: may I drop it?", task)),
         "{read}"
     );
     assert!(
@@ -1295,7 +1271,7 @@ async fn the_operator_answers_an_item_once() {
         &tool_as(
             &state,
             "waiting-item_create",
-            json!({ "task_id": task.0, "about": "may I drop it?", "tried": "read it", "options": two_options() }),
+            json!({ "task_id": task, "about": "may I drop it?", "tried": "read it", "options": two_options() }),
             as_orchestrator(&name),
         )
         .await,
@@ -1395,7 +1371,7 @@ async fn the_log_reads_newest_first_by_page() {
             &tool_as(
                 &state,
                 "orchestrator-answer_record",
-                json!({ "task_id": task.0, "question": format!("q{n}"), "answer": format!("a{n}"), "reason": "r" }),
+                json!({ "task_id": task, "question": format!("q{n}"), "answer": format!("a{n}"), "reason": "r" }),
                 as_orchestrator(&name),
             )
             .await,
@@ -1406,7 +1382,7 @@ async fn the_log_reads_newest_first_by_page() {
         &tool(
             &state,
             "orchestrator-log_search",
-            json!({ "epic_id": e.0, "limit": 2 }),
+            json!({ "epic_id": e, "limit": 2 }),
         )
         .await,
     );
@@ -1429,7 +1405,7 @@ async fn the_log_reads_newest_first_by_page() {
         &tool(
             &state,
             "orchestrator-log_search",
-            json!({ "epic_id": e.0, "before": before.parse::<i64>().unwrap() }),
+            json!({ "epic_id": e, "before": before.parse::<i64>().unwrap() }),
         )
         .await,
     );
@@ -1453,20 +1429,20 @@ async fn a_move_an_agent_makes_names_the_agent_in_the_log_and_the_task() {
         &tool_as(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "status": "review" }),
+            json!({ "task_ids": [task], "status": "review" }),
             CallerIdentity::Task(caller),
         )
         .await,
     );
 
     let moved = format!("status backlog -> review (by {agent})");
-    let page = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e.0 })).await);
+    let page = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e })).await);
     let (log_part, changes) = page
         .split_once("\n\nBoard changes, newest first:")
         .expect("a Board changes section");
     assert!(!log_part.contains("->"), "{page}");
     assert!(
-        changes.contains(&format!("task #{} {moved}", task.0)),
+        changes.contains(&format!("task #{} {moved}", task)),
         "{page}"
     );
     assert!(changes.contains("created (by a session)"), "{page}");
@@ -1475,7 +1451,7 @@ async fn a_move_an_agent_makes_names_the_agent_in_the_log_and_the_task() {
         &tool(
             &state,
             "orchestrator-log_search",
-            json!({ "epic_id": e.0, "task_id": caller.0 }),
+            json!({ "epic_id": e, "task_id": caller }),
         )
         .await,
     );
@@ -1512,7 +1488,7 @@ async fn the_summary_is_recorded_once_the_epic_is_done() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [task.0], "status": "done" }),
+            json!({ "task_ids": [task], "status": "done" }),
         )
         .await,
     );
@@ -1543,7 +1519,7 @@ async fn a_long_log_is_cut_and_says_how_to_read_the_rest() {
             &tool_as(
                 &state,
                 "orchestrator-answer_record",
-                json!({ "task_id": task.0, "question": "q", "answer": format!("a{n}"), "reason": "r" }),
+                json!({ "task_id": task, "question": "q", "answer": format!("a{n}"), "reason": "r" }),
                 as_orchestrator(&name),
             )
             .await,
@@ -1558,7 +1534,7 @@ async fn a_long_log_is_cut_and_says_how_to_read_the_rest() {
     assert!(
         task_read.contains(&format!(
             "(10 of 12 shown; orchestrator-log_search(epic_id={}, task_id={}) reads the rest)",
-            e.0, task.0
+            e, task
         )),
         "{task_read}"
     );
@@ -1566,7 +1542,7 @@ async fn a_long_log_is_cut_and_says_how_to_read_the_rest() {
     assert!(
         epic_read.contains(&format!(
             "(10 of 12 shown; orchestrator-log_search(epic_id={}) reads the rest)",
-            e.0
+            e
         )),
         "{epic_read}"
     );
@@ -1581,7 +1557,7 @@ async fn a_trouble_action_is_recorded_once_then_refused() {
     let e = epic(&state, "Orchestrated", None).await;
     let name = orchestrator_of(&state, e).await;
     let task = task_in(&state, e, json!({})).await;
-    let args = json!({ "task_id": task.0, "trouble": "crashed", "text": "resumed the agent" });
+    let args = json!({ "task_id": task, "trouble": "crashed", "text": "resumed the agent" });
 
     let first = ok_text(
         &tool_as(
@@ -1627,7 +1603,7 @@ async fn a_limit_of_zero_sets_it_back_to_the_default() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true, "max_parallel": 2 }),
+            json!({ "epic_id": e, "orchestrator": true, "max_parallel": 2 }),
         )
         .await,
     );
@@ -1636,7 +1612,7 @@ async fn a_limit_of_zero_sets_it_back_to_the_default() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "max_parallel": 0 }),
+            json!({ "epic_id": e, "max_parallel": 0 }),
         )
         .await,
     );
@@ -1676,20 +1652,20 @@ async fn a_hidden_epics_orchestrator_is_refused_a_restart_and_reads_hidden() {
     db.ensure_orchestrator(e).await.unwrap();
     state
         .db
-        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", e.0))
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &json!([e]).to_string())
         .await
         .unwrap();
 
-    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e })).await;
     assert!(
         error_message(&refused).contains(&format!(
             "has no session while epic {} (E) is hidden on this machine's board",
-            e.0
+            e
         )),
         "{}",
         error_message(&refused)
     );
-    let detail = ok_text(&tool(&state, "epic_search", json!({ "epic_id": e.0 })).await);
+    let detail = ok_text(&tool(&state, "epic_search", json!({ "epic_id": e })).await);
     assert!(detail.contains(": hidden"), "{detail}");
 }
 
@@ -1717,7 +1693,7 @@ async fn a_restart_is_refused_while_the_hide_list_is_unreadable() {
         .await
         .unwrap();
 
-    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e })).await;
     assert!(
         error_message(&refused).contains("this machine's saved epic hide-list cannot be read"),
         "{}",
@@ -1732,7 +1708,7 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
     let e = epic(&state, "E", None).await;
     let sub = epic(&state, "Sub", Some(e)).await;
     let elsewhere = epic(&state, "Elsewhere", None).await;
-    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e })).await;
     assert!(
         error_message(&refused).contains("no orchestrator covers"),
         "{}",
@@ -1741,7 +1717,7 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
 
     let db = state.db_write();
     db.switch_orchestrator_on(e, None, None).await.unwrap();
-    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e })).await;
     assert!(
         error_message(&refused).contains("has no orchestrator yet"),
         "{}",
@@ -1759,12 +1735,12 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
         "down"
     );
 
-    let reply = ok_text(&tool(&state, "orchestrator_restart", json!({ "epic_id": sub.0 })).await);
+    let reply = ok_text(&tool(&state, "orchestrator_restart", json!({ "epic_id": sub })).await);
     assert!(reply.contains("Restarted orchestrator"), "{reply}");
     assert!(!state.db.list_orchestrators().await[0].restarted_once);
 
     db.start_orchestrator_session(id, false).await.unwrap();
-    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e })).await;
     assert!(
         error_message(&refused).contains("is running"),
         "{}",
@@ -1773,7 +1749,7 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
     let refused = tool(
         &state,
         "orchestrator_restart",
-        json!({ "epic_id": elsewhere.0 }),
+        json!({ "epic_id": elsewhere }),
     )
     .await;
     assert!(is_error(&refused));
@@ -1853,7 +1829,7 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator_model": "haiku", "title": "E2" }),
+            json!({ "epic_id": e, "orchestrator_model": "haiku", "title": "E2" }),
         )
         .await,
     );
@@ -1868,7 +1844,7 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true }),
+            json!({ "epic_id": e, "orchestrator": true }),
         )
         .await,
     );
@@ -1880,7 +1856,7 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator_model": null }),
+            json!({ "epic_id": e, "orchestrator_model": null }),
         )
         .await,
     );
@@ -1904,9 +1880,9 @@ async fn the_model_outlives_a_switch_off() {
     let state = test_state().await;
     let e = epic(&state, "E", None).await;
     for args in [
-        json!({ "epic_id": e.0, "orchestrator_model": "fable" }),
-        json!({ "epic_id": e.0, "orchestrator": true }),
-        json!({ "epic_id": e.0, "orchestrator": false }),
+        json!({ "epic_id": e, "orchestrator_model": "fable" }),
+        json!({ "epic_id": e, "orchestrator": true }),
+        json!({ "epic_id": e, "orchestrator": false }),
     ] {
         ok_text(&tool(&state, "epic_update", args).await);
     }
@@ -1929,7 +1905,7 @@ async fn the_orchestrator_model_does_not_travel_with_the_switch() {
     let resp = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e.0, "orchestrator": true, "orchestrator_model": "opus" }),
+        json!({ "epic_id": e, "orchestrator": true, "orchestrator_model": "opus" }),
     )
     .await;
     assert!(is_error(&resp));
@@ -1955,7 +1931,7 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": parent.0, "orchestrator_model": "sonnet" }),
+            json!({ "epic_id": parent, "orchestrator_model": "sonnet" }),
         )
         .await,
     );
@@ -1963,7 +1939,7 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": parent.0, "orchestrator": true }),
+            json!({ "epic_id": parent, "orchestrator": true }),
         )
         .await,
     );
@@ -1985,13 +1961,13 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": child.0, "orchestrator_model": "haiku" }),
+            json!({ "epic_id": child, "orchestrator_model": "haiku" }),
         )
         .await,
     );
     assert!(epic_detail(&state, child).await.contains(&format!(
         "\nOrchestrator: covered by epic {} (P), model haiku",
-        parent.0
+        parent
     )));
 }
 
@@ -2039,7 +2015,7 @@ async fn the_pane_lists_the_epics_items_and_answers_them() {
                 &tool_as(
                     &state,
                     "waiting-item_create",
-                    json!({ "task_id": task.0, "about": about, "tried": "read it", "options": two_options() }),
+                    json!({ "task_id": task, "about": about, "tried": "read it", "options": two_options() }),
                     as_orchestrator(&name),
                 )
                 .await,
@@ -2545,7 +2521,7 @@ async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true }),
+            json!({ "epic_id": e, "orchestrator": true }),
         )
         .await,
     );
@@ -2554,7 +2530,7 @@ async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [t.0], "status": "done" }),
+            json!({ "task_ids": [t], "status": "done" }),
         )
         .await,
     );
@@ -2567,7 +2543,7 @@ async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "ongoing": true }),
+            json!({ "epic_id": e, "ongoing": true }),
         )
         .await,
     );
@@ -2584,7 +2560,7 @@ async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e.0, "ongoing": false }),
+            json!({ "epic_id": e, "ongoing": false }),
         )
         .await,
     );

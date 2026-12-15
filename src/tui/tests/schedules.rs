@@ -22,7 +22,7 @@ fn fired(cmds: &[Command]) -> Vec<TaskId> {
         .collect()
 }
 
-fn with_next_due(id: i64, status: TaskStatus, offset: Duration) -> crate::models::Task {
+fn with_next_due(id: u128, status: TaskStatus, offset: Duration) -> crate::models::Task {
     crate::models::Task {
         schedule: Some("0 9 * * 1".into()),
         next_due: Some(Utc::now() + offset),
@@ -82,7 +82,7 @@ fn a_fired_task_is_not_fired_again_on_the_next_tick() {
     assert!(fired(&app.handle_tick()).is_empty());
 }
 
-fn with_repo(id: i64, repo_path: &str) -> crate::models::Task {
+fn with_repo(id: u128, repo_path: &str) -> crate::models::Task {
     crate::models::Task {
         repo_path: repo_path.into(),
         ..with_next_due(id, TaskStatus::Backlog, -Duration::minutes(1))

@@ -116,15 +116,15 @@ use super::encode::stamp;
 /// is a sentinel, not a null").
 #[derive(Default, Clone)]
 struct Tables {
-    tasks: BTreeMap<i64, module::Task>,
-    epics: BTreeMap<i64, module::Epic>,
+    tasks: BTreeMap<u128, module::Task>,
+    epics: BTreeMap<u128, module::Epic>,
     repo_paths: BTreeMap<i64, module::RepoPath>,
     repo_base_branches: BTreeMap<i64, module::RepoBaseBranch>,
     unseen_tasks: BTreeMap<String, module::UnseenTask>,
     bookmarks: BTreeMap<String, module::Bookmark>,
     /// Keyed by row id.
     epic_orchestrations: BTreeMap<i64, module::HostOrchestration>,
-    ready_marks: BTreeMap<i64, module::ReadyMark>,
+    ready_marks: BTreeMap<u128, module::ReadyMark>,
     orchestrators: BTreeMap<i64, module::Orchestrator>,
     orchestrator_log: BTreeMap<i64, module::OrchestratorLogEntry>,
     board_orchestrators: BTreeMap<i64, module::BoardOrchestrator>,
@@ -139,7 +139,7 @@ struct Tables {
     retired_feed_items: BTreeMap<i64, module::RetiredFeedItem>,
     /// Not mirrored into `SharedRows`: no board subscribes to the archive; it
     /// is read through the `read_archived_task`/`list_archived_tasks` procedures.
-    archived_tasks: BTreeMap<i64, module::ArchivedTask>,
+    archived_tasks: BTreeMap<u128, module::ArchivedTask>,
     learnings: BTreeMap<i64, module::Learning>,
     learning_retrievals: BTreeMap<i64, module::LearningRetrieval>,
     /// Not mirrored into `SharedRows`: the board never reads a verdict, only
@@ -166,8 +166,9 @@ struct Tables {
     feed_requests: BTreeMap<i64, module::FeedRequest>,
     /// agents A1.
     agents: BTreeMap<i64, module::Agent>,
-    next_task_id: i64,
-    next_epic_id: i64,
+    last_task_id: u128,
+    next_task_id: Option<u128>,
+    next_epic_id: Option<u128>,
     next_repo_path_id: i64,
     next_repo_base_branch_id: i64,
     next_usage_event_id: i64,
@@ -193,8 +194,8 @@ struct Tables {
 impl Tables {
     fn new() -> Self {
         Self {
-            next_task_id: 1,
-            next_epic_id: 1,
+            next_task_id: None,
+            next_epic_id: None,
             next_repo_path_id: 1,
             next_repo_base_branch_id: 1,
             next_usage_event_id: 1,
@@ -394,7 +395,7 @@ impl MemoryReducerCaller {
     /// suite can compare `owner` — the field `set_task_epic` mutates natively
     /// on this store — against the real reducer's column, read over SQL there.
     /// `None` if the task does not exist.
-    pub fn task_owner(&self, id: i64) -> Option<String> {
+    pub fn task_owner(&self, id: u128) -> Option<String> {
         self.lock().tasks.get(&id).map(|t| t.owner.clone())
     }
 
@@ -402,13 +403,13 @@ impl MemoryReducerCaller {
     /// allocates in blocks and can jump (after a restart or republish) while
     /// this store counts by one, so a conformance test aligns the two with the
     /// id the real store returned before it replays a create here.
-    pub fn align_next_epic_id(&self, id: i64) {
-        self.lock().next_epic_id = id;
+    pub fn align_next_epic_id(&self, id: u128) {
+        self.lock().next_epic_id = Some(id);
     }
 
     /// As [`Self::align_next_epic_id`], for tasks.
-    pub fn align_next_task_id(&self, id: i64) {
-        self.lock().next_task_id = id;
+    pub fn align_next_task_id(&self, id: u128) {
+        self.lock().next_task_id = Some(id);
     }
 
     /// As [`Self::align_next_epic_id`], for learnings.
@@ -588,7 +589,7 @@ impl ReducerCaller for MemoryReducerCaller {
 
     async fn board_switch_orchestrator_on(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
     ) -> Result<ReducerOutcome> {
@@ -597,7 +598,7 @@ impl ReducerCaller for MemoryReducerCaller {
 
     async fn board_switch_orchestrator_off(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         restructure: bool,
         reason: String,
     ) -> Result<ReducerOutcome> {
@@ -653,7 +654,7 @@ impl ReducerCaller for MemoryReducerCaller {
     async fn raise_waiting_item(
         &self,
         name: String,
-        task: i64,
+        task: u128,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,

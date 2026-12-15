@@ -6,7 +6,7 @@ use super::*;
 
 /// The derived key of a link row. `pub` so `MemoryReducerCaller` calls this
 /// directly instead of carrying a second copy.
-pub fn work_package_link_id(work_package_id: i64, kind: &str, item_id: i64) -> String {
+pub fn work_package_link_id(work_package_id: i64, kind: &str, item_id: u128) -> String {
     format!("{work_package_id}/{kind}/{item_id}")
 }
 
@@ -25,7 +25,7 @@ pub struct WorkPackagePatch {
 #[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct WorkPackageItemRef {
     pub kind: String,
-    pub item_id: i64,
+    pub item_id: u128,
 }
 
 impl WorkPackagePatch {
@@ -77,6 +77,7 @@ pub fn create_work_package(ctx: &ReducerContext, row: WorkPackage) -> Result<(),
     let title = row.title.trim().to_string();
     ctx.db.work_packages().insert(WorkPackage {
         id: 0,
+        sort_order: creation_rank(ctx, row.sort_order)?,
         title,
         ..row
     });
@@ -101,6 +102,7 @@ pub fn create_work_package_with_links(
     let title = row.title.trim().to_string();
     let package = ctx.db.work_packages().insert(WorkPackage {
         id: 0,
+        sort_order: creation_rank(ctx, row.sort_order)?,
         title,
         ..row
     });
@@ -203,7 +205,7 @@ fn validate_item_exists(ctx: &ReducerContext, item: &WorkPackageItemRef) -> Resu
         other => return Err(format!("unknown work package item kind {other:?}")),
     };
     if !exists {
-        return Err(format!("no {} {}", item.kind, item.item_id));
+        return Err(format!("no {} {}", item.kind, spacetimedb::Uuid::from_u128(item.item_id)));
     }
     Ok(())
 }
@@ -230,7 +232,7 @@ pub fn link_work_package_item(
     ctx: &ReducerContext,
     work_package_id: i64,
     kind: String,
-    item_id: i64,
+    item_id: u128,
 ) -> Result<(), String> {
     // The package first: a missing one is refused whatever the item.
     if ctx.db.work_packages().id().find(work_package_id).is_none() {
@@ -253,7 +255,7 @@ pub fn unlink_work_package_item(
     ctx: &ReducerContext,
     work_package_id: i64,
     kind: String,
-    item_id: i64,
+    item_id: u128,
 ) -> Result<(), String> {
     let id = work_package_link_id(work_package_id, &kind, item_id);
     ctx.db.work_package_links().id().delete(&id);
@@ -264,7 +266,7 @@ pub fn unlink_work_package_item(
 /// names this task or epic, in every package. Called from every path that
 /// deletes a task row ([`delete_task_side_effects`]) or an epic row
 /// ([`delete_epic_subtree`]).
-pub(crate) fn delete_work_package_links_to(ctx: &ReducerContext, kind: &str, item_id: i64) {
+pub(crate) fn delete_work_package_links_to(ctx: &ReducerContext, kind: &str, item_id: u128) {
     let links: Vec<String> = ctx
         .db
         .work_package_links()

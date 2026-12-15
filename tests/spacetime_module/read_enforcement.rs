@@ -99,7 +99,7 @@ fn a_bookmark_reaches_only_the_person_who_set_it() {
     let set = instance.call_as(
         "bob",
         "set_bookmark",
-        &[&format!("\"{bob}\""), "11", "true"],
+        &[&format!("\"{bob}\""), &key(11).to_string(), "true"],
     );
     assert!(set.status.success(), "{}", describe(&set));
 

@@ -14,7 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 const HERE: &str = "here";
 
-pub(super) fn switch(epic: i64) -> EpicOrchestration {
+pub(super) fn switch(epic: u128) -> EpicOrchestration {
     EpicOrchestration {
         epic_id: EpicId(epic),
         host: HERE.into(),
@@ -24,9 +24,11 @@ pub(super) fn switch(epic: i64) -> EpicOrchestration {
     }
 }
 
-pub(super) fn orchestrator(epic: i64, live: bool) -> Orchestrator {
+pub(super) fn orchestrator(epic: u128, live: bool) -> Orchestrator {
     Orchestrator {
-        id: epic * 100,
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
+        id: i64::try_from(epic * 100).unwrap(),
         epic_id: EpicId(epic),
         host: HERE.to_string(),
         name: format!("orch{epic}"),
@@ -38,7 +40,7 @@ pub(super) fn orchestrator(epic: i64, live: bool) -> Orchestrator {
     }
 }
 
-fn item(id: i64, epic: i64) -> WaitingItem {
+fn item(id: i64, epic: u128) -> WaitingItem {
     WaitingItem {
         id,
         epic_id: Some(EpicId(epic)),
@@ -55,7 +57,7 @@ fn item(id: i64, epic: i64) -> WaitingItem {
     }
 }
 
-fn running_task(id: i64, epic: i64) -> Task {
+fn running_task(id: u128, epic: u128) -> Task {
     let mut t = epic_task(id, epic, TaskStatus::Running);
     t.host = Some(HERE.to_string());
     t.tmux_window = Some(crate::models::test_tmux_window(&format!("task-{id}")));
@@ -91,7 +93,7 @@ pub(super) fn orchestrator_app(
 }
 
 /// The epic ids of the orchestrator cards in each column, Backlog first.
-fn cards(app: &App) -> Vec<Vec<i64>> {
+fn cards(app: &App) -> Vec<Vec<u128>> {
     TaskStatus::ALL
         .iter()
         .map(|s| {
@@ -216,7 +218,7 @@ fn the_view_holds_one_card_per_orchestrated_epic_and_nothing_else() {
         vec![make_epic(10), make_epic(20), sub],
         board,
     );
-    let all: Vec<i64> = cards(&app).into_iter().flatten().collect();
+    let all: Vec<u128> = cards(&app).into_iter().flatten().collect();
     assert_eq!(
         all,
         vec![10, 30],
@@ -256,7 +258,7 @@ fn a_hidden_epic_and_one_the_repo_filter_excludes_draw_no_card() {
     app.filter.hidden_epics.insert(EpicId(10));
     app.filter.repos.insert("/repo".to_string());
     app.sync_board_selection();
-    let all: Vec<i64> = cards(&app).into_iter().flatten().collect();
+    let all: Vec<u128> = cards(&app).into_iter().flatten().collect();
     assert!(all.is_empty(), "{all:?}");
 }
 
@@ -278,7 +280,7 @@ fn the_search_narrows_the_cards_by_the_epics_own_title_only() {
     );
     app.search.query = "payments".to_string();
     app.sync_board_selection();
-    let all: Vec<i64> = cards(&app).into_iter().flatten().collect();
+    let all: Vec<u128> = cards(&app).into_iter().flatten().collect();
     assert_eq!(
         all,
         vec![10],
@@ -771,8 +773,8 @@ fn every_other_card_key_does_nothing() {
 
 /// The ids a flat board can enter from: epic cards in Backlog, and the
 /// epics of the task cards in the other columns.
-fn enterable_epics(app: &App) -> Vec<i64> {
-    let mut ids: Vec<i64> = TaskStatus::ALL
+fn enterable_epics(app: &App) -> Vec<u128> {
+    let mut ids: Vec<u128> = TaskStatus::ALL
         .iter()
         .flat_map(|s| app.view().column_items_for_status(*s))
         .filter_map(|i| match i {
@@ -863,7 +865,7 @@ fn a_finished_epic_has_its_card_in_done_and_nowhere_else() {
 
 #[test]
 fn the_cursor_keys_reach_a_finished_epics_card_between_done_tasks() {
-    let done_at = |id, epic: Option<i64>, secs: i64| {
+    let done_at = |id, epic: Option<u128>, secs: i64| {
         let mut t = make_task(id, TaskStatus::Done);
         t.epic_id = epic.map(EpicId);
         t.completed_at = chrono::DateTime::from_timestamp(1_700_000_000 + secs, 0);

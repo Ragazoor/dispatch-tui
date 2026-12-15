@@ -9,7 +9,7 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 /// alice's two hosts, her feed epic, and `bob`'s host.
-fn world() -> (Store, i64) {
+fn world() -> (Store, u128) {
     let store = Store::new();
     store.seed_host("host-bob", "bob");
     let epic = store.create_epic("alice", "Feed");
@@ -49,7 +49,7 @@ fn item(external_id: &str) -> FeedIngestItem {
     }
 }
 
-fn ingest(store: &Store, epic: i64, items: Vec<FeedIngestItem>) {
+fn ingest(store: &Store, epic: u128, items: Vec<FeedIngestItem>) {
     store
         .call("alice", |ctx| {
             ingest_feed(ctx, epic, items, false, "creator".into())
@@ -60,7 +60,7 @@ fn ingest(store: &Store, epic: i64, items: Vec<FeedIngestItem>) {
 /// The task for `external_id`, held by `host` with a worktree and a window.
 /// The window lives on the task's current agent row, as in production: the
 /// task row's own `tmux_window` column is always blank (agents A4).
-fn hold(store: &Store, external_id: &str, host: &str, worktree: &str, window: &str) -> i64 {
+fn hold(store: &Store, external_id: &str, host: &str, worktree: &str, window: &str) -> u128 {
     let task = store
         .db()
         .tasks()
@@ -138,7 +138,7 @@ fn a_stale_delete_writes_no_row_for_a_task_holding_nothing_or_held_by_no_host() 
 // -- Claim and report ---------------------------------------------------------
 
 /// A requested refresh row as an older module left it: no reducer writes one.
-fn requested_refresh(store: &Store, epic: i64) -> i64 {
+fn requested_refresh(store: &Store, epic: u128) -> i64 {
     store
         .db()
         .feed_requests()
@@ -220,13 +220,13 @@ fn a_reclaim_restarts_the_grace_period() {
 
 // -- Q2: nobody aims another host's teardown with a task patch ------------------
 
-fn patch_as(store: &Store, who: &str, task: i64, patch: TaskPatch) -> Result<(), String> {
+fn patch_as(store: &Store, who: &str, task: u128, patch: TaskPatch) -> Result<(), String> {
     store.call(who, |ctx| {
         patch_task(ctx, task, patch, "operator".to_string())
     })
 }
 
-fn a_feed_task_held_by(host: &str) -> (Store, i64) {
+fn a_feed_task_held_by(host: &str) -> (Store, u128) {
     let (store, epic) = world();
     ingest(&store, epic, vec![item("a")]);
     let task = hold(&store, "a", host, "/wt/a", "");

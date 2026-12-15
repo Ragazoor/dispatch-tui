@@ -112,17 +112,8 @@ fn hook_script_forwards_send_message_calls() {
 }
 
 #[test]
-fn hook_script_extracts_task_id_from_git_branch() {
-    // Agents commonly cd into subdirectories of the worktree. The hook
-    // must still resolve the task ID via `git branch --show-current` so
-    // PreToolUse/Stop/Notification keep firing when the agent's cwd is
-    // below the worktree root.
-    let s = hook_script();
-    assert!(
-        s.contains("git") && s.contains("branch"),
-        "task-status-hook must derive the task ID from the git branch \
-             so it works from subdirectories of the worktree"
-    );
+fn hook_script_never_infers_task_id_from_git_branch() {
+    assert!(!hook_script().contains("branch --show-current"));
 }
 
 /// Shared scaffolding for tests that run the real `task-status-hook`
@@ -184,7 +175,7 @@ fn invoke_hook(
     use std::io::Write;
     use std::process::Stdio;
 
-    // Strips `DISPATCH_*`: these tests resolve the task id from the branch.
+    // Supply the launch identity even in subdirectories.
     // The data directory is the test's own: a hook that resolves no task
     // appends to hooks.log there.
     let data_dir = script_path
@@ -192,6 +183,7 @@ fn invoke_hook(
         .expect("the script sits in the test's temp dir");
     let mut child = script_command::plugin_script_command(script_path, path_env)
         .env("DISPATCH_DATA_DIR", data_dir)
+        .env("DISPATCH_TASK_ID", "0194ed5b-f38a-71a7-93fe-7d246f201bae")
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -225,8 +217,8 @@ fn hook_resolves_task_id_from_worktree_subdirectory() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook 567 pre_tool_use"),
-        "expected `dispatch hook 567 pre_tool_use` to be invoked from a \
+        log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"),
+        "expected `dispatch hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use` to be invoked from a \
              subdirectory of the worktree; got: {log:?}"
     );
 }
@@ -244,8 +236,8 @@ fn hook_dispatches_user_prompt_submit_event() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook 789 user_prompt_submit"),
-        "expected `dispatch hook 789 user_prompt_submit` to be invoked; got: {log:?}"
+        log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae user_prompt_submit"),
+        "expected `dispatch hook 0194ed5b-f38a-71a7-93fe-7d246f201bae user_prompt_submit` to be invoked; got: {log:?}"
     );
 }
 
@@ -267,7 +259,9 @@ fn hook_raises_needs_input_when_the_agent_opens_a_question_dialog() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook 4505 notification --kind elicitation_dialog"),
+        log.contains(
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification --kind elicitation_dialog"
+        ),
         "a PreToolUse for AskUserQuestion must be forwarded as an \
              elicitation_dialog notification so the task shows needs_input; \
              got: {log:?}"
@@ -277,7 +271,7 @@ fn hook_raises_needs_input_when_the_agent_opens_a_question_dialog() {
     // the tick classifier reclassifies the block as Active.
     let pre_tool_use_line = log
         .lines()
-        .position(|l| l.trim() == "hook 4505 pre_tool_use")
+        .position(|l| l.trim() == "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use")
         .expect("the ordinary activity signal must still be sent");
     let raise_line = log
         .lines()
@@ -311,7 +305,7 @@ fn hook_does_not_re_raise_when_the_question_is_answered() {
              block — it must not raise; got: {log:?}"
     );
     assert!(
-        log.contains("hook 4506 pre_tool_use"),
+        log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"),
         "PostToolUse must still stamp activity, which is what clears the \
              block; got: {log:?}"
     );
@@ -339,12 +333,12 @@ fn hook_forwards_notification_kind_from_payload() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook 789 notification --kind auth_success"),
+        log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification --kind auth_success"),
         "expected notification_type forwarded as --kind; got: {log:?}"
     );
     assert!(
-        log.lines().any(|l| l.trim() == "hook 789 notification"),
-        "expected a plain `hook 789 notification` when notification_type absent; got: {log:?}"
+        log.lines().any(|l| l.trim() == "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification"),
+        "expected a plain `hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification` when notification_type absent; got: {log:?}"
     );
 }
 
@@ -360,7 +354,7 @@ fn hook_skips_dispatch_mcp_tools_on_post_tool_use() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        !log.contains("hook 118 pre_tool_use"),
+        !log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"),
         "mcp__dispatch__ tools must still be skipped entirely; got: {log:?}"
     );
     assert!(
@@ -381,11 +375,11 @@ fn hook_forwards_send_message_on_post_tool_use() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook-peer-message 119 --target task-42 --body=hello sibling"),
+        log.contains("hook-peer-message 0194ed5b-f38a-71a7-93fe-7d246f201bae --target task-42 --body=hello sibling"),
         "expected hook-peer-message forwarded for SendMessage; got: {log:?}"
     );
     assert!(
-        log.contains("hook 119 pre_tool_use"),
+        log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"),
         "pre_tool_use must still fire on PostToolUse for SendMessage; got: {log:?}"
     );
 }
@@ -420,9 +414,9 @@ fn hook_forwards_a_failed_send_message_as_undelivered() {
 
         let log = std::fs::read_to_string(&observed).unwrap_or_default();
         assert!(
-            log.contains(&format!(
-                "hook-peer-message {n} --target ada --body=hello --undelivered"
-            )),
+            log.contains(
+                "hook-peer-message 0194ed5b-f38a-71a7-93fe-7d246f201bae --target ada --body=hello --undelivered"
+            ),
             "a failed send must be forwarded as undelivered; got: {log:?}"
         );
     }
@@ -440,7 +434,9 @@ fn hook_does_not_mark_a_delivered_send_message_undelivered() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook-peer-message 124 --target ada --body=hello"),
+        log.contains(
+            "hook-peer-message 0194ed5b-f38a-71a7-93fe-7d246f201bae --target ada --body=hello"
+        ),
         "got: {log:?}"
     );
     assert!(!log.contains("--undelivered"), "got: {log:?}");
@@ -457,7 +453,7 @@ fn hook_does_not_forward_send_message_on_pre_tool_use() {
     invoke_hook(&script_path, &repo, &path, &payload);
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
-    assert!(log.contains("hook 120 pre_tool_use"));
+    assert!(log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"));
     assert!(
         !log.contains("hook-peer-message"),
         "hook-peer-message must not fire on PreToolUse; got: {log:?}"
@@ -475,7 +471,7 @@ fn hook_does_not_forward_send_message_when_to_missing() {
     invoke_hook(&script_path, &repo, &path, &payload);
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
-    assert!(log.contains("hook 121 pre_tool_use"));
+    assert!(log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"));
     assert!(
         !log.contains("hook-peer-message"),
         "malformed payload (missing to) must be skipped, not forwarded; got: {log:?}"
@@ -496,7 +492,7 @@ fn hook_forwards_subagent_start_and_stop() {
 
         let log = std::fs::read_to_string(&observed).unwrap_or_default();
         assert!(
-            log.contains("hook-subagent 221 ")
+            log.contains("hook-subagent 0194ed5b-f38a-71a7-93fe-7d246f201bae ")
                 && log.contains(verb)
                 && log.contains("--agent-id sub_01ABC")
                 && log.contains("--session-id sess_9"),
@@ -517,7 +513,7 @@ fn hook_forwards_session_start_as_clear() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook-subagent 222 clear"),
+        log.contains("hook-subagent 0194ed5b-f38a-71a7-93fe-7d246f201bae clear"),
         "SessionStart must clear the task's subagent entries; got: {log:?}"
     );
 }
@@ -534,7 +530,7 @@ fn hook_raises_needs_input_when_a_person_interrupts_the_turn() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("hook 224 notification --kind interrupt"),
+        log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification --kind interrupt"),
         "a person's interrupt must raise needs_input; got: {log:?}"
     );
 }
@@ -562,9 +558,18 @@ fn hook_reports_nothing_when_a_session_or_the_system_interrupts() {
 #[test]
 fn hook_forwards_the_session_state() {
     for (status, expected) in [
-        ("busy", "hook 226 session_busy"),
-        ("idle", "hook 226 session_idle"),
-        ("waiting", "hook 226 session_idle"),
+        (
+            "busy",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_busy",
+        ),
+        (
+            "idle",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_idle",
+        ),
+        (
+            "waiting",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_idle",
+        ),
     ] {
         let (_tmp, repo, script_path, observed, path_env) = spawn_hook_harness("226-state");
         let payload = format!(
@@ -612,7 +617,7 @@ fn subagent_events_do_not_stamp_activity() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        !log.contains("hook 224 pre_tool_use"),
+        !log.contains("hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use"),
         "subagent lifecycle events must not fire the activity signal; got: {log:?}"
     );
 }
@@ -733,6 +738,7 @@ fn pr_gate_hook_invokes_gate_only_for_gh_pr_create() {
 
     let invoke = |payload: &str| {
         let mut child = script_command::plugin_script_command(&script_path, &path)
+            .env("DISPATCH_TASK_ID", "0194ed5b-f38a-71a7-93fe-7d246f201bae")
             .current_dir(&repo)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -761,8 +767,8 @@ fn pr_gate_hook_invokes_gate_only_for_gh_pr_create() {
 
     let log = std::fs::read_to_string(&observed).unwrap_or_default();
     assert!(
-        log.contains("pr-gate 321"),
-        "expected `dispatch pr-gate 321` for gh pr create; got: {log:?}"
+        log.contains("pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        "expected `dispatch pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae` for gh pr create; got: {log:?}"
     );
     assert_eq!(
         log.matches("pr-gate").count(),
@@ -921,7 +927,12 @@ fn codex_hook_reports_a_turn_and_gates_only_pr_creation() {
         let payload = serde_json::json!({"hook_event_name":event, "session_id":"abc-123","tool_name":"Bash","tool_input":{"command":cmd}});
         let mut child = script_command::plugin_script_command(&hook, &path)
             .current_dir(&repo)
-            .env("DISPATCH_TASK_ID", "42")
+            .env("DISPATCH_TASK_ID", "0194ed5b-f38a-71a7-93fe-7d246f201bae")
+            .env("HOME", tmp.path())
+            .env(
+                "DISPATCH_SESSION_ID",
+                "0194ed5b-f38a-71a7-93fe-7d246f201bac",
+            )
             .stdin(std::process::Stdio::piped())
             .spawn()
             .unwrap();
@@ -952,16 +963,16 @@ fn codex_hook_reports_a_turn_and_gates_only_pr_creation() {
             .lines()
             .collect::<Vec<_>>(),
         [
-            "hook-subagent 42 clear",
-            "hook 42 user_prompt_submit",
-            "hook 42 session_busy",
-            "hook 42 pre_tool_use",
-            "hook 42 notification --kind permission_prompt",
-            "hook 42 pre_tool_use",
-            "hook 42 pre_tool_use",
-            "pr-gate 42",
-            "hook 42 session_idle",
-            "hook 42 stop"
+            "hook-subagent 0194ed5b-f38a-71a7-93fe-7d246f201bae clear",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae user_prompt_submit",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_busy",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification --kind permission_prompt",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use",
+            "pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_idle",
+            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae stop"
         ]
     );
 }

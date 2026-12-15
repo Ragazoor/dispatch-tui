@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RecordPreToolUseArgs {
-    pub id: i64,
+    pub id: u128,
     pub sub_status: String,
     pub at: String,
 }
@@ -37,7 +37,7 @@ pub trait record_pre_tool_use {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`record_pre_tool_use:record_pre_tool_use_then`] to run a callback after the reducer completes.
-    fn record_pre_tool_use(&self, id: i64, sub_status: String, at: String) -> __sdk::Result<()> {
+    fn record_pre_tool_use(&self, id: u128, sub_status: String, at: String) -> __sdk::Result<()> {
         self.record_pre_tool_use_then(id, sub_status, at, |_, _| {})
     }
 
@@ -49,7 +49,7 @@ pub trait record_pre_tool_use {
     ///  and its status can be observed with the `callback`.
     fn record_pre_tool_use_then(
         &self,
-        id: i64,
+        id: u128,
         sub_status: String,
         at: String,
 
@@ -62,7 +62,7 @@ pub trait record_pre_tool_use {
 impl record_pre_tool_use for super::RemoteReducers {
     fn record_pre_tool_use_then(
         &self,
-        id: i64,
+        id: u128,
         sub_status: String,
         at: String,
 

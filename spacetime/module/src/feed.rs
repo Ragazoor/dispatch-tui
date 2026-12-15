@@ -7,7 +7,7 @@ use super::*;
 /// pass and `upsert_feed_tasks_inner` all resolve against. Mirrors
 /// `src/db/queries/tasks.rs`'s recursive `nearest_feed_epic` CTE
 /// (`core/Epic.nearest_feed_epic`).
-pub(crate) fn nearest_feed_epic(ctx: &ReducerContext, epic_id: i64) -> Option<i64> {
+pub(crate) fn nearest_feed_epic(ctx: &ReducerContext, epic_id: u128) -> Option<u128> {
     let mut next = epic_id;
     for _ in 0..MAX_EPIC_DEPTH {
         if next == 0 {
@@ -26,7 +26,7 @@ pub(crate) fn nearest_feed_epic(ctx: &ReducerContext, epic_id: i64) -> Option<i6
 /// `retire_feed_item` (whose idempotent-insert check this is) and
 /// `upsert_feed_item` (`feeds.allium: IngestSkipsRetiredFeedItems`'s refusal
 /// check) — both independently ran this identical query before.
-pub(crate) fn is_retired(ctx: &ReducerContext, feed_epic_id: i64, external_id: &str) -> bool {
+pub(crate) fn is_retired(ctx: &ReducerContext, feed_epic_id: u128, external_id: &str) -> bool {
     ctx.db
         .retired_feed_items()
         .feed_epic_id()
@@ -37,7 +37,7 @@ pub(crate) fn is_retired(ctx: &ReducerContext, feed_epic_id: i64, external_id: &
 /// `core/RetiredFeedItem: UniqueRetiredFeedItemPerFeed` as an idempotent
 /// insert — a second retirement of the same (feed_epic_id, external_id) is a
 /// no-op, mirroring SQLite's `INSERT OR IGNORE`.
-pub(crate) fn retire_feed_item(ctx: &ReducerContext, feed_epic_id: i64, external_id: &str) {
+pub(crate) fn retire_feed_item(ctx: &ReducerContext, feed_epic_id: u128, external_id: &str) {
     if !is_retired(ctx, feed_epic_id, external_id) {
         ctx.db.retired_feed_items().insert(RetiredFeedItem {
             id: 0,
@@ -55,7 +55,7 @@ pub(crate) fn retire_feed_item(ctx: &ReducerContext, feed_epic_id: i64, external
 /// exact check is not how the two drift apart — see `delete_task_side_effects`'s
 /// doc comment for why that drift is a named prior incident here, not a
 /// hypothetical one.
-pub(crate) fn retire_task_if_feed_backed(ctx: &ReducerContext, epic_id: i64, external_id: &str) {
+pub(crate) fn retire_task_if_feed_backed(ctx: &ReducerContext, epic_id: u128, external_id: &str) {
     if external_id.is_empty() || epic_id == 0 {
         return;
     }
@@ -128,8 +128,8 @@ pub struct FeedTaskUpsertItem {
 /// above and is refreshed regardless of retirement.
 pub(crate) fn upsert_feed_item(
     ctx: &ReducerContext,
-    epic_id: i64,
-    feed_epic_id: Option<i64>,
+    epic_id: u128,
+    feed_epic_id: Option<u128>,
     item: &FeedTaskUpsertItem,
     created_by: &str,
 ) -> Result<(), String> {
@@ -222,7 +222,7 @@ pub fn refreshed_feed_task(existing: &Task, item: &FeedTaskUpsertItem, now: Stri
         description: item.description.clone(),
         tag: item.tag.clone(),
         labels: item.labels.clone(),
-        sort_order: item.sort_order,
+        sort_order: item.sort_order.or(existing.sort_order),
         url,
         url_type,
         status,
@@ -244,7 +244,7 @@ pub fn refreshed_feed_task(existing: &Task, item: &FeedTaskUpsertItem, now: Stri
 /// single-epic pass and `feed_ingest.rs`'s per-child-epic loop.
 pub(crate) fn delete_stale_feed_tasks_in_epic(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     keep: &std::collections::HashSet<&str>,
     held: &std::collections::HashSet<&str>,
 ) -> Result<(), String> {
@@ -261,7 +261,7 @@ pub(crate) fn delete_stale_feed_tasks_in_epic(
 /// `RoleRoutedFeedSync`'s parent sweep: every feed task on `epic_id` goes,
 /// whatever its status. A task left on a reviews parent is a stray or a
 /// duplicate of a routed copy, not a record of work.
-pub(crate) fn delete_all_feed_tasks_in_epic(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
+pub(crate) fn delete_all_feed_tasks_in_epic(ctx: &ReducerContext, epic_id: u128) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, &std::collections::HashSet::new()) {
         delete_feed_task(ctx, task)?;
     }
@@ -270,7 +270,7 @@ pub(crate) fn delete_all_feed_tasks_in_epic(ctx: &ReducerContext, epic_id: i64) 
 
 fn feed_tasks_in_epic(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     keep: &std::collections::HashSet<&str>,
 ) -> Vec<Task> {
     ctx.db
@@ -359,7 +359,7 @@ pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task) -> Result<()
         .tasks()
         .id()
         .find(task.id)
-        .ok_or_else(|| format!("task {} not found", task.id))?;
+        .ok_or_else(|| format!("task {} not found", spacetimedb::Uuid::from_u128(task.id)))?;
     write_task(
         ctx,
         Task {
@@ -375,14 +375,14 @@ pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task) -> Result<()
 /// `src/db/queries/tasks.rs::upsert_feed_tasks_inner` does.
 pub(crate) fn upsert_feed_tasks_inner(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     items: Vec<FeedTaskUpsertItem>,
     created_by: &str,
     delete_absent: bool,
     held: &std::collections::HashSet<&str>,
 ) -> Result<(), String> {
     if ctx.db.epics().id().find(epic_id).is_none() {
-        return Err(format!("epic {epic_id} not found for upsert_feed_tasks"));
+        return Err(format!("epic {} not found for upsert_feed_tasks", spacetimedb::Uuid::from_u128(epic_id)));
     }
     // feeds.allium: IngestSkipsRetiredFeedItems. One resolution, reused for
     // every item — mirrors src/db/queries/tasks.rs::upsert_feed_tasks_inner's
@@ -406,7 +406,7 @@ pub(crate) fn upsert_feed_tasks_inner(
 /// closed and a later reopen shows up as new.
 pub(crate) fn drop_closed_retired(
     ctx: &ReducerContext,
-    feed_epic_id: i64,
+    feed_epic_id: u128,
     keep: &std::collections::HashSet<&str>,
 ) {
     let stale: Vec<i64> = ctx
@@ -430,9 +430,9 @@ pub(crate) fn drop_closed_retired(
 /// instead). Must run before the subtree's tasks/epics are actually deleted.
 pub(crate) fn retire_feed_tasks_before_epic_delete(
     ctx: &ReducerContext,
-    doomed: &std::collections::HashSet<i64>,
+    doomed: &std::collections::HashSet<u128>,
 ) {
-    let tasks: Vec<(i64, String)> = doomed
+    let tasks: Vec<(u128, String)> = doomed
         .iter()
         .flat_map(|&epic_id| {
             ctx.db
@@ -447,7 +447,7 @@ pub(crate) fn retire_feed_tasks_before_epic_delete(
     // Many doomed tasks share the same epic_id, so cache nearest_feed_epic per
     // distinct epic_id rather than re-resolving it once per task — mirrors
     // src/db/queries/epics.rs::retire_feed_tasks_before_epic_delete's cache.
-    let mut nearest_feed_epic_cache: std::collections::HashMap<i64, Option<i64>> =
+    let mut nearest_feed_epic_cache: std::collections::HashMap<u128, Option<u128>> =
         std::collections::HashMap::new();
     for (epic_id, external_id) in tasks {
         let feed_epic_id = *nearest_feed_epic_cache
@@ -469,7 +469,7 @@ pub(crate) fn retire_feed_tasks_before_epic_delete(
 /// [`delete_epic`] and `batch_delete`'s epic pass.
 pub(crate) fn drop_retired_feed_items_for_epics(
     ctx: &ReducerContext,
-    doomed: &std::collections::HashSet<i64>,
+    doomed: &std::collections::HashSet<u128>,
 ) {
     for &doomed_id in doomed {
         let stale: Vec<i64> = ctx
@@ -548,10 +548,10 @@ pub fn managed_role_title(role: &str) -> Result<&'static str, String> {
 fn ensure_role_epic(
     ctx: &ReducerContext,
     role: &str,
-    parent_epic_id: i64,
+    parent_epic_id: u128,
     command: Option<(&str, i64)>,
     created_by: &str,
-) -> Result<i64, String> {
+) -> Result<u128, String> {
     let existing = ctx
         .db
         .epics()
@@ -603,5 +603,5 @@ fn ensure_role_epic(
         updated_at: now(ctx),
         ..blank_epic()
     };
-    Ok(ctx.db.epics().insert(row).id)
+    insert_new_epic(ctx, row)
 }

@@ -59,7 +59,7 @@ async fn create_work_package_links_the_named_items() {
     let resp = tool(
         &state,
         "work-package_create",
-        json!({"title": "Window 1", "link_task_ids": [t.0], "link_epic_ids": [e.0.to_string()]}),
+        json!({"title": "Window 1", "link_task_ids": [t], "link_epic_ids": [e.to_string()]}),
     )
     .await;
 
@@ -79,10 +79,10 @@ async fn create_work_package_with_an_unknown_item_creates_nothing() {
     let resp = tool(
         &state,
         "work-package_create",
-        json!({"title": "W", "link_task_ids": [404]}),
+        json!({"title": "W", "link_task_ids": ["0194ed5b-f38a-71a7-93fe-7d246f200194"]}),
     )
     .await;
-    assert_error(&resp, "no task 404");
+    assert_error(&resp, "no task 0194ed5b-f38a-71a7-93fe-7d246f200194");
     assert!(state.db.list_work_packages().await.is_empty());
 }
 
@@ -100,7 +100,7 @@ async fn list_work_packages_shows_each_item_with_status_and_title() {
     tool(
         &state,
         "work-package_create",
-        json!({"title": "Window 1", "description": "plan", "link_task_ids": [t.0]}),
+        json!({"title": "Window 1", "description": "plan", "link_task_ids": [t]}),
     )
     .await;
 
@@ -146,7 +146,7 @@ async fn update_work_package_renames_and_swaps_links() {
     tool(
         &state,
         "work-package_create",
-        json!({"title": "W", "link_task_ids": [a.0]}),
+        json!({"title": "W", "link_task_ids": [a]}),
     )
     .await;
     let id = only_package(&state).await;
@@ -154,7 +154,7 @@ async fn update_work_package_renames_and_swaps_links() {
     let resp = tool(
         &state,
         "work-package_update",
-        json!({"work_package_id": id.0, "title": "Window 2", "unlink_task_ids": [a.0], "link_task_ids": [b.0]}),
+        json!({"work_package_id": id.0, "title": "Window 2", "unlink_task_ids": [a], "link_task_ids": [b]}),
     )
     .await;
 
@@ -175,7 +175,7 @@ async fn update_work_package_names_the_unlinks_that_touched_nothing() {
     tool(
         &state,
         "work-package_create",
-        json!({"title": "W", "link_task_ids": [a.0]}),
+        json!({"title": "W", "link_task_ids": [a]}),
     )
     .await;
     let id = only_package(&state).await;
@@ -183,7 +183,7 @@ async fn update_work_package_names_the_unlinks_that_touched_nothing() {
     let resp = tool(
         &state,
         "work-package_update",
-        json!({"work_package_id": id.0, "unlink_task_ids": [a.0, b.0]}),
+        json!({"work_package_id": id.0, "unlink_task_ids": [a, b]}),
     )
     .await;
 
@@ -209,7 +209,7 @@ async fn update_work_package_refuses_an_item_in_both_lists() {
     let resp = tool(
         &state,
         "work-package_update",
-        json!({"work_package_id": id.0, "link_task_ids": [a.0], "unlink_task_ids": [a.0]}),
+        json!({"work_package_id": id.0, "link_task_ids": [a], "unlink_task_ids": [a]}),
     )
     .await;
     assert_error(&resp, "both a link and an unlink list");
@@ -246,7 +246,7 @@ async fn work_package_delete_refuses_any_other_argument() {
     let id = only_package(&state).await;
     for extra in [
         json!({"sort_order": 1}),
-        json!({"link_task_ids": [t.0]}),
+        json!({"link_task_ids": [t]}),
         json!({"title": "Renamed"}),
     ] {
         let mut args = json!({"work_package_id": id.0});
@@ -281,7 +281,7 @@ async fn work_package_delete_keeps_the_items() {
     tool(
         &state,
         "work-package_create",
-        json!({"title": "W", "link_task_ids": [t.0]}),
+        json!({"title": "W", "link_task_ids": [t]}),
     )
     .await;
     let id = only_package(&state).await;

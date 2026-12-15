@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RequestWrapUpArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub action: String,
 }
 
@@ -35,7 +35,7 @@ pub trait request_wrap_up {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`request_wrap_up:request_wrap_up_then`] to run a callback after the reducer completes.
-    fn request_wrap_up(&self, task_id: i64, action: String) -> __sdk::Result<()> {
+    fn request_wrap_up(&self, task_id: u128, action: String) -> __sdk::Result<()> {
         self.request_wrap_up_then(task_id, action, |_, _| {})
     }
 
@@ -47,7 +47,7 @@ pub trait request_wrap_up {
     ///  and its status can be observed with the `callback`.
     fn request_wrap_up_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         action: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +59,7 @@ pub trait request_wrap_up {
 impl request_wrap_up for super::RemoteReducers {
     fn request_wrap_up_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         action: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

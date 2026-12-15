@@ -189,7 +189,7 @@ fn retry_fresh_tears_down_a_window_with_no_worktree() {
                 worktree: None,
                 tmux_window: Some(w),
                 ..
-            }) if w == "task-4"
+            }) if w == "task-00000000-0000-0000-0000-000000000004"
         )),
         "the stale window must be torn down before the re-dispatch, got: {cmds:?}"
     );
@@ -351,7 +351,7 @@ fn resumed_seeds_last_pre_tool_use_at() {
     let mut app = App::new(vec![t]);
     let cmds = app.update(Message::Task(TaskMessage::Resumed {
         id: TaskId(1),
-        tmux_window: test_tmux_window("task-1"),
+        tmux_window: test_tmux_window("task-00000000-0000-0000-0000-000000000001"),
     }));
     let task = app.board.find_task(TaskId(1)).unwrap();
     let stamp = task
@@ -383,7 +383,7 @@ fn conflict_flag_clears_on_dispatch() {
 
     app.update(Message::Task(TaskMessage::Resumed {
         id: TaskId(1),
-        tmux_window: test_tmux_window("task-1"),
+        tmux_window: test_tmux_window("task-00000000-0000-0000-0000-000000000001"),
     }));
     assert!(!app
         .board
@@ -487,7 +487,7 @@ fn detached_running_app() -> App {
     app
 }
 
-fn resume_requested(app: &mut App, id: i64) -> Vec<Command> {
+fn resume_requested(app: &mut App, id: u128) -> Vec<Command> {
     app.update(Message::Task(TaskMessage::ResumeRequested {
         id: TaskId(id),
         message: None,
@@ -700,12 +700,15 @@ fn a_window_the_teardown_could_not_close_is_reported() {
 
     app.update(Message::Task(TaskMessage::WindowKillFailed {
         id: TaskId(4),
-        window: test_tmux_window("task-4"),
+        window: test_tmux_window("task-00000000-0000-0000-0000-000000000004"),
         error: "protocol version mismatch".into(),
     }));
 
     let shown = app.error_popup().unwrap_or_default();
-    assert!(shown.contains("task-4"), "{shown}");
+    assert!(
+        shown.contains("task-00000000-0000-0000-0000-000000000004"),
+        "{shown}"
+    );
     assert!(shown.contains("protocol version mismatch"), "{shown}");
 }
 

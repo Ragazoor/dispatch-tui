@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RequestExitSessionArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub token: i64,
     pub action: String,
     pub pr_url: String,
@@ -43,7 +43,7 @@ pub trait request_exit_session {
     /// /// Use [`request_exit_session:request_exit_session_then`] to run a callback after the reducer completes.
     fn request_exit_session(
         &self,
-        task_id: i64,
+        task_id: u128,
         token: i64,
         action: String,
         pr_url: String,
@@ -60,7 +60,7 @@ pub trait request_exit_session {
     ///  and its status can be observed with the `callback`.
     fn request_exit_session_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         token: i64,
         action: String,
         pr_url: String,
@@ -75,7 +75,7 @@ pub trait request_exit_session {
 impl request_exit_session for super::RemoteReducers {
     fn request_exit_session_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         token: i64,
         action: String,
         pr_url: String,

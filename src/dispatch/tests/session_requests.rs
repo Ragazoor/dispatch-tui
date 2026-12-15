@@ -32,7 +32,7 @@ fn row(
     let has_host_work = kind.is_teardown() || action == WrapUpMode::Rebase;
     SessionRequest {
         id: SessionRequestId(id),
-        task_id: TaskId(id * 10),
+        task_id: TaskId(u128::try_from(id).unwrap() * 10),
         kind,
         action,
         host: host.to_string(),

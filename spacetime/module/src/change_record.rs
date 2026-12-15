@@ -105,11 +105,11 @@ pub fn ready_mark_actor(marked_by: &str, agent_name: &str, is_orchestrator: bool
     }
 }
 
-fn epic_value(epic_id: i64) -> String {
+fn epic_value(epic_id: u128) -> String {
     if epic_id == 0 {
         String::new()
     } else {
-        epic_id.to_string()
+        spacetimedb::Uuid::from_u128(epic_id).to_string()
     }
 }
 
@@ -163,7 +163,7 @@ pub fn task_change_rows(
 }
 
 /// The row a ready mark set (`to` = "ready") or cleared (`to` = "") records.
-pub fn ready_change_row(task_id: i64, set: bool, actor: &str, at: &str) -> TaskChange {
+pub fn ready_change_row(task_id: u128, set: bool, actor: &str, at: &str) -> TaskChange {
     let (from_value, to_value) = if set {
         (String::new(), CHANGE_READY.to_string())
     } else {
@@ -206,14 +206,14 @@ pub(crate) fn record_task_changes(
     trim_task_changes(ctx, next.id);
 }
 
-pub(crate) fn record_ready_change(ctx: &ReducerContext, task_id: i64, set: bool, actor: &str) {
+pub(crate) fn record_ready_change(ctx: &ReducerContext, task_id: u128, set: bool, actor: &str) {
     ctx.db
         .task_changes()
         .insert(ready_change_row(task_id, set, actor, &now(ctx)));
     trim_task_changes(ctx, task_id);
 }
 
-fn trim_task_changes(ctx: &ReducerContext, task_id: i64) {
+fn trim_task_changes(ctx: &ReducerContext, task_id: u128) {
     let changes: Vec<TaskChange> = ctx.db.task_changes().task_id().filter(&task_id).collect();
     for id in task_changes_past_the_cap(&changes) {
         ctx.db.task_changes().id().delete(id);
@@ -223,7 +223,7 @@ fn trim_task_changes(ctx: &ReducerContext, task_id: i64) {
 /// `tasks.allium: TrimTaskChangesOnUpgrade`, run once by
 /// `stamp_rules_version_on_connect` (`TASK_CHANGES_TRIM_RULES_VERSION`).
 pub fn trim_every_tasks_changes(ctx: &ReducerContext) {
-    let tasks: std::collections::BTreeSet<i64> =
+    let tasks: std::collections::BTreeSet<u128> =
         ctx.db.task_changes().iter().map(|c| c.task_id).collect();
     for task_id in tasks {
         trim_task_changes(ctx, task_id);
@@ -231,6 +231,6 @@ pub fn trim_every_tasks_changes(ctx: &ReducerContext) {
 }
 
 /// `TaskChangesGoWithTheTask`.
-pub(crate) fn delete_task_changes(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn delete_task_changes(ctx: &ReducerContext, task_id: u128) {
     ctx.db.task_changes().task_id().delete(task_id);
 }

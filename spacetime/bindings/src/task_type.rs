@@ -7,15 +7,16 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct Task {
-    pub id: i64,
+    pub id: u128,
     pub title: String,
     pub description: String,
     pub repo_path: String,
     pub status: String,
     pub worktree: String,
+    pub migrated_worktree: String,
     pub tmux_window: String,
     pub plan_path: String,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub sub_status: String,
     pub tag: String,
     pub sort_order: Option<i64>,
@@ -59,15 +60,16 @@ impl __sdk::InModule for Task {
 ///
 /// Provides typed access to columns for query building.
 pub struct TaskCols {
-    pub id: __sdk::__query_builder::Col<Task, i64>,
+    pub id: __sdk::__query_builder::Col<Task, u128>,
     pub title: __sdk::__query_builder::Col<Task, String>,
     pub description: __sdk::__query_builder::Col<Task, String>,
     pub repo_path: __sdk::__query_builder::Col<Task, String>,
     pub status: __sdk::__query_builder::Col<Task, String>,
     pub worktree: __sdk::__query_builder::Col<Task, String>,
+    pub migrated_worktree: __sdk::__query_builder::Col<Task, String>,
     pub tmux_window: __sdk::__query_builder::Col<Task, String>,
     pub plan_path: __sdk::__query_builder::Col<Task, String>,
-    pub epic_id: __sdk::__query_builder::Col<Task, i64>,
+    pub epic_id: __sdk::__query_builder::Col<Task, u128>,
     pub sub_status: __sdk::__query_builder::Col<Task, String>,
     pub tag: __sdk::__query_builder::Col<Task, String>,
     pub sort_order: __sdk::__query_builder::Col<Task, Option<i64>>,
@@ -113,6 +115,7 @@ impl __sdk::__query_builder::HasCols for Task {
             repo_path: __sdk::__query_builder::Col::new(table_name, "repo_path"),
             status: __sdk::__query_builder::Col::new(table_name, "status"),
             worktree: __sdk::__query_builder::Col::new(table_name, "worktree"),
+            migrated_worktree: __sdk::__query_builder::Col::new(table_name, "migrated_worktree"),
             tmux_window: __sdk::__query_builder::Col::new(table_name, "tmux_window"),
             plan_path: __sdk::__query_builder::Col::new(table_name, "plan_path"),
             epic_id: __sdk::__query_builder::Col::new(table_name, "epic_id"),
@@ -177,8 +180,8 @@ impl __sdk::__query_builder::HasCols for Task {
 pub struct TaskIxCols {
     pub alias: __sdk::__query_builder::IxCol<Task, String>,
     pub created_by: __sdk::__query_builder::IxCol<Task, String>,
-    pub epic_id: __sdk::__query_builder::IxCol<Task, i64>,
-    pub id: __sdk::__query_builder::IxCol<Task, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<Task, u128>,
+    pub id: __sdk::__query_builder::IxCol<Task, u128>,
     pub owner: __sdk::__query_builder::IxCol<Task, String>,
 }
 

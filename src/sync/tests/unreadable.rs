@@ -27,6 +27,8 @@ fn blank_epic() -> bindings::Epic {
 
 fn orchestrator_row() -> bindings::Orchestrator {
     bindings::Orchestrator {
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
         id: 9,
         epic_id: 4,
         host: "h".into(),

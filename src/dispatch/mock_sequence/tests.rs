@@ -8,7 +8,7 @@ use crate::process::SUBPROCESS_TIMEOUT;
 /// The worktree directory name `make_task`'s id and title slugify to. Every
 /// reused-worktree shape needs it pre-created, which is also what puts
 /// provisioning on the reuse branch.
-const WORKTREE_SLUG: &str = "42-fix-bug";
+const WORKTREE_SLUG: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug";
 
 /// A repo whose task worktree already exists, so provisioning reuses it and
 /// the `.claude-prompt` write succeeds.
@@ -66,7 +66,10 @@ fn resume_script_matches_a_real_resume() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -89,7 +92,10 @@ fn resume_script_matches_a_real_resume_when_window_already_alive() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -646,7 +652,10 @@ fn recorded_resume_calls() -> Vec<(String, Vec<String>)> {
     let (dir, _repo_path) = bare_repo();
     let mock = DispatchScript::resume().runner();
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,

@@ -12,6 +12,7 @@ use super::{Epic, EpicId, TmuxWindow};
 /// `core.allium: BoardOrchestrator`: the one board orchestrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoardOrchestrator {
+    pub dispatch_session_id: Option<super::DispatchSessionId>,
     pub id: i64,
     pub host: String,
     pub name: String,
@@ -122,6 +123,7 @@ mod tests {
     #[test]
     fn the_state_word_follows_the_row() {
         let row = BoardOrchestrator {
+            dispatch_session_id: None,
             id: 1,
             host: "h".into(),
             name: "ines".into(),

@@ -66,12 +66,10 @@ fn more_line(
     epic: crate::models::EpicId,
     task: Option<TaskId>,
 ) -> String {
-    let task = task
-        .map(|t| format!(", task_id={}", t.0))
-        .unwrap_or_default();
+    let task = task.map(|t| format!(", task_id={}", t)).unwrap_or_default();
     format!(
         "\n  ({shown} of {total} shown; orchestrator-log_search(epic_id={}{task}) reads the rest)",
-        epic.0
+        epic
     )
 }
 
@@ -106,6 +104,9 @@ pub(super) async fn epic_memory_lines(
             o.name,
             orchestrator_state(o, &subtree_tasks, &items, epic_hidden)
         ));
+        if let Some(session) = o.dispatch_session_id {
+            out.push_str(&format!("\nSession UUID: {session}"));
+        }
     }
     let open = open_items(&items, epic.id);
     if !open.is_empty() {
@@ -205,7 +206,7 @@ pub(super) async fn handle_answer_record(
                 id,
                 format!(
                     "Recorded your answer to task #{} in epic {}'s log. Send the answer to its agent as a message if you have not.",
-                    a.task_id.0, o.epic_id.0
+                    a.task_id, o.epic_id
                 ),
             )
         }
@@ -244,7 +245,7 @@ pub(super) async fn handle_trouble_record(
                 id,
                 format!(
                     "Recorded your retry for {} on task #{}. This is its one retry: if the trouble comes back, raise a waiting item.",
-                    a.trouble, a.task_id.0
+                    a.trouble, a.task_id
                 ),
             )
         }
@@ -274,7 +275,7 @@ pub(super) async fn handle_summary_record(
             state.notify_epic_changed(o.epic_id);
             text(
                 id,
-                format!("Recorded the closing summary of epic {}.", o.epic_id.0),
+                format!("Recorded the closing summary of epic {}.", o.epic_id),
             )
         }
         Err(e) => write_err(id, e),
@@ -314,7 +315,7 @@ pub(super) async fn handle_item_create(
                 id,
                 format!(
                     "Raised waiting item #{item} for the operator in epic {}. The operator's answer wakes you; act on it, then resolve the item with waiting-item_resolve(waiting_item_id={item}).",
-                    o.epic_id.0
+                    o.epic_id
                 ),
             )
         }
@@ -472,7 +473,7 @@ pub(super) async fn handle_item_resolve(
                         id,
                         format!(
                             "Resolved waiting item #{}: the orchestrator of epic {} works again after your restart.",
-                            a.waiting_item_id, epic.0
+                            a.waiting_item_id, epic
                         ),
                     )
                 }
@@ -507,7 +508,7 @@ pub(super) async fn handle_item_resolve(
                     state.notify_epic_changed(epic);
                     format!(
                         "Resolved waiting item #{} of epic {}.",
-                        a.waiting_item_id, epic.0
+                        a.waiting_item_id, epic
                     )
                 }
                 Some(_) => format!(
@@ -525,8 +526,7 @@ pub(super) async fn handle_item_resolve(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RestartArgs {
-    #[serde(deserialize_with = "deserialize_flexible_i64")]
-    epic_id: i64,
+    epic_id: crate::models::EpicId,
 }
 
 /// `mcp-task-tools.allium: RestartOrchestratorViaMcp`.
@@ -540,7 +540,7 @@ pub(super) async fn handle_orchestrator_restart(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    let epic = crate::models::EpicId(a.epic_id);
+    let epic = a.epic_id;
     let covering = match crate::store::covering(&*state.db, Some(epic)).await {
         Ok(found) => found,
         Err(e) if crate::store::is_rows_incomplete(&e) => {
@@ -576,7 +576,7 @@ pub(super) async fn handle_orchestrator_restart(
             INVALID_PARAMS,
             format!(
                 "epic {} has no orchestrator yet; the board makes one once the epic has open work or an open item",
-                covering.id.0
+                covering.id
             ),
         );
     };
@@ -586,7 +586,7 @@ pub(super) async fn handle_orchestrator_restart(
             INVALID_PARAMS,
             format!(
                 "orchestrator {} of epic {} is running; there is nothing to restart",
-                o.name, covering.id.0
+                o.name, covering.id
             ),
         );
     }
@@ -600,7 +600,7 @@ pub(super) async fn handle_orchestrator_restart(
             INVALID_PARAMS,
             format!(
                 "orchestrator {} of epic {} has no session while epic {} ({title}) is hidden on this machine's board; showing it again starts the session",
-                o.name, covering.id.0, hider.0
+                o.name, covering.id, hider
             ),
         );
     }
@@ -656,7 +656,7 @@ pub(super) async fn handle_note_create(
     match state.db.write_epic_note(&o.name, &a.text).await {
         Ok(note) => {
             state.notify_epic_changed(o.epic_id);
-            text(id, format!("Wrote note #{note} for epic {}.", o.epic_id.0))
+            text(id, format!("Wrote note #{note} for epic {}.", o.epic_id))
         }
         Err(e) => write_err(id, e),
     }
@@ -693,7 +693,7 @@ pub(super) async fn handle_note_update(
             state.notify_epic_changed(o.epic_id);
             text(
                 id,
-                format!("Updated note #{} of epic {}.", a.epic_note_id, o.epic_id.0),
+                format!("Updated note #{} of epic {}.", a.epic_note_id, o.epic_id),
             )
         }
         Err(e) => write_err(id, e),
@@ -723,7 +723,7 @@ pub(super) async fn handle_note_delete(
             state.notify_epic_changed(o.epic_id);
             text(
                 id,
-                format!("Deleted note #{} of epic {}.", a.epic_note_id, o.epic_id.0),
+                format!("Deleted note #{} of epic {}.", a.epic_note_id, o.epic_id),
             )
         }
         Err(e) => write_err(id, e),
@@ -763,7 +763,7 @@ pub(super) async fn handle_log_search(
     if entries.is_empty() {
         out.push(format!(
             "No log entries for epic {} with these filters.",
-            a.epic_id.0
+            a.epic_id
         ));
     }
     if entries.len() > limit {
@@ -812,6 +812,8 @@ mod tests {
 
     fn row(live: bool) -> Orchestrator {
         Orchestrator {
+            dispatch_session_id: None,
+            migrated_directory: String::new(),
             id: 1,
             epic_id: EpicId(1),
             host: "host-a".into(),
@@ -997,7 +999,7 @@ async fn rule_file(
             Err(format!(
                 "github_path {github_path} is not a repository a task of epic {} uses; those are: \
                  {known}",
-                epic.0
+                epic
             ))
         }
         (RuleFileArg::Repo, None) => {
@@ -1202,7 +1204,7 @@ pub(super) async fn handle_rule_write(
         .ok_or_else(|| match &o {
             Some(o) => format!(
                 "waiting item {} is not an item of epic {}: name the item orchestrator-rule_propose raised",
-                a.waiting_item_id, o.epic_id.0
+                a.waiting_item_id, o.epic_id
             ),
             None => format!(
                 "waiting item {} is not your own item: name the item orchestrator-rule_propose raised",

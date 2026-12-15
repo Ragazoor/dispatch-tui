@@ -174,7 +174,7 @@ async fn update_task_with_base_branch_updates_it() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "base_branch": "release/2.0"
             }
         })),
@@ -404,7 +404,7 @@ async fn update_task_pr_finalisation_appends_reflection_nudge_by_default() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/7", "url_type": "pr",
                 "status": "review"
             }
@@ -446,7 +446,7 @@ async fn update_task_pr_finalisation_reports_an_unreadable_reflection_setting() 
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/7", "url_type": "pr",
                 "status": "review"
             }
@@ -494,7 +494,7 @@ async fn an_unreadable_reflection_setting_still_writes_the_ready_mark() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/7", "url_type": "pr",
                 "status": "review",
                 "ready": false
@@ -538,7 +538,7 @@ async fn update_task_pr_finalisation_omits_nudge_when_disabled() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/7", "url_type": "pr",
                 "status": "review"
             }
@@ -578,7 +578,7 @@ async fn update_task_pr_set_without_status_does_not_nudge() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/7", "url_type": "pr"
             }
         })),
@@ -616,7 +616,7 @@ async fn update_task_status_review_without_pr_url_change_does_not_nudge() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "status": "review"
             }
         })),
@@ -668,7 +668,7 @@ async fn update_task_pr_url_already_set_does_not_nudge_again() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/2", "url_type": "pr",
                 "status": "review"
             }
@@ -907,7 +907,7 @@ async fn create_task_unknown_caller_identity_returns_error() {
     assert!(is_error(&resp));
     let msg = error_message(&resp);
     assert!(
-        msg.contains("99999") && msg.contains("not found"),
+        msg.contains("00000000-0000-0000-0000-00000001869f") && msg.contains("not found"),
         "got {msg}"
     );
 }
@@ -930,7 +930,7 @@ async fn get_task_shows_wrap_up_mode_when_set() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": task_id.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": task_id } })),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -957,7 +957,7 @@ async fn get_task_shows_verify_command_when_configured() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": task_id.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": task_id } })),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -975,7 +975,7 @@ async fn get_task_omits_verify_command_when_unconfigured() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": task_id.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": task_id } })),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -1028,7 +1028,7 @@ async fn update_task_sets_and_clears_phoenix() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "phoenix": true }
+            "arguments": { "task_ids": [task_id], "phoenix": true }
         })),
     )
     .await;
@@ -1039,7 +1039,7 @@ async fn update_task_sets_and_clears_phoenix() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "phoenix": false }
+            "arguments": { "task_ids": [task_id], "phoenix": false }
         })),
     )
     .await;
@@ -1057,7 +1057,7 @@ async fn update_task_omitting_phoenix_leaves_it_alone() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "phoenix": true }
+            "arguments": { "task_ids": [task_id], "phoenix": true }
         })),
     )
     .await;
@@ -1067,7 +1067,7 @@ async fn update_task_omitting_phoenix_leaves_it_alone() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "title": "renamed" }
+            "arguments": { "task_ids": [task_id], "title": "renamed" }
         })),
     )
     .await;
@@ -1086,7 +1086,7 @@ async fn get_task_shows_phoenix_when_set_and_omits_it_otherwise() {
         &call(
             &state,
             "tools/call",
-            Some(json!({ "name": "task_search", "arguments": { "task_id": task_id.0 } })),
+            Some(json!({ "name": "task_search", "arguments": { "task_id": task_id } })),
         )
         .await,
     );
@@ -1100,7 +1100,7 @@ async fn get_task_shows_phoenix_when_set_and_omits_it_otherwise() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "phoenix": true }
+            "arguments": { "task_ids": [task_id], "phoenix": true }
         })),
     )
     .await;
@@ -1108,7 +1108,7 @@ async fn get_task_shows_phoenix_when_set_and_omits_it_otherwise() {
         &call(
             &state,
             "tools/call",
-            Some(json!({ "name": "task_search", "arguments": { "task_id": task_id.0 } })),
+            Some(json!({ "name": "task_search", "arguments": { "task_id": task_id } })),
         )
         .await,
     );

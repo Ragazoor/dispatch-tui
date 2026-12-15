@@ -29,11 +29,11 @@ async fn restore_preserves_every_id() {
 /// The fixture has no tasks between 4 and 11.
 #[tokio::test]
 async fn restore_preserves_the_gaps_between_ids() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = super::sequence_burn::counter_fixture().await;
     let store = super::store_for(&snapshot);
     restore(&store, &snapshot).await.unwrap();
 
-    let ids = store.row_ids(SharedTable::Tasks).await.unwrap();
+    let ids = store.row_ids(SharedTable::WorkPackages).await.unwrap();
 
     assert_eq!(
         ids,
@@ -107,24 +107,21 @@ async fn a_snapshot_survives_serialisation() {
     }
 }
 
-/// Integer ids must not come back as floats or strings. JSON has one number
-/// type, and a task id that round-trips as `4096.0` compares unequal to `4096`
-/// everywhere it matters while looking right in a diff.
+/// UUID keys stay canonical strings through a backup.
 #[tokio::test]
-async fn ids_survive_serialisation_as_integers() {
+async fn uuid_keys_survive_serialisation() {
     let snapshot = snapshot_of_a_populated_board().await;
     let encoded = serde_json::to_string(&snapshot).unwrap();
     let decoded: crate::spacetime::Snapshot = serde_json::from_str(&encoded).unwrap();
-
     let extract = decoded.extract(SharedTable::Tasks).unwrap();
     for row in &extract.rows {
-        let id = row.get("id").unwrap();
-        assert!(
-            id.is_i64(),
-            "task id decoded as {id}, which is not an integer"
-        );
+        assert!(row["id"]
+            .as_str()
+            .unwrap()
+            .parse::<crate::models::TaskId>()
+            .is_ok());
     }
-    assert_eq!(decoded.highest_id(SharedTable::Tasks), 4096);
+    assert_eq!(decoded.burn_ceiling(SharedTable::Tasks), 0);
 }
 
 /// **The snapshot has one representation of a boolean, and it is `true`/`false`.**

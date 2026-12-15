@@ -49,6 +49,7 @@ define_str_enum!(AgentEndReason, "agent end reason" {
 /// vocabularies are the same three launch kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agent {
+    pub dispatch_session_id: Option<super::DispatchSessionId>,
     pub id: AgentId,
     pub task_id: TaskId,
     pub name: String,
@@ -120,6 +121,7 @@ pub fn display_agents_by_task(agents: &[Agent]) -> std::collections::HashMap<Tas
 /// session: no window, no hook timestamps, no subagents, no pending Stop.
 pub fn with_session_of(task: &Task, agent: Option<&Agent>, display_name: Option<&str>) -> Task {
     let mut task = task.clone();
+    task.dispatch_session_id = agent.and_then(|a| a.dispatch_session_id);
     task.agent_name = display_name.map(str::to_string);
     match agent {
         Some(agent) => {

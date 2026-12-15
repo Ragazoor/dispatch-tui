@@ -56,7 +56,7 @@ fn a_parent_cycle_is_refused_at_the_reducer() {
                 },
             )
         })
-        .map(|()| store.db().epics().iter().map(|e| e.id).max().expect("epic"))
+        .map(|()| store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id)
         .expect("create_epic");
 
     let patch = EpicPatch {
@@ -87,7 +87,7 @@ fn a_task_created_in_a_grouped_epic_lands_in_its_repo_sub_epic() {
                 },
             )
         })
-        .map(|()| store.db().epics().iter().map(|e| e.id).max().expect("epic"))
+        .map(|()| store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id)
         .expect("create_epic");
     let task = Task {
         repo_path: "/x/alpha".into(),
@@ -490,7 +490,7 @@ fn a_later_connection_does_not_unify_again() {
 
 // -- `tasks.allium: InsertedTaskSubStatusMustFit` and `SubStatusAutoreset` ----
 
-fn unfit_task(id: i64) -> Task {
+fn unfit_task(id: u128) -> Task {
     Task {
         id,
         sub_status: "active".into(),
@@ -504,10 +504,10 @@ fn unfit_task(id: i64) -> Task {
 fn a_create_with_an_unfit_sub_status_is_refused_and_a_seed_resets_it() {
     let store = Store::new();
     store
-        .call_as_scheduler(|ctx| seed_tasks(ctx, vec![unfit_task(7)]))
+        .call_as_scheduler(|ctx| seed_tasks(ctx, vec![unfit_task(crate::common::fixture_uuid(7))]))
         .expect("a seed carrying an unfit pair is reset");
-    assert_eq!(store.task(7).sub_status, "none");
-    store.db().tasks().id().delete(7);
+    assert_eq!(store.task(crate::common::fixture_uuid(7)).sub_status, "none");
+    store.db().tasks().id().delete(crate::common::fixture_uuid(7));
     let why = store
         .call("alice", |ctx| {
             create_task(ctx, unfit_task(0), "operator".to_string())
@@ -529,14 +529,14 @@ fn a_stored_base_branch_is_judged_only_when_a_write_changes_it() {
             seed_tasks(
                 ctx,
                 vec![Task {
-                    id: 7,
+                    id: crate::common::fixture_uuid(7),
                     base_branch: "--octopus".into(),
                     ..user_task("old", "alice")
                 }],
             )
         })
         .expect("a seed is restored as it was");
-    assert_eq!(store.task(7).base_branch, "--octopus");
+    assert_eq!(store.task(crate::common::fixture_uuid(7)).base_branch, "--octopus");
 
     let retitle = TaskPatch {
         title: Some("renamed".into()),
@@ -544,10 +544,10 @@ fn a_stored_base_branch_is_judged_only_when_a_write_changes_it() {
     };
     store
         .call("alice", |ctx| {
-            patch_task(ctx, 7, retitle, "operator".to_string())
+            patch_task(ctx, crate::common::fixture_uuid(7), retitle, "operator".to_string())
         })
         .expect("an unchanged base branch is not judged");
-    assert_eq!(store.task(7).title, "renamed");
+    assert_eq!(store.task(crate::common::fixture_uuid(7)).title, "renamed");
 
     let rebase = TaskPatch {
         base_branch: Some("-y".into()),
@@ -555,14 +555,14 @@ fn a_stored_base_branch_is_judged_only_when_a_write_changes_it() {
     };
     let why = store
         .call("alice", |ctx| {
-            patch_task(ctx, 7, rebase, "operator".to_string())
+            patch_task(ctx, crate::common::fixture_uuid(7), rebase, "operator".to_string())
         })
         .expect_err("a changed base branch is judged");
     assert!(
         why.contains("base branch '-y' is not a valid branch name"),
         "{why}"
     );
-    assert_eq!(store.task(7).base_branch, "--octopus");
+    assert_eq!(store.task(crate::common::fixture_uuid(7)).base_branch, "--octopus");
 }
 
 /// A row stored with an unfit pair is reset once, on the first connection
@@ -619,7 +619,7 @@ fn reparenting_onto_a_twin_of_its_role_is_refused() {
                 )
             })
             .expect("one role per parent");
-        roles.push(store.db().epics().iter().map(|e| e.id).max().expect("epic"));
+        roles.push(store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id);
     }
     let why = store
         .call("alice", |ctx| {

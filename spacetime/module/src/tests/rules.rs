@@ -20,8 +20,8 @@ fn an_unknown_sub_status_is_refused() {
     assert!(validate_sub_status("running", "bogus").is_err());
 }
 
-fn chain(edges: &[(i64, i64)]) -> impl Fn(i64) -> Option<i64> {
-    let map: HashMap<i64, i64> = edges.iter().copied().collect();
+fn chain(edges: &[(u128, u128)]) -> impl Fn(u128) -> Option<u128> {
+    let map: HashMap<u128, u128> = edges.iter().copied().collect();
     move |id| map.get(&id).copied()
 }
 
@@ -126,7 +126,7 @@ fn a_task_patch_naming_owner_is_refused() {
         .contains("owner"));
 }
 
-fn subtree(edges: &[(i64, i64)]) -> impl Fn(i64) -> Vec<i64> {
+fn subtree(edges: &[(u128, u128)]) -> impl Fn(u128) -> Vec<u128> {
     let edges = edges.to_vec();
     move |id| {
         edges
@@ -289,7 +289,7 @@ fn the_rules_version_is_positive() {
     assert!(RULES_VERSION > 0);
 }
 
-fn epic(id: i64, parent: i64, title: &str, feed_role: &str, origin: &str, creator: &str) -> Epic {
+fn epic(id: u128, parent: u128, title: &str, feed_role: &str, origin: &str, creator: &str) -> Epic {
     Epic {
         id,
         parent_epic_id: parent,

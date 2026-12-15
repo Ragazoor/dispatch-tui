@@ -128,7 +128,7 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_flatten() {
     let sub_id = sub.id;
 
     // Create an epic-scoped learning pointing at the sub-epic.
-    let sub_id_str = sub_id.0.to_string();
+    let sub_id_str = sub_id.to_string();
     let lid = db
         .create_learning(CreateLearningRow {
             kind: LearningKind::Convention,
@@ -161,7 +161,7 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_flatten() {
     );
     assert_eq!(
         learning.scope_ref,
-        Some(root.id.0.to_string()),
+        Some(root.id.to_string()),
         "scope_ref must be re-scoped to the root epic"
     );
     assert_eq!(
@@ -187,7 +187,7 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_reroute() {
         .find(|e| e.title == "alpha")
         .expect("alpha sub-epic must exist after regroup");
     let sub_id = sub.id;
-    let sub_id_str = sub_id.0.to_string();
+    let sub_id_str = sub_id.to_string();
 
     // Create an epic-scoped learning pointing at the alpha sub-epic.
     let lid = db
@@ -223,7 +223,7 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_reroute() {
     let learning = db.get_learning(lid).await.unwrap().unwrap();
     assert_eq!(
         learning.scope_ref,
-        Some(root.id.0.to_string()),
+        Some(root.id.to_string()),
         "scope_ref must be re-scoped to root after reroute cleanup"
     );
 }
@@ -240,8 +240,8 @@ async fn unscoped_and_other_learnings_untouched_during_rescope() {
 
     let subs = db.list_sub_epics(root.id).await;
     let sub_id = subs.iter().find(|e| e.title == "alpha").unwrap().id;
-    let sub_id_str = sub_id.0.to_string();
-    let root_id_str = root.id.0.to_string();
+    let sub_id_str = sub_id.to_string();
+    let root_id_str = root.id.to_string();
 
     // A user-scoped learning (no scope_ref) should be unaffected.
     let user_lid = db
@@ -301,7 +301,7 @@ async fn unscoped_and_other_learnings_untouched_during_rescope() {
 
     // Sub-epic learning: re-scoped to root.
     let sl = db.get_learning(sub_lid).await.unwrap().unwrap();
-    assert_eq!(sl.scope_ref, Some(root.id.0.to_string()));
+    assert_eq!(sl.scope_ref, Some(root.id.to_string()));
 
     // Verify no spurious learnings created via filter.
     let all = db.list_learnings(LearningFilter::default()).await.unwrap();

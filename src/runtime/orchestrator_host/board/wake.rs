@@ -164,9 +164,11 @@ mod tests {
     use super::*;
     use crate::models::Orchestrator;
 
-    fn orchestrator(epic: i64, restarted_once: bool, session_died: bool) -> Orchestrator {
+    fn orchestrator(epic: u128, restarted_once: bool, session_died: bool) -> Orchestrator {
         Orchestrator {
-            id: epic,
+            dispatch_session_id: None,
+            migrated_directory: String::new(),
+            id: i64::try_from(epic).unwrap(),
             epic_id: EpicId(epic),
             host: "laptop".into(),
             name: format!("o{epic}"),
@@ -280,6 +282,8 @@ mod tests {
     fn working_again_needs_a_turn_in_the_current_session() {
         let at = |secs| chrono::DateTime::from_timestamp(secs, 0).expect("a time");
         let orchestrator = |turn: Option<i64>| Orchestrator {
+            dispatch_session_id: None,
+            migrated_directory: String::new(),
             id: 1,
             epic_id: EpicId(7),
             host: "laptop".into(),
@@ -342,7 +346,7 @@ mod tests {
             requests: Vec::new(),
             board_orchestrator: None,
         };
-        for e in 1..=crate::models::BOARD_MAX_ORCHESTRATORS as i64 {
+        for e in 1..=crate::models::BOARD_MAX_ORCHESTRATORS as u128 {
             s.epics.push(crate::models::EpicBuilder::new(e).build());
             let mut task = crate::models::TaskBuilder::new(100 + e).build();
             task.epic_id = Some(EpicId(e));

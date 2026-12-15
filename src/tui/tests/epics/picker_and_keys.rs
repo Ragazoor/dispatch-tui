@@ -309,7 +309,7 @@ fn q_from_confirm_reparent_cancels_entirely() {
 // ---------------------------------------------------------------------------
 
 /// Helper: build an epic with a specific status and parent.
-fn epic_with(id: i64, status: TaskStatus, parent: Option<i64>) -> crate::models::Epic {
+fn epic_with(id: u128, status: TaskStatus, parent: Option<u128>) -> crate::models::Epic {
     crate::models::Epic {
         status,
         parent_epic_id: parent.map(EpicId),
@@ -317,7 +317,7 @@ fn epic_with(id: i64, status: TaskStatus, parent: Option<i64>) -> crate::models:
     }
 }
 
-fn target_ids(app: &App, target: EpicId) -> Vec<i64> {
+fn target_ids(app: &App, target: EpicId) -> Vec<u128> {
     app.view()
         .reparent_target_epics(target)
         .iter()
@@ -620,7 +620,10 @@ fn start_reparent_puts_cursor_on_the_epics_current_parent() {
     let picker = app.interaction.reparent_picker.as_ref().unwrap();
     assert_eq!(
         picker.tree_state.borrow().selected(),
-        vec!["epic:10".to_string(), "epic:20".to_string()]
+        vec![
+            "epic:00000000-0000-0000-0000-00000000000a".to_string(),
+            "epic:00000000-0000-0000-0000-000000000014".to_string()
+        ]
     );
 }
 
@@ -629,7 +632,10 @@ fn space_confirms_in_reparent_picker_and_does_not_expand() {
     use crate::tui::messages::EpicMessage;
     use crossterm::event::KeyCode;
     let mut app = App::new(vec![]);
-    app.board.epics = vec![make_epic(10), make_epic(20)];
+    app.board.epics = vec![
+        make_epic(0x0194ed5b_f38a_71a7_93fe_7d246f20000a),
+        make_epic(20),
+    ];
     app.update(Message::Epic(EpicMessage::StartReparent(EpicId(20))));
     // Tree keys move over the rows last drawn.
     render_to_buffer(&mut app, 120, 40);

@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct MarkTaskSeenArgs {
     pub subscriber: String,
-    pub task_id: i64,
+    pub task_id: u128,
 }
 
 impl From<MarkTaskSeenArgs> for super::Reducer {
@@ -35,7 +35,7 @@ pub trait mark_task_seen {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`mark_task_seen:mark_task_seen_then`] to run a callback after the reducer completes.
-    fn mark_task_seen(&self, subscriber: String, task_id: i64) -> __sdk::Result<()> {
+    fn mark_task_seen(&self, subscriber: String, task_id: u128) -> __sdk::Result<()> {
         self.mark_task_seen_then(subscriber, task_id, |_, _| {})
     }
 
@@ -48,7 +48,7 @@ pub trait mark_task_seen {
     fn mark_task_seen_then(
         &self,
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,7 +60,7 @@ impl mark_task_seen for super::RemoteReducers {
     fn mark_task_seen_then(
         &self,
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

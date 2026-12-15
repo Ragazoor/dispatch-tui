@@ -21,7 +21,7 @@ fn press(app: &mut App, c: char) -> Vec<Command> {
     app.handle_key(make_key(KeyCode::Char(c)))
 }
 
-fn task_in(id: i64, status: TaskStatus, epic: i64) -> Task {
+fn task_in(id: u128, status: TaskStatus, epic: u128) -> Task {
     let mut t = make_task(id, status);
     t.epic_id = Some(EpicId(epic));
     t
@@ -71,7 +71,7 @@ fn status_message(app: &App) -> String {
     app.status.message.clone().unwrap_or_default()
 }
 
-fn assert_selected_epic(app: &App, id: i64) {
+fn assert_selected_epic(app: &App, id: u128) {
     assert!(
         matches!(app.selected_column_item(), Some(ColumnItem::Epic(e)) if e.id == EpicId(id)),
         "fixture: the cursor must be on epic {id}"
@@ -475,7 +475,7 @@ fn x_on_an_epic_with_no_tasks_at_all_asks_to_delete_it() {
 
 // --- Batch with epics (BatchDelete) -------------------------------------------
 
-fn select(app: &mut App, tasks: &[i64], epics: &[i64]) {
+fn select(app: &mut App, tasks: &[u128], epics: &[u128]) {
     for id in tasks {
         app.update(Message::Task(
             crate::tui::messages::TaskMessage::ToggleSelect(TaskId(*id)),

@@ -97,7 +97,7 @@ async fn with_a_drawn_tree(
         )
         .await
         .unwrap();
-    let window = format!("task-{}", id.0);
+    let window = format!("task-{}", id);
     let port = board.port.to_string();
     let data_dir = dir.path().join("data");
     std::fs::create_dir_all(&data_dir).unwrap();
@@ -137,7 +137,7 @@ async fn with_a_drawn_tree(
             "--data-dir",
             data_dir.to_str().unwrap(),
             "agent-tree",
-            &id.0.to_string(),
+            &id.to_string(),
             "--port",
             &port,
         ]);

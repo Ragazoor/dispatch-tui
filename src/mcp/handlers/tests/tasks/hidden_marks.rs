@@ -40,7 +40,7 @@ async fn task(state: &Arc<McpState>, title: &str, epic: Option<EpicId>) -> TaskI
 }
 
 async fn hide(state: &Arc<McpState>, epics: &[EpicId]) {
-    let ids: Vec<i64> = epics.iter().map(|e| e.0).collect();
+    let ids = epics;
     state
         .db
         .set_setting_string(
@@ -53,7 +53,7 @@ async fn hide(state: &Arc<McpState>, epics: &[EpicId]) {
 
 fn row_of(text: &str, id: TaskId) -> &str {
     text.lines()
-        .find(|l| l.starts_with(&format!("- [{}]", id.0)))
+        .find(|l| l.starts_with(&format!("- [{id}]")))
         .unwrap_or_else(|| panic!("no row for {id:?} in {text}"))
 }
 
@@ -84,7 +84,7 @@ async fn nothing_is_marked_while_nothing_is_hidden() {
     let t = task(&state, "In root", Some(root)).await;
 
     let list = tool(&state, "task_search", json!({})).await;
-    let detail = tool(&state, "task_search", json!({ "task_id": t.0 })).await;
+    let detail = tool(&state, "task_search", json!({ "task_id": t })).await;
 
     assert!(!row_of(&list, t).contains(" hidden"), "{list}");
     assert!(!detail.contains("Hidden:"), "{detail}");
@@ -98,12 +98,12 @@ async fn the_task_detail_names_the_epic_that_hides_it() {
     let t = task(&state, "In sub", Some(sub)).await;
     hide(&state, &[root]).await;
 
-    let text = tool(&state, "task_search", json!({ "task_id": t.0 })).await;
+    let text = tool(&state, "task_search", json!({ "task_id": t })).await;
 
     assert!(
         text.contains(&format!(
             "Hidden: yes — epic {} (Root) is hidden on this machine's board; leave this task alone unless the operator asks",
-            root.0
+            root
         )),
         "{text}"
     );
@@ -120,7 +120,7 @@ async fn a_hidden_epic_is_marked_in_the_epic_list_and_its_detail() {
     let list = tool(&state, "epic_search", json!({})).await;
     let line = |id: EpicId| {
         list.lines()
-            .find(|l| l.starts_with(&format!("- [{}]", id.0)))
+            .find(|l| l.starts_with(&format!("- [{id}]")))
             .unwrap_or_else(|| panic!("no row for {id:?} in {list}"))
             .to_string()
     };
@@ -128,11 +128,11 @@ async fn a_hidden_epic_is_marked_in_the_epic_list_and_its_detail() {
     assert!(line(sub).contains(" [hidden]"), "{list}");
     assert!(!line(shown).contains("[hidden]"), "{list}");
 
-    let detail = tool(&state, "epic_search", json!({ "epic_id": sub.0 })).await;
+    let detail = tool(&state, "epic_search", json!({ "epic_id": sub })).await;
     assert!(
         detail.contains(&format!(
             "Hidden: yes — epic {} (Root) is hidden on this machine's board; leave its work alone unless the operator asks",
-            root.0
+            root
         )),
         "{detail}"
     );
@@ -160,20 +160,20 @@ async fn an_unreadable_hide_list_is_said_in_every_read_that_marks_hidden_work() 
             .is_some_and(|l| l.starts_with("Hidden marks unknown: ") && l.contains(unknown)),
         "{list}"
     );
-    let detail = tool(&state, "task_search", json!({ "task_id": t.0 })).await;
+    let detail = tool(&state, "task_search", json!({ "task_id": t })).await;
     assert!(
         detail.contains(&format!("Hidden: unknown — {unknown}")),
         "{detail}"
     );
     let epicless = task(&state, "Epicless", None).await;
-    let detail = tool(&state, "task_search", json!({ "task_id": epicless.0 })).await;
+    let detail = tool(&state, "task_search", json!({ "task_id": epicless })).await;
     assert!(
         !detail.contains("Hidden:"),
         "an epicless task is never hidden: {detail}"
     );
     let epics = tool(&state, "epic_search", json!({})).await;
     assert!(epics.contains("Hidden marks unknown: "), "{epics}");
-    let epic_detail = tool(&state, "epic_search", json!({ "epic_id": root.0 })).await;
+    let epic_detail = tool(&state, "epic_search", json!({ "epic_id": root })).await;
     assert!(
         epic_detail.contains(&format!("Hidden: unknown — {unknown}")),
         "{epic_detail}"

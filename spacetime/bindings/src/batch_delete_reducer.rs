@@ -7,8 +7,8 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct BatchDeleteArgs {
-    pub task_ids: Vec<i64>,
-    pub epic_ids: Vec<i64>,
+    pub task_ids: Vec<u128>,
+    pub epic_ids: Vec<u128>,
 }
 
 impl From<BatchDeleteArgs> for super::Reducer {
@@ -35,7 +35,7 @@ pub trait batch_delete {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`batch_delete:batch_delete_then`] to run a callback after the reducer completes.
-    fn batch_delete(&self, task_ids: Vec<i64>, epic_ids: Vec<i64>) -> __sdk::Result<()> {
+    fn batch_delete(&self, task_ids: Vec<u128>, epic_ids: Vec<u128>) -> __sdk::Result<()> {
         self.batch_delete_then(task_ids, epic_ids, |_, _| {})
     }
 
@@ -47,8 +47,8 @@ pub trait batch_delete {
     ///  and its status can be observed with the `callback`.
     fn batch_delete_then(
         &self,
-        task_ids: Vec<i64>,
-        epic_ids: Vec<i64>,
+        task_ids: Vec<u128>,
+        epic_ids: Vec<u128>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -59,8 +59,8 @@ pub trait batch_delete {
 impl batch_delete for super::RemoteReducers {
     fn batch_delete_then(
         &self,
-        task_ids: Vec<i64>,
-        epic_ids: Vec<i64>,
+        task_ids: Vec<u128>,
+        epic_ids: Vec<u128>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

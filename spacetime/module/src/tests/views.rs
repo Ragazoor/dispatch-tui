@@ -35,22 +35,22 @@ fn keep<T: Clone>(rows: &[T], f: impl Fn(&T) -> bool) -> Vec<T> {
 }
 
 impl StoreReads for Store {
-    fn epic(&self, id: i64) -> Option<Epic> {
+    fn epic(&self, id: u128) -> Option<Epic> {
         self.epics.iter().find(|e| e.id == id).cloned()
     }
-    fn task(&self, id: i64) -> Option<Task> {
+    fn task(&self, id: u128) -> Option<Task> {
         self.tasks.iter().find(|t| t.id == id).cloned()
     }
     fn package(&self, id: i64) -> Option<WorkPackage> {
         self.packages.iter().find(|p| p.id == id).cloned()
     }
-    fn epics_under(&self, parent: i64) -> Vec<Epic> {
+    fn epics_under(&self, parent: u128) -> Vec<Epic> {
         keep(&self.epics, |e| e.parent_epic_id == parent)
     }
     fn all_epics(&self) -> Vec<Epic> {
         self.epics.clone()
     }
-    fn tasks_in_epic(&self, epic: i64) -> Vec<Task> {
+    fn tasks_in_epic(&self, epic: u128) -> Vec<Task> {
         keep(&self.tasks, |t| t.epic_id == epic)
     }
     fn all_tasks(&self) -> Vec<Task> {
@@ -62,10 +62,10 @@ impl StoreReads for Store {
     fn links_of_package(&self, id: i64) -> Vec<WorkPackageLink> {
         keep(&self.links, |l| l.work_package_id == id)
     }
-    fn agents_of(&self, task: i64) -> Vec<Agent> {
+    fn agents_of(&self, task: u128) -> Vec<Agent> {
         keep(&self.agents, |a| a.task_id == task)
     }
-    fn dispatch_requests_of(&self, task: i64) -> Vec<DispatchRequest> {
+    fn dispatch_requests_of(&self, task: u128) -> Vec<DispatchRequest> {
         keep(&self.dispatch_requests, |d| d.task_id == task)
     }
     fn all_agents(&self) -> Vec<Agent> {
@@ -86,13 +86,13 @@ impl StoreReads for Store {
     fn bookmarks_of(&self, who: &str) -> Vec<Bookmark> {
         keep(&self.bookmarks, |b| b.subscriber == who)
     }
-    fn orchestrations_of_epic(&self, epic: i64) -> Vec<HostOrchestration> {
+    fn orchestrations_of_epic(&self, epic: u128) -> Vec<HostOrchestration> {
         keep(&self.orchestrations, |o| o.epic_id == epic)
     }
-    fn ready_mark_of(&self, _: i64) -> Option<ReadyMark> {
+    fn ready_mark_of(&self, _: u128) -> Option<ReadyMark> {
         None
     }
-    fn changes_of_task(&self, _: i64) -> Vec<TaskChange> {
+    fn changes_of_task(&self, _: u128) -> Vec<TaskChange> {
         Vec::new()
     }
     fn orchestrator(&self, id: i64) -> Option<Orchestrator> {
@@ -101,13 +101,13 @@ impl StoreReads for Store {
     fn orchestrator_named(&self, name: &str) -> Option<Orchestrator> {
         self.orchestrators.iter().find(|o| o.name == name).cloned()
     }
-    fn orchestrators_of_epic(&self, epic: i64) -> Vec<Orchestrator> {
+    fn orchestrators_of_epic(&self, epic: u128) -> Vec<Orchestrator> {
         keep(&self.orchestrators, |o| o.epic_id == epic)
     }
     fn agent_named(&self, name: &str) -> bool {
         self.agents.iter().any(|a| a.name == name)
     }
-    fn log_of_epic(&self, epic: i64) -> Vec<OrchestratorLogEntry> {
+    fn log_of_epic(&self, epic: u128) -> Vec<OrchestratorLogEntry> {
         keep(&self.log, |e| e.epic_id == epic)
     }
     fn board_orchestrator(&self) -> Option<BoardOrchestrator> {
@@ -122,31 +122,31 @@ impl StoreReads for Store {
     fn note(&self, id: i64) -> Option<EpicNote> {
         self.notes.iter().find(|n| n.id == id).cloned()
     }
-    fn notes_of_epic(&self, epic: i64) -> Vec<EpicNote> {
+    fn notes_of_epic(&self, epic: u128) -> Vec<EpicNote> {
         keep(&self.notes, |n| n.epic_id == epic)
     }
     fn waiting_item(&self, id: i64) -> Option<WaitingItem> {
         self.items.iter().find(|i| i.id == id).cloned()
     }
-    fn items_of_epic(&self, epic: i64) -> Vec<WaitingItem> {
+    fn items_of_epic(&self, epic: u128) -> Vec<WaitingItem> {
         keep(&self.items, |i| i.epic_id == epic)
     }
-    fn items_of_task(&self, task: i64) -> Vec<WaitingItem> {
+    fn items_of_task(&self, task: u128) -> Vec<WaitingItem> {
         keep(&self.items, |i| i.task_id == task)
     }
-    fn subagents_of(&self, _: i64) -> Vec<TaskSubagent> {
+    fn subagents_of(&self, _: u128) -> Vec<TaskSubagent> {
         Vec::new()
     }
-    fn watchers_of(&self, _: i64) -> Vec<TaskWatcher> {
+    fn watchers_of(&self, _: u128) -> Vec<TaskWatcher> {
         Vec::new()
     }
-    fn retrievals_of(&self, _: i64) -> Vec<LearningRetrieval> {
+    fn retrievals_of(&self, _: u128) -> Vec<LearningRetrieval> {
         Vec::new()
     }
-    fn verdicts_of(&self, _: i64) -> Vec<LearningVerdict> {
+    fn verdicts_of(&self, _: u128) -> Vec<LearningVerdict> {
         Vec::new()
     }
-    fn poll_owners_of(&self, scope_id: i64) -> Vec<PollOwner> {
+    fn poll_owners_of(&self, scope_id: u128) -> Vec<PollOwner> {
         keep(&self.poll_owners, |p| p.scope_id == scope_id)
     }
     fn all_learnings(&self) -> Vec<Learning> {
@@ -158,7 +158,7 @@ impl StoreReads for Store {
     fn usage_events_recorded_by(&self, who: &str) -> Vec<UsageEvent> {
         keep(&self.usage_events, |e| e.recorded_by == who)
     }
-    fn archived_task(&self, id: i64) -> Option<ArchivedTask> {
+    fn archived_task(&self, id: u128) -> Option<ArchivedTask> {
         self.archived_tasks.iter().find(|a| a.id == id).cloned()
     }
     fn all_archived_tasks(&self) -> Vec<ArchivedTask> {
@@ -166,7 +166,7 @@ impl StoreReads for Store {
     }
 }
 
-fn epic(id: i64, parent: i64, creator: &str) -> Epic {
+fn epic(id: u128, parent: u128, creator: &str) -> Epic {
     Epic {
         id,
         parent_epic_id: parent,
@@ -175,7 +175,7 @@ fn epic(id: i64, parent: i64, creator: &str) -> Epic {
     }
 }
 
-fn task(id: i64, epic_id: i64, creator: &str, owner: &str) -> Task {
+fn task(id: u128, epic_id: u128, creator: &str, owner: &str) -> Task {
     Task {
         id,
         epic_id,
@@ -185,7 +185,7 @@ fn task(id: i64, epic_id: i64, creator: &str, owner: &str) -> Task {
     }
 }
 
-fn ids<T>(rows: &[T], id: impl Fn(&T) -> i64) -> Vec<i64> {
+fn ids<T,K>(rows: &[T], id: impl Fn(&T) -> K) -> Vec<K> {
     rows.iter().map(id).collect()
 }
 
@@ -263,7 +263,7 @@ fn every_link_of_every_package_is_served() {
         // Package 9 is gone: its link is not served.
         link(9, 2, WORK_PACKAGE_ITEM_EPIC),
     ];
-    let mut items: Vec<i64> = links_served(&store).into_iter().map(|l| l.item_id).collect();
+    let mut items: Vec<u128> = links_served(&store).into_iter().map(|l| l.item_id).collect();
     items.sort();
     assert_eq!(items, [3, 10, 11]);
 }
@@ -459,7 +459,7 @@ fn usage_is_summarised_for_whoever_recorded_it() {
     assert_eq!(usage_summary_for(&store, "ann", &one).len(), 1);
 }
 
-fn status_task(id: i64, epic_id: i64, status: &str) -> Task {
+fn status_task(id: u128, epic_id: u128, status: &str) -> Task {
     Task {
         status: status.to_string(),
         ..task(id, epic_id, "ann", "")
@@ -501,7 +501,7 @@ fn delete_check_for_a_plain_task_reports_it_when_not_done() {
     );
 }
 
-fn switched_on(epic_id: i64, host: &str) -> HostOrchestration {
+fn switched_on(epic_id: u128, host: &str) -> HostOrchestration {
     HostOrchestration {
         id: 0,
         epic_id,
@@ -567,7 +567,7 @@ fn broken_chain() -> Store {
 fn a_chain_naming_a_missing_epic_is_refused_not_read_as_uncovered() {
     let store = broken_chain();
     let why = covering_orchestration(&store, 2).unwrap_err();
-    assert!(why.contains("epic 9"), "{why}");
+    assert!(why.contains("epic 00000000-0000-0000-0000-000000000009"), "{why}");
     assert!(check_start_limit(&store, &store.tasks[0]).is_err());
 }
 
@@ -639,6 +639,7 @@ fn every_own_item_reaches_the_board_whatever_its_host() {
 
 fn board(id: i64, host: &str, name: &str) -> BoardOrchestrator {
     BoardOrchestrator {
+        dispatch_session_id: None,
         id,
         host: host.into(),
         name: name.into(),

@@ -266,7 +266,8 @@ fn finish_task_uses_explicit_base_branch_not_auto_detected() {
 
 #[test]
 fn dispatch_agent_uses_task_base_branch_in_prompt() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     // No detect_default_branch call expected — task.base_branch is used directly
     let script = DispatchScript::dispatch();

@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct CloseTaskArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub actor: String,
 }
 
@@ -35,7 +35,7 @@ pub trait close_task {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`close_task:close_task_then`] to run a callback after the reducer completes.
-    fn close_task(&self, task_id: i64, actor: String) -> __sdk::Result<()> {
+    fn close_task(&self, task_id: u128, actor: String) -> __sdk::Result<()> {
         self.close_task_then(task_id, actor, |_, _| {})
     }
 
@@ -47,7 +47,7 @@ pub trait close_task {
     ///  and its status can be observed with the `callback`.
     fn close_task_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +59,7 @@ pub trait close_task {
 impl close_task for super::RemoteReducers {
     fn close_task_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

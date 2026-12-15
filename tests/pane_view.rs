@@ -29,7 +29,7 @@ use dispatch_tui::store::{Store, TaskCrud, TaskPatch, TaskRead};
 async fn seed_with(db: &Store, title: &str, status: TaskStatus, window: bool) -> TaskId {
     let id = seed_task(db, title).await;
     let mut patch = TaskPatch::new().status(status);
-    let tmux = test_tmux_window(&format!("task-{}", id.0));
+    let tmux = test_tmux_window(&format!("task-{}", id));
     if window {
         patch = patch.tmux_window(Some(&tmux));
     }
@@ -79,7 +79,7 @@ async fn the_board_answers_with_the_tasks_worktree_and_base_branch() {
 async fn a_task_the_board_does_not_hold_is_answered_with_a_null_task() {
     let board = spawn_board().await;
 
-    let view = fetch_pane_view(board.port, TaskId(999_999))
+    let view = fetch_pane_view(board.port, TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f20270f))
         .await
         .expect("a missing row is an answer, not a failure");
 
@@ -124,7 +124,7 @@ async fn live_agents_are_exactly_the_boards_live_agents_by_id() {
     assert_eq!(ids, vec![review, running]);
     let first = &view.live_agents[0];
     assert_eq!(first.title, "review, window");
-    assert_eq!(first.tmux_window, Some(format!("task-{}", review.0)));
+    assert_eq!(first.tmux_window, Some(format!("task-{}", review)));
 }
 
 /// AskingChangesNothing: a pane asks once a second for as long as it is
@@ -168,7 +168,10 @@ async fn asking_pushes_no_refresh_to_the_board() {
         },
         Some(notify_tx),
     );
-    let body = serde_json::to_vec(&PaneViewRequest { task_id: TaskId(1) }).unwrap();
+    let body = serde_json::to_vec(&PaneViewRequest {
+        task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+    })
+    .unwrap();
 
     let response = router
         .oneshot(
@@ -200,7 +203,7 @@ async fn asking_pushes_no_refresh_to_the_board() {
 async fn an_unreachable_board_is_a_failed_read_naming_the_address() {
     let port = dead_port().await;
 
-    let err = fetch_pane_view(port, TaskId(1))
+    let err = fetch_pane_view(port, TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001))
         .await
         .expect_err("no board, no view");
 

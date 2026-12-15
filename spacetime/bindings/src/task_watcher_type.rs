@@ -8,8 +8,8 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct TaskWatcher {
     pub id: i64,
-    pub watcher_task_id: i64,
-    pub target_task_id: i64,
+    pub watcher_task_id: u128,
+    pub target_task_id: u128,
     pub created_at: String,
 }
 
@@ -22,8 +22,8 @@ impl __sdk::InModule for TaskWatcher {
 /// Provides typed access to columns for query building.
 pub struct TaskWatcherCols {
     pub id: __sdk::__query_builder::Col<TaskWatcher, i64>,
-    pub watcher_task_id: __sdk::__query_builder::Col<TaskWatcher, i64>,
-    pub target_task_id: __sdk::__query_builder::Col<TaskWatcher, i64>,
+    pub watcher_task_id: __sdk::__query_builder::Col<TaskWatcher, u128>,
+    pub target_task_id: __sdk::__query_builder::Col<TaskWatcher, u128>,
     pub created_at: __sdk::__query_builder::Col<TaskWatcher, String>,
 }
 
@@ -44,8 +44,8 @@ impl __sdk::__query_builder::HasCols for TaskWatcher {
 /// Provides typed access to indexed columns for query building.
 pub struct TaskWatcherIxCols {
     pub id: __sdk::__query_builder::IxCol<TaskWatcher, i64>,
-    pub target_task_id: __sdk::__query_builder::IxCol<TaskWatcher, i64>,
-    pub watcher_task_id: __sdk::__query_builder::IxCol<TaskWatcher, i64>,
+    pub target_task_id: __sdk::__query_builder::IxCol<TaskWatcher, u128>,
+    pub watcher_task_id: __sdk::__query_builder::IxCol<TaskWatcher, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for TaskWatcher {

@@ -22,7 +22,7 @@ fn world() -> Store {
     store
 }
 
-fn make_epic(store: &Store, who: &str) -> i64 {
+fn make_epic(store: &Store, who: &str) -> u128 {
     let row = Epic {
         title: "e".into(),
         ..blank_epic()
@@ -30,11 +30,11 @@ fn make_epic(store: &Store, who: &str) -> i64 {
     store
         .call(who, |ctx| create_epic(ctx, row))
         .expect("create_epic");
-    store.db().epics().iter().map(|e| e.id).max().expect("epic")
+    store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id
 }
 
 /// A grouped root and the repo-group sub-epic one task created.
-fn grouped(store: &Store) -> (i64, i64, i64) {
+fn grouped(store: &Store) -> (u128, u128, u128) {
     let root = make_epic(store, "alice");
     store
         .call("alice", |ctx| {
@@ -114,7 +114,7 @@ fn flattening_a_grouped_epic_clears_the_unseen_marks_of_its_tasks() {
                 create_task_signalled(ctx, row, "operator".to_string())
             })
             .expect("signalled");
-        store.db().tasks().iter().map(|t| t.id).max().expect("task")
+        store.db().tasks().iter().max_by_key(|t| t.sort_order).expect("task").id
     };
     assert!(
         store

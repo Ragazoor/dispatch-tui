@@ -161,7 +161,7 @@ impl TaskChange {
         format!(
             "{} task #{} {what} (by {})",
             self.at.format("%Y-%m-%dT%H:%M:%SZ"),
-            self.task_id.0,
+            self.task_id,
             self.actor.label()
         )
     }

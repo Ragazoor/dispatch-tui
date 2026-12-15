@@ -69,7 +69,7 @@ fn toggle_split_exit_restores_pinned_task_window() {
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('s'))));
     assert_eq!(cmds.len(), 1);
     assert!(
-        matches!(&cmds[0], Command::Split(crate::tui::commands::SplitCommand::Exit { pane_id, restore_window, .. }) if pane_id == "%42" && restore_window.as_ref().map(|w| w.as_str()) == Some("task-3"))
+        matches!(&cmds[0], Command::Split(crate::tui::commands::SplitCommand::Exit { pane_id, restore_window, .. }) if pane_id == "%42" && restore_window.as_ref().map(|w| w.as_str()) == Some("task-00000000-0000-0000-0000-000000000003"))
     );
 }
 
@@ -120,7 +120,7 @@ fn space_in_split_mode_emits_swap_command() {
             task_id,
             new_window,
             ..
-        }) if *task_id == TaskId(4) && new_window == "task-4"
+        }) if *task_id == TaskId(4) && new_window == "task-00000000-0000-0000-0000-000000000004"
     ));
 }
 
@@ -168,7 +168,7 @@ fn space_without_split_mode_emits_jump_command() {
     let cmds = app.handle_key(make_key(KeyCode::Char(' ')));
     assert!(cmds.iter().any(|c| matches!(
         c,
-        Command::Task(crate::tui::commands::TaskCommand::JumpToTmux { window }) if window == "task-4"
+        Command::Task(crate::tui::commands::TaskCommand::JumpToTmux { window }) if window == "task-00000000-0000-0000-0000-000000000004"
     )));
 }
 
@@ -221,9 +221,9 @@ fn space_on_non_pinned_task_in_split_mode_swaps_it_in() {
                 old_task,
                 ..
             }) if *task_id == TaskId(4)
-                && new_window == "task-4"
+                && new_window == "task-00000000-0000-0000-0000-000000000004"
                 && old_task.as_ref().map(|(w, wt)| (w.as_str(), wt.as_str()))
-                    == Some(("task-3", "/repo/.worktrees/3-task-3"))
+                    == Some(("task-00000000-0000-0000-0000-000000000003", "/repo/.worktrees/3-task-3"))
         )),
         "expected Swap for non-pinned task, got {cmds:?}"
     );
@@ -428,7 +428,7 @@ fn toggle_split_with_selected_tmux_task_emits_enter_with_task() {
     assert!(matches!(
         &cmds[0],
         Command::Split(crate::tui::commands::SplitCommand::EnterWithTask { task_id, window })
-            if *task_id == TaskId(3) && window == "task-3"
+            if *task_id == TaskId(3) && window == "task-00000000-0000-0000-0000-000000000003"
     ));
 }
 
@@ -486,7 +486,7 @@ fn confirm_quit_with_active_split_emits_exit_split_mode() {
                 pane_id,
                 restore_window: Some(w),
                 ..
-            }) if pane_id == "%42" && w == "task-3"
+            }) if pane_id == "%42" && w == "task-00000000-0000-0000-0000-000000000003"
         )),
         "should emit Split(Exit) to restore task window before quitting"
     );
@@ -634,7 +634,9 @@ fn confirm_done_respawns_split_pane() {
 #[test]
 fn delete_respawns_split_pane() {
     let mut task = make_task(1, TaskStatus::Done);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = App::new(vec![task]);
     app.board.split.active = true;
     app.board.split.right_pane_id = Some(test_pane_id("%5"));
@@ -707,7 +709,7 @@ fn confirm_quit_with_split_no_pinned_task_kills_pane() {
 // ---------------------------------------------------------------------------
 
 /// Three Running tasks with windows, split mode active with `pinned` pinned.
-fn app_in_split_mode(pinned: i64) -> App {
+fn app_in_split_mode(pinned: u128) -> App {
     let tasks = [3, 4, 5]
         .into_iter()
         .map(|id| make_task(id, TaskStatus::Running))
@@ -719,7 +721,7 @@ fn app_in_split_mode(pinned: i64) -> App {
     app
 }
 
-fn swap(app: &mut App, id: i64) -> Vec<Command> {
+fn swap(app: &mut App, id: u128) -> Vec<Command> {
     app.update(Message::Split(crate::tui::messages::SplitMessage::Swap(
         TaskId(id),
     )))
@@ -741,7 +743,7 @@ fn exit_count(cmds: &[Command]) -> usize {
         .count()
 }
 
-fn swap_settles(app: &mut App, id: i64) -> Vec<Command> {
+fn swap_settles(app: &mut App, id: u128) -> Vec<Command> {
     app.update(Message::Split(
         crate::tui::messages::SplitMessage::SwapOpened {
             pane_id: test_pane_id("%77"),
@@ -772,7 +774,10 @@ fn a_swap_that_stayed_exchanged_settles_on_the_new_task_and_reports_the_error() 
         crate::tui::messages::SplitMessage::SwapOpened {
             pane_id: test_pane_id("%77"),
             task_id: TaskId(4),
-            error: Some("Swap incomplete: left in window task-4".to_string()),
+            error: Some(
+                "Swap incomplete: left in window task-00000000-0000-0000-0000-000000000004"
+                    .to_string(),
+            ),
         },
     ));
     assert!(!swap_in_flight(&app.board.split));
@@ -780,7 +785,7 @@ fn a_swap_that_stayed_exchanged_settles_on_the_new_task_and_reports_the_error() 
     assert_eq!(app.board.split.right_pane_id, Some(test_pane_id("%77")));
     assert_eq!(
         app.error_popup().as_deref(),
-        Some("Swap incomplete: left in window task-4")
+        Some("Swap incomplete: left in window task-00000000-0000-0000-0000-000000000004")
     );
 }
 
@@ -1536,7 +1541,9 @@ fn respawns_pinned_pane(cmds: &[Command]) -> bool {
 #[test]
 fn detach_respawns_split_pane_for_pinned_task() {
     let mut task = make_task(1, TaskStatus::Running);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = pinned_app(task);
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(1)],
@@ -1558,7 +1565,9 @@ fn detach_respawns_split_pane_for_pinned_task() {
 #[test]
 fn move_backward_respawns_split_pane_for_pinned_task() {
     let mut task = make_task(1, TaskStatus::Review);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = pinned_app(task);
 
     let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Move {
@@ -1576,7 +1585,9 @@ fn move_backward_respawns_split_pane_for_pinned_task() {
 #[test]
 fn epic_done_respawns_split_pane_for_pinned_subtask() {
     let mut task = make_task(1, TaskStatus::Review);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     task.epic_id = Some(crate::models::EpicId(7));
     let mut app = pinned_app(task);
     let mut epic = make_epic(7);
@@ -1602,7 +1613,9 @@ fn refresh_clearing_pinned_window_respawns_split_pane() {
     // ExitSession runs in the host reactor; the board sees it only as a row
     // whose window is gone.
     let mut task = make_task(1, TaskStatus::Running);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = pinned_app(task.clone());
     task.tmux_window = None;
     task.status = TaskStatus::Done;
@@ -1621,7 +1634,9 @@ fn refresh_clearing_pinned_window_respawns_split_pane() {
 #[test]
 fn targeted_update_clearing_pinned_window_respawns_split_pane() {
     let mut task = make_task(1, TaskStatus::Running);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = pinned_app(task.clone());
     task.tmux_window = None;
 
@@ -1639,7 +1654,9 @@ fn targeted_update_clearing_pinned_window_respawns_split_pane() {
 #[test]
 fn refresh_keeping_pinned_window_does_not_respawn() {
     let mut task = make_task(1, TaskStatus::Running);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = pinned_app(task.clone());
     task.title = "renamed".into();
 
@@ -1656,7 +1673,9 @@ fn refresh_without_the_pinned_row_does_not_respawn() {
     // A respawn kills the agent in the pane; a row missing from one refresh
     // is not proof its window is gone.
     let mut task = make_task(1, TaskStatus::Running);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     let mut app = pinned_app(task);
 
     let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Refresh(
@@ -1692,7 +1711,7 @@ fn toggle_split_exit_carries_the_pinned_task_worktree() {
 // (agent-health.allium: WindowLiveness / PinnedWindowIsNotGone)
 // ---------------------------------------------------------------------------
 
-fn tick_checks_window_of(app: &mut App, id: i64) -> bool {
+fn tick_checks_window_of(app: &mut App, id: u128) -> bool {
     app.update(Message::System(crate::tui::messages::SystemMessage::Tick))
         .iter()
         .any(|c| {
@@ -1704,7 +1723,7 @@ fn tick_checks_window_of(app: &mut App, id: i64) -> bool {
         })
 }
 
-fn window_gone(app: &mut App, id: i64) -> Vec<Command> {
+fn window_gone(app: &mut App, id: u128) -> Vec<Command> {
     app.update(Message::Task(
         crate::tui::messages::TaskMessage::WindowGone(
             TaskId(id),
@@ -1780,7 +1799,7 @@ fn a_window_gone_for_an_unrelated_task_during_a_swap_still_crashes_it() {
     assert!(asks_the_store_to_crash(&cmds, 5), "{cmds:?}");
 }
 
-fn asks_the_store_to_crash(cmds: &[Command], id: i64) -> bool {
+fn asks_the_store_to_crash(cmds: &[Command], id: u128) -> bool {
     cmds.iter().any(|c| {
         matches!(
             c,
@@ -1836,7 +1855,7 @@ fn exit_with_the_pinned_row_missing_does_not_kill_the_pane() {
 // (split-pane.allium: DetachTmux)
 // ---------------------------------------------------------------------------
 
-fn persist_of(cmds: &[Command], id: i64) -> crate::tui::commands::PersistFields {
+fn persist_of(cmds: &[Command], id: u128) -> crate::tui::commands::PersistFields {
     cmds.iter()
         .find_map(|c| match c {
             Command::Task(crate::tui::commands::TaskCommand::Persist(f)) if f.id == TaskId(id) => {

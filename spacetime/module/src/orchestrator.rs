@@ -28,17 +28,19 @@ pub fn name_taken(r: &impl StoreReads, name: &str) -> bool {
 /// (`OneOrchestratorPerEpic`). Its id is left for the store.
 pub fn check_ensure_orchestrator(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     seed: u64,
 ) -> Result<Option<Orchestrator>, String> {
     if r.orchestration_of(epic_id).is_none() {
-        return Err(format!("epic {epic_id} has no orchestrator"));
+        return Err(format!("epic {} has no orchestrator", spacetimedb::Uuid::from_u128(epic_id)));
     }
     if !r.orchestrators_of_epic(epic_id).is_empty() {
         return Ok(None);
     }
     Ok(Some(Orchestrator {
         id: 0,
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
         epic_id,
         host: String::new(),
         name: pick_agent_name(seed, |n| name_taken(r, n)),
@@ -64,7 +66,7 @@ pub fn check_start_orchestrator_session(
 ) -> Result<Orchestrator, String> {
     let row = existing_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
-        return Err(format!("the orchestrator of epic {} is already running", row.epic_id));
+        return Err(format!("the orchestrator of epic {} is already running", spacetimedb::Uuid::from_u128(row.epic_id)));
     }
     if row.restarted_once && row.session_died {
         return Err(format!(
@@ -107,7 +109,7 @@ pub fn check_end_orchestrator_session(
 ) -> Result<Orchestrator, String> {
     let row = existing_orchestrator(r, id)?;
     if row.tmux_window.is_empty() {
-        return Err(format!("the orchestrator of epic {} is not running", row.epic_id));
+        return Err(format!("the orchestrator of epic {} is not running", spacetimedb::Uuid::from_u128(row.epic_id)));
     }
     Ok(Orchestrator {
         tmux_window: String::new(),
@@ -126,7 +128,7 @@ pub fn orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<Orchestra
 /// completed a turn, its `last_turn_at` left for the caller.
 pub fn check_orchestrator_turn(row: Orchestrator) -> Result<Orchestrator, String> {
     if row.tmux_window.is_empty() {
-        return Err(format!("the orchestrator of epic {} is not running", row.epic_id));
+        return Err(format!("the orchestrator of epic {} is not running", spacetimedb::Uuid::from_u128(row.epic_id)));
     }
     Ok(Orchestrator {
         restarted_once: false,
@@ -143,7 +145,7 @@ pub fn check_restart_orchestrator(
 ) -> Result<Orchestrator, String> {
     let row = existing_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
-        return Err(format!("the orchestrator of epic {} is already running", row.epic_id));
+        return Err(format!("the orchestrator of epic {} is already running", spacetimedb::Uuid::from_u128(row.epic_id)));
     }
     Ok(Orchestrator {
         restarted_once: false,
@@ -157,7 +159,7 @@ pub fn orchestrators_served(r: &impl StoreReads) -> Vec<Orchestrator> {
 }
 
 #[spacetimedb::reducer]
-pub fn ensure_orchestrator(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
+pub fn ensure_orchestrator(ctx: &ReducerContext, epic_id: u128) -> Result<(), String> {
     let seed = ctx.timestamp.to_micros_since_unix_epoch() as u64;
     if let Some(row) = check_ensure_orchestrator(ctx, epic_id, seed)? {
         ctx.db.orchestrators().insert(row);
@@ -176,6 +178,7 @@ pub fn start_orchestrator_session(
     let row = check_start_orchestrator_session(ctx, id)?;
     insert_log_entry(ctx, session_entry(&row, start_entry_text(resumed)));
     ctx.db.orchestrators().id().update(Orchestrator {
+        dispatch_session_id: Some(conversation_id(row.dispatch_session_id, resumed, || fresh_uuid(ctx))?),
         started_at: now(ctx),
         ..row
     });
@@ -213,7 +216,7 @@ pub fn restart_orchestrator(ctx: &ReducerContext, id: i64) -> Result<(), String>
 }
 
 /// Called with the switch's delete (`SwitchOrchestratorOff`).
-pub(crate) fn delete_orchestrators_of(ctx: &ReducerContext, epic_id: i64) {
+pub(crate) fn delete_orchestrators_of(ctx: &ReducerContext, epic_id: u128) {
     for row in ctx.orchestrators_of_epic(epic_id) {
         ctx.db.orchestrators().id().delete(row.id);
     }

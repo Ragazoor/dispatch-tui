@@ -46,10 +46,10 @@ async fn get_task_reads_an_archived_task() {
     let state = test_state().await;
     let id = archived_task(&state, "Old work", "/a").await;
 
-    let resp = tool(&state, "task_search", json!({ "task_id": id.0 })).await;
+    let resp = tool(&state, "task_search", json!({ "task_id": id })).await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
     let text = extract_response_text(&resp);
-    assert!(text.contains(&format!("Task {}: Old work", id.0)), "{text}");
+    assert!(text.contains(&format!("Task {}: Old work", id)), "{text}");
     assert!(text.contains("Status: archived"), "{text}");
     assert!(text.contains("Archived: "), "{text}");
     assert!(text.contains("what it did"), "{text}");
@@ -60,7 +60,7 @@ async fn get_task_reads_an_archived_task() {
         .find(|l| l.starts_with("Agent: "))
         .unwrap_or_else(|| panic!("{text}"));
     assert!(
-        agent.ends_with(&format!("(archived, task {})", id.0)),
+        agent.ends_with(&format!("(archived, task {})", id)),
         "{agent}"
     );
 }
@@ -68,7 +68,12 @@ async fn get_task_reads_an_archived_task() {
 #[tokio::test]
 async fn get_task_on_an_id_never_used_is_still_not_found() {
     let state = test_state().await;
-    let resp = tool(&state, "task_search", json!({ "task_id": 9999 })).await;
+    let resp = tool(
+        &state,
+        "task_search",
+        json!({ "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }),
+    )
+    .await;
     assert!(is_error(&resp), "{resp:?}");
 }
 
@@ -88,7 +93,7 @@ async fn list_tasks_archived_lists_only_archived_records() {
     let resp = tool(&state, "task_search", json!({ "archived": true })).await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
     let text = extract_response_text(&resp);
-    assert!(text.contains(&format!("#{}: Gone task", gone.0)), "{text}");
+    assert!(text.contains(&format!("#{}: Gone task", gone)), "{text}");
     assert!(text.contains("archived "), "{text}");
     assert!(!text.contains("Live task"), "{text}");
 
@@ -117,10 +122,10 @@ async fn list_tasks_archived_applies_repo_and_query_filters_newest_first() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 2, "{text}");
     assert!(
-        lines[0].starts_with(&format!("#{}:", second.0)),
+        lines[0].starts_with(&format!("#{}:", second)),
         "newest first: {text}"
     );
-    assert!(lines[1].starts_with(&format!("#{}:", first.0)), "{text}");
+    assert!(lines[1].starts_with(&format!("#{}:", first)), "{text}");
 }
 
 #[tokio::test]
@@ -137,7 +142,7 @@ async fn list_tasks_archived_rejects_live_only_filters() {
     for extra in [
         json!({ "status": "done" }),
         json!({ "bookmarked": true }),
-        json!({ "recursive": true, "epic_id": 1 }),
+        json!({ "recursive": true, "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200001" }),
     ] {
         let mut args = extra.clone();
         args["archived"] = json!(true);
@@ -152,11 +157,11 @@ async fn write_tools_refuse_an_archived_task_as_archived() {
     let id = archived_task(&state, "Done and gone", "/a").await;
 
     for (name, args, verb) in [
-        ("task_resume", json!({ "task_id": id.0 }), "resumed"),
-        ("task_dispatch", json!({ "task_id": id.0 }), "dispatched"),
+        ("task_resume", json!({ "task_id": id }), "resumed"),
+        ("task_dispatch", json!({ "task_id": id }), "dispatched"),
         (
             "task_update",
-            json!({ "task_ids": [id.0], "title": "x" }),
+            json!({ "task_ids": [id], "title": "x" }),
             "changed",
         ),
     ] {
@@ -167,7 +172,7 @@ async fn write_tools_refuse_an_archived_task_as_archived() {
             extract_response_text(&resp)
         };
         assert!(
-            text.contains(&format!("task {} is archived and cannot be {verb}", id.0)),
+            text.contains(&format!("task {} is archived and cannot be {verb}", id)),
             "{name}: {text}"
         );
     }

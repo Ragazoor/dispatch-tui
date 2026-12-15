@@ -6,14 +6,14 @@
 #[derive(Clone, Debug, PartialEq)]
 pub struct Task {
     #[primary_key]
-    #[auto_inc]
-    pub id: i64,
+    pub id: u128,
     pub title: String,
     pub description: String,
     pub repo_path: String,
     pub status: String,
     #[default("")]
     pub worktree: String,
+    pub migrated_worktree: String,
     #[default("")]
     pub tmux_window: String,
     #[default("")]
@@ -24,7 +24,7 @@ pub struct Task {
     /// one machine was a scan of one person's board and on a shared one is not.
     #[index(btree)]
     #[default(0)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub sub_status: String,
     #[default("")]
     pub tag: String,
@@ -156,8 +156,7 @@ pub struct Task {
 #[derive(Clone, Debug)]
 pub struct Epic {
     #[primary_key]
-    #[auto_inc]
-    pub id: i64,
+    pub id: u128,
     pub title: String,
     pub description: String,
     pub status: String,
@@ -174,7 +173,7 @@ pub struct Epic {
     /// "which children does this epic have?".
     #[index(btree)]
     #[default(0)]
-    pub parent_epic_id: i64,
+    pub parent_epic_id: u128,
     #[default("")]
     pub feed_command: String,
     #[default(0)]
@@ -250,9 +249,9 @@ pub struct Todo {
     pub sort_order: i64,
     pub created_at: String,
     #[default(0)]
-    pub task_id: i64,
+    pub task_id: u128,
     #[default(0)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     #[index(btree)]
     #[default(0)]
     pub parent_id: i64,
@@ -272,9 +271,9 @@ pub struct TaskWatcher {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub watcher_task_id: i64,
+    pub watcher_task_id: u128,
     #[index(btree)]
-    pub target_task_id: i64,
+    pub target_task_id: u128,
     pub created_at: String,
 }
 
@@ -296,7 +295,7 @@ pub struct RetiredFeedItem {
     /// Every retirement lookup and the whole-epic drop/cascade are keyed on
     /// this, never on `external_id` alone.
     #[index(btree)]
-    pub feed_epic_id: i64,
+    pub feed_epic_id: u128,
     pub external_id: String,
     pub retired_at: String,
 }
@@ -315,7 +314,7 @@ pub struct ArchivedTask {
     /// The deleted task's own id. Not generated: the task sequence already
     /// handed it out, and never hands it out again.
     #[primary_key]
-    pub id: i64,
+    pub id: u128,
     pub title: String,
     pub description: String,
     pub repo_path: String,
@@ -334,7 +333,7 @@ pub struct ArchivedTask {
     pub created_at: String,
     pub completed_at: String,
     /// The epic it sat in, `0` for none. That epic may since be gone.
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub epic_title: String,
     pub agent_name: String,
     /// Dead: nothing writes or reads it (docs/plans/2026-11-23-remove-workspaces.md, R8). A new
@@ -360,7 +359,7 @@ pub struct ArchivedTask {
 #[derive(Clone, Debug)]
 pub struct TaskShell {
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     pub shell_id: String,
     pub session_id: String,
     pub started_at: String,
@@ -373,7 +372,7 @@ pub struct TaskSubagent {
     /// in a deleted epic's whole subtree — so an unindexed scan here multiplies
     /// by the subtree size.
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     pub agent_id: String,
     pub session_id: String,
     pub started_at: String,
@@ -498,7 +497,7 @@ pub struct Learning {
     /// The task whose agent proposed this entry, or `None` for a
     /// human-authored one. `SET NULL` on that task's delete
     /// (`core.allium: Learning.source_task`) — see [`delete_task`]'s cascade.
-    pub source_task_id: Option<i64>,
+    pub source_task_id: Option<u128>,
     pub upvote_count: i64,
     pub last_upvoted_at: Option<String>,
     pub created_at: String,
@@ -540,7 +539,7 @@ pub struct LearningRetrieval {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     #[index(btree)]
     pub learning_id: i64,
     pub source: String,
@@ -560,7 +559,7 @@ pub struct LearningVerdict {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     #[index(btree)]
     pub learning_id: i64,
     /// `helped` | `wrong` | `not_applicable`, an opaque string like every enum-typed column.
@@ -639,7 +638,7 @@ pub struct PollOwner {
     /// The Task or Epic id this row names, per `scope`. No foreign key,
     /// stored as a bare id.
     #[index(btree)]
-    pub scope_id: i64,
+    pub scope_id: u128,
     /// Kept column: the host id the claim named. Never compared.
     pub host: String,
     pub claimed_at: String,
@@ -667,7 +666,7 @@ pub struct Subscription {
     /// `core.allium: SubscriptionIsUniquePerSubscriberAndEpic`.
     #[primary_key]
     pub id: String,
-    pub epic_id: i64,
+    pub epic_id: u128,
     /// The `UserIdentity` that holds this subscription. Appended last, which is
     /// the only position SpacetimeDB will automigrate into.
     ///
@@ -737,7 +736,7 @@ pub struct WorkPackageLink {
     pub kind: String,
     /// Indexed: deleting a task or epic removes the links naming it.
     #[index(btree)]
-    pub item_id: i64,
+    pub item_id: u128,
     pub created_at: String,
 }
 
@@ -763,7 +762,7 @@ pub struct UnseenTask {
     #[primary_key]
     pub id: String,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     /// The `UserIdentity` that has not yet seen the task.
     #[index(btree)]
     pub subscriber: String,
@@ -781,7 +780,7 @@ pub struct Bookmark {
     #[primary_key]
     pub id: String,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     /// The `UserIdentity` whose bookmark this is.
     #[index(btree)]
     pub subscriber: String,
@@ -854,7 +853,7 @@ pub struct Membership {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EpicOrchestration {
     #[primary_key]
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub start_rule: String,
     /// 0 follows the default limit.
     pub max_parallel: i64,
@@ -871,7 +870,7 @@ pub struct HostOrchestration {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
     /// compared, except on old rows by the one-time second-machine cleanup
     /// (`leftovers.rs`).
@@ -893,7 +892,7 @@ pub struct Orchestrator {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
     /// compared, except on old rows by the one-time second-machine cleanup
     /// (`leftovers.rs`).
@@ -911,6 +910,8 @@ pub struct Orchestrator {
     /// (`board-orchestrator.allium`, B10).
     #[default(false)]
     pub board_restarted: bool,
+    pub dispatch_session_id: Option<u128>,
+    pub migrated_directory: String,
 }
 
 /// One line of an orchestrated epic's log (`core.allium:
@@ -924,14 +925,14 @@ pub struct OrchestratorLogEntry {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
     /// compared.
     pub host: String,
     pub at: String,
     pub kind: String,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     pub text: String,
     pub question: String,
     pub trouble: String,
@@ -970,6 +971,7 @@ pub struct BoardOrchestrator {
     pub session_died: bool,
     pub last_turn_at: String,
     pub operator_opened: bool,
+    pub dispatch_session_id: Option<u128>,
 }
 
 /// One line of the board orchestrator's log (`core.allium:
@@ -988,7 +990,7 @@ pub struct BoardLogEntry {
     pub at: String,
     pub kind: String,
     pub item_id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub text: String,
 }
 
@@ -1001,7 +1003,7 @@ pub struct EpicNote {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub text: String,
     pub done: bool,
     pub written_at: String,
@@ -1023,12 +1025,12 @@ pub struct WaitingItem {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub epic_id: i64,
+    pub epic_id: u128,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
     /// compared.
     pub host: String,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     pub about: String,
     pub tried: String,
     pub recommendation: String,
@@ -1076,7 +1078,7 @@ pub struct TaskChange {
     #[auto_inc]
     pub id: i64,
     #[index(btree)]
-    pub task_id: i64,
+    pub task_id: u128,
     pub at: String,
     pub field: String,
     pub from_value: String,
@@ -1090,7 +1092,7 @@ pub struct TaskChange {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadyMark {
     #[primary_key]
-    pub task_id: i64,
+    pub task_id: u128,
     pub marked_by: String,
     pub agent_name: String,
     pub marked_at: String,

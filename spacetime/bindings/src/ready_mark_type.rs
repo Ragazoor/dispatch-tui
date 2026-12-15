@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct ReadyMark {
-    pub task_id: i64,
+    pub task_id: u128,
     pub marked_by: String,
     pub agent_name: String,
     pub marked_at: String,
@@ -21,7 +21,7 @@ impl __sdk::InModule for ReadyMark {
 ///
 /// Provides typed access to columns for query building.
 pub struct ReadyMarkCols {
-    pub task_id: __sdk::__query_builder::Col<ReadyMark, i64>,
+    pub task_id: __sdk::__query_builder::Col<ReadyMark, u128>,
     pub marked_by: __sdk::__query_builder::Col<ReadyMark, String>,
     pub agent_name: __sdk::__query_builder::Col<ReadyMark, String>,
     pub marked_at: __sdk::__query_builder::Col<ReadyMark, String>,
@@ -43,7 +43,7 @@ impl __sdk::__query_builder::HasCols for ReadyMark {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct ReadyMarkIxCols {
-    pub task_id: __sdk::__query_builder::IxCol<ReadyMark, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<ReadyMark, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for ReadyMark {

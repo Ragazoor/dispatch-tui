@@ -47,8 +47,7 @@
 -- BoardOrchestratorWakes); its prompt
 -- (dispatch-prompt.allium: BoardOrchestratorSessionPrompt); its reads and
 -- its open (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp); its rules files (orchestrator-rules.allium:
--- WhatTheBoardOrchestratorLoads); its name (agents.allium:
--- BoardOrchestratorNameIsNoTaskOrEpic). Built on the board
+-- WhatTheBoardOrchestratorLoads); its session UUID (identifiers.allium). Built on the board
 -- (board-layout.allium: "Inbox", "Status Bar Segment", JumpToInbox;
 -- keybindings.allium: board.inbox): the inbox lens, its I key, its list and
 -- answer (OperatorAnswersInTheInbox), its "Answered by <name>" group and
@@ -882,7 +881,7 @@ surface BoardOrchestratorIdentity {
     @guarantee AnotherKindOfAgent
         -- B1. A name from the agent pool, unique across task agents, epic
         -- orchestrators and board orchestrators; its session carries it, so
-        -- epic orchestrators reach it by name with message_send. Its
+        -- epic orchestrators reach it by full session UUID with message_send. Its
         -- MCP calls carry a fourth caller identity, the board orchestrator;
         -- its answers, switches, restarts and own items are
         -- stamped from it. Its task writes name it as an agent, by its name

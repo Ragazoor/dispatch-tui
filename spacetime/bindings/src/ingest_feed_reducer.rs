@@ -9,7 +9,7 @@ use super::feed_ingest_item_type::FeedIngestItem;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct IngestFeedArgs {
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub items: Vec<FeedIngestItem>,
     pub additive: bool,
     pub created_by: String,
@@ -43,7 +43,7 @@ pub trait ingest_feed {
     /// /// Use [`ingest_feed:ingest_feed_then`] to run a callback after the reducer completes.
     fn ingest_feed(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<FeedIngestItem>,
         additive: bool,
         created_by: String,
@@ -59,7 +59,7 @@ pub trait ingest_feed {
     ///  and its status can be observed with the `callback`.
     fn ingest_feed_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<FeedIngestItem>,
         additive: bool,
         created_by: String,
@@ -73,7 +73,7 @@ pub trait ingest_feed {
 impl ingest_feed for super::RemoteReducers {
     fn ingest_feed_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<FeedIngestItem>,
         additive: bool,
         created_by: String,

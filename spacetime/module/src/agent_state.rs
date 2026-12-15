@@ -7,7 +7,7 @@ use super::*;
 /// Shared by deletion and by the session-clearing paths. Keyed by `task_id`
 /// rather than by the row's own identity because neither table has one: they
 /// are a set of live things, not entities with a life of their own.
-pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: u128) {
     for row in ctx
         .db
         .task_shells()
@@ -59,7 +59,7 @@ pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: i64) {
 
 /// Recompute `live_subagents` from `task_subagents` and write it, if the task
 /// still exists. A missing task writes nothing.
-pub(crate) fn sync_subagent_count(ctx: &ReducerContext, task_id: i64) -> Result<i64, String> {
+pub(crate) fn sync_subagent_count(ctx: &ReducerContext, task_id: u128) -> Result<i64, String> {
     let count = ctx.db.task_subagents().task_id().filter(&task_id).count() as i64;
     // On the task's current agent (`agents.allium`, A4); none, no write.
     update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
@@ -71,7 +71,7 @@ pub(crate) fn sync_subagent_count(ctx: &ReducerContext, task_id: i64) -> Result<
 
 /// Evict `task_subagents` rows for `task_id` whose `session_id` differs from
 /// `incoming` (`agent-health.allium: SubagentSessionFence`).
-pub(crate) fn fence_subagent_session(ctx: &ReducerContext, task_id: i64, incoming: &str) {
+pub(crate) fn fence_subagent_session(ctx: &ReducerContext, task_id: u128, incoming: &str) {
     for row in ctx
         .db
         .task_subagents()
@@ -99,7 +99,7 @@ fn write_hook_task(ctx: &ReducerContext, row: Task) -> Result<(), String> {
 
 pub(crate) fn apply_pending_stop_if_drained(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
 ) -> Result<bool, String> {
     let Some(row) = ctx.db.tasks().id().find(task_id) else {
         return Ok(false);
@@ -144,7 +144,7 @@ pub(crate) fn flip_to_review(ctx: &ReducerContext, row: Task) -> Result<(), Stri
 /// Delete the `task_subagents` row for `(task_id, agent_id)`, if any. Neither
 /// table has a primary key, so `subagent_start`'s dedupe-then-insert
 /// "replace" is delete-then-insert rather than an update.
-pub(crate) fn delete_subagent_entry(ctx: &ReducerContext, task_id: i64, agent_id: &str) {
+pub(crate) fn delete_subagent_entry(ctx: &ReducerContext, task_id: u128, agent_id: &str) {
     for row in ctx
         .db
         .task_subagents()
@@ -158,7 +158,7 @@ pub(crate) fn delete_subagent_entry(ctx: &ReducerContext, task_id: i64, agent_id
 }
 
 /// Delete every `task_subagents` row for `task_id`.
-pub(crate) fn delete_all_subagents(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn delete_all_subagents(ctx: &ReducerContext, task_id: u128) {
     // By index, not row by row: `Table::delete(row)` on a table with no primary
     // key reaches the host through a path the in-memory test store does not
     // back, so the test crate could not run this.
@@ -171,7 +171,7 @@ pub(crate) fn delete_all_subagents(ctx: &ReducerContext, task_id: i64) {
 #[spacetimedb::reducer]
 pub fn subagent_start(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     agent_id: String,
     session_id: String,
     started_at: String,
@@ -204,7 +204,7 @@ pub fn subagent_start(
 #[spacetimedb::reducer]
 pub fn subagent_stop(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     agent_id: String,
     session_id: String,
 ) -> Result<(), String> {
@@ -231,7 +231,7 @@ pub fn subagent_stop(
 /// `Stop` this drains. For `DetachTmux` (`docs/specs/split-pane.allium`), the
 /// one draining clear point that owns no status of its own.
 #[spacetimedb::reducer]
-pub fn subagent_clear(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
+pub fn subagent_clear(ctx: &ReducerContext, task_id: u128) -> Result<(), String> {
     // A missing task writes nothing.
     if ctx.db.tasks().id().find(task_id).is_none() {
         return Ok(());
@@ -254,7 +254,7 @@ pub fn subagent_clear(ctx: &ReducerContext, task_id: i64) -> Result<(), String> 
 #[spacetimedb::reducer]
 pub fn subagent_clear_and_void_pending_stop(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
 ) -> Result<(), String> {
     // A missing task writes nothing.
     if ctx.db.tasks().id().find(task_id).is_none() {
@@ -281,15 +281,15 @@ pub fn subagent_clear_and_void_pending_stop(
 #[spacetimedb::reducer]
 pub fn try_record_stop(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     stop_pending_at: String,
     background: BackgroundWork,
 ) -> Result<(), String> {
     let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     if row.status != RUNNING {
-        return Err(format!("task {id} is not running"));
+        return Err(format!("task {} is not running", spacetimedb::Uuid::from_u128(id)));
     }
     // No current agent holds no subagents and no background work: the Stop
     // flips at once (A15).
@@ -335,7 +335,7 @@ pub fn background_wait_cutoff(now: &str) -> Result<String, String> {
 /// does not qualify is a silent no-op. The clock is the store's own
 /// (`ctx.timestamp`). The module owns the cap and subtracts it itself.
 #[spacetimedb::reducer]
-pub fn expire_background_wait(ctx: &ReducerContext, id: i64) -> Result<(), String> {
+pub fn expire_background_wait(ctx: &ReducerContext, id: u128) -> Result<(), String> {
     let cutoff = background_wait_cutoff(&crate::support::now(ctx))?;
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
@@ -355,14 +355,14 @@ pub fn expire_background_wait(ctx: &ReducerContext, id: i64) -> Result<(), Strin
 #[spacetimedb::reducer]
 pub fn mark_agent_crashed(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     window_seen: String,
     launch_seen: i64,
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     let held = current_agent(&AgentTables(ctx), id);
     check_crash(&row, held.as_ref(), &window_seen, launch_seen)?;
@@ -379,7 +379,7 @@ pub fn check_crash(
     launch_seen: i64,
 ) -> Result<(), String> {
     if row.status != RUNNING {
-        return Err(format!("task {} is not running", row.id));
+        return Err(format!("task {} is not running", spacetimedb::Uuid::from_u128(row.id)));
     }
     check_holds_window(row.id, agent, window_seen, launch_seen)
 }
@@ -388,7 +388,7 @@ pub fn check_crash(
 /// [`check_stopped_window_release`]: the window, from the launch the check
 /// saw (`core.allium: Agent.window_launch`).
 fn check_holds_window(
-    id: i64,
+    id: u128,
     agent: Option<&Agent>,
     window_seen: &str,
     launch_seen: i64,
@@ -410,14 +410,14 @@ fn check_holds_window(
 #[spacetimedb::reducer]
 pub fn release_agent_window(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     window_seen: String,
     launch_seen: i64,
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     let held = current_agent(&AgentTables(ctx), id);
     check_stopped_window_release(&row, held.as_ref(), &window_seen, launch_seen)?;
@@ -433,7 +433,7 @@ pub fn check_stopped_window_release(
     launch_seen: i64,
 ) -> Result<(), String> {
     if row.status == RUNNING {
-        return Err(format!("task {} is running", row.id));
+        return Err(format!("task {} is running", spacetimedb::Uuid::from_u128(row.id)));
     }
     check_holds_window(row.id, agent, window_seen, launch_seen)
 }
@@ -478,7 +478,7 @@ pub fn background_wait_expired(row: &Task, agent: &Agent, cutoff: &str) -> bool 
 #[spacetimedb::reducer]
 pub fn record_pre_tool_use(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     sub_status: String,
     at: String,
 ) -> Result<(), String> {
@@ -508,7 +508,7 @@ pub fn record_pre_tool_use(
 #[spacetimedb::reducer]
 pub fn record_notification(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     mode: String,
     at: String,
 ) -> Result<(), String> {
@@ -574,7 +574,7 @@ pub fn record_notification(
 /// busy flag lands on the task's current agent. A task that is not running
 /// writes nothing, like `record_pre_tool_use`.
 #[spacetimedb::reducer]
-pub fn record_session_state(ctx: &ReducerContext, id: i64, busy: bool) -> Result<(), String> {
+pub fn record_session_state(ctx: &ReducerContext, id: u128, busy: bool) -> Result<(), String> {
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
     };
@@ -604,15 +604,15 @@ pub fn record_session_state(ctx: &ReducerContext, id: i64, busy: bool) -> Result
 #[spacetimedb::reducer]
 pub fn record_user_prompt_submit(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     activity_at: String,
     prompt_at: String,
 ) -> Result<(), String> {
     let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     if row.status != RUNNING && row.status != REVIEW {
-        return Err(format!("task {id} is neither running nor in review"));
+        return Err(format!("task {} is neither running nor in review", spacetimedb::Uuid::from_u128(id)));
     }
     let resumed = row.status == REVIEW;
     let epic_id = row.epic_id;
@@ -648,14 +648,14 @@ pub fn record_user_prompt_submit(
 #[spacetimedb::reducer]
 pub fn mark_pr_learnings_gate_shown(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     at: String,
 ) -> Result<(), String> {
     let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     if !row.pr_learnings_gate_shown_at.is_empty() {
-        return Err(format!("task {id} has already shown the PR learnings gate"));
+        return Err(format!("task {} has already shown the PR learnings gate", spacetimedb::Uuid::from_u128(id)));
     }
     write_hook_task(
         ctx,

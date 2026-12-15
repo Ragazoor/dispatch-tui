@@ -224,7 +224,7 @@ pub async fn run_feed_command_bounded(
 /// user — `exec_trigger_epic_feed`'s status bar — has it.
 pub(crate) async fn exec_feed_command(
     cmd: &str,
-    epic_id: i64,
+    epic_id: u128,
     epic_title: &str,
     timeout: Duration,
 ) -> Result<FeedOutput, String> {

@@ -23,7 +23,7 @@ fn world() -> Store {
     store
 }
 
-fn alices_epic(store: &Store) -> i64 {
+fn alices_epic(store: &Store) -> u128 {
     store
         .call("alice", |ctx| {
             create_epic(
@@ -36,7 +36,7 @@ fn alices_epic(store: &Store) -> i64 {
             )
         })
         .expect("an epic needs no workspace");
-    store.db().epics().iter().map(|e| e.id).max().expect("epic")
+    store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id
 }
 
 #[test]
@@ -100,6 +100,7 @@ fn old_private_and_workspace_rows_stand_in_nobodys_way() {
         .db()
         .epics()
         .insert(Epic {
+            id: crate::common::fixture_uuid(1),
             title: "alice's private".into(),
             created_by: identity_of("alice"),
             workspace_id: 7,
@@ -111,6 +112,7 @@ fn old_private_and_workspace_rows_stand_in_nobodys_way() {
         .db()
         .epics()
         .insert(Epic {
+            id: crate::common::fixture_uuid(2),
             title: "elsewhere".into(),
             created_by: identity_of("alice"),
             workspace_id: 9,

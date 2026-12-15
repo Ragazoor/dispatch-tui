@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct RecordOrchestratorAnswerArgs {
     pub name: String,
-    pub task_id: i64,
+    pub task_id: u128,
     pub question: String,
     pub answer: String,
     pub reason: String,
@@ -44,7 +44,7 @@ pub trait record_orchestrator_answer {
     fn record_orchestrator_answer(
         &self,
         name: String,
-        task_id: i64,
+        task_id: u128,
         question: String,
         answer: String,
         reason: String,
@@ -61,7 +61,7 @@ pub trait record_orchestrator_answer {
     fn record_orchestrator_answer_then(
         &self,
         name: String,
-        task_id: i64,
+        task_id: u128,
         question: String,
         answer: String,
         reason: String,
@@ -76,7 +76,7 @@ impl record_orchestrator_answer for super::RemoteReducers {
     fn record_orchestrator_answer_then(
         &self,
         name: String,
-        task_id: i64,
+        task_id: u128,
         question: String,
         answer: String,
         reason: String,

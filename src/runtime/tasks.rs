@@ -1377,8 +1377,20 @@ impl TuiRuntime {
         };
         // Read at resume, not at dispatch: a model changed while the agent was
         // stopped takes effect here (`tasks.allium: SetModel`).
-        let (model, tag) = match self.database.get_task(id).await {
-            Ok(Some(t)) => (t.launch_model(), t.tag),
+        let (model, tag, session) = match self.database.get_task(id).await {
+            Ok(Some(t)) => {
+                let Some(session) = t.dispatch_session_id else {
+                    notify(
+                        &tx,
+                        Message::Task(crate::tui::messages::TaskMessage::ResumeFailed {
+                            id,
+                            error: "Resume failed: missing Dispatch session UUID".into(),
+                        }),
+                    );
+                    return;
+                };
+                (t.launch_model(), t.tag, session)
+            }
             read => {
                 let why = match read {
                     Err(incomplete) => incomplete.to_string(),
@@ -1400,7 +1412,7 @@ impl TuiRuntime {
         tokio::task::spawn_blocking(move || {
             tracing::info!(task_id = id.0, "resuming task");
             match dispatch::resume_agent_with_message(
-                id,
+                (id, session),
                 tag,
                 &agent_name,
                 model,

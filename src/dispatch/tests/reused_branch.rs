@@ -3,7 +3,8 @@
 use super::*;
 
 fn dispatch_reusing(script: &DispatchScript) -> (MockProcessRunner, String) {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = script.runner();
     let task = make_task(&repo_path);
     dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
@@ -83,7 +84,8 @@ fn a_refused_fast_forward_does_not_abort_the_dispatch() {
         MockProcessRunner::fail("error: Your local changes would be overwritten");
     let mock = MockProcessRunner::new_with_delays(responses);
 
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let task = make_task(&repo_path);
     let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
@@ -101,7 +103,8 @@ fn an_unreadable_drift_count_does_not_abort_the_dispatch() {
     let _ = responses.remove(script.index_of(Step::ReusedBranchFastForward));
     let mock = MockProcessRunner::new_with_delays(responses);
 
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let task = make_task(&repo_path);
     let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
 

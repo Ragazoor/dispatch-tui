@@ -317,20 +317,11 @@ entity Snapshot {
     highest_id(t): highest_extract_id(extracts, t)
     rows_in(t): extract_row_count(extracts, t)
 
-    -- The id t's counter must pass, and the rows that claim it. `tasks` counts
-    -- its archived records too: an archived task keeps its task id
-    -- (core/ArchivedTask), so a board whose every task was deleted still has
-    -- rows behind its ceiling.
-    -- archived_tasks generates no ids, so its row_ids is empty and its
-    -- highest_id is 0. Its rows still carry the task id each kept, in their
-    -- `id` column; highest_kept_task_id (a black box) is the largest of them,
-    -- 0 when there are none.
-    burn_ceiling(t): if t = tasks: max(highest_id(tasks), highest_kept_task_id(extracts)) else: highest_id(t)
-    rows_claiming_ids(t): if t = tasks: rows_in(tasks) + rows_in(archived_tasks) else: rows_in(t)
-    -- Of those rows, the ones whose `id` is absent or not an integer
-    -- (rows_without_integer_id, a black box, 0 for a table that generates no
-    -- ids and shares none): burn_ceiling cannot count them.
-    rows_missing_ids(t): if t = tasks: rows_without_integer_id(extracts, tasks) + rows_without_integer_id(extracts, archived_tasks) else: rows_without_integer_id(extracts, t)
+    -- Only auto-increment tables need a sequence burn. Tasks, epics and
+    -- archived tasks carry UUIDv7 keys, which have no sequence or ceiling.
+    burn_ceiling(t): highest_id(t)
+    rows_claiming_ids(t): rows_in(t)
+    rows_missing_ids(t): rows_without_integer_id(extracts, t)
 
     -- Completeness is table-level, not row-level: every shared table appears,
     -- even when it appears empty. An empty extract and a missing extract are
@@ -347,20 +338,9 @@ entity Snapshot {
     }
 }
 
--- What a store will hand out next, for one table that generates its own ids.
---
--- THIS ENTITY IS THE REASON THIS SPEC EXISTS. The shared store generates an id
--- only when the caller supplies none, and a caller that supplies one is not
--- asking for a generated id, so the counter does not move. That is a perfectly
--- reasonable rule and it is silently catastrophic for a restore: restoring ten
--- thousand tasks with their original ids leaves the counter exactly where it
--- started, and the very next task created gets id 1 — an id that a ten-year-old
--- task already holds.
---
--- There is no operation that sets a counter. The only way to move it is to
--- make the store generate values and throw them away, which is what
--- BurnIdSequence below does. The invariant is what any correct implementation
--- has to re-establish.
+-- Only applies to numeric counters such as those for work packages.
+-- Restoring explicit keys leaves their counter unchanged, so restore
+-- advances each such sequence before loading any rows.
 entity IdSequence {
     table: SharedTable
     next_value: Integer         -- the id the next generated insert will receive
@@ -401,7 +381,10 @@ config {
     -- format_unsupported on purpose: it records no columns, so there is
     -- nothing to check it against, and the only alternatives are guessing or
     -- restoring unchecked.
-    snapshot_format_version: Integer = 2
+    -- Format 3 stores UUID keys as canonical strings without rounding
+    -- 128-bit quantities through floating point. The CLI adapter converts
+    -- them at the store boundary. Format 2 requires the offline cutover.
+    snapshot_format_version: Integer = 3
 
     -- The largest id a burn will chase, per row that claims it, beyond which
     -- the snapshot is treated as corrupt rather than large. See

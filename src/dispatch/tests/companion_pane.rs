@@ -17,9 +17,13 @@ fn toggle_kills_the_tree_pane_even_when_the_tree_pane_is_active() {
         MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
         MockProcessRunner::ok(), // kill-pane
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert_eq!(calls[1].1, vec!["kill-pane", "-t", "%2"]);
@@ -38,9 +42,13 @@ fn toggle_with_a_diff_pane_open_kills_both_panes() {
         MockProcessRunner::ok_with_stdout(b"/wt\n"),     // show-options @dispatch_dir
         MockProcessRunner::ok(),                         // kill-pane: the tree
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     let killed: Vec<&str> = calls
@@ -62,9 +70,13 @@ fn toggle_with_an_editor_pane_open_kills_only_the_tree() {
         MockProcessRunner::ok_with_stdout(b"/wt\n"),       // show-options @dispatch_dir
         MockProcessRunner::ok(),                           // kill-pane: the tree
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     let killed: Vec<&str> = calls
@@ -85,9 +97,13 @@ fn toggle_keeps_a_diff_role_pane_whose_content_cannot_be_read() {
         MockProcessRunner::ok_with_stdout(b"/wt\n"),
         MockProcessRunner::ok(), // kill-pane: the tree
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert!(
@@ -107,9 +123,13 @@ fn toggle_never_kills_a_pane_dispatch_did_not_create() {
         MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
         MockProcessRunner::ok(), // kill-pane
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert!(
@@ -128,9 +148,13 @@ fn toggle_with_no_diff_pane_costs_only_a_lookup_and_a_kill() {
         MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
         MockProcessRunner::ok(), // kill-pane
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     assert_eq!(mock.recorded_calls().len(), 2);
 }
@@ -147,9 +171,13 @@ fn toggle_ignores_an_unmarked_pane_and_splits_a_tree_pane() {
         MockProcessRunner::ok_with_stdout(b"%4\n"),  // split-window
         MockProcessRunner::ok(),                     // set-option
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert_eq!(calls[2].1[0], "split-window", "calls: {calls:?}");
@@ -167,9 +195,13 @@ fn toggle_splits_a_tree_pane_when_the_window_has_none() {
         MockProcessRunner::ok_with_stdout(b"%2\n"),  // split-window
         MockProcessRunner::ok(),                     // set-option
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     assert_eq!(mock.recorded_calls()[2].1[0], "split-window");
 }
@@ -184,9 +216,13 @@ fn the_spawned_tree_pane_is_marked_with_its_role() {
         MockProcessRunner::ok_with_stdout(b"%2\n"),  // split-window returns the new pane
         MockProcessRunner::ok(),                     // set-option
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert_eq!(
@@ -215,9 +251,13 @@ fn a_failing_role_marker_write_does_not_fail_the_toggle() {
         MockProcessRunner::ok_with_stdout(b"%2\n"),  // split-window
         MockProcessRunner::fail("bad option"),       // set-option: the marker write
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    assert!(toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).is_ok());
+    assert!(toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock
+    )
+    .is_ok());
     // The failure must land on the marker write, not on an earlier call — this
     // test is worthless if the split is what failed.
     let calls = mock.recorded_calls();
@@ -233,16 +273,20 @@ fn toggle_splits_the_epic_pane_in_an_orchestrators_window() {
         MockProcessRunner::ok_with_stdout(b"%2\n"), // split-window
         MockProcessRunner::ok(),                    // set-option
     ])
-    .with_windows(&["epic-7"]);
+    .with_windows(&["epic-0194ed5b-f38a-71a7-93fe-7d246f200007"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("epic-7"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     let split = &calls[1].1;
     assert_eq!(split[0], "split-window", "calls: {calls:?}");
     assert_eq!(
         &split[split.len() - 2..],
-        ["epic-pane", "7"],
+        ["epic-pane", "0194ed5b-f38a-71a7-93fe-7d246f200007"],
         "calls: {calls:?}"
     );
     assert_eq!(
@@ -302,9 +346,13 @@ fn toggle_hides_the_epic_pane_in_an_orchestrators_window() {
         MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
         MockProcessRunner::ok(), // kill-pane
     ])
-    .with_windows(&["epic-7"]);
+    .with_windows(&["epic-0194ed5b-f38a-71a7-93fe-7d246f200007"]);
 
-    toggle_agent_tree_pane(&test_tmux_window("epic-7"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        &mock,
+    )
+    .unwrap();
 
     assert_eq!(mock.recorded_calls()[1].1, vec!["kill-pane", "-t", "%2"]);
 }
@@ -314,8 +362,12 @@ fn toggle_hides_the_epic_pane_in_an_orchestrators_window() {
 #[test]
 fn toggle_is_a_no_op_for_an_old_orch_window() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"%1 \t\t\n")])
-        .with_windows(&["orch-7"]);
-    toggle_agent_tree_pane(&test_tmux_window("orch-7"), &mock).unwrap();
+        .with_windows(&["orch-0194ed5b-f38a-71a7-93fe-7d246f200007"]);
+    toggle_agent_tree_pane(
+        &test_tmux_window("orch-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        &mock,
+    )
+    .unwrap();
     assert_eq!(mock.recorded_calls().len(), 1, "only the listing");
 }
 
@@ -331,10 +383,10 @@ fn toggle_is_a_no_op_for_a_window_that_is_not_a_task_window() {
 #[test]
 fn toggle_finds_the_task_of_an_agent_named_window_by_its_owner_tag() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"%1 \t\ttask:42\n"), // listing
-        MockProcessRunner::ok(),                                // @dispatch_dir
-        MockProcessRunner::ok_with_stdout(b"%9"),               // split-window
-        MockProcessRunner::ok(),                                // role marker
+        MockProcessRunner::ok_with_stdout(b"%1 \t\ttask:0194ed5b-f38a-71a7-93fe-7d246f201bae\n"), // listing
+        MockProcessRunner::ok(),                  // @dispatch_dir
+        MockProcessRunner::ok_with_stdout(b"%9"), // split-window
+        MockProcessRunner::ok(),                  // role marker
     ])
     .with_windows(&["ada"]);
     toggle_agent_tree_pane(&test_tmux_window("ada"), &mock).unwrap();
@@ -343,7 +395,7 @@ fn toggle_finds_the_task_of_an_agent_named_window_by_its_owner_tag() {
         calls.iter().any(|(_, a)| a.ends_with(&[
             "dispatch".to_string(),
             "agent-tree".to_string(),
-            "42".to_string()
+            "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string()
         ])),
         "{calls:?}"
     );
@@ -367,9 +419,13 @@ fn companion_pane_ids_returns_both_the_tree_and_the_editor_pane() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
         b"%1 \n%2 agent_tree\n%3 editor\n",
     )])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    let found = companion_pane_ids(&test_tmux_window("task-42"), &mock).unwrap();
+    let found = companion_pane_ids(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     assert_eq!(found, vec![test_pane_id("%2"), test_pane_id("%3")]);
 }
@@ -383,9 +439,13 @@ fn companion_pane_ids_asks_tmux_once() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
         b"%1 \n%2 agent_tree\n%3 editor\n",
     )])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    companion_pane_ids(&test_tmux_window("task-42"), &mock).unwrap();
+    companion_pane_ids(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 1, "calls: {calls:?}");
@@ -395,17 +455,20 @@ fn companion_pane_ids_asks_tmux_once() {
 #[test]
 fn companion_pane_ids_is_empty_for_a_window_with_only_an_agent_pane() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"%1 \n")])
-        .with_windows(&["task-42"]);
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    assert!(companion_pane_ids(&test_tmux_window("task-42"), &mock)
-        .unwrap()
-        .is_empty());
+    assert!(companion_pane_ids(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock
+    )
+    .unwrap()
+    .is_empty());
 }
 
 #[test]
 fn build_prompt_includes_plan_path() {
     let prompt = build_prompt(
-        TaskId(1),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
         "Task",
         "Desc",
         Some("docs/plans/my-plan.md"),
@@ -418,7 +481,7 @@ fn build_prompt_includes_plan_path() {
 #[test]
 fn build_prompt_without_plan_omits_plan_section() {
     let prompt = build_prompt(
-        TaskId(1),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
         "Task",
         "Desc",
         None,
@@ -431,7 +494,7 @@ fn build_prompt_without_plan_omits_plan_section() {
 #[test]
 fn build_quick_dispatch_prompt_includes_the_spec_first_sequence() {
     let prompt = build_quick_dispatch_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Quick task",
         "",
         None,
@@ -450,13 +513,13 @@ fn build_quick_dispatch_prompt_includes_the_spec_first_sequence() {
 #[test]
 fn build_quick_dispatch_prompt_contains_rename_instruction() {
     let prompt = build_quick_dispatch_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Quick task",
         "",
         None,
         &PromptContext::default(),
     );
-    assert!(prompt.contains("42"));
+    assert!(prompt.contains("0194ed5b-f38a-71a7-93fe-7d246f201bae"));
     assert!(prompt.contains("Quick task"));
     assert!(prompt.contains("task_update"));
     assert!(prompt.contains("title"));
@@ -465,8 +528,13 @@ fn build_quick_dispatch_prompt_contains_rename_instruction() {
 
 #[test]
 fn build_quick_dispatch_prompt_names_update_task_for_the_rename() {
-    let prompt =
-        build_quick_dispatch_prompt(TaskId(1), "Quick task", "", None, &PromptContext::default());
+    let prompt = build_quick_dispatch_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        "Quick task",
+        "",
+        None,
+        &PromptContext::default(),
+    );
     // task_update is named because the prompt asks for a specific call — the
     // rename off the placeholder title — not as a general tool notice.
     assert!(prompt.contains("task_update"));
@@ -477,15 +545,20 @@ fn build_quick_dispatch_prompt_names_update_task_for_the_rename() {
 #[test]
 fn build_quick_dispatch_prompt_differs_from_regular() {
     let regular = build_prompt(
-        TaskId(1),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
         "Task",
         "Desc",
         None,
         None,
         &PromptContext::default(),
     );
-    let quick =
-        build_quick_dispatch_prompt(TaskId(1), "Task", "Desc", None, &PromptContext::default());
+    let quick = build_quick_dispatch_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        "Task",
+        "Desc",
+        None,
+        &PromptContext::default(),
+    );
     assert!(quick.contains("placeholder"));
     assert!(!regular.contains("placeholder"));
 }
@@ -493,19 +566,22 @@ fn build_quick_dispatch_prompt_differs_from_regular() {
 #[test]
 fn build_quick_dispatch_prompt_includes_epic_context() {
     let ctx = EpicContext {
-        epic_id: EpicId(7),
+        epic_id: EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
         epic_title: "My Epic".to_string(),
         under_cve_feed: false,
         orchestrator: None,
     };
     let prompt = build_quick_dispatch_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Quick task",
         "",
         Some(&ctx),
         &PromptContext::default(),
     );
-    assert!(prompt.contains("EpicId: 7"), "should include epic ID");
+    assert!(
+        prompt.contains("EpicId: 0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        "should include epic ID"
+    );
     assert!(prompt.contains("My Epic"), "should include epic title");
     assert!(
         prompt.contains("sibling task's agent"),
@@ -515,8 +591,21 @@ fn build_quick_dispatch_prompt_includes_epic_context() {
 
 #[test]
 fn no_plan_prompts_reference_the_elicit_skill() {
-    let standard = build_prompt(TaskId(1), "T", "D", None, None, &PromptContext::default());
-    let quick = build_quick_dispatch_prompt(TaskId(1), "T", "D", None, &PromptContext::default());
+    let standard = build_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        "T",
+        "D",
+        None,
+        None,
+        &PromptContext::default(),
+    );
+    let quick = build_quick_dispatch_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        "T",
+        "D",
+        None,
+        &PromptContext::default(),
+    );
 
     for (name, prompt) in [("standard-no-plan", standard), ("quick", quick)] {
         assert!(
@@ -559,7 +648,7 @@ fn all_aligned_prompts() -> [(&'static str, String); 3] {
         (
             "standard-no-plan",
             build_prompt(
-                TaskId(1),
+                TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                 "Task",
                 "Desc",
                 None,
@@ -570,7 +659,7 @@ fn all_aligned_prompts() -> [(&'static str, String); 3] {
         (
             "standard-with-plan",
             build_prompt(
-                TaskId(1),
+                TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                 "Task",
                 "Desc",
                 Some("docs/plans/p.md"),
@@ -581,7 +670,7 @@ fn all_aligned_prompts() -> [(&'static str, String); 3] {
         (
             "quick-dispatch",
             build_quick_dispatch_prompt(
-                TaskId(1),
+                TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                 "Quick task",
                 "",
                 None,
@@ -642,8 +731,13 @@ fn every_prompt_uses_task_block_format() {
 /// design step cannot drift apart between them.
 #[test]
 fn quick_dispatch_embeds_the_shared_spec_first_instruction() {
-    let prompt =
-        build_quick_dispatch_prompt(TaskId(1), "Quick task", "", None, &PromptContext::default());
+    let prompt = build_quick_dispatch_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        "Quick task",
+        "",
+        None,
+        &PromptContext::default(),
+    );
     assert!(
         prompt.contains(spec_first_instruction()),
         "quick-dispatch prompt should embed spec_first_instruction verbatim"
@@ -707,13 +801,13 @@ fn epic_preamble_returns_empty_strings_for_none() {
 #[test]
 fn epic_preamble_returns_id_line_and_section_for_some() {
     let ctx = EpicContext {
-        epic_id: EpicId(5),
+        epic_id: EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200005),
         epic_title: "Auth Rework".to_string(),
         under_cve_feed: false,
         orchestrator: None,
     };
     let (id_line, section) = epic_preamble(Some(&ctx), crate::models::Harness::ClaudeCode);
-    assert!(id_line.contains("EpicId: 5"));
+    assert!(id_line.contains("EpicId: 0194ed5b-f38a-71a7-93fe-7d246f200005"));
     assert!(section.contains("Auth Rework"));
     // How to reach a sibling (ListAgents/SendMessage by agent name) is in the shared task block.
     assert!(

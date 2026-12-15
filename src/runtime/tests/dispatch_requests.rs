@@ -97,7 +97,7 @@ impl Rig {
         )
         .await
         .unwrap();
-        let slug = format!("{}-{}", task.id.0, models::slugify(&task.title));
+        let slug = format!("{}-{}", task.id, models::slugify(&task.title));
         let (dir, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
         self.db
             .patch_task(

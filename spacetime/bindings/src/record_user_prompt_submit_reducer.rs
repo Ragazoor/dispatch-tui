@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RecordUserPromptSubmitArgs {
-    pub id: i64,
+    pub id: u128,
     pub activity_at: String,
     pub prompt_at: String,
 }
@@ -39,7 +39,7 @@ pub trait record_user_prompt_submit {
     /// /// Use [`record_user_prompt_submit:record_user_prompt_submit_then`] to run a callback after the reducer completes.
     fn record_user_prompt_submit(
         &self,
-        id: i64,
+        id: u128,
         activity_at: String,
         prompt_at: String,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait record_user_prompt_submit {
     ///  and its status can be observed with the `callback`.
     fn record_user_prompt_submit_then(
         &self,
-        id: i64,
+        id: u128,
         activity_at: String,
         prompt_at: String,
 
@@ -67,7 +67,7 @@ pub trait record_user_prompt_submit {
 impl record_user_prompt_submit for super::RemoteReducers {
     fn record_user_prompt_submit_then(
         &self,
-        id: i64,
+        id: u128,
         activity_at: String,
         prompt_at: String,
 

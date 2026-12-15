@@ -36,7 +36,7 @@ fn comparable(mut record: bindings::ArchivedTask) -> bindings::ArchivedTask {
 async fn read_as(
     caller: &dyn ReducerCaller,
     ids: &[TaskId],
-) -> (Vec<Option<bindings::ArchivedTask>>, Vec<i64>) {
+) -> (Vec<Option<bindings::ArchivedTask>>, Vec<u128>) {
     let mut records = Vec::new();
     for id in ids {
         records.push(
@@ -47,7 +47,7 @@ async fn read_as(
                 .map(comparable),
         );
     }
-    let mut listed: Vec<i64> = caller
+    let mut listed: Vec<u128> = caller
         .list_archived_tasks(None, vec![])
         .await
         .unwrap()

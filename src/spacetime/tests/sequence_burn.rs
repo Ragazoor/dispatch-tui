@@ -36,12 +36,12 @@ async fn explicit_ids_do_not_advance_the_sequence() {
     let store = MemoryStore::new();
 
     store
-        .upsert_rows(SharedTable::Tasks, &[super::row_with_id(5000)])
+        .upsert_rows(SharedTable::WorkPackages, &[super::row_with_id(5000)])
         .await
         .unwrap();
 
     assert_eq!(
-        store.next_generated_id(SharedTable::Tasks),
+        store.next_generated_id(SharedTable::WorkPackages),
         1,
         "inserting an explicit id must leave the counter untouched — if this \
          fails, the model no longer models the trap and every other test in \
@@ -52,15 +52,15 @@ async fn explicit_ids_do_not_advance_the_sequence() {
 /// **The load-bearing test of Phase 0.**
 ///
 /// Not "the burn loop ran" — that would prove the code calls itself. This
-/// creates a task the way the board creates one, immediately after a restore,
-/// and asserts it does not land on top of a restored task.
+/// creates a package the way the board creates one, immediately after a restore,
+/// and asserts it does not land on top of a restored package.
 #[tokio::test]
-async fn a_task_created_after_a_restore_cannot_collide() {
-    let snapshot = snapshot_of_a_populated_board().await;
-    let highest_restored = snapshot.highest_id(SharedTable::Tasks);
+async fn a_package_created_after_a_restore_cannot_collide() {
+    let snapshot = counter_fixture().await;
+    let highest_restored = snapshot.highest_id(SharedTable::WorkPackages);
     assert_eq!(
         highest_restored, 4096,
-        "fixture sanity: the board must carry a task well above the others, or \
+        "fixture sanity: the board must carry a package well above the others, or \
          a naive counter would pass this test by accident"
     );
 
@@ -68,14 +68,14 @@ async fn a_task_created_after_a_restore_cannot_collide() {
     restore(&store, &snapshot).await.unwrap();
 
     let fresh = store
-        .insert_generating_id(SharedTable::Tasks)
+        .insert_generating_id(SharedTable::WorkPackages)
         .await
         .unwrap();
 
     assert!(
         fresh > highest_restored,
-        "a task created straight after a restore got id {fresh}, which collides \
-         with restored task {highest_restored}"
+        "a package created straight after a restore got id {fresh}, which collides \
+         with restored package {highest_restored}"
     );
 }
 
@@ -84,7 +84,7 @@ async fn a_task_created_after_a_restore_cannot_collide() {
 /// collision one iteration later.
 #[tokio::test]
 async fn the_burn_passes_the_ceiling_rather_than_reaching_it() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = counter_fixture().await;
     let store = super::store_for(&snapshot);
     restore(&store, &snapshot).await.unwrap();
 
@@ -109,7 +109,7 @@ async fn the_burn_passes_the_ceiling_rather_than_reaching_it() {
 /// forgotten table is a collision with no test watching for it.
 #[tokio::test]
 async fn every_generating_table_is_burned_not_just_tasks() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = counter_fixture().await;
     let store = super::store_for(&snapshot);
     restore(&store, &snapshot).await.unwrap();
 
@@ -166,22 +166,22 @@ async fn an_empty_table_terminates_the_burn_at_once() {
 /// reset it to where the first restore found it.
 #[tokio::test]
 async fn a_second_restore_leaves_the_counter_clear() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = counter_fixture().await;
     let store = super::store_for(&snapshot);
 
     restore(&store, &snapshot).await.unwrap();
-    let after_first = store.next_generated_id(SharedTable::Tasks);
+    let after_first = store.next_generated_id(SharedTable::WorkPackages);
     restore(&store, &snapshot).await.unwrap();
 
     assert!(
-        store.next_generated_id(SharedTable::Tasks) >= after_first,
+        store.next_generated_id(SharedTable::WorkPackages) >= after_first,
         "the second restore walked the counter backwards"
     );
     let fresh = store
-        .insert_generating_id(SharedTable::Tasks)
+        .insert_generating_id(SharedTable::WorkPackages)
         .await
         .unwrap();
-    assert!(fresh > snapshot.highest_id(SharedTable::Tasks));
+    assert!(fresh > snapshot.highest_id(SharedTable::WorkPackages));
 }
 
 /// Work done between two restores must not be undone by the second one's burn.
@@ -189,24 +189,24 @@ async fn a_second_restore_leaves_the_counter_clear() {
 /// test above and fail this one.
 #[tokio::test]
 async fn a_restore_does_not_walk_back_over_ids_handed_out_since() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = counter_fixture().await;
     let store = super::store_for(&snapshot);
     restore(&store, &snapshot).await.unwrap();
 
     let created_between = store
-        .insert_generating_id(SharedTable::Tasks)
+        .insert_generating_id(SharedTable::WorkPackages)
         .await
         .unwrap();
     restore(&store, &snapshot).await.unwrap();
     let created_after = store
-        .insert_generating_id(SharedTable::Tasks)
+        .insert_generating_id(SharedTable::WorkPackages)
         .await
         .unwrap();
 
     assert!(
         created_after > created_between,
         "the second restore re-issued id {created_after}, which is at or below \
-         {created_between} — a task created between the two restores"
+         {created_between} — a package created between the two restores"
     );
 }
 
@@ -224,21 +224,24 @@ async fn a_restore_does_not_walk_back_over_ids_handed_out_since() {
 /// the test that says so.
 #[tokio::test]
 async fn burning_a_table_that_already_holds_low_ids_is_impossible() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = counter_fixture().await;
     let store = super::store_for(&snapshot);
 
     // Load first, the way the design describes...
     store
         .upsert_rows(
-            SharedTable::Tasks,
-            &snapshot.extract(SharedTable::Tasks).unwrap().rows,
+            SharedTable::WorkPackages,
+            &snapshot.extract(SharedTable::WorkPackages).unwrap().rows,
         )
         .await
         .unwrap();
 
     // ...and the burn cannot get past the rows it just wrote.
     let failure = store
-        .advance_id_sequence_past(SharedTable::Tasks, snapshot.highest_id(SharedTable::Tasks))
+        .advance_id_sequence_past(
+            SharedTable::WorkPackages,
+            snapshot.highest_id(SharedTable::WorkPackages),
+        )
         .await
         .unwrap_err();
 
@@ -252,89 +255,78 @@ async fn burning_a_table_that_already_holds_low_ids_is_impossible() {
 /// the positive half of the statement above.
 #[tokio::test]
 async fn burning_before_loading_completes() {
-    let snapshot = snapshot_of_a_populated_board().await;
+    let snapshot = counter_fixture().await;
     let store = super::store_for(&snapshot);
 
     store
-        .advance_id_sequence_past(SharedTable::Tasks, snapshot.highest_id(SharedTable::Tasks))
+        .advance_id_sequence_past(
+            SharedTable::WorkPackages,
+            snapshot.highest_id(SharedTable::WorkPackages),
+        )
         .await
         .unwrap();
     store
         .upsert_rows(
-            SharedTable::Tasks,
-            &snapshot.extract(SharedTable::Tasks).unwrap().rows,
+            SharedTable::WorkPackages,
+            &snapshot.extract(SharedTable::WorkPackages).unwrap().rows,
         )
         .await
         .unwrap();
 
     assert_eq!(
-        store.row_ids(SharedTable::Tasks).await.unwrap(),
+        store.row_ids(SharedTable::WorkPackages).await.unwrap(),
         vec![3, 4, 11, 4096],
         "the burn's throwaway rows were not cleaned up"
     );
 }
 
-/// An archived task keeps the id its row had (`core.allium: ArchivedTask`),
-/// so a restore passes the TASK counter over archived ids as well, even when
-/// they are above every live task's (`spacetime-seed.allium: BurnIdSequences`).
 #[tokio::test]
-async fn a_task_created_after_a_restore_never_takes_an_archived_id() {
-    use serde_json::json;
-    let snapshot = crate::spacetime::Snapshot::new(
-        SharedTable::ALL
-            .iter()
-            .copied()
-            .map(|table| {
-                let rows = match table {
-                    SharedTable::Tasks => vec![vec![("id", json!(3))]],
-                    SharedTable::ArchivedTasks => vec![vec![("id", json!(9000))]],
-                    _ => vec![],
-                };
-                super::module_extract(table, &rows)
-            })
-            .collect(),
-    );
-    assert_eq!(snapshot.burn_ceiling(SharedTable::Tasks), 9000);
-
-    let store = super::store_for(&snapshot);
-    restore(&store, &snapshot).await.unwrap();
-
-    let fresh = store
-        .insert_generating_id(SharedTable::Tasks)
-        .await
-        .unwrap();
-    assert!(
-        fresh > 9000,
-        "a new task got id {fresh}, an archived task's id or below"
-    );
+async fn live_and_archived_keys_survive_without_a_sequence() {
+    let key = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
+    for table in [
+        SharedTable::Tasks,
+        SharedTable::Epics,
+        SharedTable::ArchivedTasks,
+    ] {
+        let mut snapshot = super::empty_snapshot();
+        let extract = snapshot
+            .extracts_mut()
+            .iter_mut()
+            .find(|e| e.table == table)
+            .unwrap();
+        extract
+            .rows
+            .push(super::module_row(table, &[("id", serde_json::json!(key))]));
+        let store = super::store_for(&snapshot);
+        restore(&store, &snapshot).await.unwrap();
+        assert_eq!(store.rows(table).await.unwrap()[0]["id"], key);
+        assert_eq!(snapshot.burn_ceiling(table), 0);
+        assert!(store.insert_generating_id(table).await.is_err());
+    }
 }
 
-/// A board whose every task was deleted holds only archived records. Their
-/// ids count as rows for the plausibility check, so such a restore is not
-/// refused as an implausible task ceiling (`RefuseImplausibleCeiling`).
-#[tokio::test]
-async fn a_board_with_only_archived_tasks_restores() {
-    use serde_json::json;
-    let snapshot = crate::spacetime::Snapshot::new(
-        SharedTable::ALL
-            .iter()
-            .copied()
-            .map(|table| {
-                let rows = match table {
-                    SharedTable::ArchivedTasks => vec![vec![("id", json!(42))]],
-                    _ => vec![],
-                };
-                super::module_extract(table, &rows)
-            })
-            .collect(),
-    );
-    assert_eq!(snapshot.rows_claiming_ids(SharedTable::Tasks), 1);
+#[test]
+fn uuid_keys_do_not_advance_numeric_sequences() {
+    for table in [
+        SharedTable::Tasks,
+        SharedTable::Epics,
+        SharedTable::ArchivedTasks,
+    ] {
+        assert!(!table.generates_ids(), "{table:?}");
+    }
+    assert!(SharedTable::WorkPackages.generates_ids());
+}
 
-    let store = super::store_for(&snapshot);
-    restore(&store, &snapshot).await.unwrap();
-    let fresh = store
-        .insert_generating_id(SharedTable::Tasks)
-        .await
+pub(super) async fn counter_fixture() -> crate::spacetime::Snapshot {
+    let mut snapshot = snapshot_of_a_populated_board().await;
+    let packages = snapshot
+        .extracts_mut()
+        .iter_mut()
+        .find(|e| e.table == SharedTable::WorkPackages)
         .unwrap();
-    assert!(fresh > 42, "a new task got id {fresh}");
+    packages.rows = [3, 4, 11, 4096]
+        .into_iter()
+        .map(|id| super::module_row(SharedTable::WorkPackages, &[("id", serde_json::json!(id))]))
+        .collect();
+    snapshot
 }

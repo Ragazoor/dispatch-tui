@@ -120,12 +120,21 @@ pub(in crate::tui) fn orchestrator_header_lines(
     }
 
     let name = |task: crate::models::TaskId| {
-        crate::models::task_name_or_id(
-            task,
-            app.board
-                .find_task(task)
-                .and_then(|t| t.agent_name.as_deref()),
-        )
+        let keys = app
+            .board
+            .tasks
+            .iter()
+            .map(|t| t.id.0)
+            .chain(app.board.epics.iter().map(|e| e.id.0));
+        let suffix = crate::models::unique_suffix(task.0, keys);
+        match app
+            .board
+            .find_task(task)
+            .and_then(|t| t.agent_name.as_deref())
+        {
+            Some(label) => format!("{label} (#{suffix})"),
+            None => format!("#{suffix}"),
+        }
     };
     let item_rows: Vec<String> = items
         .iter()
@@ -140,7 +149,7 @@ pub(in crate::tui) fn orchestrator_header_lines(
         .map(|e| {
             let task = e
                 .task_id
-                .map(|t| format!(" task #{}", t.0))
+                .map(|t| format!(" task {}", name(t)))
                 .unwrap_or_default();
             format!(
                 "  {} {}{task}: {}",

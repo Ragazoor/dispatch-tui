@@ -68,7 +68,7 @@ pub(crate) async fn handle_resume_task(
          previous conversation. The task moves to running once the session starts; \
          task_search(task_id={n}) shows the window. A launch failure appears in the board's \
          status line.{drop_note}",
-        n = task_id.0,
+        n = task_id,
         task_ref = task.reference(),
     );
     // ResumeTaskViaMcp, "Resuming hidden work warns".
@@ -171,7 +171,7 @@ fn refusal_text(task: &str, why: &Unresumable) -> String {
         ),
         Unresumable::Attached => format!(
             "{task} already has an agent attached; reach it with message_send \
-             by its agent name instead of resuming it."
+             using its full session UUID from task_search."
         ),
         Unresumable::WorktreeGone(worktree) => format!(
             "{task} has no resumable session: its worktree {worktree} is no longer on \

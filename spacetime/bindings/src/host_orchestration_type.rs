@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct HostOrchestration {
     pub id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub host: String,
     pub start_rule: String,
     pub max_parallel: i64,
@@ -24,7 +24,7 @@ impl __sdk::InModule for HostOrchestration {
 /// Provides typed access to columns for query building.
 pub struct HostOrchestrationCols {
     pub id: __sdk::__query_builder::Col<HostOrchestration, i64>,
-    pub epic_id: __sdk::__query_builder::Col<HostOrchestration, i64>,
+    pub epic_id: __sdk::__query_builder::Col<HostOrchestration, u128>,
     pub host: __sdk::__query_builder::Col<HostOrchestration, String>,
     pub start_rule: __sdk::__query_builder::Col<HostOrchestration, String>,
     pub max_parallel: __sdk::__query_builder::Col<HostOrchestration, i64>,
@@ -49,7 +49,7 @@ impl __sdk::__query_builder::HasCols for HostOrchestration {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct HostOrchestrationIxCols {
-    pub epic_id: __sdk::__query_builder::IxCol<HostOrchestration, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<HostOrchestration, u128>,
     pub id: __sdk::__query_builder::IxCol<HostOrchestration, i64>,
 }
 

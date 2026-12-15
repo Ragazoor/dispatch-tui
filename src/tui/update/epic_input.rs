@@ -216,13 +216,12 @@ pub(in crate::tui) fn picker_target(
     )]
     let id = selected
         .strip_prefix("epic:")
-        .and_then(|n| n.parse::<i64>().ok())
-        .map(EpicId)
+        .and_then(|n| n.parse::<EpicId>().ok())
         .ok_or_else(|| format!("The picker's selection {selected:?} names no epic"))?;
     let epic = epics
         .iter()
         .find(|e| e.id == id)
-        .ok_or_else(|| format!("Epic #{} is no longer on the board", id.0))?;
+        .ok_or_else(|| format!("Epic #{} is no longer on the board", id))?;
     Ok(Some((
         id,
         truncate_title(&epic.title, TITLE_DISPLAY_LENGTH),

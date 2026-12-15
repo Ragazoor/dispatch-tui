@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct EpicNote {
     pub id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub text: String,
     pub done: bool,
     pub written_at: String,
@@ -24,7 +24,7 @@ impl __sdk::InModule for EpicNote {
 /// Provides typed access to columns for query building.
 pub struct EpicNoteCols {
     pub id: __sdk::__query_builder::Col<EpicNote, i64>,
-    pub epic_id: __sdk::__query_builder::Col<EpicNote, i64>,
+    pub epic_id: __sdk::__query_builder::Col<EpicNote, u128>,
     pub text: __sdk::__query_builder::Col<EpicNote, String>,
     pub done: __sdk::__query_builder::Col<EpicNote, bool>,
     pub written_at: __sdk::__query_builder::Col<EpicNote, String>,
@@ -49,7 +49,7 @@ impl __sdk::__query_builder::HasCols for EpicNote {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct EpicNoteIxCols {
-    pub epic_id: __sdk::__query_builder::IxCol<EpicNote, i64>,
+    pub epic_id: __sdk::__query_builder::IxCol<EpicNote, u128>,
     pub id: __sdk::__query_builder::IxCol<EpicNote, i64>,
 }
 

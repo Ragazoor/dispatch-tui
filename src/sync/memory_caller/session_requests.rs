@@ -35,7 +35,7 @@ fn find_session(tables: &Tables, id: i64) -> Result<module::SessionRequest, Stri
         .ok_or_else(|| format!("session request {id} does not exist"))
 }
 
-fn task_has_open_session_request(tables: &Tables, task_id: i64) -> bool {
+fn task_has_open_session_request(tables: &Tables, task_id: u128) -> bool {
     tables
         .session_requests
         .values()
@@ -61,7 +61,7 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `fail_open_session_requests_of`
     /// (`DeletingATaskFailsItsOpenSessionRequest`): called by every task delete.
-    pub(super) fn fail_open_session_requests_of(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn fail_open_session_requests_of(&self, tables: &mut Tables, task_id: u128) {
         let open: Vec<module::SessionRequest> = tables
             .session_requests
             .values()
@@ -81,11 +81,14 @@ impl MemoryReducerCaller {
         outcome(self.request_wrap_up_body(task.0, &action))
     }
 
-    fn request_wrap_up_body(&self, task_id: i64, action: &str) -> Result<Vec<i64>, String> {
+    fn request_wrap_up_body(&self, task_id: u128, action: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         module::validate_wrap_up_action(action)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
-            return Err(format!("task {task_id} no longer exists"));
+            return Err(format!(
+                "task {} no longer exists",
+                crate::models::TaskId(task_id)
+            ));
         };
         module::validate_wrap_up_request(&task, task_has_open_session_request(&tables, task_id))?;
         self.prune_terminal_requests(&mut tables)?;
@@ -191,7 +194,7 @@ impl MemoryReducerCaller {
     /// refusal leaves the task and the token as they were.
     fn request_exit_session_body(
         &self,
-        task_id: i64,
+        task_id: u128,
         token: i64,
         action: &str,
         pr_url: &str,
@@ -200,7 +203,10 @@ impl MemoryReducerCaller {
         self.check_actor(actor)?;
         let mut tables = self.lock();
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
-            return Err(format!("task {task_id} no longer exists"));
+            return Err(format!(
+                "task {} no longer exists",
+                crate::models::TaskId(task_id)
+            ));
         };
         let sessions: Vec<module::SessionRequest> = tables
             .session_requests
@@ -261,7 +267,7 @@ impl MemoryReducerCaller {
     /// session request, apply the Done close, respawn a phoenix task, roll the
     /// epic up and write the close row when there is host work. One
     /// transaction, which the held lock stands for.
-    fn close_task_body(&self, task_id: i64, actor: &str) -> Result<Vec<i64>, String> {
+    fn close_task_body(&self, task_id: u128, actor: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
         self.close_task_locked(&mut tables, task_id, actor)
     }
@@ -271,12 +277,15 @@ impl MemoryReducerCaller {
     pub(super) fn close_task_locked(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
         actor: &str,
     ) -> Result<Vec<i64>, String> {
         module::validate_actor(&*tables, actor)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
-            return Err(format!("task {task_id} no longer exists"));
+            return Err(format!(
+                "task {} no longer exists",
+                crate::models::TaskId(task_id)
+            ));
         };
         let stamp = self.now();
         let window = module::session_window(&self.agent_store(tables), task_id);
@@ -300,7 +309,7 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `fail_open_session_requests_for_close`: every open
     /// session request of the task fails "task closed".
-    fn fail_open_session_requests_for_close(&self, tables: &mut Tables, task_id: i64) {
+    fn fail_open_session_requests_for_close(&self, tables: &mut Tables, task_id: u128) {
         let open: Vec<module::SessionRequest> = tables
             .session_requests
             .values()
@@ -340,7 +349,7 @@ impl MemoryReducerCaller {
     pub(super) fn release_unseen_window(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
     ) -> Result<bool, String> {
         let window = module::session_window(&self.agent_store(tables), task_id);
         if window.is_empty() {
@@ -362,7 +371,10 @@ impl MemoryReducerCaller {
         closed: &module::Task,
         stamp: &str,
     ) -> bool {
-        let epic_id = self.route_to_repo_group(tables, closed.epic_id, &closed.repo_path);
+        let Ok(epic_id) = self.route_to_repo_group(tables, closed.epic_id, &closed.repo_path)
+        else {
+            return false;
+        };
         let successor = module::phoenix_successor(closed, epic_id, stamp, &self.sender);
         let actor = module::system_actor(module::SYSTEM_SCHEDULE);
         self.write_task(tables, successor, &actor).is_ok()

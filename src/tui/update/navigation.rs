@@ -262,7 +262,7 @@ impl ReorderKey {
     /// Done sorts descending, so moving down means an earlier timestamp.
     fn nudged(self, direction: isize) -> Self {
         match self {
-            Self::Generic(v) => Self::Generic(v + direction as i64),
+            Self::Generic(v) => Self::Generic(v.saturating_add(direction as i64)),
             Self::Completed(at) => {
                 Self::Completed(at - chrono::Duration::milliseconds(direction as i64))
             }

@@ -8,7 +8,7 @@ use dispatch_spacetime_module as module;
 
 use super::*;
 
-fn claim(id: i64, epic_id: i64, host: &str) -> module::PollOwner {
+fn claim(id: i64, epic_id: u128, host: &str) -> module::PollOwner {
     module::PollOwner {
         id,
         scope: "epic".into(),
@@ -18,7 +18,7 @@ fn claim(id: i64, epic_id: i64, host: &str) -> module::PollOwner {
     }
 }
 
-fn epic(id: i64, creator: &str) -> module::Epic {
+fn epic(id: u128, creator: &str) -> module::Epic {
     module::Epic {
         id,
         created_by: creator.into(),
@@ -289,7 +289,7 @@ fn provisioning_does_not_duplicate_a_role_sub_epic_someone_else_made() {
         .applied()
         .unwrap();
     let t = caller.lock();
-    let roots: Vec<i64> = t
+    let roots: Vec<u128> = t
         .epics
         .values()
         .filter(|e| e.parent_epic_id == 0 && e.feed_role == module::ROLE_REVIEWS_PARENT)

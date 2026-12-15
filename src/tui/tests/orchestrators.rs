@@ -12,7 +12,7 @@ use crate::tui::messages::EpicMessage;
 
 const HERE: &str = "here";
 
-fn switch(epic: i64) -> EpicOrchestration {
+fn switch(epic: u128) -> EpicOrchestration {
     EpicOrchestration {
         epic_id: EpicId(epic),
         host: HERE.into(),
@@ -22,9 +22,11 @@ fn switch(epic: i64) -> EpicOrchestration {
     }
 }
 
-fn orchestrator(epic: i64, host: &str, live: bool) -> Orchestrator {
+fn orchestrator(epic: u128, host: &str, live: bool) -> Orchestrator {
     Orchestrator {
-        id: epic * 100,
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
+        id: i64::try_from(epic * 100).unwrap(),
         epic_id: EpicId(epic),
         host: host.to_string(),
         name: format!("orch{epic}"),
@@ -36,7 +38,7 @@ fn orchestrator(epic: i64, host: &str, live: bool) -> Orchestrator {
     }
 }
 
-fn item(id: i64, epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
+fn item(id: i64, epic: u128, host: &str, task: Option<u128>) -> WaitingItem {
     WaitingItem {
         id,
         epic_id: Some(EpicId(epic)),
@@ -53,7 +55,7 @@ fn item(id: i64, epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
     }
 }
 
-fn entry(id: i64, epic: i64, text: &str) -> OrchestratorLogEntry {
+fn entry(id: i64, epic: u128, text: &str) -> OrchestratorLogEntry {
     OrchestratorLogEntry {
         id,
         epic_id: EpicId(epic),
@@ -89,7 +91,7 @@ fn on_ten(live: bool) -> OrchestrationBoard {
     }
 }
 
-fn enter(app: &mut App, epic: i64) {
+fn enter(app: &mut App, epic: u128) {
     app.update(Message::Epic(EpicMessage::Enter(EpicId(epic))));
 }
 
@@ -98,7 +100,7 @@ fn press(app: &mut App, message: EpicMessage) -> Vec<Command> {
 }
 
 /// Put the cursor on task `id` inside epic 10's view, where its card is.
-fn select_task(app: &mut App, id: i64) {
+fn select_task(app: &mut App, id: u128) {
     enter(app, 10);
     'search: for col in 0..5 {
         for row in 0..5 {
@@ -175,7 +177,7 @@ fn the_ready_key_on_a_task_out_of_backlog_changes_nothing() {
         .contains("Only a backlog task"));
 }
 
-fn marked(task: i64, agent: Option<&str>) -> ReadyMark {
+fn marked(task: u128, agent: Option<&str>) -> ReadyMark {
     ReadyMark {
         task_id: TaskId(task),
         marked_by: if agent.is_some() {
@@ -505,7 +507,7 @@ fn a_view_above_one_orchestrator_opens_it_and_above_several_names_them() {
         ..OrchestrationBoard::default()
     };
     let mut app = covered_app(board.clone());
-    let child = |id: i64, title: &str| {
+    let child = |id: u128, title: &str| {
         let mut e = make_epic_with_title(id, title);
         e.parent_epic_id = Some(EpicId(10));
         e
@@ -588,7 +590,7 @@ fn the_header_shows_the_orchestrator_its_items_and_its_log() {
     assert!(buffer_contains(&buf, "/3 running"));
     assert!(buffer_contains(&buf, "1 waiting"));
     assert!(
-        buffer_contains(&buf, "#5 #1: question 5"),
+        buffer_contains(&buf, "#5 #00000001: question 5"),
         "a task with no agent shows by id"
     );
     assert!(buffer_contains(&buf, "started the payments task"));
@@ -604,7 +606,7 @@ fn the_header_names_a_task_by_its_agent() {
 
     let buf = render_to_buffer(&mut app, 160, 40);
 
-    assert!(buffer_contains(&buf, "#5 ada: question 5"));
+    assert!(buffer_contains(&buf, "#5 ada (#00000001): question 5"));
 }
 
 #[test]

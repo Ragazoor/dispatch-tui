@@ -4,20 +4,20 @@ use super::*;
 
 /// The derived key of a bookmark row. `pub` so `MemoryReducerCaller` calls it
 /// instead of carrying a second copy, as it does `unseen_id`.
-pub fn bookmark_id(subscriber: &str, task_id: i64) -> String {
+pub fn bookmark_id(subscriber: &str, task_id: u128) -> String {
     format!("{subscriber}/{task_id}")
 }
 
 /// End every person's bookmark on a task: it entered Done or was deleted
 /// (`tasks.allium: BookmarkEndsWithTheTaskFinishing`). A move to another epic
 /// never calls this.
-pub(crate) fn clear_bookmarks_for_task(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn clear_bookmarks_for_task(ctx: &ReducerContext, task_id: u128) {
     ctx.db.bookmarks().task_id().delete(task_id);
 }
 
 /// End every person's unseen mark and bookmark on a task: it was deleted.
 /// The two per-person marks share their lifetime from here on.
-pub(crate) fn clear_task_marks(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn clear_task_marks(ctx: &ReducerContext, task_id: u128) {
     clear_unseen_for_task(ctx, task_id);
     clear_bookmarks_for_task(ctx, task_id);
 }
@@ -42,7 +42,7 @@ pub(crate) fn end_marks_on_finish(ctx: &ReducerContext, prior: &Task, next: &Tas
 pub fn set_bookmark(
     ctx: &ReducerContext,
     subscriber: String,
-    task_id: i64,
+    task_id: u128,
     bookmarked: bool,
 ) -> Result<(), String> {
     write_bookmark(ctx, subscriber, task_id, bookmarked)
@@ -55,14 +55,14 @@ pub fn set_bookmark(
 pub(crate) fn write_bookmark(
     ctx: &ReducerContext,
     subscriber: String,
-    task_id: i64,
+    task_id: u128,
     bookmarked: bool,
 ) -> Result<(), String> {
     if subscriber.trim().is_empty() {
         return Err("cannot bookmark without an identity".into());
     }
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
-        return Err(format!("task {task_id} does not exist"));
+        return Err(format!("task {} does not exist", spacetimedb::Uuid::from_u128(task_id)));
     };
     let id = bookmark_id(&subscriber, task_id);
     if !bookmarked {

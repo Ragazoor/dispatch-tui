@@ -1,5 +1,11 @@
 # MCP & Feeds
 
+## Addressing tasks and sessions
+
+Use the full canonical UUIDv7 for a task or epic argument. A dispatched caller supplies its own `X-Caller-Session-Id` on each request. The server checks its current role every time. Standalone callers send `X-Caller-Kind: session`. Never send both headers.
+
+For `message_send`, copy the recipient's full session UUID into `to`. A resume keeps that UUID. Replacement creates a new one. Delivery waits for the harness to report its conversation at session start. An unknown binding, stale session, name, number or shortened UUID produces an error. The delivery path never selects a conversation by recency.
+
 ## MCP Notification Flow
 
 When an MCP handler mutates the database, the TUI must refresh to show the change. This is the propagation path:
@@ -134,7 +140,7 @@ JSON-RPC 2.0 §4.1 forbids replying to a Notification (a request with no `id`). 
 
 ## Debugging MCP handlers
 
-The MCP server listens on port 3142 by default (override with `DISPATCH_PORT`), on the `/mcp` path — posting to the bare origin gives a 404. `tools/call`, `resources/list` and `resources/read` also need a caller-identity header: exactly one of `X-Caller-Task-Id` or `X-Caller-Kind`, never both. When a handler misbehaves you can reproduce it without going through Claude Code:
+The MCP server listens on port 3142 by default (override with `DISPATCH_PORT`), on the `/mcp` path — posting to the bare origin gives a 404. `tools/call`, `resources/list` and `resources/read` also need a caller-identity header: exactly one of `X-Caller-Session-Id` or `X-Caller-Kind`, never both. When a handler misbehaves you can reproduce it without going through Claude Code:
 
 ```bash
 # Tail server logs while the TUI runs (logs go to stderr; redirect when launching)
@@ -144,15 +150,15 @@ tail -f /tmp/dispatch.log
 # Send a manual JSON-RPC request to a tool (e.g. task_search)
 curl -s -X POST http://127.0.0.1:3142/mcp \
   -H 'Content-Type: application/json' \
-  -H 'X-Caller-Task-Id: 42' \
+  -H 'X-Caller-Kind: session' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_search","arguments":{}}}' \
   | jq
 
 # Reproduce a failing update — substitute the offending arguments
 curl -s -X POST http://127.0.0.1:3142/mcp \
   -H 'Content-Type: application/json' \
-  -H 'X-Caller-Task-Id: 42' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_update","arguments":{"task_ids":[42],"status":"done"}}}' \
+  -H 'X-Caller-Kind: session' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_update","arguments":{"task_ids":["0194ed5b-f38a-71a7-93fe-7d246f201bae"],"status":"done"}}}' \
   | jq
 ```
 

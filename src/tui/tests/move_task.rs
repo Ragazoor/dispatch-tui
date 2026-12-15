@@ -181,7 +181,10 @@ fn start_move_to_epic_puts_cursor_on_the_tasks_current_epic() {
     let picker = app.interaction.move_task_picker.as_ref().unwrap();
     assert_eq!(
         picker.tree_state.borrow().selected(),
-        vec!["epic:10".to_string(), "epic:20".to_string()]
+        vec![
+            "epic:00000000-0000-0000-0000-00000000000a".to_string(),
+            "epic:00000000-0000-0000-0000-000000000014".to_string()
+        ]
     );
 }
 
@@ -267,8 +270,8 @@ fn a_move_picker_for_a_task_gone_from_the_board_opens_no_confirmation() {
 fn space_confirms_in_move_to_epic_picker_and_does_not_expand() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
     let mut child = make_epic(20);
-    child.parent_epic_id = Some(EpicId(10));
-    app.board.epics = vec![make_epic(10), child];
+    child.parent_epic_id = Some(EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f20000a));
+    app.board.epics = vec![make_epic(0x0194ed5b_f38a_71a7_93fe_7d246f20000a), child];
     app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(1))));
     // Keys move the cursor over the last rendered rows, so set it directly.
     app.interaction
@@ -277,7 +280,7 @@ fn space_confirms_in_move_to_epic_picker_and_does_not_expand() {
         .unwrap()
         .tree_state
         .borrow_mut()
-        .select(vec!["epic:10".to_string()]);
+        .select(vec!["epic:0194ed5b-f38a-71a7-93fe-7d246f20000a".to_string()]);
 
     app.handle_key(make_key(KeyCode::Char(' ')));
 
@@ -285,7 +288,7 @@ fn space_confirms_in_move_to_epic_picker_and_does_not_expand() {
         matches!(
             app.input.mode,
             InputMode::ConfirmMoveTaskToEpic {
-                new_epic: Some(EpicId(10)),
+                new_epic: Some(EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f20000a)),
                 ..
             }
         ),

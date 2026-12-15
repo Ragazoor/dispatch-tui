@@ -10,7 +10,7 @@ pub struct WorkPackageLink {
     pub id: String,
     pub work_package_id: i64,
     pub kind: String,
-    pub item_id: i64,
+    pub item_id: u128,
     pub created_at: String,
 }
 
@@ -25,7 +25,7 @@ pub struct WorkPackageLinkCols {
     pub id: __sdk::__query_builder::Col<WorkPackageLink, String>,
     pub work_package_id: __sdk::__query_builder::Col<WorkPackageLink, i64>,
     pub kind: __sdk::__query_builder::Col<WorkPackageLink, String>,
-    pub item_id: __sdk::__query_builder::Col<WorkPackageLink, i64>,
+    pub item_id: __sdk::__query_builder::Col<WorkPackageLink, u128>,
     pub created_at: __sdk::__query_builder::Col<WorkPackageLink, String>,
 }
 
@@ -47,7 +47,7 @@ impl __sdk::__query_builder::HasCols for WorkPackageLink {
 /// Provides typed access to indexed columns for query building.
 pub struct WorkPackageLinkIxCols {
     pub id: __sdk::__query_builder::IxCol<WorkPackageLink, String>,
-    pub item_id: __sdk::__query_builder::IxCol<WorkPackageLink, i64>,
+    pub item_id: __sdk::__query_builder::IxCol<WorkPackageLink, u128>,
     pub work_package_id: __sdk::__query_builder::IxCol<WorkPackageLink, i64>,
 }
 

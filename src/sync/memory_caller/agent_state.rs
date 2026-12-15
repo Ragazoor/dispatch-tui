@@ -26,7 +26,7 @@ impl MemoryReducerCaller {
     pub(super) fn delete_task_side_effects(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
     ) -> Result<(), String> {
         tables.task_subagents.retain(|s| s.task_id != task_id);
         self.clear_task_marks(tables, task_id);
@@ -50,7 +50,7 @@ impl MemoryReducerCaller {
     pub(super) fn sync_subagent_count(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
     ) -> Result<i64, String> {
         let count = tables
             .task_subagents
@@ -68,19 +68,19 @@ impl MemoryReducerCaller {
 
     /// Evict `task_subagents` rows for `task_id` whose `session_id` differs
     /// from `incoming`. Mirrors the module's `fence_subagent_session`.
-    pub(super) fn fence_subagent_session(tables: &mut Tables, task_id: i64, incoming: &str) {
+    pub(super) fn fence_subagent_session(tables: &mut Tables, task_id: u128, incoming: &str) {
         tables
             .task_subagents
             .retain(|r| r.task_id != task_id || r.session_id == incoming);
     }
 
-    pub(super) fn delete_subagent_entry(tables: &mut Tables, task_id: i64, agent_id: &str) {
+    pub(super) fn delete_subagent_entry(tables: &mut Tables, task_id: u128, agent_id: &str) {
         tables
             .task_subagents
             .retain(|r| !(r.task_id == task_id && r.agent_id == agent_id));
     }
 
-    pub(super) fn delete_all_subagents(tables: &mut Tables, task_id: i64) {
+    pub(super) fn delete_all_subagents(tables: &mut Tables, task_id: u128) {
         tables.task_subagents.retain(|r| r.task_id != task_id);
     }
 
@@ -89,7 +89,7 @@ impl MemoryReducerCaller {
     pub(super) fn apply_pending_stop_if_drained(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
     ) -> Result<bool, String> {
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
             return Ok(false);
@@ -142,7 +142,7 @@ impl MemoryReducerCaller {
 
     /// `[live, task_is_now_in_review]` off the task a drain acted on. Mirrors
     /// `SdkReducerCaller`'s own `subagent_drain_read_back`.
-    pub(super) fn drain_read_back(tables: &Tables, task_id: i64) -> DrainReadBack {
+    pub(super) fn drain_read_back(tables: &Tables, task_id: u128) -> DrainReadBack {
         match tables.tasks.get(&task_id) {
             Some(t) => DrainReadBack {
                 live: tables
@@ -237,7 +237,7 @@ impl MemoryReducerCaller {
 
     /// The body of the module's `subagent_clear_and_void_pending_stop`, which
     /// its `mark_agent_crashed` reuses too.
-    fn void_subagents_in(&self, tables: &mut Tables, task_id: i64) -> Result<(), String> {
+    fn void_subagents_in(&self, tables: &mut Tables, task_id: u128) -> Result<(), String> {
         Self::delete_all_subagents(tables, task_id);
         self.sync_subagent_count(tables, task_id)?;
         module::update_current_agent(&mut self.agent_store(tables), task_id, |agent| {
@@ -328,7 +328,7 @@ impl MemoryReducerCaller {
         let window_seen = seen.window.to_string();
         let mut tables = self.lock();
         let Some(row) = tables.tasks.get(&id.0).cloned() else {
-            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id)));
         };
         let held = module::current_agent(&self.agent_store(&mut tables), id.0);
         if let Err(why) = module::check_crash(&row, held.as_ref(), &window_seen, seen.launch) {
@@ -359,7 +359,7 @@ impl MemoryReducerCaller {
         let window_seen = seen.window.to_string();
         let mut tables = self.lock();
         let Some(row) = tables.tasks.get(&id.0).cloned() else {
-            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id)));
         };
         let held = module::current_agent(&self.agent_store(&mut tables), id.0);
         if let Err(why) =

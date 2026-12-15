@@ -292,7 +292,7 @@ impl App {
         if self.filter_overlay.epic_hides_toggled {
             settings.push((
                 crate::tui::HIDDEN_EPICS_KEY,
-                sorted_ids_json(self.filter.hidden_epics.iter().map(|e| e.0)),
+                sorted_ids_json(self.filter.hidden_epics.iter().copied()),
             ));
             self.filter.hide_list_unreadable = false;
         }
@@ -405,10 +405,10 @@ impl App {
 
 /// A hide-list as its saved setting: a JSON array, sorted so an unchanged set
 /// always saves the same string.
-fn sorted_ids_json(ids: impl Iterator<Item = i64>) -> String {
-    let mut ids: Vec<i64> = ids.collect();
+fn sorted_ids_json<T: Ord + serde::Serialize>(ids: impl Iterator<Item = T>) -> String {
+    let mut ids: Vec<T> = ids.collect();
     ids.sort_unstable();
-    serde_json::Value::from(ids).to_string()
+    serde_json::json!(ids).to_string()
 }
 
 /// One walk of the epic tree for the filter overlay: the inputs that stay the

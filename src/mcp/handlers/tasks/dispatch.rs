@@ -121,7 +121,7 @@ pub(crate) async fn handle_dispatch_task(
                 "dispatch request #{} for {task_ref} was written, but {ROWS_NOT_COMPLETE}, so its \
                  state is unknown; it carries on without this call. Once the store is back, call task_search(task_id={}) to \
                  see how it ends.{warning}",
-                request.0, task_id.0
+                request.0, task_id
             );
             return JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}));
         }
@@ -168,7 +168,7 @@ pub(crate) async fn handle_dispatch_task(
                  tmux window once it is dispatched.",
                 request.0,
                 task.reference(),
-                task_id.0
+                task_id
             );
             let text = format!("{text}{warning}");
             JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))

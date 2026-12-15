@@ -319,7 +319,7 @@ async fn a_guarded_cleanup_runs_no_teardown_when_the_store_cannot_be_asked() {
 // BatchDelete: one pre-check before any teardown; teardowns serial per repo
 // -----------------------------------------------------------------------
 
-fn target(id: i64, repo: &str) -> crate::tui::commands::TeardownTarget {
+fn target(id: u128, repo: &str) -> crate::tui::commands::TeardownTarget {
     crate::tui::commands::TeardownTarget {
         id: models::TaskId(id),
         repo_path: repo.into(),

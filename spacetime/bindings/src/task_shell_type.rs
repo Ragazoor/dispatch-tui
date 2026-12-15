@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct TaskShell {
-    pub task_id: i64,
+    pub task_id: u128,
     pub shell_id: String,
     pub session_id: String,
     pub started_at: String,
@@ -21,7 +21,7 @@ impl __sdk::InModule for TaskShell {
 ///
 /// Provides typed access to columns for query building.
 pub struct TaskShellCols {
-    pub task_id: __sdk::__query_builder::Col<TaskShell, i64>,
+    pub task_id: __sdk::__query_builder::Col<TaskShell, u128>,
     pub shell_id: __sdk::__query_builder::Col<TaskShell, String>,
     pub session_id: __sdk::__query_builder::Col<TaskShell, String>,
     pub started_at: __sdk::__query_builder::Col<TaskShell, String>,
@@ -43,7 +43,7 @@ impl __sdk::__query_builder::HasCols for TaskShell {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct TaskShellIxCols {
-    pub task_id: __sdk::__query_builder::IxCol<TaskShell, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<TaskShell, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for TaskShell {

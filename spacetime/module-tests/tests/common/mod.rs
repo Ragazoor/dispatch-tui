@@ -106,70 +106,68 @@ impl Store {
     }
 
     /// Create a task as `who` and return the id the store gave it.
-    pub fn create(&self, who: &str, row: Task) -> i64 {
-        let before = self.max_task_id();
+    pub fn create(&self, who: &str, row: Task) -> u128 {
+        let before: Vec<_> = self.db().tasks().iter().map(|t| t.id).collect();
         self.call(who, |ctx| create_task(ctx, row, "operator".to_string()))
             .expect("create_task");
-        let id = self.max_task_id();
-        assert!(id > before, "create_task wrote no row");
-        id
+        self.db().tasks().iter().map(|t| t.id).find(|id| !before.contains(id)).expect("new task")
     }
 
     /// [`Self::create`] with the new-task signal on
     /// (`mcp-task-tools.allium: SignalMarksTheTaskForEveryone`).
-    pub fn create_signalled(&self, who: &str, row: Task) -> i64 {
-        let before = self.max_task_id();
+    pub fn create_signalled(&self, who: &str, row: Task) -> u128 {
+        let before: Vec<_> = self.db().tasks().iter().map(|t| t.id).collect();
         self.call(who, |ctx| {
             create_task_signalled(ctx, row, "operator".to_string())
         })
         .expect("create_task_signalled");
-        let id = self.max_task_id();
-        assert!(id > before, "create_task_signalled wrote no row");
-        id
+        self.db().tasks().iter().map(|t| t.id).find(|id| !before.contains(id)).expect("new task")
     }
 
     /// Create a top-level epic and return the id the store gave it.
-    pub fn create_epic(&self, who: &str, title: &str) -> i64 {
+    pub fn create_epic(&self, who: &str, title: &str) -> u128 {
         let row = Epic {
             title: title.into(),
             ..blank_epic()
         };
+        let before: Vec<_> = self.db().epics().iter().map(|e| e.id).collect();
         self.call(who, |ctx| create_epic(ctx, row))
             .expect("create_epic");
         self.db()
             .epics()
             .iter()
             .map(|e| e.id)
-            .max()
+            .find(|id| !before.contains(id))
             .expect("an epic")
     }
 
     /// Create an epic under `parent` and return the id the store gave it.
-    pub fn create_sub_epic(&self, who: &str, parent: i64) -> i64 {
+    pub fn create_sub_epic(&self, who: &str, parent: u128) -> u128 {
         let row = Epic {
             title: format!("sub of {parent}"),
             parent_epic_id: parent,
             ..blank_epic()
         };
+        let before: Vec<_> = self.db().epics().iter().map(|e| e.id).collect();
         self.call(who, |ctx| create_epic(ctx, row))
             .expect("create_epic");
         self.db()
             .epics()
             .iter()
             .map(|e| e.id)
-            .max()
+            .find(|id| !before.contains(id))
             .expect("an epic")
     }
 
-    pub fn max_task_id(&self) -> i64 {
+    pub fn max_task_id(&self) -> u128 {
         self.db().tasks().iter().map(|t| t.id).max().unwrap_or(0)
     }
 
-    pub fn task(&self, id: i64) -> Task {
+    pub fn task(&self, id: u128) -> Task {
         self.db().tasks().id().find(id).expect("the task exists")
     }
 
-    pub fn epic(&self, id: i64) -> Epic {
+    pub fn epic(&self, id: u128) -> Epic {
         self.db().epics().id().find(id).expect("the epic exists")
     }
 }
@@ -192,7 +190,7 @@ pub fn user_task(title: &str, owner: &str) -> Task {
 }
 
 /// A task inside `epic_id`, which has no owner of its own.
-pub fn epic_task(title: &str, epic_id: i64, status: &str) -> Task {
+pub fn epic_task(title: &str, epic_id: u128, status: &str) -> Task {
     Task {
         title: title.into(),
         repo_path: "/repo".into(),
@@ -222,7 +220,7 @@ pub fn epic_status_patch(status: &str) -> EpicPatch {
 
 /// Dispatch `task_id` from `host` through the public reducers, leaving it
 /// running there with the window `task-<id>`.
-pub fn dispatch_to_running(store: &Store, task_id: i64) {
+pub fn dispatch_to_running(store: &Store, task_id: u128) {
     store
         .call("alice", |ctx| {
             request_dispatch(
@@ -261,7 +259,7 @@ pub fn dispatch_to_running(store: &Store, task_id: i64) {
 }
 
 /// The window of `task_id`'s current agent, `""` when it has none.
-pub fn held_window(store: &Store, task_id: i64) -> String {
+pub fn held_window(store: &Store, task_id: u128) -> String {
     store
         .db()
         .agents()
@@ -270,3 +268,6 @@ pub fn held_window(store: &Store, task_id: i64) -> String {
         .map(|a| a.tmux_window)
         .unwrap_or_default()
 }
+
+/// Stable keys for rows supplied to restore reducers.
+pub const fn fixture_uuid(n:u128) -> u128 { 0x0194ed5b_f38a_71a7_93fe_7d246f200000 | n }

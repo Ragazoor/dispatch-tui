@@ -106,7 +106,8 @@ fn dispatch_pr_review_task_never_measures_the_pr_head_branch() {
 
 #[test]
 fn dispatch_pr_review_task_prompt_rebases_onto_pr_branch() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     // A PR head base is never measured, so the script declares no rev-list —
     // the entry this vector used to carry was stale, silently absorbed by the
@@ -118,9 +119,10 @@ fn dispatch_pr_review_task_prompt_rebases_onto_pr_branch() {
     let task = pr_review_task(&repo_path);
     dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
-    let prompt =
-        std::fs::read_to_string(format!("{repo_path}/.worktrees/42-fix-bug/.claude-prompt"))
-            .expect("prompt file written");
+    let prompt = std::fs::read_to_string(format!(
+        "{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug/.claude-prompt"
+    ))
+    .expect("prompt file written");
     assert!(
         prompt.contains("git rebase origin/feature-x"),
         "prompt should rebase onto the PR branch, got: {prompt}"
@@ -142,7 +144,8 @@ fn dispatch_prompt_includes_fetch_warning_when_fetch_fails() {
     // probe, and a failure that warns instead of aborting. What is under test
     // either way is the threading — a fetch warning must reach the agent's own
     // prompt as a `Note:`, not just a server-side log line.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     // The reuse path is best-effort, so the script declares one attempt and no
     // classification probes — the budget the sibling test defends.
@@ -151,9 +154,10 @@ fn dispatch_prompt_includes_fetch_warning_when_fetch_fails() {
     let task = make_task(&repo_path);
     dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
-    let prompt =
-        std::fs::read_to_string(format!("{repo_path}/.worktrees/42-fix-bug/.claude-prompt"))
-            .expect("prompt file written");
+    let prompt = std::fs::read_to_string(format!(
+        "{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug/.claude-prompt"
+    ))
+    .expect("prompt file written");
     assert!(
         prompt.contains("origin/main"),
         "prompt should mention the base branch that could not be fetched, got: {prompt}"
@@ -169,7 +173,8 @@ fn dispatch_prompt_includes_fetch_warning_when_fetch_fails() {
 /// rule-guidance.DispatchTaskViaMcp in docs/specs/mcp-task-tools.allium.
 #[test]
 fn dispatch_agent_carries_the_reuse_flag_into_its_result() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = DispatchScript::dispatch().runner();
 
@@ -185,7 +190,8 @@ fn dispatch_agent_carries_the_reuse_flag_into_its_result() {
 #[test]
 fn dispatch_prompt_has_no_warning_when_fetch_succeeds() {
     // Pre-create the worktree dir — see comment in the sibling test above.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -193,9 +199,10 @@ fn dispatch_prompt_has_no_warning_when_fetch_succeeds() {
     let task = make_task(&repo_path);
     dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
-    let prompt =
-        std::fs::read_to_string(format!("{repo_path}/.worktrees/42-fix-bug/.claude-prompt"))
-            .expect("prompt file written");
+    let prompt = std::fs::read_to_string(format!(
+        "{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug/.claude-prompt"
+    ))
+    .expect("prompt file written");
     assert!(
         !prompt.contains("Note:"),
         "no fetch warning expected when fetch succeeds, got: {prompt}"
@@ -329,7 +336,8 @@ fn provision_worktree_creates_new_when_dir_missing() {
     assert_eq!(calls[3].0, "tmux");
     assert_eq!(calls[3].1[0], "new-window");
 
-    let expected_path = format!("{repo_path}/.worktrees/42-fix-bug");
+    let expected_path =
+        format!("{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     assert_eq!(result.worktree_path, expected_path);
 }
 
@@ -347,7 +355,7 @@ fn provision_worktree_creates_new_when_dir_missing() {
 fn provision_worktree_path_is_unique_per_task_id_even_for_identical_titles() {
     let (_dir, repo_path) = make_test_repo();
 
-    let derive = |id: i64| {
+    let derive = |id: u128| {
         let mock = MockProcessRunner::new(vec![
             MockProcessRunner::ok(), // git worktree prune
             MockProcessRunner::ok(), // git worktree add
@@ -368,8 +376,14 @@ fn provision_worktree_path_is_unique_per_task_id_even_for_identical_titles() {
     let first = derive(7);
     let second = derive(8);
 
-    assert_eq!(first, format!("{repo_path}/.worktrees/7-same-title"));
-    assert_eq!(second, format!("{repo_path}/.worktrees/8-same-title"));
+    assert_eq!(
+        first,
+        format!("{repo_path}/.worktrees/00000000-0000-0000-0000-000000000007-same-title")
+    );
+    assert_eq!(
+        second,
+        format!("{repo_path}/.worktrees/00000000-0000-0000-0000-000000000008-same-title")
+    );
     assert_ne!(
         first, second,
         "identical titles must still yield distinct worktrees — the task id is \
@@ -379,7 +393,8 @@ fn provision_worktree_path_is_unique_per_task_id_even_for_identical_titles() {
 
 #[test]
 fn provision_worktree_skips_git_when_dir_exists() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // tmux list-windows (duplicate-name check)
@@ -429,7 +444,8 @@ fn provision_worktree_reports_reused_worktree_false_when_dir_missing() {
 
 #[test]
 fn provision_worktree_reports_reused_worktree_true_when_dir_exists() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // tmux list-windows (duplicate-name check)
@@ -548,8 +564,10 @@ fn provision_worktree_aborts_when_the_worktree_path_cannot_be_inspected() {
     // Root ignores the mode bits, so the precondition this test needs simply
     // does not exist there. Check rather than assume: a silently-passing
     // assertion is worse than a skipped one.
-    let unreadable = std::fs::symlink_metadata(worktrees_root.join("42-fix-bug"))
-        .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
+    let unreadable = std::fs::symlink_metadata(
+        worktrees_root.join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+    )
+    .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
     if !unreadable {
         std::fs::set_permissions(&worktrees_root, std::fs::Permissions::from_mode(0o755)).unwrap();
         return;
@@ -562,7 +580,7 @@ fn provision_worktree_aborts_when_the_worktree_path_cannot_be_inspected() {
     std::fs::set_permissions(&worktrees_root, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     assert!(
-        format!("{err:#}").contains("42-fix-bug"),
+        format!("{err:#}").contains("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
         "the abort must name the path it could not inspect: {err:#}"
     );
     assert!(
@@ -596,7 +614,7 @@ fn provision_worktree_aborts_on_a_dangling_symlink_at_the_path() {
     let (_dir, repo_path) = make_test_repo();
     let worktrees_root = std::path::Path::new(&repo_path).join(".worktrees");
     std::fs::create_dir_all(&worktrees_root).unwrap();
-    let dangling = worktrees_root.join("42-fix-bug");
+    let dangling = worktrees_root.join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     std::os::unix::fs::symlink(worktrees_root.join("nowhere-at-all"), &dangling).unwrap();
 
     let mock = MockProcessRunner::new(vec![]);
@@ -605,7 +623,7 @@ fn provision_worktree_aborts_on_a_dangling_symlink_at_the_path() {
     let rendered = format!("{err:#}");
 
     assert!(
-        rendered.contains("42-fix-bug"),
+        rendered.contains("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
         "the abort must name the path it refused: {rendered}"
     );
     assert!(
@@ -634,16 +652,25 @@ fn provision_worktree_aborts_on_a_regular_file_at_the_worktree_path() {
     let (_dir, repo_path) = make_test_repo();
     let worktrees_root = std::path::Path::new(&repo_path).join(".worktrees");
     std::fs::create_dir_all(&worktrees_root).unwrap();
-    std::fs::write(worktrees_root.join("42-fix-bug"), b"not a worktree").unwrap();
+    std::fs::write(
+        worktrees_root.join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        b"not a worktree",
+    )
+    .unwrap();
 
     let mock = MockProcessRunner::new(vec![]);
     let task = make_task(&repo_path);
     let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
 
-    assert!(format!("{err:#}").contains("42-fix-bug"), "got: {err:#}");
+    assert!(
+        format!("{err:#}").contains("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        "got: {err:#}"
+    );
     assert!(mock.recorded_calls().is_empty());
     assert!(
-        worktrees_root.join("42-fix-bug").is_file(),
+        worktrees_root
+            .join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug")
+            .is_file(),
         "the file must survive"
     );
 }
@@ -654,7 +681,8 @@ fn provision_worktree_aborts_on_a_regular_file_at_the_worktree_path() {
 #[test]
 fn provision_worktree_refuses_a_directory_that_is_not_a_git_worktree() {
     let (_dir, repo_path) = make_test_repo();
-    let husk = std::path::Path::new(&repo_path).join(".worktrees/42-fix-bug");
+    let husk = std::path::Path::new(&repo_path)
+        .join(".worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     std::fs::create_dir_all(&husk).unwrap();
 
     let mock = MockProcessRunner::new(vec![]);
@@ -679,7 +707,11 @@ fn provision_worktree_reuses_a_symlink_that_resolves_to_a_directory() {
     let real = dir.path().join("elsewhere");
     std::fs::create_dir_all(&real).unwrap();
     std::fs::write(real.join(".git"), "gitdir: /nowhere\n").unwrap();
-    std::os::unix::fs::symlink(&real, worktrees_root.join("42-fix-bug")).unwrap();
+    std::os::unix::fs::symlink(
+        &real,
+        worktrees_root.join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+    )
+    .unwrap();
 
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // tmux list-windows (duplicate-name check)
@@ -735,7 +767,8 @@ fn provision_worktree_with_base_branch_passes_start_point() {
         "base branch should be origin/99-prev-task as last git arg, got: {git_args:?}"
     );
 
-    let expected_path = format!("{repo_path}/.worktrees/42-fix-bug");
+    let expected_path =
+        format!("{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     assert_eq!(result.worktree_path, expected_path);
 }
 
@@ -955,7 +988,8 @@ fn provision_worktree_still_fetches_when_dir_exists() {
     // Pre-existing worktree dir → fetch still runs (so origin/<base> stays
     // fresh for whatever rebases onto it later), but `git worktree add` is
     // skipped since the branch/dir already exist.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::provision();
     let mock = script.runner();
@@ -1001,7 +1035,8 @@ fn provision_worktree_still_fetches_when_dir_exists() {
 fn provision_worktree_reuse_survives_an_unreachable_origin() {
     // Dir already exists + every fetch fails ⇒ the dispatch still proceeds,
     // based on local <base>, with a Note: for the agent.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("fatal: unable to access 'origin': network is unreachable"),
@@ -1056,7 +1091,8 @@ fn provision_worktree_reuse_does_not_retry_or_probe_an_unreachable_origin() {
     // each extra network call buys nothing and costs a full SUBPROCESS_TIMEOUT.
     // Downgrading the abort without this assertion would leave the ~4 minutes
     // of offline blocking exactly where they were.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("fatal: unable to access 'origin': network is unreachable"),
@@ -1104,7 +1140,8 @@ fn provision_worktree_reuse_of_a_pr_head_keeps_the_remote_start_point() {
     // branch of the same name would let a review examine the wrong code. The
     // existing worktree already holds the PR's code from the previous attempt,
     // so reuse is safe; only the preamble's rebase target is at stake.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("fatal: unable to access 'origin': network is unreachable"),
@@ -1246,7 +1283,10 @@ fn resume_skips_git_issues_tmux_continue() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -1283,7 +1323,10 @@ fn resume_agent_splits_agent_tree_companion_pane_after_send_keys() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -1301,7 +1344,7 @@ fn resume_agent_splits_agent_tree_companion_pane_after_send_keys() {
         vec![
             "dispatch".to_string(),
             "agent-tree".to_string(),
-            "42".to_string(),
+            "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string(),
         ],
         "companion pane should run `dispatch agent-tree <task_id>`, got: {:?}",
         last.1
@@ -1325,7 +1368,10 @@ fn resume_agent_succeeds_even_if_companion_pane_split_fails() {
     ]);
 
     let result = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -1351,7 +1397,7 @@ fn cleanup_kills_window_and_removes_worktree() {
 
     teardown_task(
         "/repo",
-        Some("/repo/.worktrees/42-fix-bug"),
+        Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
         Some(&test_tmux_window("task-42")),
         &mock,
     )
@@ -1374,17 +1420,24 @@ fn cleanup_succeeds_when_worktree_already_removed() {
     // When git says "not a working tree" the teardown should still succeed,
     // not surface an error to the user.
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::fail("fatal: '/repo/.worktrees/42-fix-bug' is not a working tree"),
+        MockProcessRunner::fail("fatal: '/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug' is not a working tree"),
         MockProcessRunner::ok(), // git worktree prune (best-effort)
         MockProcessRunner::ok(), // git branch -D (best-effort)
     ]);
 
-    teardown_task("/repo", Some("/repo/.worktrees/42-fix-bug"), None, &mock).unwrap();
+    teardown_task(
+        "/repo",
+        Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        None,
+        &mock,
+    )
+    .unwrap();
 }
 
 #[test]
 fn dispatch_uses_task_base_branch_in_prompt() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -1434,7 +1487,8 @@ fn dispatch_fails_fast_if_git_fails() {
 
 #[test]
 fn quick_dispatch_reuses_existing_worktree() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -1455,7 +1509,8 @@ fn quick_dispatch_reuses_existing_worktree() {
 
 #[test]
 fn quick_dispatch_sends_rename_prompt() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -1524,8 +1579,9 @@ fn dispatch_release_please_task_bases_worktree_on_pr_head_branch() {
 
 #[test]
 fn dispatch_release_please_task_prompt_carries_the_release_runbook_and_pr_url() {
-    let (_dir, repo_path, _worktree_dir) =
-        make_test_repo_with_worktree("42-chore-master-release-8-21-10");
+    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree(
+        "0194ed5b-f38a-71a7-93fe-7d246f201bae-chore-master-release-8-21-10",
+    );
 
     let script =
         DispatchScript::dispatch().pr_head(PrHead::Branch("release-please--branches--master"));
@@ -1545,7 +1601,7 @@ fn dispatch_release_please_task_prompt_carries_the_release_runbook_and_pr_url() 
     );
 
     let prompt = std::fs::read_to_string(format!(
-        "{repo_path}/.worktrees/42-chore-master-release-8-21-10/.claude-prompt"
+        "{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-chore-master-release-8-21-10/.claude-prompt"
     ))
     .expect("prompt file written");
     assert!(

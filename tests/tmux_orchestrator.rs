@@ -50,14 +50,17 @@ fn setup_or_skip() -> Option<Fixture> {
         r#"{"mcpServers":{"dispatch":{"type":"http","url":"http://127.0.0.1:9/mcp","headersHelper":"dispatch caller-headers"}}}"#,
     )
     .unwrap();
-    let dir = dispatch::orchestrator_dir(&tmp.path().join("data"), EpicId(7));
+    let dir = dispatch::orchestrator_dir(
+        &tmp.path().join("data"),
+        EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
+    );
     Some(Fixture {
         server,
         tmp,
         home,
         claude_json,
         dir,
-        window: TmuxWindow::legacy_for_orchestrator(EpicId(7)),
+        window: TmuxWindow::legacy_for_orchestrator(EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007)),
     })
 }
 
@@ -68,8 +71,11 @@ fn launch(f: &Fixture) {
 fn launch_with(f: &Fixture, may_resume: bool) {
     dispatch::launch_orchestrator(
         &dispatch::OrchestratorLaunch {
+            session: dispatch_tui::models::DispatchSessionId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f201bae,
+            ),
             name: NAME,
-            epic: EpicId(7),
+            epic: EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             window: &f.window,
             dir: &f.dir,
             prompt: PROMPT,
@@ -92,7 +98,9 @@ fn the_session_runs_in_its_own_window_and_directory_under_its_name() {
 
     launch(&f);
 
-    assert!(f.server.has_window("epic-7"));
+    assert!(f
+        .server
+        .has_window("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"));
     let line = await_stub_line(&f.server, |l| l.name == "claude").expect("claude started");
     assert_eq!(canonical(&line.cwd), dir_str(&f.dir));
     assert!(
@@ -120,7 +128,11 @@ fn the_session_window_is_hidden_from_the_status_bar() {
 
     launch(&f);
 
-    assert_eq!(f.server.status_entry("epic-7"), "");
+    assert_eq!(
+        f.server
+            .status_entry("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        ""
+    );
     assert_ne!(f.server.status_entry("board"), "");
 }
 
@@ -141,11 +153,14 @@ fn the_session_carries_its_own_caller_identity_and_hook_name() {
     let written: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
     let entry = &written["mcpServers"]["dispatch"];
-    assert_eq!(entry["headers"]["X-Caller-Orchestrator"], NAME);
+    assert_eq!(
+        entry["headers"]["X-Caller-Session-Id"],
+        "0194ed5b-f38a-71a7-93fe-7d246f201bae"
+    );
     assert!(entry.get("headersHelper").is_none());
     let start = f
         .server
-        .pane_ids("epic-7")
+        .pane_ids("epic-0194ed5b-f38a-71a7-93fe-7d246f200007")
         .iter()
         .map(|pane| f.server.pane_start_command(pane))
         .find(|start| start.contains("DISPATCH_ORCHESTRATOR"))
@@ -167,8 +182,15 @@ fn the_window_opens_with_the_epic_pane_beside_the_session() {
     launch(&f);
 
     let line = await_stub_line(&f.server, |l| l.name == "dispatch").expect("the pane started");
-    assert!(line.args.contains("epic-pane 7"), "{}", line.args);
-    let panes = f.server.pane_ids("epic-7");
+    assert!(
+        line.args
+            .contains("epic-pane 0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        "{}",
+        line.args
+    );
+    let panes = f
+        .server
+        .pane_ids("epic-0194ed5b-f38a-71a7-93fe-7d246f200007");
     assert_eq!(panes.len(), 2);
     let marked: Vec<&String> = panes
         .iter()
@@ -191,20 +213,30 @@ fn a_window_left_with_only_its_side_pane_holds_no_session() {
     let runner = f.server.runner();
 
     let held = dispatch_tui::tmux::windows_holding_a_session(&runner).unwrap();
-    assert!(held.contains("epic-7"), "{held:?}");
+    assert!(
+        held.contains("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        "{held:?}"
+    );
     assert!(held.contains("board"), "{held:?}");
 
     let session_pane = f
         .server
-        .pane_ids("epic-7")
+        .pane_ids("epic-0194ed5b-f38a-71a7-93fe-7d246f200007")
         .into_iter()
         .find(|p| f.server.pane_option(p, "@dispatch_pane_role").is_empty())
         .expect("the session's pane");
     f.server.tmux_ok(&["kill-pane", "-t", &session_pane]);
 
-    assert!(f.server.has_window("epic-7"), "the side pane keeps it open");
+    assert!(
+        f.server
+            .has_window("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        "the side pane keeps it open"
+    );
     let held = dispatch_tui::tmux::windows_holding_a_session(&runner).unwrap();
-    assert!(!held.contains("epic-7"), "{held:?}");
+    assert!(
+        !held.contains("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        "{held:?}"
+    );
 }
 
 #[test]
@@ -263,11 +295,20 @@ fn a_start_after_a_death_does_not_continue() {
 #[test]
 fn a_launch_replaces_a_window_left_with_the_same_name() {
     let Some(f) = setup_or_skip() else { return };
-    f.server.tmux_ok(&["new-window", "-d", "-n", "epic-7"]);
+    f.server.tmux_ok(&[
+        "new-window",
+        "-d",
+        "-n",
+        "epic-0194ed5b-f38a-71a7-93fe-7d246f200007",
+    ]);
 
     launch(&f);
 
-    assert_eq!(f.server.count_windows_named("epic-7"), 1);
+    assert_eq!(
+        f.server
+            .count_windows_named("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+        1
+    );
     assert!(await_stub_line(&f.server, |l| l.name == "claude").is_some());
 }
 
@@ -279,7 +320,9 @@ fn ending_closes_the_window() {
 
     dispatch::end_orchestrator(&f.window, &f.server.runner()).expect("end");
 
-    assert!(!f.server.has_window("epic-7"));
+    assert!(!f
+        .server
+        .has_window("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"));
     assert!(f.server.has_window("board"));
     assert_eq!(
         stub_lines(&f.server)

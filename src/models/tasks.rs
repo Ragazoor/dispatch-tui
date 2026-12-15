@@ -2,10 +2,10 @@ use chrono::{DateTime, SubsecRound, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{BackgroundWork, ColumnSection, EpicId, TmuxWindow, UrlType};
-use crate::define_id_newtype;
 use crate::define_str_enum;
+use crate::define_uuid_id;
 
-define_id_newtype!(TaskId, task_id_tests);
+define_uuid_id!(TaskId);
 
 // ---------------------------------------------------------------------------
 // TaskStatus
@@ -352,7 +352,9 @@ pub struct Task {
     pub repo_path: String,
     pub status: TaskStatus,
     pub worktree: Option<String>,
+    pub migrated_worktree: Option<String>,
     pub tmux_window: Option<TmuxWindow>,
+    pub dispatch_session_id: Option<super::DispatchSessionId>,
     /// The machine id an old row's dispatch wrote; `None` on every row since,
     /// because no write sets it now.
     pub host: Option<String>,
@@ -441,14 +443,9 @@ pub struct Task {
 /// The word that leads a task's line: its display name, `None` before the
 /// backfill has given it one. The board card and the agent-tree row both lead
 /// with it (`board-visuals.allium: CardLeadsWithTheAgentName`,
-/// `agent-tree.allium: AgentRowShowsAgentName`); neither ever shows the id.
+/// `agent-tree.allium: AgentRowShowsAgentName`).
 pub fn task_lead(agent_name: Option<&str>) -> Option<&str> {
     agent_name.filter(|name| !name.is_empty())
-}
-
-/// How a short line names a task: its current agent's name, else `#<id>`.
-pub fn task_name_or_id(id: TaskId, agent_name: Option<&str>) -> String {
-    task_lead(agent_name).map_or_else(|| format!("#{}", id.0), str::to_string)
 }
 
 /// How a status line names a task: its display name, else its title
@@ -540,7 +537,7 @@ impl Task {
     /// (see `completed_at_for_status_transition`), which is what freed
     /// `sort_order` to mean feed and manual ordering and nothing else.
     pub fn sort_key(&self) -> i64 {
-        self.sort_order.unwrap_or(self.id.0)
+        self.sort_order.unwrap_or(i64::MAX)
     }
 
     /// Whether this task has a worktree but no tmux window (agent session ended).
@@ -784,7 +781,9 @@ impl Default for Task {
             repo_path: "/repo".to_string(),
             status: TaskStatus::Backlog,
             worktree: None,
+            migrated_worktree: None,
             tmux_window: None,
+            dispatch_session_id: None,
             host: None,
             plan_path: None,
             epic_id: None,

@@ -86,7 +86,7 @@ fn dispatch_task_call(
             "tools/call",
             Some(json!({
                 "name": "task_dispatch",
-                "arguments": { "task_id": task.0 }
+                "arguments": { "task_id": task }
             })),
         )
         .await
@@ -123,7 +123,7 @@ async fn dispatch_task_requests_with_origin_mcp_and_lets_the_module_pick_the_mod
     let _ = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task}})),
     )
     .await;
 
@@ -163,7 +163,7 @@ async fn dispatch_task_answers_with_the_worktree_once_the_row_is_dispatched() {
         "{text}"
     );
     assert!(text.contains("/repo/.worktrees/1-test-task"), "{text}");
-    assert!(text.contains(&format!("task-{}", task.0)), "{text}");
+    assert!(text.contains(&format!("task-{}", task)), "{text}");
 }
 
 /// Failed: an error carrying the row's reason. The module already released
@@ -198,7 +198,7 @@ async fn dispatch_task_answers_with_the_pending_request_when_the_wait_ends_first
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task}})),
     )
     .await;
 
@@ -250,7 +250,7 @@ async fn dispatch_task_reports_a_refused_request_as_not_in_backlog() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task}})),
     )
     .await;
 
@@ -280,7 +280,7 @@ async fn dispatch_task_requests_a_task_naming_another_machine() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_dispatch", "arguments": {"task_id": task}})),
     )
     .await;
 
@@ -318,7 +318,7 @@ async fn get_task_shows_the_dispatch_request_line() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_search", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_search", "arguments": {"task_id": task}})),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -354,7 +354,7 @@ async fn get_task_shows_an_open_request_without_a_reason() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_search", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_search", "arguments": {"task_id": task}})),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -375,7 +375,7 @@ async fn get_task_omits_the_line_when_there_is_no_request() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_search", "arguments": {"task_id": task.0}})),
+        Some(json!({"name": "task_search", "arguments": {"task_id": task}})),
     )
     .await;
 
@@ -391,7 +391,7 @@ async fn dispatch_task_past_the_gate(state: &Arc<McpState>, task: TaskId) -> Jso
         state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "task_id": task.0 }),
+        json!({ "task_id": task }),
     )
     .await
 }
@@ -494,7 +494,7 @@ async fn hidden_task(state: &Arc<McpState>) -> TaskId {
         .unwrap();
     state
         .db
-        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &json!([epic]).to_string())
         .await
         .unwrap();
     task

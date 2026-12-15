@@ -107,7 +107,7 @@ fn wrap_up_call(
             "tools/call",
             Some(json!({
                 "name": "session_wrap-up",
-                "arguments": { "task_id": task.0, "action": action }
+                "arguments": { "task_id": task, "action": action }
             })),
         )
         .await
@@ -121,7 +121,7 @@ async fn exit_call(
     action: &str,
     pr_url: Option<&str>,
 ) -> JsonRpcResponse {
-    let mut arguments = json!({ "task_id": task.0, "token": token, "action": action });
+    let mut arguments = json!({ "task_id": task, "token": token, "action": action });
     if let Some(url) = pr_url {
         arguments["pr_url"] = json!(url);
     }
@@ -468,7 +468,7 @@ async fn exit_session_without_a_token_or_an_action_is_refused_in_the_tool() {
     let no_token = call(
         &state,
         "tools/call",
-        Some(json!({"name": "session_exit", "arguments": {"task_id": task.0, "action": "done"}})),
+        Some(json!({"name": "session_exit", "arguments": {"task_id": task, "action": "done"}})),
     )
     .await;
     assert_error(&no_token, "no exit token — call session_wrap-up first");
@@ -476,7 +476,7 @@ async fn exit_session_without_a_token_or_an_action_is_refused_in_the_tool() {
     let no_action = call(
         &state,
         "tools/call",
-        Some(json!({"name": "session_exit", "arguments": {"task_id": task.0, "token": "1"}})),
+        Some(json!({"name": "session_exit", "arguments": {"task_id": task, "token": "1"}})),
     )
     .await;
     assert_error(
@@ -499,7 +499,7 @@ async fn exit_session_with_a_token_that_is_not_a_number_is_refused_in_the_tool()
         let resp = call(
             &state,
             "tools/call",
-            Some(json!({"name": "session_exit", "arguments": {"task_id": task.0, "token": token, "action": "done"}})),
+            Some(json!({"name": "session_exit", "arguments": {"task_id": task, "token": token, "action": "done"}})),
         )
         .await;
         assert_error(
@@ -511,7 +511,7 @@ async fn exit_session_with_a_token_that_is_not_a_number_is_refused_in_the_tool()
     let no_action = call(
         &state,
         "tools/call",
-        Some(json!({"name": "session_exit", "arguments": {"task_id": task.0, "token": "abc"}})),
+        Some(json!({"name": "session_exit", "arguments": {"task_id": task, "token": "abc"}})),
     )
     .await;
     assert_error(&no_action, "invalid exit token: abc");
@@ -579,7 +579,7 @@ async fn exit_session_on_a_task_with_no_window_says_it_has_no_active_session() {
 
     let resp = exit_call(&state, task, &token_in(&text), "done", None).await;
 
-    assert_error(&resp, &format!("task #{} has no active session", task.0));
+    assert_error(&resp, &format!("task #{} has no active session", task));
 }
 
 /// W3: unlike the in-memory token this replaces, the token survives a board
@@ -693,7 +693,7 @@ async fn exit_past_the_gate(state: &Arc<McpState>, task: TaskId, token: &str) ->
         state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "task_id": task.0, "token": token, "action": "done" }),
+        json!({ "task_id": task, "token": token, "action": "done" }),
     )
     .await
 }
@@ -743,7 +743,7 @@ async fn wrap_up_rebase_names_no_state_when_the_rows_are_incomplete_at_the_end()
         &state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "task_id": task.0, "action": "rebase" }),
+        json!({ "task_id": task, "action": "rebase" }),
     )
     .await;
 
@@ -797,7 +797,7 @@ async fn update_tasks_done_closes_in_the_module_and_writes_a_close_row_without_a
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_update", "arguments": {"task_ids": [task.0], "status": "done"}})),
+        Some(json!({"name": "task_update", "arguments": {"task_ids": [task], "status": "done"}})),
     )
     .await;
 
@@ -834,7 +834,7 @@ async fn task_update_between_running_and_review_keeps_the_window() {
             call(
                 &state,
                 "tools/call",
-                Some(json!({"name": "task_update", "arguments": {"task_ids": [task.0], "status": status}})),
+                Some(json!({"name": "task_update", "arguments": {"task_ids": [task], "status": status}})),
             )
             .await
         }

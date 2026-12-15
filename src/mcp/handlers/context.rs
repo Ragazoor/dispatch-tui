@@ -177,7 +177,10 @@ fn parse_context_uri(uri: &str) -> Option<ContextUri> {
         return parse_canonical_id(id).map(|n| ContextUri::Learning(LearningId(n)));
     }
     if let Some(id) = uri.strip_prefix("dispatch://task/") {
-        return parse_canonical_id(id).map(|n| ContextUri::Task(TaskId(n)));
+        return match id.parse() {
+            Ok(id) => Some(ContextUri::Task(id)),
+            Err(_) => None,
+        };
     }
     let rest = uri.strip_prefix("skill://")?;
     let (name, path) = rest.split_once('/')?;

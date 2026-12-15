@@ -1109,7 +1109,7 @@ impl<'a> BoardView<'a> {
             by_id: crate::models::epic_id_lookup(&self.board.epics),
             children: crate::models::build_children_map(&self.board.epics),
             query_lower: filters.query_lower,
-            id_digits: filters.id_digits,
+            query_id: filters.query_id,
             hidden_epics: filters.hidden_epics,
         }
     }

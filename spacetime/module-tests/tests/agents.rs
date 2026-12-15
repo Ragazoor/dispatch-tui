@@ -9,7 +9,7 @@ use spacetimedb::Table;
 
 const T0: &str = "2026-10-16T10:00:00Z";
 
-fn agents_of(store: &Store, task: i64) -> Vec<Agent> {
+fn agents_of(store: &Store, task: u128) -> Vec<Agent> {
     store
         .db()
         .agents()
@@ -18,28 +18,28 @@ fn agents_of(store: &Store, task: i64) -> Vec<Agent> {
         .collect()
 }
 
-fn current_agent(store: &Store, task: i64) -> Agent {
+fn current_agent(store: &Store, task: u128) -> Agent {
     agents_of(store, task)
         .into_iter()
         .find(|a| a.state == "current")
         .expect("the task has a current agent")
 }
 
-fn current_count(store: &Store, task: i64) -> usize {
+fn current_count(store: &Store, task: u128) -> usize {
     agents_of(store, task)
         .iter()
         .filter(|a| a.state == "current")
         .count()
 }
 
-fn assigned_name(store: &Store, task: i64) -> String {
+fn assigned_name(store: &Store, task: u128) -> String {
     let agents = agents_of(store, task);
     assert_eq!(agents.len(), 1, "one agent: {agents:?}");
     assert_eq!(agents[0].state, AGENT_ASSIGNED);
     agents[0].name.clone()
 }
 
-fn subagent_rows(store: &Store, task: i64) -> Vec<TaskSubagent> {
+fn subagent_rows(store: &Store, task: u128) -> Vec<TaskSubagent> {
     store
         .db()
         .task_subagents()
@@ -49,13 +49,13 @@ fn subagent_rows(store: &Store, task: i64) -> Vec<TaskSubagent> {
 }
 
 /// A backlog task on alice's board.
-fn backlog_task() -> (Store, i64) {
+fn backlog_task() -> (Store, u128) {
     let store = Store::new();
     let id = store.create("alice", user_task("t", "alice"));
     (store, id)
 }
 
-fn dispatch(store: &Store, task: i64, mode: &str) -> Result<(), String> {
+fn dispatch(store: &Store, task: u128, mode: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         request_dispatch(
             ctx,
@@ -67,7 +67,7 @@ fn dispatch(store: &Store, task: i64, mode: &str) -> Result<(), String> {
     })
 }
 
-fn open_request(store: &Store, task: i64) -> i64 {
+fn open_request(store: &Store, task: u128) -> i64 {
     store
         .db()
         .dispatch_requests()
@@ -86,7 +86,7 @@ fn claim(store: &Store, request: i64) {
         .expect("claim");
 }
 
-fn report_provisioned(store: &Store, request: i64, task: i64) {
+fn report_provisioned(store: &Store, request: i64, task: u128) {
     store
         .call("alice", |ctx| {
             report_dispatch_provisioned(
@@ -101,20 +101,20 @@ fn report_provisioned(store: &Store, request: i64, task: i64) {
 }
 
 /// Request, claim and report `task` provisioned on `HOST_A`.
-fn dispatch_and_provision(store: &Store, task: i64) {
+fn dispatch_and_provision(store: &Store, task: u128) {
     dispatch(store, task, "research").expect("request_dispatch");
     let request = open_request(store, task);
     claim(store, request);
     report_provisioned(store, request, task);
 }
 
-fn patch(store: &Store, task: i64, patch: TaskPatch) -> Result<(), String> {
+fn patch(store: &Store, task: u128, patch: TaskPatch) -> Result<(), String> {
     store.call("alice", |ctx| {
         patch_task(ctx, task, patch, "operator".to_string())
     })
 }
 
-fn move_task(store: &Store, task: i64, status: &str, sub_status: &str) {
+fn move_task(store: &Store, task: u128, status: &str, sub_status: &str) {
     patch(
         store,
         task,
@@ -127,7 +127,7 @@ fn move_task(store: &Store, task: i64, status: &str, sub_status: &str) {
     .expect("patch_task");
 }
 
-fn set_window(store: &Store, task: i64, window: &str) {
+fn set_window(store: &Store, task: u128, window: &str) {
     patch(
         store,
         task,
@@ -139,7 +139,7 @@ fn set_window(store: &Store, task: i64, window: &str) {
     .expect("patch_task");
 }
 
-fn set_stop_pending(store: &Store, task: i64, pending: bool) {
+fn set_stop_pending(store: &Store, task: u128, pending: bool) {
     patch(
         store,
         task,
@@ -151,7 +151,7 @@ fn set_stop_pending(store: &Store, task: i64, pending: bool) {
     .expect("patch_task");
 }
 
-fn subagent_start_call(store: &Store, task: i64) {
+fn subagent_start_call(store: &Store, task: u128) {
     store
         .call("alice", |ctx| {
             subagent_start(ctx, task, "a1".into(), "s1".into(), T0.into())
@@ -179,8 +179,8 @@ fn a_created_task_has_an_assigned_agent() {
 #[test]
 fn a_seeded_task_gets_no_assigned_agent() {
     let store = Store::new();
-    seed_tasks_call(&store, vec![legacy_task(1, "backlog", "")]);
-    assert!(agents_of(&store, 1).is_empty());
+    seed_tasks_call(&store, vec![legacy_task(crate::common::fixture_uuid(1), "backlog", "")]);
+    assert!(agents_of(&store, crate::common::fixture_uuid(1)).is_empty());
 }
 
 /// `StartAgentOnFreshLaunch`: the first claim launches the assigned agent
@@ -307,7 +307,7 @@ fn deleting_a_task_removes_its_agents() {
 
 /// A task as a store published before agents held it: it has a worktree and
 /// host on the row, and `facts` stamps the session facts it then carried.
-fn legacy_task(id: i64, status: &str, worktree: &str) -> Task {
+fn legacy_task(id: u128, status: &str, worktree: &str) -> Task {
     Task {
         id,
         title: "t".into(),
@@ -341,19 +341,19 @@ fn the_backfill_names_every_task_with_a_worktree() {
     seed_tasks_call(
         &store,
         vec![
-            legacy_task(1, "done", "/wt/1-t"),
-            legacy_task(2, "backlog", ""),
+            legacy_task(crate::common::fixture_uuid(1), "done", "/wt/1-t"),
+            legacy_task(crate::common::fixture_uuid(2), "backlog", ""),
         ],
     );
 
     backfill(&store);
     backfill(&store);
 
-    assert_eq!(current_count(&store, 1), 1);
-    assert_eq!(current_agent(&store, 1).host, HOST_A);
-    assert_eq!(current_agent(&store, 1).start_mode, "dispatch");
-    assert_eq!(agents_of(&store, 1).len(), 1);
-    assigned_name(&store, 2);
+    assert_eq!(current_count(&store, crate::common::fixture_uuid(1)), 1);
+    assert_eq!(current_agent(&store, crate::common::fixture_uuid(1)).host, HOST_A);
+    assert_eq!(current_agent(&store, crate::common::fixture_uuid(1)).start_mode, "dispatch");
+    assert_eq!(agents_of(&store, crate::common::fixture_uuid(1)).len(), 1);
+    assigned_name(&store, crate::common::fixture_uuid(2));
 }
 
 /// A seeded agent keeps its name, and a second open agent for its task is
@@ -362,6 +362,7 @@ fn the_backfill_names_every_task_with_a_worktree() {
 fn a_seeded_agent_keeps_its_name_and_one_open_agent_per_task() {
     let store = Store::new();
     let agent = Agent {
+        dispatch_session_id: None,
         id: 5,
         task_id: 9,
         name: "ada".into(),

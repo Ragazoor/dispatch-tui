@@ -17,7 +17,7 @@ impl MemoryReducerCaller {
     /// `source_task_id` is not indexed here either — mirrors the module's own
     /// `detach_learnings_from_task`, which accepts the same full-table scan
     /// for the same reason (see that function's doc comment).
-    pub(super) fn detach_learnings_from_task(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn detach_learnings_from_task(&self, tables: &mut Tables, task_id: u128) {
         self.update_matching_learnings(
             tables,
             |l| l.source_task_id == Some(task_id),
@@ -206,11 +206,13 @@ impl MemoryReducerCaller {
     pub(super) fn rescope_learnings_of_deleted_epics(
         &self,
         tables: &mut Tables,
-        doomed: &std::collections::HashSet<i64>,
-        target: i64,
+        doomed: &std::collections::HashSet<u128>,
+        target: u128,
     ) {
-        let refs: std::collections::HashSet<String> =
-            doomed.iter().map(|id| id.to_string()).collect();
+        let refs: std::collections::HashSet<String> = doomed
+            .iter()
+            .map(|id| crate::models::EpicId(*id).to_string())
+            .collect();
         let now = self.now();
         self.update_matching_learnings(
             tables,
@@ -218,7 +220,7 @@ impl MemoryReducerCaller {
             |row| {
                 if target != 0 {
                     module::Learning {
-                        scope_ref: Some(target.to_string()),
+                        scope_ref: Some(crate::models::EpicId(target).to_string()),
                         ..row
                     }
                 } else if row.status == "approved" {
@@ -284,7 +286,10 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         // A missing task is refused whatever the rules, like an unseen one.
         if !tables.tasks.contains_key(&task_id) {
-            return Ok(ReducerOutcome::Refused(format!("task {task_id} not found")));
+            return Ok(ReducerOutcome::Refused(format!(
+                "task {} not found",
+                TaskId(task_id)
+            )));
         }
         for (learning_id, _) in &verdicts {
             if !tables.learnings.contains_key(&learning_id.0) {

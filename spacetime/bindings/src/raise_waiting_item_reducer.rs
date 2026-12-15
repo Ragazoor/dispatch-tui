@@ -10,7 +10,7 @@ use super::waiting_item_option_type::WaitingItemOption;
 #[sats(crate = __lib)]
 pub(super) struct RaiseWaitingItemArgs {
     pub name: String,
-    pub task_id: i64,
+    pub task_id: u128,
     pub about: String,
     pub tried: String,
     pub options: Vec<WaitingItemOption>,
@@ -46,7 +46,7 @@ pub trait raise_waiting_item {
     fn raise_waiting_item(
         &self,
         name: String,
-        task_id: i64,
+        task_id: u128,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
@@ -63,7 +63,7 @@ pub trait raise_waiting_item {
     fn raise_waiting_item_then(
         &self,
         name: String,
-        task_id: i64,
+        task_id: u128,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
@@ -78,7 +78,7 @@ impl raise_waiting_item for super::RemoteReducers {
     fn raise_waiting_item_then(
         &self,
         name: String,
-        task_id: i64,
+        task_id: u128,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,

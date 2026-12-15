@@ -38,15 +38,11 @@ use "./store-split.allium" as split
 ------------------------------------------------------------
 
 -- Who calls learning_search or learning_record: a task's agent, or an epic's
--- orchestrator. Exactly one of the two is set. The tools' task argument
--- takes a task id, an agent name or an orchestrator's name; an
--- orchestrator's name stands for its epic (agents.allium:
--- OrchestratorNameIsNotATask names the exception). The caller is the
--- client's own identity (mcp-task-tools.allium: caller_identity): a task's
--- agent names its own task and an orchestrator its own name, else the call
--- is refused with "task_id must be your own task <id>" or "task_id must be
--- your own name <name>". A session, with no identity of its own, may name
--- any. learning_rate's task is checked the same way. Trigger parameters
+-- orchestrator. Exactly one of the two is set. Supply the permanent task
+-- or epic UUID respectively. A caller with an identity must supply its
+-- own entity UUID. Reject mismatches and names. Apply the same check
+-- to learning_rate. A plain session may specify either entity.
+-- Trigger parameters
 -- carry no type, so the checker counts no use (definition.unused is
 -- expected).
 value LearningCaller {
@@ -380,8 +376,7 @@ rule ListLearningsViaMcp {
         -- Each row carries the id, kind, scope, scope_ref, the summary, the
         -- created_at time, upvote_count, sorted_at, and the source task's id, repo and
         -- epic with that epic's status, or "gone" when the epic no longer
-        -- exists. The epic_id argument takes an epic id or an
-        -- orchestrator's name (agents.allium: OrchestratorNameResolvesToItsEpic).
+        -- exists. The epic_id argument takes the full epic UUID.
         -- It writes no retrieval, so a listed entry is not rateable; it is
         -- read to sort it, not to act on it.
         -- A query or tag_filter beside list=true is invalid params: "list=true

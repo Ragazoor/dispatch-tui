@@ -2,7 +2,7 @@ use super::*;
 use crate::models::{EpicBuilder, SubStatus, Task, TaskBuilder, TaskId, TaskStatus};
 use chrono::Utc;
 
-fn make_epic(id: i64, status: TaskStatus, plan_path: Option<&str>, parent: Option<i64>) -> Epic {
+fn make_epic(id: u128, status: TaskStatus, plan_path: Option<&str>, parent: Option<u128>) -> Epic {
     EpicBuilder::new(id)
         .status(status)
         .plan(plan_path)
@@ -10,7 +10,7 @@ fn make_epic(id: i64, status: TaskStatus, plan_path: Option<&str>, parent: Optio
         .build()
 }
 
-fn make_task(id: i64, status: TaskStatus, sub_status: SubStatus, epic: Option<i64>) -> Task {
+fn make_task(id: u128, status: TaskStatus, sub_status: SubStatus, epic: Option<u128>) -> Task {
     TaskBuilder::new(id)
         .status(status)
         .sub_status(sub_status)
@@ -175,7 +175,7 @@ fn build_children_map_returns_empty_for_flat_epics() {
 #[test]
 fn epic_id_display() {
     let id = EpicId(42);
-    assert_eq!(format!("{id}"), "42");
+    assert_eq!(format!("{id}"), "00000000-0000-0000-0000-00000000002a");
 }
 
 #[test]
@@ -437,11 +437,11 @@ fn epic_substatus_done() {
 // These reuse the module's `make_epic`/`make_task` builders: a backlog epic
 // with the given parent, and a backlog task under the given epic.
 
-fn epic_with(id: i64, parent: Option<i64>) -> Epic {
+fn epic_with(id: u128, parent: Option<u128>) -> Epic {
     make_epic(id, TaskStatus::Backlog, None, parent)
 }
 
-fn task_under(id: i64, epic: Option<i64>) -> Task {
+fn task_under(id: u128, epic: Option<u128>) -> Task {
     make_task(id, TaskStatus::Backlog, SubStatus::None, epic)
 }
 

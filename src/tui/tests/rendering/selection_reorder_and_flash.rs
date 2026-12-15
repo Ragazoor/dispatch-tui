@@ -170,8 +170,8 @@ async fn reorder_task_down_swaps_sort_order() {
     // After reorder, task 1 should have a higher sort value than task 2
     let t1 = app.board.find_task(TaskId(1)).unwrap();
     let t2 = app.board.find_task(TaskId(2)).unwrap();
-    let eff1 = t1.sort_order.unwrap_or(t1.id.0);
-    let eff2 = t2.sort_order.unwrap_or(t2.id.0);
+    let eff1 = t1.sort_key();
+    let eff2 = t2.sort_key();
     assert!(
         eff1 > eff2,
         "task 1 ({eff1}) should be after task 2 ({eff2}) after move down"
@@ -230,8 +230,8 @@ async fn reorder_task_up_swaps_sort_order() {
     // After reorder, task 2 should have a lower sort value than task 1
     let t1 = app.board.find_task(TaskId(1)).unwrap();
     let t2 = app.board.find_task(TaskId(2)).unwrap();
-    let eff1 = t1.sort_order.unwrap_or(t1.id.0);
-    let eff2 = t2.sort_order.unwrap_or(t2.id.0);
+    let eff1 = t1.sort_key();
+    let eff2 = t2.sort_key();
     assert!(
         eff2 < eff1,
         "task 2 ({eff2}) should be before task 1 ({eff1}) after move up"
@@ -974,7 +974,7 @@ async fn render_adapts_to_smaller_terminal_after_resize() {
     assert_eq!(buf_large.area().width, 160);
     // Both should contain a task title — layout adapted, content still renders
     assert!(
-        buffer_contains(&buf_small, "Task 1"),
+        buffer_contains(&buf_small, "#00000001"),
         "task should render at smaller width"
     );
 }

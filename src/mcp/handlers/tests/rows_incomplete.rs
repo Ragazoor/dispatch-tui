@@ -90,7 +90,7 @@ async fn task_update_past_the_gate_on_dropped_rows_says_not_connected() {
         &state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "task_ids": [task.0], "ready": true }),
+        json!({ "task_ids": [task], "ready": true }),
     )
     .await;
 
@@ -114,7 +114,7 @@ async fn a_batch_update_on_dropped_rows_names_each_task_not_changed() {
         &state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "task_ids": [first.0, second.0], "ready": true }),
+        json!({ "task_ids": [first, second], "ready": true }),
     )
     .await;
 
@@ -226,7 +226,7 @@ async fn an_orchestrator_restart_on_dropped_rows_says_not_connected() {
         &state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "epic_id": epic.0 }),
+        json!({ "epic_id": epic }),
     )
     .await;
 
@@ -247,7 +247,7 @@ async fn an_orchestrator_restart_on_noticed_drop_rows_says_not_connected() {
         &state,
         Some(json!(1)),
         &CallerIdentity::Session,
-        json!({ "epic_id": epic.0 }),
+        json!({ "epic_id": epic }),
     )
     .await;
 
@@ -330,7 +330,7 @@ async fn a_resource_read_from_rows_dropped_since_the_entry_check_is_refused() {
         Some(json!(1)),
         &Ok(CallerIdentity::Session),
         "resources/read",
-        Some(json!({ "uri": format!("dispatch://task/{}", task.0) })),
+        Some(json!({ "uri": format!("dispatch://task/{}", task) })),
         entry,
     )
     .await;
@@ -381,5 +381,5 @@ async fn a_read_only_answer_from_rows_complete_throughout_stands() {
     .await;
 
     assert!(!is_error(&resp), "{resp:?}");
-    assert!(extract_response_text(&resp).contains(&task.0.to_string()));
+    assert!(extract_response_text(&resp).contains(&task.to_string()));
 }

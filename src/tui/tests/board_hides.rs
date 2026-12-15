@@ -4,7 +4,7 @@
 use super::*;
 use crate::models::{EpicId, TaskId, TaskStatus, WorkPackageId, WorkPackageItem};
 
-fn sub_epic(id: i64, parent: i64) -> crate::models::Epic {
+fn sub_epic(id: u128, parent: u128) -> crate::models::Epic {
     crate::models::Epic {
         parent_epic_id: Some(EpicId(parent)),
         ..make_epic(id)
@@ -303,7 +303,7 @@ fn closing_the_filter_overlay_persists_both_hide_lists_sorted() {
     let cmds = app.update(Message::BoardFilter(BoardFilterMessage::Close));
     assert_eq!(
         persisted_setting(&cmds, "hidden_epics").as_deref(),
-        Some("[2,9]")
+        Some(r#"["00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-000000000009"]"#)
     );
     assert_eq!(
         persisted_setting(&cmds, "hidden_packages").as_deref(),

@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct MarkTaskReadyArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub marked_by: String,
     pub agent_name: String,
 }
@@ -39,7 +39,7 @@ pub trait mark_task_ready {
     /// /// Use [`mark_task_ready:mark_task_ready_then`] to run a callback after the reducer completes.
     fn mark_task_ready(
         &self,
-        task_id: i64,
+        task_id: u128,
         marked_by: String,
         agent_name: String,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait mark_task_ready {
     ///  and its status can be observed with the `callback`.
     fn mark_task_ready_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         marked_by: String,
         agent_name: String,
 
@@ -67,7 +67,7 @@ pub trait mark_task_ready {
 impl mark_task_ready for super::RemoteReducers {
     fn mark_task_ready_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         marked_by: String,
         agent_name: String,
 

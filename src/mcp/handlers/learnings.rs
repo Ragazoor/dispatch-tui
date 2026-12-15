@@ -17,15 +17,11 @@ use super::types::{
 // Typed argument structs
 // ---------------------------------------------------------------------------
 
-/// The `task_id` of learning_search and learning_record: a task, or an
-/// orchestrator's name, kept as a name by the resolver
-/// (`learnings.allium: LearningCaller`).
+/// A caller supplies its permanent entity UUID. The authenticated role
+/// selects the entity type before looking it up.
 #[derive(Deserialize)]
-#[serde(untagged)]
-pub(super) enum CallerArg {
-    Task(#[serde(deserialize_with = "deserialize_flexible_id")] TaskId),
-    Orchestrator(String),
-}
+#[serde(transparent)]
+pub(super) struct CallerArg(TaskId);
 
 /// Who calls: a task, or an orchestrator standing for its epic.
 enum LearningCaller {
@@ -33,30 +29,18 @@ enum LearningCaller {
     Orchestrator(crate::models::EpicId),
 }
 
-/// `LearningCaller`'s identity check: a task's agent names its own task and
-/// an orchestrator its own name; a session, with no identity of its own, may
-/// name any.
-fn check_caller_is_identity(
+fn check_task_caller(
     identity: &CallerIdentity,
-    arg: &CallerArg,
+    id: TaskId,
 ) -> Result<(), crate::service::ServiceError> {
-    match (identity, arg) {
-        (CallerIdentity::Session, _) => Ok(()),
-        (CallerIdentity::Task(own), CallerArg::Task(named)) if own == named => Ok(()),
-        (CallerIdentity::Orchestrator(own), CallerArg::Orchestrator(named)) if own == named => {
-            Ok(())
-        }
-        (CallerIdentity::Task(own), _) => Err(crate::service::ServiceError::Validation(format!(
-            "task_id must be your own task {}: an agent uses the knowledge base as its own task",
-            own.0
+    match identity {
+        CallerIdentity::Session => Ok(()),
+        CallerIdentity::Task(own) if *own == id => Ok(()),
+        CallerIdentity::Task(own) => Err(crate::service::ServiceError::Validation(format!(
+            "task_id must be your own task {own}"
         ))),
-        (CallerIdentity::Orchestrator(own), _) => {
-            Err(crate::service::ServiceError::Validation(format!(
-                "task_id must be your own name {own}: an orchestrator uses the knowledge base as itself"
-            )))
-        }
-        (CallerIdentity::BoardOrchestrator(_), _) => Err(crate::service::ServiceError::Validation(
-            "the board orchestrator has no task or epic to use the knowledge base as".into(),
+        _ => Err(crate::service::ServiceError::Validation(
+            "this operation requires a task UUID".into(),
         )),
     }
 }
@@ -64,22 +48,25 @@ fn check_caller_is_identity(
 async fn resolve_caller(
     state: &McpState,
     identity: &CallerIdentity,
-    arg: CallerArg,
+    CallerArg(id): CallerArg,
 ) -> Result<LearningCaller, crate::service::ServiceError> {
-    check_caller_is_identity(identity, &arg)?;
-    match arg {
-        CallerArg::Task(id) => Ok(LearningCaller::Task(Box::new(
-            state.task_svc.get_task(id).await?,
-        ))),
-        CallerArg::Orchestrator(name) => super::orchestration::orchestrator_named(state, &name)
+    use crate::service::ServiceError;
+    if let CallerIdentity::Orchestrator(name) = identity {
+        let own = super::orchestration::orchestrator_named(state, name)
             .await?
-            .map(|o| LearningCaller::Orchestrator(o.epic_id))
-            .ok_or_else(|| {
-                crate::service::ServiceError::NotFound(
-                    super::task_refs::UnknownTaskRef::NoAgent(name).message(),
-                )
-            }),
+            .ok_or_else(|| ServiceError::NotFound(format!("unknown orchestrator {name}")))?;
+        if own.epic_id.0 != id.0 {
+            return Err(ServiceError::Validation(format!(
+                "supply your own epic UUID {}",
+                own.epic_id
+            )));
+        }
+        return Ok(LearningCaller::Orchestrator(own.epic_id));
     }
+    check_task_caller(identity, id)?;
+    Ok(LearningCaller::Task(Box::new(
+        state.task_svc.get_task(id).await?,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -104,8 +91,8 @@ pub(super) struct QueryLearningsArgs {
     /// The list form (`ListLearningsViaMcp`).
     #[serde(default)]
     pub(super) list: bool,
-    #[serde(default, deserialize_with = "deserialize_optional_flexible_i64")]
-    pub(super) epic_id: Option<i64>,
+    #[serde(default)]
+    pub(super) epic_id: Option<crate::models::EpicId>,
     #[serde(default)]
     pub(super) include_sorted: bool,
     /// Optional semantic query string. When omitted, task title + description
@@ -185,7 +172,7 @@ fn resolve_scope_ref(
         LearningScope::User => Ok(None),
         LearningScope::Repo => Ok(Some(task.repo_path.clone())),
         LearningScope::Epic => match task.epic_id {
-            Some(eid) => Ok(Some(eid.0.to_string())),
+            Some(eid) => Ok(Some(eid.to_string())),
             None => Err(crate::service::ServiceError::Validation(
                 "scope=epic requires the task to belong to an epic".to_string(),
             )),
@@ -479,11 +466,7 @@ async fn list_learnings(
     let limit = parsed.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, 50) as usize;
     let listing = match state
         .learning_svc
-        .list_for_curation(
-            parsed.epic_id.map(crate::models::EpicId),
-            parsed.include_sorted,
-            limit,
-        )
+        .list_for_curation(parsed.epic_id, parsed.include_sorted, limit)
         .await
     {
         Ok(l) => l,
@@ -544,10 +527,10 @@ fn listed_line(row: &crate::service::ListedLearning) -> String {
             let repo = s.repo.as_deref().unwrap_or("gone");
             let epic = match s.epic {
                 None => "no epic".to_string(),
-                Some((e, Some(status))) => format!("epic #{} {}", e.0, status.as_str()),
-                Some((e, None)) => format!("epic #{} gone", e.0),
+                Some((e, Some(status))) => format!("epic #{} {}", e, status.as_str()),
+                Some((e, None)) => format!("epic #{} gone", e),
             };
-            format!("task #{} (repo {repo}, {epic})", s.task.0)
+            format!("task #{} (repo {repo}, {epic})", s.task)
         }
     };
     format!(
@@ -621,7 +604,7 @@ pub(super) async fn handle_rate_learning(
         }
     }
 
-    if let Err(e) = check_caller_is_identity(identity, &CallerArg::Task(parsed.task_id)) {
+    if let Err(e) = check_task_caller(identity, parsed.task_id) {
         return service_err_to_response(id, e);
     }
     tracing::info!(

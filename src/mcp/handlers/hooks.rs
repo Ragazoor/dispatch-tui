@@ -466,7 +466,7 @@ pub async fn handle_pane_resume(
 /// process; later ones are dropped so `app.log` does not grow by a line per
 /// tool call.
 pub(super) fn first_undecodable_warning(task_id: TaskId) -> bool {
-    static WARNED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<i64>>> =
+    static WARNED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u128>>> =
         std::sync::LazyLock::new(Default::default);
     WARNED.lock_unpoisoned().insert(task_id.0)
 }
@@ -504,12 +504,12 @@ async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {
         // once per task id: an agent fires a hook on every tool call.
         Err(ServiceError::Undecodable(reason)) => {
             if first_undecodable_warning(task_id) {
-                tracing::warn!(task_id = task_id.0, "hook event skipped: {reason}");
+                tracing::warn!(task_id = %task_id, "hook event skipped: {reason}");
             }
             ObserveOutcome::TaskNotFound
         }
         Err(e) => {
-            tracing::warn!(task_id = task_id.0, "hook event failed: {e}");
+            tracing::warn!(task_id = %task_id, "hook event failed: {e}");
             ObserveOutcome::Failed {
                 reason: e.to_string(),
             }
@@ -531,7 +531,7 @@ async fn apply(
         } => {
             if counts_unknown {
                 tracing::warn!(
-                    task_id = task_id.0,
+                    task_id = %task_id,
                     "Stop with its background counts unknown: the hook could not read \
                      the payload's background_tasks, so it is recorded as one with \
                      nothing listed"
@@ -579,7 +579,7 @@ async fn answer(state: &McpState, question: Question) -> Answer {
                 reminder: first_time.then(|| PR_GATE_REMINDER.to_string()),
             },
             Err(e) => {
-                tracing::warn!(task_id = task_id.0, "pr gate failed: {e}");
+                tracing::warn!(task_id = %task_id, "pr gate failed: {e}");
                 Answer::Failed {
                     reason: e.to_string(),
                 }
@@ -589,7 +589,7 @@ async fn answer(state: &McpState, question: Question) -> Answer {
             match undelivered(state, task_id, &target, &body).await {
                 Ok(hint) => Answer::UndeliveredPeerMessage { hint },
                 Err(e) => {
-                    tracing::warn!(task_id = task_id.0, "undelivered peer message failed: {e}");
+                    tracing::warn!(task_id = %task_id, "undelivered peer message failed: {e}");
                     Answer::Failed {
                         reason: e.to_string(),
                     }
@@ -635,7 +635,7 @@ async fn undelivered_hint(
         Err(e) if e.is_absent() => return Ok(None),
         Err(e) => return Err(e),
     };
-    let n = target_id.0;
+    let n = target_id;
     let task_ref = task.reference();
     let legacy_session = crate::models::TmuxWindow::legacy_for_task(target_id).to_string();
     let by_window_name = parse_peer_message_target_name(to).is_some();
@@ -712,7 +712,7 @@ fn append_peer_message_trajectory(
 ) {
     let entry = trajectory::TrajectoryEntry {
         timestamp: chrono::Utc::now(),
-        task_id: task_id.0,
+        task_id,
         method: "SendMessage".to_string(),
         args: serde_json::json!({"target": target, "body": body}),
         result: serde_json::json!({"observed": true, "delivered": delivered}),

@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct SetBookmarkArgs {
     pub subscriber: String,
-    pub task_id: i64,
+    pub task_id: u128,
     pub bookmarked: bool,
 }
 
@@ -40,7 +40,7 @@ pub trait set_bookmark {
     fn set_bookmark(
         &self,
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
         bookmarked: bool,
     ) -> __sdk::Result<()> {
         self.set_bookmark_then(subscriber, task_id, bookmarked, |_, _| {})
@@ -55,7 +55,7 @@ pub trait set_bookmark {
     fn set_bookmark_then(
         &self,
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
         bookmarked: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,7 +68,7 @@ impl set_bookmark for super::RemoteReducers {
     fn set_bookmark_then(
         &self,
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
         bookmarked: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

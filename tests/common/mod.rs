@@ -272,3 +272,23 @@ pub fn repo_file(rel: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()))
 }
+
+pub async fn activate_session(
+    db: &dyn store::TaskStore,
+    task: dispatch_tui::models::TaskId,
+) -> dispatch_tui::models::DispatchSessionId {
+    db.give_agent(task);
+    let window = dispatch_tui::models::TmuxWindow::legacy_for_task(task);
+    db.patch_task(
+        task,
+        &store::TaskPatch::new().tmux_window(Some(&window)),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.current_agent(task)
+        .await
+        .unwrap()
+        .dispatch_session_id
+        .unwrap()
+}

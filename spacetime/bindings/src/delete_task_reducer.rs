@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct DeleteTaskArgs {
-    pub id: i64,
+    pub id: u128,
 }
 
 impl From<DeleteTaskArgs> for super::Reducer {
@@ -31,7 +31,7 @@ pub trait delete_task {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`delete_task:delete_task_then`] to run a callback after the reducer completes.
-    fn delete_task(&self, id: i64) -> __sdk::Result<()> {
+    fn delete_task(&self, id: u128) -> __sdk::Result<()> {
         self.delete_task_then(id, |_, _| {})
     }
 
@@ -43,7 +43,7 @@ pub trait delete_task {
     ///  and its status can be observed with the `callback`.
     fn delete_task_then(
         &self,
-        id: i64,
+        id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -54,7 +54,7 @@ pub trait delete_task {
 impl delete_task for super::RemoteReducers {
     fn delete_task_then(
         &self,
-        id: i64,
+        id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

@@ -58,7 +58,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .unwrap_or_else(|_| panic!("real store never reached the expected state"))
             };
         }
-        let same_epic = |id: i64| {
+        let same_epic = |id: u128| {
             let shape = |rows: &SharedRows| {
                 rows.epic(EpicId(id)).map(|e| EpicShape {
                     created_at: chrono::DateTime::UNIX_EPOCH,
@@ -67,7 +67,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             };
             assert_eq!(shape(&rows_real), shape(&rows_mem), "epic {id}");
         };
-        let same_task = |id: i64| {
+        let same_task = |id: u128| {
             assert_eq!(
                 rows_real.task(TaskId(id)).map(|t| task_shape(&t)),
                 rows_mem.task(TaskId(id)).map(|t| task_shape(&t)),
@@ -109,6 +109,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             .await
             .unwrap();
         wait_for!(rows_real.task(task).is_some());
+        mem.align_next_epic_id(rows_real.task(task).unwrap().epic_id.unwrap().0);
         mem.align_next_task_id(task.0);
         assert_eq!(
             mem.create_task(in_root("/x/alpha"), "operator".to_string())
@@ -332,6 +333,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             .await
             .unwrap();
         wait_for!(rows_real.epic(EpicId(sub)).is_none());
+        mem.align_next_epic_id(rows_real.task(task).unwrap().epic_id.unwrap().0);
         mem.patch_task(task, to_beta, "operator".to_string())
             .await
             .unwrap();
@@ -382,6 +384,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         wait_for!(rows_real
             .task(task)
             .is_some_and(|t| t.epic_id != Some(EpicId(root))));
+        mem.align_next_epic_id(rows_real.task(task).unwrap().epic_id.unwrap().0);
         mem.regroup_epic(EpicId(root))
             .await
             .unwrap()
@@ -409,17 +412,20 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         same_task(task.0);
         same_epic(root);
         assert!(!rows_real.epic(EpicId(root)).unwrap().group_by_repo);
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .set_epic_group_by_repo(EpicId(root), true)
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
+        real.set_epic_group_by_repo(EpicId(root), true)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         wait_for!(rows_real
             .task(task)
             .is_some_and(|t| t.epic_id != Some(EpicId(root))));
+        mem.align_next_epic_id(rows_real.task(task).unwrap().epic_id.unwrap().0);
+        mem.set_epic_group_by_repo(EpicId(root), true)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         same_task(task.0);
         let toggled_back = rows_real.task(task).unwrap().epic_id.unwrap().0;
         wait_for!(rows_real.epic(EpicId(toggled_back)).is_some());
@@ -716,7 +722,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         }
 
         // -- a subtree nested past the depth cap is refused, not half-deleted ----
-        let owned_epic = |parent_epic_id: i64| bindings::Epic {
+        let owned_epic = |parent_epic_id: u128| bindings::Epic {
             parent_epic_id,
             created_by: identity.clone(),
             ..blank_epic()

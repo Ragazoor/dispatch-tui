@@ -1,18 +1,10 @@
 use super::*;
 
-/// A tempdir repo with `.worktrees/<slug>` already present, i.e. the reuse
-/// path a [`DispatchScript::dispatch`] shape scripts.
-fn provisioned_repo(slug: &str) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    crate::dispatch::tests::create_worktree_dir(dir.path().join(".worktrees").join(slug));
-    dir
-}
-
 // --- TaskCommand: the tmux/process half --------------------------------
 
 #[tokio::test]
 async fn dispatch_task_dispatch_agent_claims_then_provisions() {
-    let repo = provisioned_repo("1-test-task");
+    let repo = tempfile::tempdir().unwrap();
     let mut h = harness(DispatchScript::dispatch().runner()).await;
     let task = create_task_returning(
         &**h.rt.db_write(),
@@ -37,6 +29,7 @@ async fn dispatch_task_dispatch_agent_claims_then_provisions() {
     assert_eq!(claimed.status, models::TaskStatus::Running);
     assert!(claimed.worktree.is_none(), "nothing provisioned inline");
 
+    prepare_test_worktree(&h.rt).await;
     h.serve_requests().await;
 
     let msg = h.next_msg().await;
@@ -58,7 +51,7 @@ async fn dispatch_task_dispatch_agent_claims_then_provisions() {
 /// (`EveryTaskAgentLaunchesInAutoMode`), so the prompt is the marker.
 #[tokio::test]
 async fn dispatch_task_dispatch_agent_carries_the_mode_to_the_launcher() {
-    let repo = provisioned_repo("1-test-task");
+    let repo = tempfile::tempdir().unwrap();
     let mut h = harness(DispatchScript::dispatch().runner()).await;
     let task = create_task_returning(
         &**h.rt.db_write(),
@@ -76,14 +69,18 @@ async fn dispatch_task_dispatch_agent_carries_the_mode_to_the_launcher() {
         mode: Some(models::DispatchMode::Research),
     }))
     .await;
+    prepare_test_worktree(&h.rt).await;
     h.serve_requests().await;
 
     assert!(matches!(
         h.next_msg().await,
         Message::Task(crate::tui::messages::TaskMessage::Dispatched { .. })
     ));
-    let prompt = std::fs::read_to_string(repo.path().join(".worktrees/1-test-task/.claude-prompt"))
-        .expect("dispatch should write the prompt file");
+    let prompt = std::fs::read_to_string(
+        repo.path()
+            .join(format!(".worktrees/{}-test-task/.claude-prompt", task.id)),
+    )
+    .expect("dispatch should write the prompt file");
     assert!(
         prompt.contains(crate::dispatch::RESEARCH_AGENT_INTRO),
         "research mode must reach build_research_prompt: {prompt}"
@@ -168,7 +165,7 @@ fn tempfile_claude_json_path() -> (tempfile::TempDir, std::path::PathBuf) {
 
 #[tokio::test]
 async fn dispatch_task_trust_and_dispatch_grants_trust_then_dispatches() {
-    let repo = provisioned_repo("1-test-task");
+    let repo = tempfile::tempdir().unwrap();
     let (_claude_dir, claude_json_path) = tempfile_claude_json_path();
     let mut h = harness(DispatchScript::dispatch().runner()).await;
     h.rt.claude_json_path = claude_json_path.clone();
@@ -190,6 +187,7 @@ async fn dispatch_task_trust_and_dispatch_grants_trust_then_dispatches() {
     }))
     .await;
     h.apply_next_msg().await;
+    prepare_test_worktree(&h.rt).await;
     h.serve_requests().await;
 
     assert!(matches!(
@@ -253,7 +251,6 @@ async fn dispatch_task_trust_and_dispatch_abandons_on_a_trust_write_failure() {
 async fn dispatch_task_trust_and_quick_dispatch_grants_trust_then_dispatches() {
     let dir = tempfile::tempdir().unwrap();
     let repo_path = dir.path().to_str().unwrap().to_string();
-    crate::dispatch::tests::create_worktree_dir(dir.path().join(".worktrees/1-quick-one"));
     let (_claude_dir, claude_json_path) = tempfile_claude_json_path();
     let mut h = harness(
         DispatchScript::dispatch()
@@ -274,6 +271,7 @@ async fn dispatch_task_trust_and_quick_dispatch_grants_trust_then_dispatches() {
     }))
     .await;
     h.apply_next_msg().await;
+    prepare_test_worktree(&h.rt).await;
     h.serve_requests().await;
 
     // `Created` applies to `app` directly, the same way `MarkDispatching`
@@ -329,7 +327,7 @@ async fn the_trust_check_expands_tilde_against_the_runtime_home() {
 /// pair covers it finding trust and letting the dispatch through instead.
 #[tokio::test]
 async fn dispatch_task_check_trust_and_dispatch_proceeds_when_already_trusted() {
-    let repo = provisioned_repo("1-test-task");
+    let repo = tempfile::tempdir().unwrap();
     let repo_path = repo.path().to_str().unwrap().to_string();
     let (_claude_dir, claude_json_path) = tempfile_claude_json_path();
     crate::dispatch::trust_at(&claude_json_path, &repo_path).unwrap();
@@ -358,6 +356,7 @@ async fn dispatch_task_check_trust_and_dispatch_proceeds_when_already_trusted() 
     for cmd in extra {
         drain(&h.rt, &mut h.app, cmd).await;
     }
+    prepare_test_worktree(&h.rt).await;
     h.serve_requests().await;
 
     assert!(
@@ -373,7 +372,6 @@ async fn dispatch_task_check_trust_and_dispatch_proceeds_when_already_trusted() 
 async fn dispatch_task_quick_dispatch_proceeds_when_already_trusted() {
     let dir = tempfile::tempdir().unwrap();
     let repo_path = dir.path().to_str().unwrap().to_string();
-    crate::dispatch::tests::create_worktree_dir(dir.path().join(".worktrees/1-quick-one"));
     let (_claude_dir, claude_json_path) = tempfile_claude_json_path();
     crate::dispatch::trust_at(&claude_json_path, &repo_path).unwrap();
     let mut h = harness(
@@ -395,6 +393,7 @@ async fn dispatch_task_quick_dispatch_proceeds_when_already_trusted() {
     }))
     .await;
     h.apply_next_msg().await;
+    prepare_test_worktree(&h.rt).await;
     h.serve_requests().await;
 
     assert_eq!(

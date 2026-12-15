@@ -9,7 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct UnlinkWorkPackageItemArgs {
     pub work_package_id: i64,
     pub kind: String,
-    pub item_id: i64,
+    pub item_id: u128,
 }
 
 impl From<UnlinkWorkPackageItemArgs> for super::Reducer {
@@ -41,7 +41,7 @@ pub trait unlink_work_package_item {
         &self,
         work_package_id: i64,
         kind: String,
-        item_id: i64,
+        item_id: u128,
     ) -> __sdk::Result<()> {
         self.unlink_work_package_item_then(work_package_id, kind, item_id, |_, _| {})
     }
@@ -56,7 +56,7 @@ pub trait unlink_work_package_item {
         &self,
         work_package_id: i64,
         kind: String,
-        item_id: i64,
+        item_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -69,7 +69,7 @@ impl unlink_work_package_item for super::RemoteReducers {
         &self,
         work_package_id: i64,
         kind: String,
-        item_id: i64,
+        item_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

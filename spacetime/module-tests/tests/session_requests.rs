@@ -8,7 +8,7 @@ use spacetimedb::Table;
 
 /// Dispatch `task_id` end to end through the public reducers, leaving it
 /// running on `HOST_A` with a worktree and a live window.
-fn dispatch_to_running(store: &Store, task_id: i64) {
+fn dispatch_to_running(store: &Store, task_id: u128) {
     store
         .call("alice", |ctx| {
             request_dispatch(
@@ -47,11 +47,11 @@ fn dispatch_to_running(store: &Store, task_id: i64) {
     store.advance_secs(1);
 }
 
-fn wrap_up(store: &Store, task_id: i64, action: &str) -> Result<(), String> {
+fn wrap_up(store: &Store, task_id: u128, action: &str) -> Result<(), String> {
     store.call("alice", |ctx| request_wrap_up(ctx, task_id, action.into()))
 }
 
-fn session_rows(store: &Store, task_id: i64, kind: &str) -> Vec<SessionRequest> {
+fn session_rows(store: &Store, task_id: u128, kind: &str) -> Vec<SessionRequest> {
     store
         .db()
         .session_requests()
@@ -62,7 +62,7 @@ fn session_rows(store: &Store, task_id: i64, kind: &str) -> Vec<SessionRequest> 
 
 /// A wrap_up(rebase) the host claimed and reported done: returns its id, the
 /// exit token.
-fn finished_rebase_wrap_up(store: &Store, task_id: i64) -> i64 {
+fn finished_rebase_wrap_up(store: &Store, task_id: u128) -> i64 {
     wrap_up(store, task_id, "rebase").expect("request_wrap_up");
     let row = session_rows(store, task_id, SESSION_KIND_WRAP_UP).remove(0);
     store
@@ -74,7 +74,7 @@ fn finished_rebase_wrap_up(store: &Store, task_id: i64) -> i64 {
     row.id
 }
 
-fn ready() -> (Store, i64) {
+fn ready() -> (Store, u128) {
     let store = Store::new();
     let id = store.create("alice", user_task("t", "alice"));
     dispatch_to_running(&store, id);
@@ -209,9 +209,8 @@ fn closing_a_task_starts_no_next_subtask() {
         .db()
         .epics()
         .iter()
-        .map(|e| e.id)
-        .max()
-        .expect("an epic");
+        .max_by_key(|e| e.sort_order)
+        .expect("an epic").id;
     let first = store.create("alice", epic_task("first", epic, "backlog"));
     let second = store.create("alice", epic_task("second", epic, "backlog"));
     dispatch_to_running(&store, first);
@@ -305,7 +304,7 @@ fn the_session_backstop_leaves_a_request_that_already_finished() {
     assert_eq!(after.state, SESSION_DONE);
 }
 
-fn patch(store: &Store, id: i64, patch: TaskPatch) {
+fn patch(store: &Store, id: u128, patch: TaskPatch) {
     store
         .call("alice", |ctx| {
             patch_task(ctx, id, patch, "operator".to_string())
@@ -339,7 +338,7 @@ fn report_failed(store: &Store, row: i64, reason: &str, conflict: bool) -> Resul
 
 fn exit_session(
     store: &Store,
-    task_id: i64,
+    task_id: u128,
     token: i64,
     action: &str,
     pr_url: &str,
@@ -356,7 +355,7 @@ fn exit_session(
     })
 }
 
-fn only_row(store: &Store, task_id: i64, kind: &str) -> SessionRequest {
+fn only_row(store: &Store, task_id: u128, kind: &str) -> SessionRequest {
     session_rows(store, task_id, kind).remove(0)
 }
 
@@ -373,7 +372,7 @@ fn timer_count(store: &Store) -> usize {
     store.db().session_request_timeouts().iter().count()
 }
 
-fn set_sub_status(store: &Store, id: i64, sub_status: &str) {
+fn set_sub_status(store: &Store, id: u128, sub_status: &str) {
     patch(
         store,
         id,
@@ -385,7 +384,7 @@ fn set_sub_status(store: &Store, id: i64, sub_status: &str) {
 }
 
 /// A running task inside a fresh epic, on `HOST_A`.
-fn ready_in_epic() -> (Store, i64, i64) {
+fn ready_in_epic() -> (Store, u128, u128) {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     let id = store.create("alice", epic_task("t", epic, "backlog"));
@@ -427,7 +426,7 @@ fn a_pr_wrap_up_is_written_finished_with_no_timer() {
 fn each_wrap_up_refusal_names_why_and_writes_nothing() {
     let store = Store::new();
     let backlog = store.create("alice", user_task("backlog", "alice"));
-    let tagged: Vec<i64> = ["pr-review", "dependabot", "release-please"]
+    let tagged: Vec<u128> = ["pr-review", "dependabot", "release-please"]
         .iter()
         .map(|tag| {
             let id = store.create("alice", user_task(tag, "alice"));
@@ -452,7 +451,7 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
     let mut cases = vec![
         (backlog, "cannot be wrapped up"),
         (done, "cannot be wrapped up"),
-        (99, "99"),
+        (99, "00000000-0000-0000-0000-000000000063"),
     ];
     cases.extend(tagged.iter().map(|id| (*id, "retag")));
     for (task, why) in cases {
@@ -536,7 +535,7 @@ fn a_done_report_finishes_the_row_cancels_the_timer_and_may_repeat() {
 #[test]
 fn a_failed_report_records_the_reason_and_a_conflict_sets_the_sub_status() {
     let store = Store::new();
-    let ids: Vec<i64> = (0..2)
+    let ids: Vec<u128> = (0..2)
         .map(|_| {
             let id = store.create("alice", user_task("t", "alice"));
             dispatch_to_running(&store, id);
@@ -703,7 +702,7 @@ fn an_exit_session_without_a_token_or_a_window_is_refused() {
     );
     let closed = exit_session(&store, two, token, "done", "").expect_err("no window");
     assert!(
-        closed.contains(&format!("task #{two} has no active session")),
+        closed.contains(&format!("task #{} has no active session", spacetimedb::Uuid::from_u128(two))),
         "{closed}"
     );
     assert_eq!(store.task(two).status, "running");
@@ -820,7 +819,7 @@ fn a_teardown_reported_done_finishes_the_row_and_cancels_the_timer() {
 fn a_phoenix_task_respawns_with_a_done_close_but_not_a_pr_close() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    let ids: Vec<i64> = (0..2)
+    let ids: Vec<u128> = (0..2)
         .map(|_| {
             let id = store.create("alice", epic_task("weekly", epic, "backlog"));
             dispatch_to_running(&store, id);
@@ -866,7 +865,7 @@ fn a_phoenix_task_respawns_with_a_done_close_but_not_a_pr_close() {
 #[test]
 fn a_restart_fails_every_running_session_request_whatever_its_host() {
     let store = Store::new();
-    let ids: Vec<i64> = (0..2)
+    let ids: Vec<u128> = (0..2)
         .map(|_| {
             let id = store.create("alice", user_task("t", "alice"));
             dispatch_to_running(&store, id);
@@ -911,7 +910,7 @@ fn deleting_a_task_fails_its_open_session_request_and_cancels_its_timer() {
 fn batch_delete_fails_the_open_session_requests_of_the_tasks_it_deletes() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    let ids: Vec<i64> = (0..2)
+    let ids: Vec<u128> = (0..2)
         .map(|_| {
             let id = store.create("alice", epic_task("t", epic, "backlog"));
             dispatch_to_running(&store, id);

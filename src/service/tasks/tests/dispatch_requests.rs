@@ -101,7 +101,7 @@ impl Fx {
             .await
             .unwrap();
         let task = svc.get_task(id).await.unwrap();
-        let slug = format!("{}-{}", id.0, crate::models::slugify(&task.title));
+        let slug = format!("{}-{}", id, crate::models::slugify(&task.title));
         let (dir, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
         svc.update_task(
             UpdateTaskParams::for_task(id).repo_path(repo_path),
@@ -722,7 +722,7 @@ impl ProcessRunner for OnCall {
 /// opened, named after the agent the claim launched on the fixture's first
 /// task, then spare successes.
 async fn script_with_spare_teardown(fx: &Fx) -> MockProcessRunner {
-    let agent = crate::dispatch::current_agent_name(&*fx.db, TaskId(1))
+    let agent = crate::dispatch::current_agent_name(&*fx.db, fx.db.list_all().await[0].id)
         .await
         .expect("the claim launched an agent");
     let mut responses = DispatchScript::dispatch().responses();
@@ -803,7 +803,7 @@ async fn a_row_timed_out_under_the_host_is_torn_down_not_recorded() {
         .join(".worktrees")
         .join(format!(
             "{}-{}",
-            task.id.0,
+            task.id,
             crate::models::slugify(&task.title)
         ));
     assert!(worktree_dir.exists(), "the reused worktree is left on disk");

@@ -133,7 +133,7 @@ impl EpicPaneItem {
                 .iter()
                 .find(|t| t.id == id)
                 .and_then(|t| t.agent_name.clone())
-                .unwrap_or_else(|| format!("#{}", id.0)),
+                .unwrap_or_else(|| format!("#{}", id)),
         };
         Self {
             id: item.id,
@@ -189,13 +189,13 @@ mod tests {
         ]
     }
 
-    fn task(id: i64, epic: i64, status: TaskStatus) -> Task {
+    fn task(id: u128, epic: u128, status: TaskStatus) -> Task {
         TaskBuilder::new(id).epic(Some(epic)).status(status).build()
     }
 
-    fn item(task: i64, resolved: bool) -> WaitingItem {
+    fn item(task: u128, resolved: bool) -> WaitingItem {
         WaitingItem {
-            id: task,
+            id: task.try_into().unwrap(),
             epic_id: Some(EpicId(1)),
             host: "elsewhere".into(),
             task_id: Some(TaskId(task)),
@@ -211,7 +211,7 @@ mod tests {
     }
 
     /// An open item the operator answered: it waits for the orchestrator.
-    fn answered(task: i64) -> WaitingItem {
+    fn answered(task: u128) -> WaitingItem {
         WaitingItem {
             answer: Some(crate::models::ItemAnswer {
                 at: chrono::Utc::now(),
@@ -230,8 +230,8 @@ mod tests {
     #[test]
     fn the_decisions_list_is_the_epics_open_items_waiting_first() {
         let at = |secs| chrono::DateTime::from_timestamp(secs, 0).expect("a time");
-        let mine = |id: i64, secs: i64| WaitingItem {
-            id,
+        let mine = |id: u128, secs: i64| WaitingItem {
+            id: id.try_into().unwrap(),
             host: "here".into(),
             raised_at: at(secs),
             ..item(id, false)
@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(ids, vec![3, 4, 2, 7, 8, 1]);
     }
 
-    fn listed(rows: &[EpicPaneRow<'_>]) -> Vec<(i64, EpicPaneStage)> {
+    fn listed(rows: &[EpicPaneRow<'_>]) -> Vec<(u128, EpicPaneStage)> {
         rows.iter().map(|r| (r.task.id.0, r.stage)).collect()
     }
 
@@ -367,7 +367,7 @@ mod tests {
 
         let rows = epic_pane_rows(EpicId(1), &epics(), &tasks, &board, &HashSet::new());
 
-        let waiting: Vec<(i64, bool)> = rows.iter().map(|r| (r.task.id.0, r.waiting)).collect();
+        let waiting: Vec<(u128, bool)> = rows.iter().map(|r| (r.task.id.0, r.waiting)).collect();
         assert_eq!(waiting, vec![(10, true), (11, false), (12, false)]);
     }
 }

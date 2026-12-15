@@ -14,22 +14,22 @@ fn keep<T: Clone>(rows: impl Iterator<Item = T>, f: impl Fn(&T) -> bool) -> Vec<
 }
 
 impl StoreReads for Tables {
-    fn epic(&self, id: i64) -> Option<module::Epic> {
+    fn epic(&self, id: u128) -> Option<module::Epic> {
         self.epics.get(&id).cloned()
     }
-    fn task(&self, id: i64) -> Option<module::Task> {
+    fn task(&self, id: u128) -> Option<module::Task> {
         self.tasks.get(&id).cloned()
     }
     fn package(&self, id: i64) -> Option<module::WorkPackage> {
         self.work_packages.get(&id).cloned()
     }
-    fn epics_under(&self, parent: i64) -> Vec<module::Epic> {
+    fn epics_under(&self, parent: u128) -> Vec<module::Epic> {
         keep(self.epics.values().cloned(), |e| e.parent_epic_id == parent)
     }
     fn all_epics(&self) -> Vec<module::Epic> {
         self.epics.values().cloned().collect()
     }
-    fn tasks_in_epic(&self, epic_id: i64) -> Vec<module::Task> {
+    fn tasks_in_epic(&self, epic_id: u128) -> Vec<module::Task> {
         keep(self.tasks.values().cloned(), |t| t.epic_id == epic_id)
     }
     fn all_tasks(&self) -> Vec<module::Task> {
@@ -43,10 +43,10 @@ impl StoreReads for Tables {
             l.work_package_id == package_id
         })
     }
-    fn agents_of(&self, task_id: i64) -> Vec<module::Agent> {
+    fn agents_of(&self, task_id: u128) -> Vec<module::Agent> {
         keep(self.agents.values().cloned(), |a| a.task_id == task_id)
     }
-    fn dispatch_requests_of(&self, task_id: i64) -> Vec<module::DispatchRequest> {
+    fn dispatch_requests_of(&self, task_id: u128) -> Vec<module::DispatchRequest> {
         keep(self.dispatch_requests.values().cloned(), |d| {
             d.task_id == task_id
         })
@@ -63,15 +63,15 @@ impl StoreReads for Tables {
     fn all_session_requests(&self) -> Vec<module::SessionRequest> {
         self.session_requests.values().cloned().collect()
     }
-    fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<module::HostOrchestration> {
+    fn orchestrations_of_epic(&self, epic_id: u128) -> Vec<module::HostOrchestration> {
         keep(self.epic_orchestrations.values().cloned(), |o| {
             o.epic_id == epic_id
         })
     }
-    fn ready_mark_of(&self, task_id: i64) -> Option<module::ReadyMark> {
+    fn ready_mark_of(&self, task_id: u128) -> Option<module::ReadyMark> {
         self.ready_marks.get(&task_id).cloned()
     }
-    fn changes_of_task(&self, task_id: i64) -> Vec<module::TaskChange> {
+    fn changes_of_task(&self, task_id: u128) -> Vec<module::TaskChange> {
         keep(self.task_changes.values().cloned(), |c| {
             c.task_id == task_id
         })
@@ -85,7 +85,7 @@ impl StoreReads for Tables {
             .find(|o| o.name == name)
             .cloned()
     }
-    fn orchestrators_of_epic(&self, epic_id: i64) -> Vec<module::Orchestrator> {
+    fn orchestrators_of_epic(&self, epic_id: u128) -> Vec<module::Orchestrator> {
         keep(self.orchestrators.values().cloned(), |o| {
             o.epic_id == epic_id
         })
@@ -93,7 +93,7 @@ impl StoreReads for Tables {
     fn agent_named(&self, name: &str) -> bool {
         self.agents.values().any(|a| a.name == name)
     }
-    fn log_of_epic(&self, epic_id: i64) -> Vec<module::OrchestratorLogEntry> {
+    fn log_of_epic(&self, epic_id: u128) -> Vec<module::OrchestratorLogEntry> {
         keep(self.orchestrator_log.values().cloned(), |e| {
             e.epic_id == epic_id
         })
@@ -116,18 +116,18 @@ impl StoreReads for Tables {
     fn note(&self, id: i64) -> Option<module::EpicNote> {
         self.epic_notes.get(&id).cloned()
     }
-    fn notes_of_epic(&self, epic_id: i64) -> Vec<module::EpicNote> {
+    fn notes_of_epic(&self, epic_id: u128) -> Vec<module::EpicNote> {
         keep(self.epic_notes.values().cloned(), |n| n.epic_id == epic_id)
     }
     fn waiting_item(&self, id: i64) -> Option<module::WaitingItem> {
         self.waiting_items.get(&id).cloned()
     }
-    fn items_of_epic(&self, epic_id: i64) -> Vec<module::WaitingItem> {
+    fn items_of_epic(&self, epic_id: u128) -> Vec<module::WaitingItem> {
         keep(self.waiting_items.values().cloned(), |i| {
             i.epic_id == epic_id
         })
     }
-    fn items_of_task(&self, task_id: i64) -> Vec<module::WaitingItem> {
+    fn items_of_task(&self, task_id: u128) -> Vec<module::WaitingItem> {
         keep(self.waiting_items.values().cloned(), |i| {
             i.task_id == task_id
         })
@@ -142,26 +142,26 @@ impl StoreReads for Tables {
             u.subscriber == subscriber
         })
     }
-    fn subagents_of(&self, task_id: i64) -> Vec<module::TaskSubagent> {
+    fn subagents_of(&self, task_id: u128) -> Vec<module::TaskSubagent> {
         keep(self.task_subagents.iter().cloned(), |s| {
             s.task_id == task_id
         })
     }
     /// `task_watchers` is dead upstream and this store keeps no rows for it.
-    fn watchers_of(&self, _task_id: i64) -> Vec<module::TaskWatcher> {
+    fn watchers_of(&self, _task_id: u128) -> Vec<module::TaskWatcher> {
         Vec::new()
     }
-    fn retrievals_of(&self, task_id: i64) -> Vec<module::LearningRetrieval> {
+    fn retrievals_of(&self, task_id: u128) -> Vec<module::LearningRetrieval> {
         keep(self.learning_retrievals.values().cloned(), |l| {
             l.task_id == task_id
         })
     }
-    fn verdicts_of(&self, task_id: i64) -> Vec<module::LearningVerdict> {
+    fn verdicts_of(&self, task_id: u128) -> Vec<module::LearningVerdict> {
         keep(self.learning_verdicts.values().cloned(), |l| {
             l.task_id == task_id
         })
     }
-    fn poll_owners_of(&self, scope_id: i64) -> Vec<module::PollOwner> {
+    fn poll_owners_of(&self, scope_id: u128) -> Vec<module::PollOwner> {
         keep(self.poll_owners.values().cloned(), |p| {
             p.scope_id == scope_id
         })
@@ -177,7 +177,7 @@ impl StoreReads for Tables {
             e.recorded_by == who
         })
     }
-    fn archived_task(&self, id: i64) -> Option<module::ArchivedTask> {
+    fn archived_task(&self, id: u128) -> Option<module::ArchivedTask> {
         self.archived_tasks.get(&id).cloned()
     }
     fn all_archived_tasks(&self) -> Vec<module::ArchivedTask> {

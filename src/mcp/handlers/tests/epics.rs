@@ -74,7 +74,7 @@ async fn get_epic_found() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -91,7 +91,7 @@ async fn get_epic_not_found() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": 9999 }
+            "arguments": { "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
@@ -149,7 +149,7 @@ async fn get_epic_matches_list_epics_progress_for_grouped_epic() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": root.id.0 }
+            "arguments": { "epic_id": root.id }
         })),
     )
     .await;
@@ -203,7 +203,7 @@ async fn get_epic_shows_subtask_summary() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -228,7 +228,7 @@ async fn get_epic_accepts_string_id() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0.to_string() }
+            "arguments": { "epic_id": epic.id.to_string() }
         })),
     )
     .await;
@@ -344,7 +344,7 @@ async fn update_epic_title() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "title": "New Title" }
+            "arguments": { "epic_id": epic.id, "title": "New Title" }
         })),
     )
     .await;
@@ -375,7 +375,7 @@ async fn update_epic_mark_done() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "status": "done" }
+            "arguments": { "epic_id": epic.id, "status": "done" }
         })),
     )
     .await;
@@ -404,7 +404,7 @@ async fn update_epic_multiple_fields() {
         Some(json!({
             "name": "epic_update",
             "arguments": {
-                "epic_id": epic.id.0,
+                "epic_id": epic.id,
                 "title": "New",
                 "description": "new desc"
             }
@@ -432,7 +432,7 @@ async fn update_epic_accepts_string_id() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0.to_string(), "title": "Updated" }
+            "arguments": { "epic_id": epic.id.to_string(), "title": "Updated" }
         })),
     )
     .await;
@@ -457,7 +457,7 @@ async fn update_epic_plan() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "plan_path": "docs/plans/epic-plan.md" }
+            "arguments": { "epic_id": epic.id, "plan_path": "docs/plans/epic-plan.md" }
         })),
     )
     .await;
@@ -488,7 +488,7 @@ async fn update_epic_no_fields_errors() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -509,7 +509,7 @@ async fn update_epic_feed_command_set() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_command": "echo []" }
+            "arguments": { "epic_id": epic.id, "feed_command": "echo []" }
         })),
     )
     .await;
@@ -541,7 +541,7 @@ async fn update_epic_feed_command_clear() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_command": null }
+            "arguments": { "epic_id": epic.id, "feed_command": null }
         })),
     )
     .await;
@@ -576,7 +576,7 @@ async fn update_epic_feed_command_absent_preserves_existing() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "title": "Updated Title" }
+            "arguments": { "epic_id": epic.id, "title": "Updated Title" }
         })),
     )
     .await;
@@ -600,7 +600,7 @@ async fn update_epic_feed_interval_secs_set() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_interval_secs": 60 }
+            "arguments": { "epic_id": epic.id, "feed_interval_secs": 60 }
         })),
     )
     .await;
@@ -628,7 +628,7 @@ async fn update_epic_sub_floor_feed_interval_secs_rejected() {
             "tools/call",
             Some(json!({
                 "name": "epic_update",
-                "arguments": { "epic_id": epic.id.0, "feed_interval_secs": bad }
+                "arguments": { "epic_id": epic.id, "feed_interval_secs": bad }
             })),
         )
         .await;
@@ -677,7 +677,7 @@ async fn update_epic_feed_interval_secs_clear() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_interval_secs": null }
+            "arguments": { "epic_id": epic.id, "feed_interval_secs": null }
         })),
     )
     .await;
@@ -714,7 +714,7 @@ async fn get_epic_shows_feed_command() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -748,13 +748,13 @@ async fn get_epic_shows_parent_when_set() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": child.id.0 }
+            "arguments": { "epic_id": child.id }
         })),
     )
     .await;
     let text = extract_response_text(&resp);
     assert!(
-        text.contains(&format!("Parent: {} Parent Epic", parent.id.0)),
+        text.contains(&format!("Parent: {} Parent Epic", parent.id)),
         "get_epic should show the parent's id and title: {text}"
     );
 }
@@ -764,7 +764,11 @@ async fn get_epic_shows_bare_parent_id_when_parent_is_missing() {
     // The store refuses to create an epic under a missing parent, so the
     // orphan is planted the way the subscription would deliver one.
     let store = crate::store::Store::open_in_memory().unwrap();
-    store.plant_orphan_epic(7, "Orphan Epic", 999_999);
+    store.plant_orphan_epic(
+        0x0194ed5b_f38a_71a7_93fe_7d246f200007,
+        "Orphan Epic",
+        0x0194ed5b_f38a_71a7_93fe_7d246f20270f,
+    );
     let (state, _db) = state_over(
         Arc::new(store),
         Arc::new(MockProcessRunner::new(vec![])),
@@ -774,7 +778,9 @@ async fn get_epic_shows_bare_parent_id_when_parent_is_missing() {
     );
     let child = state
         .db
-        .get_epic(crate::models::EpicId(7))
+        .get_epic(crate::models::EpicId(
+            0x0194ed5b_f38a_71a7_93fe_7d246f200007,
+        ))
         .await
         .unwrap()
         .unwrap();
@@ -784,13 +790,14 @@ async fn get_epic_shows_bare_parent_id_when_parent_is_missing() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": child.id.0 }
+            "arguments": { "epic_id": child.id }
         })),
     )
     .await;
     let text = extract_response_text(&resp);
     assert!(
-        text.lines().any(|l| l == "Parent: 999999"),
+        text.lines()
+            .any(|l| l == "Parent: 0194ed5b-f38a-71a7-93fe-7d246f20270f"),
         "get_epic should show the bare parent id when the parent is gone: {text}"
     );
 }
@@ -809,7 +816,7 @@ async fn get_epic_omits_parent_line_when_unset() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -844,7 +851,7 @@ async fn mcp_create_sub_epic() {
             "arguments": {
                 "title": "Sub Epic",
                 "description": "child",
-                "parent_epic_id": parent.id.0
+                "parent_epic_id": parent.id
             }
         })),
     )
@@ -883,7 +890,7 @@ async fn update_epic_feed_append_only() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_append_only": true }
+            "arguments": { "epic_id": epic.id, "feed_append_only": true }
         })),
     )
     .await;
@@ -907,7 +914,7 @@ async fn update_epic_group_by_repo() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "group_by_repo": true }
+            "arguments": { "epic_id": epic.id, "group_by_repo": true }
         })),
     )
     .await;
@@ -940,7 +947,7 @@ async fn update_epic_parent_id_set() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": child.id.0, "parent_epic_id": parent.id.0 }
+            "arguments": { "epic_id": child.id, "parent_epic_id": parent.id }
         })),
     )
     .await;
@@ -970,7 +977,7 @@ async fn update_epic_parent_id_clear() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": child.id.0, "parent_epic_id": null }
+            "arguments": { "epic_id": child.id, "parent_epic_id": null }
         })),
     )
     .await;
@@ -1003,7 +1010,7 @@ async fn update_epic_parent_id_absent_preserves_existing() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": child.id.0, "title": "New Title" }
+            "arguments": { "epic_id": child.id, "title": "New Title" }
         })),
     )
     .await;
@@ -1033,7 +1040,7 @@ async fn update_epic_parent_id_cycle_returns_error() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": a.id.0, "parent_epic_id": b.id.0 }
+            "arguments": { "epic_id": a.id, "parent_epic_id": b.id }
         })),
     )
     .await;
@@ -1177,7 +1184,7 @@ async fn list_epics_query_is_anded_with_parent_scope() {
 
     let text = list_epics_text(
         &state,
-        json!({ "parent_epic_id": parent.id.0, "query": "alpha" }),
+        json!({ "parent_epic_id": parent.id, "query": "alpha" }),
     )
     .await;
     assert!(text.contains("Child alpha"), "{text}");
@@ -1259,12 +1266,12 @@ async fn epic_search_empty_result_names_the_filters() {
     assert_eq!(
         list_epics_text(
             &state,
-            json!({"parent_epic_id": parent.id.0, "recursive": true, "query": "none"})
+            json!({"parent_epic_id": parent.id, "recursive": true, "query": "none"})
         )
         .await,
         format!(
             "No epics match parent_epic_id={}, recursive=true, query=\"none\"",
-            parent.id.0
+            parent.id
         )
     );
     assert_eq!(
@@ -1281,12 +1288,12 @@ async fn list_epics_with_epic_id_and_a_filter_is_refused() {
     let epic = state.db_write().create_epic("One", "", None).await.unwrap();
 
     for extra in [
-        json!({"parent_epic_id": epic.id.0}),
+        json!({"parent_epic_id": epic.id}),
         json!({"recursive": true}),
         json!({"query": "One"}),
         json!({"limit": 1}),
     ] {
-        let mut args = json!({"epic_id": epic.id.0});
+        let mut args = json!({"epic_id": epic.id});
         args.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
@@ -1350,7 +1357,7 @@ async fn a_sub_epic_is_created_under_its_parent() {
     create_epic_call(&state, json!({"title": "Parent"})).await;
     let parent = state.db.list_epics().await.remove(0).id;
 
-    let ok = create_epic_call(&state, json!({"title": "Sub", "parent_epic_id": parent.0})).await;
+    let ok = create_epic_call(&state, json!({"title": "Sub", "parent_epic_id": parent})).await;
     assert!(!is_error(&ok), "{}", extract_response_text(&ok));
     let sub = state
         .db
@@ -1492,7 +1499,7 @@ async fn get_epic_by_id_rejects_the_time_filters() {
         .id;
     let resp = list_epics_with(
         &state,
-        json!({ "epic_id": id.0, "updated_after": "2026-11-09T00:00:00Z" }),
+        json!({ "epic_id": id, "updated_after": "2026-11-09T00:00:00Z" }),
     )
     .await;
     assert!(
@@ -1503,17 +1510,20 @@ async fn get_epic_by_id_rejects_the_time_filters() {
 
 // -- GetEpicViaMcp: the paused agents line -------------------------------------
 
-async fn paused_in(state: &Arc<McpState>, epic: crate::models::EpicId) -> (i64, String) {
+async fn paused_in(
+    state: &Arc<McpState>,
+    epic: crate::models::EpicId,
+) -> (crate::models::TaskId, String) {
     let id = detached_in(state, "/repo", Some(epic)).await;
     let name = state.db.current_agent(id).await.unwrap().name;
-    (id.0, name)
+    (id, name)
 }
 
 async fn epic_text(state: &Arc<McpState>, epic: crate::models::EpicId) -> String {
     let resp = call(
         state,
         "tools/call",
-        Some(json!({ "name": "epic_search", "arguments": { "epic_id": epic.0 } })),
+        Some(json!({ "name": "epic_search", "arguments": { "epic_id": epic } })),
     )
     .await;
     extract_response_text(&resp)
@@ -1622,7 +1632,7 @@ async fn get_epic_names_ten_paused_agents_and_points_at_task_search_for_the_rest
     let want = format!(
         "Paused agents (with sub-epics): {}, +2 more: task_search epic_id={} recursive=true agent_state=paused",
         named.join(", "),
-        epic.0
+        epic
     );
     assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
 }
@@ -1642,7 +1652,7 @@ async fn get_epic_leaves_done_tasks_out_of_the_paused_line() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [done.0], "status": "done" }
+            "arguments": { "task_ids": [done], "status": "done" }
         })),
     )
     .await;
@@ -1651,7 +1661,7 @@ async fn get_epic_leaves_done_tasks_out_of_the_paused_line() {
     state
         .db_write()
         .patch_task(
-            crate::models::TaskId(review.0),
+            review.0,
             &crate::store::TaskPatch::new().status(TaskStatus::Review),
             &crate::models::ChangeActor::Operator,
         )
@@ -1679,7 +1689,7 @@ async fn get_epic_leaves_a_backlog_task_that_kept_its_worktree_out_of_the_paused
     state
         .db_write()
         .patch_task(
-            crate::models::TaskId(backlog),
+            backlog,
             &crate::store::TaskPatch::new().status(TaskStatus::Backlog),
             &crate::models::ChangeActor::Operator,
         )

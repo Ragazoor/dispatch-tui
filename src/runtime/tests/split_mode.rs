@@ -66,20 +66,27 @@ async fn exec_enter_split_mode_with_task_joins_pane() {
             MockProcessRunner::ok_with_stdout(b"%1 \n"),
             MockProcessRunner::ok(), // join_pane: join-pane command
             MockProcessRunner::ok(), // set-option -p: home window
-            MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-1 is gone
+            MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-0194ed5b-f38a-71a7-93fe-7d246f200001 is gone
         ])
-        .with_windows(&["task-1"]),
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
     );
     let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
     rt.self_pane = Some(test_pane_id("%1"));
 
-    rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
-        .await
-        .unwrap();
+    rt.exec_enter_split_mode_with_task(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+    )
+    .await
+    .unwrap();
     let calls = mock.recorded_calls();
     assert!(calls[1].1.contains(&"join-pane".to_string()));
     assert!(
-        calls[1].1.contains(&mock.pane_id_of("task-1").to_string()),
+        calls[1].1.contains(
+            &mock
+                .pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200001")
+                .to_string()
+        ),
         "the source must be the resolved pane, not the window name"
     );
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
@@ -90,7 +97,7 @@ async fn exec_enter_split_mode_with_task_joins_pane() {
         matches!(
             &msg,
             Message::Split(crate::tui::messages::SplitMessage::EntryOpened {
-                task_id: Some(TaskId(1)),
+                task_id: Some(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001)),
                 ..
             })
         ),
@@ -116,16 +123,19 @@ async fn exec_enter_split_mode_with_task_kills_leftover_companion_panes_after_jo
             MockProcessRunner::ok(), // set-option -p: home window
             MockProcessRunner::ok(), // kill-pane %2
             MockProcessRunner::ok(), // kill-pane %5
-            MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-1 is gone
+            MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-0194ed5b-f38a-71a7-93fe-7d246f200001 is gone
         ])
-        .with_windows(&["task-1"]),
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
     );
     let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
     rt.self_pane = Some(test_pane_id("%1"));
 
-    rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
-        .await
-        .unwrap();
+    rt.exec_enter_split_mode_with_task(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+    )
+    .await
+    .unwrap();
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 6, "calls: {calls:?}");
     assert_eq!(calls[3].1, vec!["kill-pane", "-t", "%2"]);
@@ -138,7 +148,7 @@ async fn exec_enter_split_mode_with_task_kills_leftover_companion_panes_after_jo
         matches!(
             &msg,
             Message::Split(crate::tui::messages::SplitMessage::EntryOpened {
-                task_id: Some(TaskId(1)),
+                task_id: Some(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001)),
                 ..
             })
         ),
@@ -156,14 +166,17 @@ async fn exec_enter_split_mode_with_task_fails_before_the_join_if_companion_chec
         MockProcessRunner::new(vec![
             MockProcessRunner::fail("list-panes error"), // companion_pane_ids check
         ])
-        .with_windows(&["task-1"]),
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
     );
     let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
     rt.self_pane = Some(test_pane_id("%1"));
 
-    rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
-        .await
-        .unwrap();
+    rt.exec_enter_split_mode_with_task(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+    )
+    .await
+    .unwrap();
     assert_eq!(mock.recorded_calls().len(), 1, "no pane moved");
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
@@ -189,19 +202,24 @@ async fn exec_enter_split_mode_with_task_succeeds_even_if_companion_kill_fails()
             MockProcessRunner::ok(), // join_pane: join-pane
             MockProcessRunner::ok(), // set-option -p: home window
             MockProcessRunner::fail("kill-pane error"),
-            // leftover check: the unkilled companion keeps task-1 alive, and
+            // leftover check: the unkilled companion keeps task-0194ed5b-f38a-71a7-93fe-7d246f200001 alive, and
             // tagging it is best-effort too
-            MockProcessRunner::ok_with_stdout(b"board\ntask-1\n"),
+            MockProcessRunner::ok_with_stdout(
+                b"board\ntask-0194ed5b-f38a-71a7-93fe-7d246f200001\n",
+            ),
             MockProcessRunner::fail("set-option error"),
         ])
-        .with_windows(&["task-1"]),
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
     );
     let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
     rt.self_pane = Some(test_pane_id("%1"));
 
-    rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
-        .await
-        .unwrap();
+    rt.exec_enter_split_mode_with_task(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+    )
+    .await
+    .unwrap();
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
         .unwrap()
@@ -227,9 +245,15 @@ async fn exec_exit_split_mode_with_restore_breaks_pane() {
     ]));
     let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
-    rt.exec_exit_split_mode(&test_pane_id("%2"), Some(&test_tmux_window("task-1")), None)
-        .await
-        .unwrap();
+    rt.exec_exit_split_mode(
+        &test_pane_id("%2"),
+        Some(&test_tmux_window(
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200001",
+        )),
+        None,
+    )
+    .await
+    .unwrap();
     let calls = mock.recorded_calls();
     assert!(calls[1].1.contains(&"break-pane".to_string()));
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
@@ -409,13 +433,13 @@ async fn exec_swap_split_pane_uses_swap_pane() {
             MockProcessRunner::ok(), // set-option -p: home window
             MockProcessRunner::ok(), // kill-window (old pane had no task)
         ])
-        .with_windows(&["task-1"]),
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
     );
     let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
     rt.exec_swap_split_pane(
-        TaskId(1),
-        &test_tmux_window("task-1"),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
         &test_pane_id("%2"),
         None,
     )
@@ -423,10 +447,14 @@ async fn exec_swap_split_pane_uses_swap_pane() {
     .unwrap();
     let calls = mock.recorded_calls();
     // 1st call: swap-pane, sourced from the resolved pane ID rather than
-    // `task-1.0` — a `<window>.<index>` target would prefix-match the window
+    // `task-0194ed5b-f38a-71a7-93fe-7d246f200001.0` — a `<window>.<index>` target would prefix-match the window
     // name and depend on pane-base-index.
     assert!(calls[0].1.contains(&"swap-pane".to_string()));
-    assert!(calls[0].1.contains(&mock.pane_id_of("task-1").to_string()));
+    assert!(calls[0].1.contains(
+        &mock
+            .pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200001")
+            .to_string()
+    ));
     // 2nd call: the swapped-in pane is tagged with its home window
     assert!(calls[1].1.contains(&"@dispatch_home_window".to_string()));
     // 3rd call: kill-window (no old task to rename)
@@ -441,7 +469,7 @@ async fn exec_swap_split_pane_uses_swap_pane() {
         matches!(
             &msg,
             Message::Split(crate::tui::messages::SplitMessage::SwapOpened {
-                task_id: TaskId(1),
+                task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                 ..
             })
         ),
@@ -459,14 +487,18 @@ async fn exec_swap_split_pane_renames_old_task_window() {
         MockProcessRunner::new(vec![
             // The outgoing name is free before anything moves, so there is no
             // leftover window to rejoin and nothing to refuse.
-            MockProcessRunner::ok_with_stdout(b"board\ntask-3\n"),
+            MockProcessRunner::ok_with_stdout(
+                b"board\ntask-0194ed5b-f38a-71a7-93fe-7d246f200003\n",
+            ),
             MockProcessRunner::ok(), // swap-pane
             MockProcessRunner::ok(), // set-option -p: home window
-            // rename-window first asks whether `task-2` is already taken: no
+            // rename-window first asks whether `task-0194ed5b-f38a-71a7-93fe-7d246f200002` is already taken: no
             // window answers to it, so the rename may proceed. A listing that
             // *did* name it would refuse the rename rather than leave two
             // windows sharing the name (tmux::rename_window).
-            MockProcessRunner::ok_with_stdout(b"board\ntask-3\n"),
+            MockProcessRunner::ok_with_stdout(
+                b"board\ntask-0194ed5b-f38a-71a7-93fe-7d246f200003\n",
+            ),
             MockProcessRunner::ok(), // rename-window (old task had a window)
             MockProcessRunner::ok(), // set-option -w: rewrite @dispatch_dir to task 2's worktree
             // resync: list-panes finds the companion. It is still running the
@@ -478,15 +510,21 @@ async fn exec_swap_split_pane_renames_old_task_window() {
             MockProcessRunner::ok_with_stdout(b"%12\n"), // resync: split-window relaunch
             MockProcessRunner::ok(),                     // resync: set-option, the new pane's role
         ])
-        .with_windows(&["task-3", "task-2"]),
+        .with_windows(&[
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200003",
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200002",
+        ]),
     );
     let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
     rt.exec_swap_split_pane(
-        TaskId(3),
-        &test_tmux_window("task-3"),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200003),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200003"),
         &test_pane_id("%2"),
-        Some((&test_tmux_window("task-2"), "/repo/.worktrees/2-some-task")),
+        Some((
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200002"),
+            "/repo/.worktrees/2-some-task",
+        )),
     )
     .await
     .unwrap();
@@ -497,7 +535,7 @@ async fn exec_swap_split_pane_renames_old_task_window() {
         vec!["list-windows", "-a", "-F", "#{window_name}"]
     );
     // 3rd call: the rename's own duplicate-name check — "is anything already
-    // called task-2?". A listing naming it would refuse the rename rather than
+    // called task-0194ed5b-f38a-71a7-93fe-7d246f200002?". A listing naming it would refuse the rename rather than
     // leave two windows sharing the name (tmux::rename_window).
     assert_eq!(
         calls[3].1,
@@ -506,10 +544,16 @@ async fn exec_swap_split_pane_renames_old_task_window() {
     // 4th call should be rename-window, not kill-window
     assert!(calls[4].1.contains(&"rename-window".to_string()));
     // The rename *target* is the resolved pane ID; the new name stays a name.
-    assert!(calls[4].1.contains(&mock.pane_id_of("task-3").to_string()));
-    assert!(calls[4].1.contains(&"task-2".to_string()));
+    assert!(calls[4].1.contains(
+        &mock
+            .pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200003")
+            .to_string()
+    ));
+    assert!(calls[4]
+        .1
+        .contains(&"task-0194ed5b-f38a-71a7-93fe-7d246f200002".to_string()));
     // 5th call: @dispatch_dir is rewritten to the outgoing task's worktree —
-    // targeted by the *new* name ("task-2"), not the pane ID resolved in step
+    // targeted by the *new* name ("task-0194ed5b-f38a-71a7-93fe-7d246f200002"), not the pane ID resolved in step
     // 1: swap-pane moves pane objects between windows, so that pane ID no
     // longer identifies anything in this window post-swap — only the window's
     // new name does. Without this rewrite the resync's start directory still
@@ -520,7 +564,8 @@ async fn exec_swap_split_pane_renames_old_task_window() {
             "set-option",
             "-w",
             "-t",
-            mock.pane_id_of("task-2").as_str(),
+            mock.pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200002")
+                .as_str(),
             "@dispatch_dir",
             "/repo/.worktrees/2-some-task",
         ]
@@ -531,7 +576,9 @@ async fn exec_swap_split_pane_renames_old_task_window() {
     assert!(calls[6].1.contains(&"list-panes".to_string()));
     assert_eq!(calls[7].1, vec!["kill-pane", "-t", "%11"]);
     assert!(calls[9].1.contains(&"split-window".to_string()));
-    assert!(calls[9].1.contains(&"2".to_string()));
+    assert!(calls[9]
+        .1
+        .contains(&"0194ed5b-f38a-71a7-93fe-7d246f200002".to_string()));
     // …and the respawned pane is marked, or the resynced window would read as
     // companion-less to the next toggle.
     assert!(calls[10].1.contains(&"set-option".to_string()));
@@ -545,7 +592,7 @@ async fn exec_swap_split_pane_renames_old_task_window() {
         matches!(
             &msg,
             Message::Split(crate::tui::messages::SplitMessage::SwapOpened {
-                task_id: TaskId(3),
+                task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200003),
                 ..
             })
         ),
@@ -619,16 +666,19 @@ mod split_mode_via_msg_tx {
                 MockProcessRunner::ok_with_stdout(b"%1 \n"),
                 MockProcessRunner::ok(), // join_pane: join-pane command
                 MockProcessRunner::ok(), // set-option -p: home window
-                MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-1 is gone
+                MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-0194ed5b-f38a-71a7-93fe-7d246f200001 is gone
             ])
-            .with_windows(&["task-1"]),
+            .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
         );
         let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
         rt.self_pane = Some(test_pane_id("%1"));
 
-        rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
-            .await
-            .unwrap();
+        rt.exec_enter_split_mode_with_task(
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+        )
+        .await
+        .unwrap();
 
         let calls = mock.recorded_calls();
         assert!(calls[1].1.contains(&"join-pane".to_string()));
@@ -640,7 +690,7 @@ mod split_mode_via_msg_tx {
             matches!(
                 &msg,
                 Message::Split(crate::tui::messages::SplitMessage::EntryOpened {
-                    task_id: Some(TaskId(1)),
+                    task_id: Some(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001)),
                     ..
                 })
             ),
@@ -660,9 +710,15 @@ mod split_mode_via_msg_tx {
         ]));
         let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
-        rt.exec_exit_split_mode(&test_pane_id("%2"), Some(&test_tmux_window("task-1")), None)
-            .await
-            .unwrap();
+        rt.exec_exit_split_mode(
+            &test_pane_id("%2"),
+            Some(&test_tmux_window(
+                "task-0194ed5b-f38a-71a7-93fe-7d246f200001",
+            )),
+            None,
+        )
+        .await
+        .unwrap();
 
         let calls = mock.recorded_calls();
         assert!(calls[1].1.contains(&"break-pane".to_string()));
@@ -751,13 +807,13 @@ mod split_mode_via_msg_tx {
                 MockProcessRunner::ok(), // set-option -p: home window
                 MockProcessRunner::ok(), // kill-window (old pane had no task)
             ])
-            .with_windows(&["task-1"]),
+            .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f200001"]),
         );
         let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
         rt.exec_swap_split_pane(
-            TaskId(1),
-            &test_tmux_window("task-1"),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
             &test_pane_id("%2"),
             None,
         )
@@ -775,7 +831,7 @@ mod split_mode_via_msg_tx {
             matches!(
                 &msg,
                 Message::Split(crate::tui::messages::SplitMessage::SwapOpened {
-                    task_id: TaskId(1),
+                    task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200001),
                     ..
                 })
             ),
@@ -885,7 +941,9 @@ mod quit_awaits_split_restore {
         super::super::super::commands::dispatch(
             Command::Split(crate::tui::commands::SplitCommand::Exit {
                 pane_id: test_pane_id("%2"),
-                restore_window: Some(test_tmux_window("task-1")),
+                restore_window: Some(test_tmux_window(
+                    "task-0194ed5b-f38a-71a7-93fe-7d246f200001",
+                )),
                 restore_dir: None,
             }),
             &mut app,
@@ -948,15 +1006,15 @@ mod swap_fails_after_the_exchange {
     ) -> Vec<Result<std::process::Output>> {
         let mut out = match step {
             FailingStep::Rename => vec![
-                MockProcessRunner::ok_with_stdout(b"board\ntask-3\n"), // outgoing name is free
+                MockProcessRunner::ok_with_stdout(b"board\ntask-0194ed5b-f38a-71a7-93fe-7d246f200003\n"), // outgoing name is free
                 MockProcessRunner::ok(),                               // swap-pane
                 MockProcessRunner::ok(),                               // set-option -p: home window
-                MockProcessRunner::ok_with_stdout(b"board\ntask-3\n"), // rename's duplicate check
+                MockProcessRunner::ok_with_stdout(b"board\ntask-0194ed5b-f38a-71a7-93fe-7d246f200003\n"), // rename's duplicate check
                 MockProcessRunner::fail("rename refused"),             // rename-window
             ],
             FailingStep::Rejoin => vec![
                 // The outgoing name is held by the leftover awaiting `%2`.
-                MockProcessRunner::ok_with_stdout(b"board\ntask-2\ntask-3\n"),
+                MockProcessRunner::ok_with_stdout(b"board\ntask-0194ed5b-f38a-71a7-93fe-7d246f200002\ntask-0194ed5b-f38a-71a7-93fe-7d246f200003\n"),
                 MockProcessRunner::ok_with_stdout(b"%2\n"), // show-options: awaits %2
                 MockProcessRunner::ok(),                    // list-panes: no companions
                 MockProcessRunner::ok(),                    // swap-pane
@@ -981,17 +1039,22 @@ mod swap_fails_after_the_exchange {
         let db = test_db().await;
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mock = Arc::new(
-            MockProcessRunner::new(responses(step, reverse)).with_windows(&["task-3", "task-2"]),
+            MockProcessRunner::new(responses(step, reverse)).with_windows(&[
+                "task-0194ed5b-f38a-71a7-93fe-7d246f200003",
+                "task-0194ed5b-f38a-71a7-93fe-7d246f200002",
+            ]),
         );
         let rt = make_runtime(db.clone(), tx, mock.clone()).await;
         let old_task = match step {
             FailingStep::Kill => None,
-            FailingStep::Rename | FailingStep::Rejoin => Some("task-2"),
+            FailingStep::Rename | FailingStep::Rejoin => {
+                Some("task-0194ed5b-f38a-71a7-93fe-7d246f200002")
+            }
         };
         let old_window = old_task.map(test_tmux_window);
         rt.exec_swap_split_pane(
-            TaskId(3),
-            &test_tmux_window("task-3"),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200003),
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200003"),
             &test_pane_id("%2"),
             old_window
                 .as_ref()
@@ -1009,7 +1072,10 @@ mod swap_fails_after_the_exchange {
 
     /// The reverse `swap-pane` is the last call, exchanging the same two panes.
     fn assert_reversed_last(mock: &MockProcessRunner) {
-        let expected = format!("tmux swap-pane -d -s %2 -t {}", mock.pane_id_of("task-3"));
+        let expected = format!(
+            "tmux swap-pane -d -s %2 -t {}",
+            mock.pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200003")
+        );
         let calls = mock.flattened_calls();
         assert_eq!(
             calls.last(),
@@ -1033,7 +1099,7 @@ mod swap_fails_after_the_exchange {
     async fn unreversed_settles_on_the_incoming_task(step: FailingStep) {
         let (mock, msgs) = run(step, MockProcessRunner::fail("reverse refused")).await;
         assert_reversed_last(&mock);
-        let new_pane = mock.pane_id_of("task-3");
+        let new_pane = mock.pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200003");
         // One message, as on every swap: it settles on task 3, which the pane
         // now shows, and carries an error naming the window holding the
         // outgoing pane.
@@ -1042,9 +1108,9 @@ mod swap_fails_after_the_exchange {
                 msgs.as_slice(),
                 [Message::Split(SplitMessage::SwapOpened {
                     pane_id,
-                    task_id: TaskId(3),
+                    task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200003),
                     error: Some(error),
-                })] if *pane_id == new_pane && error.contains("task-3")
+                })] if *pane_id == new_pane && error.contains("task-0194ed5b-f38a-71a7-93fe-7d246f200003")
             ),
             "the pane now shows task 3, so the swap settles on it: {msgs:?}"
         );

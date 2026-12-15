@@ -9,7 +9,7 @@ mod common;
 
 use serde_json::{json, Value};
 
-use dispatch_tui::mcp::identity::{HEADER_KIND, HEADER_TASK_ID};
+use dispatch_tui::mcp::identity::{HEADER_KIND, HEADER_SESSION_ID};
 use dispatch_tui::mcp::trajectory::TRAJECTORIES_SUBDIR;
 use dispatch_tui::mcp::BackgroundWrite;
 use dispatch_tui::models::{TaskId, TaskStatus};
@@ -32,10 +32,12 @@ async fn task_identity_writes_trajectory_entry() {
         )
         .await
         .unwrap();
+    let session = common::activate_session(&*db, task_id);
+    let session = session.await;
 
     let _resp = common::post_mcp(
         router,
-        &[(HEADER_TASK_ID, &task_id.0.to_string())],
+        &[(HEADER_SESSION_ID, &session.to_string())],
         json!({
             "jsonrpc": "2.0", "id": 1,
             "method": "tools/call",
@@ -50,7 +52,7 @@ async fn task_identity_writes_trajectory_entry() {
     let trajectory_path = data_dir
         .path()
         .join(TRAJECTORIES_SUBDIR)
-        .join(format!("{}.jsonl", task_id.0));
+        .join(format!("{}.jsonl", task_id));
     assert!(
         trajectory_path.exists(),
         "trajectory file should exist at {}",
@@ -67,7 +69,8 @@ async fn task_identity_writes_trajectory_entry() {
 
     let parsed: Value = serde_json::from_str(lines[0]).expect("trajectory line must be valid JSON");
     assert_eq!(
-        parsed["task_id"], task_id.0,
+        parsed["task_id"],
+        task_id.to_string(),
         "task_id field mismatch: {parsed}"
     );
     assert_eq!(
@@ -107,10 +110,12 @@ async fn task_identity_without_worktree_still_writes_trajectory() {
         )
         .await
         .unwrap();
+    let session = common::activate_session(&*db, task_id);
+    let session = session.await;
 
     let resp = common::post_mcp(
         router,
-        &[(HEADER_TASK_ID, &task_id.0.to_string())],
+        &[(HEADER_SESSION_ID, &session.to_string())],
         json!({
             "jsonrpc": "2.0", "id": 1,
             "method": "tools/call",
@@ -129,7 +134,7 @@ async fn task_identity_without_worktree_still_writes_trajectory() {
     let trajectory_path = data_dir
         .path()
         .join(TRAJECTORIES_SUBDIR)
-        .join(format!("{}.jsonl", task_id.0));
+        .join(format!("{}.jsonl", task_id));
     assert!(
         trajectory_path.exists(),
         "trajectory file should be written even when task has no worktree"

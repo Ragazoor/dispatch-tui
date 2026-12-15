@@ -40,7 +40,7 @@ impl crate::store::BoardReads for Store {
             .collect();
         // Newest first, cut per epic before anything is decoded: the log
         // only grows, the board shows the newest few.
-        let mut shown: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+        let mut shown: std::collections::HashMap<u128, usize> = std::collections::HashMap::new();
         let newest = self
             .rows
             .orchestrator_log()

@@ -22,15 +22,15 @@ fn world() -> Store {
     store
 }
 
-fn make_epic(store: &Store, who: &str, row: Epic) -> i64 {
+fn make_epic(store: &Store, who: &str, row: Epic) -> u128 {
     store
         .call(who, |ctx| create_epic(ctx, row))
         .expect("create_epic");
-    store.db().epics().iter().map(|e| e.id).max().expect("epic")
+    store.db().epics().iter().max_by_key(|e| e.sort_order).expect("epic").id
 }
 
 /// alice's feed epic.
-fn feed_epic(store: &Store) -> i64 {
+fn feed_epic(store: &Store) -> u128 {
     make_epic(
         store,
         "alice",
@@ -43,11 +43,11 @@ fn feed_epic(store: &Store) -> i64 {
 }
 
 /// A claim row as an older module left it: no reducer writes one.
-fn legacy_claim(store: &Store, epic: i64, host: &str) {
+fn legacy_claim(store: &Store, epic: u128, host: &str) {
     legacy_claim_of(store, "epic", epic, host);
 }
 
-fn legacy_claim_of(store: &Store, scope: &str, scope_id: i64, host: &str) {
+fn legacy_claim_of(store: &Store, scope: &str, scope_id: u128, host: &str) {
     store.db().poll_owners().insert(PollOwner {
         id: 0,
         scope: scope.into(),
@@ -63,7 +63,7 @@ fn claim_hosts(store: &Store) -> Vec<String> {
     hosts
 }
 
-fn set_command(store: &Store, who: &str, epic: i64, command: &str) -> Result<(), String> {
+fn set_command(store: &Store, who: &str, epic: u128, command: &str) -> Result<(), String> {
     store.call(who, |ctx| {
         patch_epic(
             ctx,

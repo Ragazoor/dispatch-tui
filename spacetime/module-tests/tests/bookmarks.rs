@@ -6,9 +6,9 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-fn bookmarks_for(store: &Store, who: &str) -> Vec<i64> {
+fn bookmarks_for(store: &Store, who: &str) -> Vec<u128> {
     let subscriber = identity_of(who);
-    let mut ids: Vec<i64> = store
+    let mut ids: Vec<u128> = store
         .db()
         .bookmarks()
         .iter()
@@ -19,7 +19,7 @@ fn bookmarks_for(store: &Store, who: &str) -> Vec<i64> {
     ids
 }
 
-fn set(store: &Store, who: &str, task: i64, on: bool) -> Result<(), String> {
+fn set(store: &Store, who: &str, task: u128, on: bool) -> Result<(), String> {
     store.call(who, |ctx| set_bookmark(ctx, identity_of(who), task, on))
 }
 

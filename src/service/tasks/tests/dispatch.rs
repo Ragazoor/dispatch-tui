@@ -35,7 +35,7 @@ mod dispatch_seam {
         let mut task = bootstrap.get_task(id).await.unwrap();
         // Pre-creating `.worktrees/<id>-<slug>` is what puts provisioning on
         // the reuse branch `DispatchScript::dispatch` describes.
-        let slug = format!("{}-{}", task.id.0, crate::models::slugify(&task.title));
+        let slug = format!("{}-{}", task.id, crate::models::slugify(&task.title));
         let (dir, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
         bootstrap
             .update_task(

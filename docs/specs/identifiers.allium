@@ -1,0 +1,116 @@
+-- allium: 3
+-- identifiers.allium
+-- Scope: Dispatch task, epic and conversation identity across stores and clients.
+-- Excludes: harness resume tokens and identifiers of unrelated entities.
+
+rule AllocatePermanentIdentity {
+    when: EntityCreated(entity)
+    requires: is_task_or_epic(entity)
+    ensures: PermanentIdentityAssigned(entity: entity, id: fresh_uuid_v7())
+    @guidance
+        -- One lowercase hyphenated UUIDv7 from creation through archival.
+        -- Every structured reference uses that key, including store relations,
+        -- MCP arguments, CLI arguments and links in persisted requests.
+}
+
+rule IdentifyConversation {
+    when: ConversationStarted(owner, previous, resumed)
+    ensures:
+        if resumed:
+            ConversationIdentified(owner: owner, id: previous)
+        else:
+            ConversationIdentified(owner: owner, id: fresh_uuid_v7())
+    @guidance
+        -- Covers task agents, epic orchestrators and the board orchestrator.
+        -- A fresh conversation invalidates the previous delivery address.
+        -- Harness resume tokens remain separate. A resume requires a known
+        -- previous identity. Reopening a window alone does not mint an id.
+}
+
+rule RequireExactAddress {
+    when: AddressSubmitted(operation, address)
+    ensures:
+        if canonical_uuid_v7(address) and exactly_one_eligible_target(operation, address):
+            AddressAccepted(operation: operation, id: address)
+        else:
+            AddressRejected(operation: operation, reason: address_error(operation, address))
+    @guidance
+        -- message_send addresses only a live session. Task and epic operations
+        -- require the corresponding permanent key. Missing required ids,
+        -- numbers, names, abbreviations, malformed, unknown, wrong-kind,
+        -- stale and ambiguous ids stop the operation with a specific error.
+        -- Never retry resolution by another key or deliver to a successor.
+}
+
+rule PresentIdentity {
+    when: IdentityDisplayed(surface, name, id)
+    ensures:
+        if compact_display(surface):
+            LabelShown(name: name, suffix: unique_suffix(id))
+        else:
+            FullIdentityShown(name: name, id: id)
+    @guidance
+        -- Cards and operator-facing mentions lead with the name and extend
+        -- the suffix until distinct. Details, CLI, MCP and agent prompts
+        -- give the full copyable UUID. Names are display labels only.
+}
+
+rule VerifyOfflineCutover {
+    when: ReplacementStorePrepared(source, destination)
+    ensures:
+        if writers_paused(source) and backed_up(source) and fresh_destination(destination)
+            and counts_match(source, destination) and references_match(source, destination):
+            ReadyForOperatorSwitch(destination: destination, rollback: source)
+        else:
+            CutoverBlocked(source: source, reason: verification_error(source, destination))
+    @guidance
+        -- Assign each legacy task and epic one UUIDv7, including archived
+        -- records. Rewrite all references consistently during conversion.
+        -- Preserve worktree paths. Keep the old store available for rollback.
+        -- No legacy lookup table is consulted or retained by the new store.
+        -- Only the operator switches stores after verification.
+}
+
+rule PreserveCardOrder {
+    when: LegacyCardConverted(kind, legacy_id, sort_order)
+    requires: kind in {task, epic, work_package}
+    ensures: RankStored(rank: sort_order ?? legacy_id)
+    @guidance
+        -- Preserve the effective numeric order before assigning UUIDs.
+        -- Done continues to use the completion key.
+}
+
+rule AppendCardAcrossKinds {
+    when: UnrankedCardCreated(kind)
+    requires: kind in {task, epic, work_package}
+    ensures: RankStored(rank: next_rank_across_all_card_kinds())
+    @guidance
+        -- One greater than the highest rank, or one on an empty board.
+        -- Reject overflow before insertion. Keep explicit ranks unchanged.
+}
+
+rule RetainConversationsAtCutover {
+    when: NumericStoreConverted(source, target)
+    requires: sessions_stopped(source) and writers_paused(source)
+    requires: dispatch_requests_drained(source) and session_requests_drained(source)
+    ensures: AllTablesCopiedAndChecked(source: source, target: target)
+    @guidance
+        -- Preserve every persisted row, including completed requests, logs,
+        -- orchestration and tables excluded from regular snapshots. Compare
+        -- counts and converted contents per table before offering the switch.
+        -- Broken live links block it. For each absent epic referenced by
+        -- archived tasks only, assign one shared UUID, retain the archived
+        -- title and create no live epic. Keep each stored worktree path
+        -- and the directory of each existing epic orchestrator. New ones
+        -- use the epic UUID. Assign a session UUID to each conversation.
+}
+
+rule IntroduceMigratedConversationOnce {
+    when: MigratedConversationResumed(session)
+    requires: not identity_notice_delivered(session)
+    ensures: IdentityNoticeDelivered(session: session, address: session.id)
+    @guidance
+        -- Include the new entity and session identities and instructions on
+        -- addressing tools. Preserve the resume message. Failed launches and
+        -- reattaching a live window do not consume the notice.
+}

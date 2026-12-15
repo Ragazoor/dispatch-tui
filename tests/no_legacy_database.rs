@@ -62,7 +62,11 @@ fn store_backed_commands(plan: &Path) -> Vec<Vec<String>> {
         vec!["repo", "list"],
         vec!["repo", "set-verify", "/r", "true"],
         vec!["prune-repo-paths"],
-        vec!["plan", "1", plan.to_str().unwrap()],
+        vec![
+            "plan",
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
+            plan.to_str().unwrap(),
+        ],
     ]
     .into_iter()
     .map(|a| a.into_iter().map(String::from).collect())

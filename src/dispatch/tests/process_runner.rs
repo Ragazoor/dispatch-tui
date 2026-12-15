@@ -6,7 +6,8 @@ use super::*;
 fn dispatch_reuses_existing_worktree() {
     // Pre-create worktree dir — simulates a re-dispatch where the worktree
     // already exists on disk from a previous dispatch cycle.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -34,7 +35,8 @@ fn dispatch_reuses_existing_worktree() {
 
 #[test]
 fn dispatch_reused_worktree_prompt_carries_the_reuse_preamble() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -53,7 +55,8 @@ fn dispatch_reused_worktree_prompt_carries_the_reuse_preamble() {
 
 #[test]
 fn dispatch_sends_claude_command() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -74,7 +77,8 @@ fn dispatch_sends_claude_command() {
 
 #[test]
 fn dispatch_agent_splits_agent_tree_companion_pane_after_send_keys() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -98,7 +102,7 @@ fn dispatch_agent_splits_agent_tree_companion_pane_after_send_keys() {
         vec![
             "dispatch".to_string(),
             "agent-tree".to_string(),
-            "42".to_string(),
+            "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string(),
         ],
         "companion pane should run `dispatch agent-tree <task_id>`, got: {:?}",
         split.1
@@ -107,7 +111,8 @@ fn dispatch_agent_splits_agent_tree_companion_pane_after_send_keys() {
 
 #[test]
 fn dispatch_agent_succeeds_even_if_companion_pane_split_fails() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let mock = DispatchScript::dispatch()
         .fails_at(Step::CompanionSplit)
@@ -128,7 +133,8 @@ type LaunchCase = (&'static str, fn() -> String);
 /// Drive one `dispatch_with_prompt` launcher through the standard mock script
 /// and return the `claude` command it sent to tmux.
 fn dispatched_claude_cmd(launch: impl FnOnce(&Task, &MockProcessRunner)) -> String {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -173,7 +179,10 @@ fn no_task_agent_passes_a_permission_mode_flag() {
             let script = DispatchScript::resume();
             let mock = script.runner();
             resume_agent(
-                TaskId(42),
+                (
+                    TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+                    crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+                ),
                 None,
                 "atlas",
                 crate::models::TaskModel::DEFAULT,

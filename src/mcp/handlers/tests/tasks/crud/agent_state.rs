@@ -13,12 +13,12 @@ async fn tool(state: &Arc<McpState>, arguments: Value) -> JsonRpcResponse {
     .await
 }
 
-fn ids(text: &str) -> Vec<i64> {
-    let mut out: Vec<i64> = text
+fn ids(text: &str) -> Vec<u128> {
+    let mut out: Vec<u128> = text
         .lines()
         .filter_map(|l| l.strip_prefix("- ["))
         .filter_map(|l| l.split(']').next())
-        .filter_map(|n| n.parse().ok())
+        .map(|n| n.parse::<TaskId>().unwrap().0)
         .collect();
     out.sort_unstable();
     out
@@ -48,7 +48,7 @@ async fn close(state: &Arc<McpState>, id: TaskId) {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [id.0], "status": "done" }
+            "arguments": { "task_ids": [id], "status": "done" }
         })),
     )
     .await;
@@ -152,7 +152,7 @@ async fn it_combines_with_epic_id_and_recursive() {
 
     let resp = tool(
         &state,
-        json!({ "epic_id": root.0, "recursive": true, "agent_state": "paused" }),
+        json!({ "epic_id": root, "recursive": true, "agent_state": "paused" }),
     )
     .await;
     assert_eq!(ids(&extract_response_text(&resp)), vec![in_sub.0]);
@@ -167,7 +167,7 @@ async fn a_done_task_with_its_worktree_reads_kept_and_never_matches_paused() {
     let resp = tool(&state, json!({ "agent_state": "paused" })).await;
     assert_eq!(ids(&extract_response_text(&resp)), vec![running.0]);
 
-    let resp = tool(&state, json!({ "task_id": done.0 })).await;
+    let resp = tool(&state, json!({ "task_id": done })).await;
     let text = extract_response_text(&resp);
     assert!(text.contains(" (kept)\n"), "{text}");
 }
@@ -181,7 +181,7 @@ async fn a_running_task_with_no_worktree_reads_unprovisioned_and_never_matches_p
     let resp = tool(&state, json!({ "agent_state": "paused" })).await;
     assert_eq!(ids(&extract_response_text(&resp)), vec![running.0]);
 
-    let resp = tool(&state, json!({ "task_id": bare.0 })).await;
+    let resp = tool(&state, json!({ "task_id": bare })).await;
     let text = extract_response_text(&resp);
     assert!(text.contains(" (unprovisioned)\n"), "{text}");
 }
@@ -251,7 +251,7 @@ async fn it_is_refused_with_archived_and_with_task_id() {
     let id = backlog_task(&state, None).await;
     for args in [
         json!({ "archived": true, "agent_state": "paused" }),
-        json!({ "task_id": id.0, "agent_state": "paused" }),
+        json!({ "task_id": id, "agent_state": "paused" }),
     ] {
         let resp = tool(&state, args.clone()).await;
         let refused = resp.error.as_ref().map(|e| e.code) == Some(-32602)
@@ -291,14 +291,14 @@ async fn an_empty_reply_for_an_epic_with_sub_epics_points_at_recursive() {
             .unwrap();
     }
 
-    let resp = tool(&state, json!({ "epic_id": root.0, "status": "review" })).await;
+    let resp = tool(&state, json!({ "epic_id": root, "status": "review" })).await;
     let text = extract_response_text(&resp);
     assert_eq!(
         text,
         format!(
             "No tasks match epic_id={0}, status=[review]\n\
              Epic {0} has 2 sub-epics; pass recursive=true to include their tasks.",
-            root.0
+            root
         )
     );
 }
@@ -318,13 +318,13 @@ async fn an_empty_reply_for_an_epic_with_one_sub_epic_says_its_tasks() {
         .await
         .unwrap();
 
-    let resp = tool(&state, json!({ "epic_id": root.0 })).await;
+    let resp = tool(&state, json!({ "epic_id": root })).await;
     assert_eq!(
         extract_response_text(&resp),
         format!(
             "No tasks match epic_id={0}\n\
              Epic {0} has 1 sub-epic; pass recursive=true to include its tasks.",
-            root.0
+            root
         )
     );
 }
@@ -338,10 +338,10 @@ async fn an_empty_reply_without_sub_epics_or_with_recursive_has_no_hint() {
         .await
         .unwrap()
         .id;
-    let resp = tool(&state, json!({ "epic_id": leaf.0 })).await;
+    let resp = tool(&state, json!({ "epic_id": leaf })).await;
     assert_eq!(
         extract_response_text(&resp),
-        format!("No tasks match epic_id={}", leaf.0)
+        format!("No tasks match epic_id={}", leaf)
     );
 
     let root = state
@@ -355,9 +355,9 @@ async fn an_empty_reply_without_sub_epics_or_with_recursive_has_no_hint() {
         .create_epic("Sub", "", Some(root))
         .await
         .unwrap();
-    let resp = tool(&state, json!({ "epic_id": root.0, "recursive": true })).await;
+    let resp = tool(&state, json!({ "epic_id": root, "recursive": true })).await;
     assert_eq!(
         extract_response_text(&resp),
-        format!("No tasks match epic_id={}, recursive=true", root.0)
+        format!("No tasks match epic_id={}, recursive=true", root)
     );
 }

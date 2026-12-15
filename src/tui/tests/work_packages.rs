@@ -9,11 +9,11 @@ use crate::tui::messages::WorkPackageMessage;
 use crate::tui::types::RepoFilterMode;
 use crossterm::event::KeyCode;
 
-fn task_item(id: i64) -> WorkPackageItem {
+fn task_item(id: u128) -> WorkPackageItem {
     WorkPackageItem::Task(TaskId(id))
 }
 
-fn epic_item(id: i64) -> WorkPackageItem {
+fn epic_item(id: u128) -> WorkPackageItem {
     WorkPackageItem::Epic(EpicId(id))
 }
 
@@ -275,14 +275,20 @@ fn reorder(app: &mut App, direction: isize) -> Vec<Command> {
 #[test]
 fn package_cards_sort_by_sort_order_before_id() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
-    app.board.work_packages = vec![package_with_order(8, Some(20)), package_with_order(9, None)];
+    app.board.work_packages = vec![
+        package_with_order(8, Some(20)),
+        package_with_order(9, Some(9)),
+    ];
     assert_eq!(package_card_ids(&app, TaskStatus::Backlog), vec![9, 8]);
 }
 
 #[test]
 fn j_on_a_package_card_swaps_its_key_with_the_next_package() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
-    app.board.work_packages = vec![make_package(8, "A"), make_package(9, "B")];
+    app.board.work_packages = vec![
+        package_with_order(8, Some(8)),
+        package_with_order(9, Some(9)),
+    ];
     cursor_on_package(&mut app, TaskStatus::Backlog);
 
     let cmds = reorder(&mut app, 1);
@@ -295,7 +301,10 @@ fn j_on_a_package_card_swaps_its_key_with_the_next_package() {
 #[test]
 fn k_on_a_package_card_moves_it_up() {
     let mut app = App::new(vec![]);
-    app.board.work_packages = vec![make_package(8, "A"), make_package(9, "B")];
+    app.board.work_packages = vec![
+        package_with_order(8, Some(8)),
+        package_with_order(9, Some(9)),
+    ];
     cursor_on(
         &mut app,
         TaskStatus::Backlog,
@@ -326,7 +335,7 @@ fn tied_package_keys_nudge_the_moved_card() {
 #[test]
 fn reordering_stays_inside_the_package_block() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
-    app.board.work_packages = vec![make_package(8, "A")];
+    app.board.work_packages = vec![package_with_order(8, Some(8))];
     cursor_on_package(&mut app, TaskStatus::Backlog);
 
     // J on the last package would swap with the task card below; K on the
@@ -336,13 +345,13 @@ fn reordering_stays_inside_the_package_block() {
         assert!(cmds.is_empty(), "{cmds:?}");
         assert_eq!(app.selection().row(1), 0);
     }
-    assert!(app.board.work_packages[0].sort_order.is_none());
+    assert_eq!(app.board.work_packages[0].sort_order, Some(8));
 }
 
 #[test]
 fn k_on_the_first_task_card_does_not_swap_with_a_package() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
-    app.board.work_packages = vec![make_package(8, "A")];
+    app.board.work_packages = vec![package_with_order(8, Some(8))];
     cursor_on(&mut app, TaskStatus::Backlog, |i| {
         matches!(i, ColumnItem::Task(_))
     });
@@ -350,14 +359,17 @@ fn k_on_the_first_task_card_does_not_swap_with_a_package() {
     let cmds = reorder(&mut app, -1);
 
     assert!(cmds.is_empty(), "{cmds:?}");
-    assert!(app.board.work_packages[0].sort_order.is_none());
-    assert!(app.board.tasks[0].sort_order.is_none());
+    assert_eq!(app.board.work_packages[0].sort_order, Some(8));
+    assert_eq!(app.board.tasks[0].sort_order, Some(1));
 }
 
 #[test]
 fn package_cards_in_done_reorder_on_the_same_key() {
     let mut app = App::new(vec![make_task(3, TaskStatus::Done)]);
-    app.board.work_packages = vec![make_package(7, "A"), make_package(8, "B")];
+    app.board.work_packages = vec![
+        package_with_order(7, Some(7)),
+        package_with_order(8, Some(8)),
+    ];
     app.board.work_package_links = vec![link(7, task_item(3)), link(8, task_item(3))];
     assert_eq!(package_card_ids(&app, TaskStatus::Done), vec![7, 8]);
     cursor_on_package(&mut app, TaskStatus::Done);

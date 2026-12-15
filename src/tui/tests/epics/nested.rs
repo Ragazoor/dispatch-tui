@@ -62,7 +62,7 @@ fn board_view_excludes_sub_epics() {
 
     let items = app.view().column_items_for_status(TaskStatus::Backlog);
     // Only root epic (id=10) should appear; sub-epic (id=20) must not
-    let epic_ids: Vec<i64> = items
+    let epic_ids: Vec<u128> = items
         .iter()
         .filter_map(|i| {
             if let ColumnItem::Epic(e) = i {
@@ -88,7 +88,7 @@ fn epic_view_includes_sub_epics_as_column_items() {
 
     let items = app.view().column_items_for_status(TaskStatus::Backlog);
     // sub-epic (id=20) should appear as an Epic column item
-    let epic_ids: Vec<i64> = items
+    let epic_ids: Vec<u128> = items
         .iter()
         .filter_map(|i| {
             if let ColumnItem::Epic(e) = i {

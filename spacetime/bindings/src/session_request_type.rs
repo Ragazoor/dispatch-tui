@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct SessionRequest {
     pub id: i64,
-    pub task_id: i64,
+    pub task_id: u128,
     pub kind: String,
     pub action: String,
     pub host: String,
@@ -34,7 +34,7 @@ impl __sdk::InModule for SessionRequest {
 /// Provides typed access to columns for query building.
 pub struct SessionRequestCols {
     pub id: __sdk::__query_builder::Col<SessionRequest, i64>,
-    pub task_id: __sdk::__query_builder::Col<SessionRequest, i64>,
+    pub task_id: __sdk::__query_builder::Col<SessionRequest, u128>,
     pub kind: __sdk::__query_builder::Col<SessionRequest, String>,
     pub action: __sdk::__query_builder::Col<SessionRequest, String>,
     pub host: __sdk::__query_builder::Col<SessionRequest, String>,
@@ -81,7 +81,7 @@ impl __sdk::__query_builder::HasCols for SessionRequest {
 pub struct SessionRequestIxCols {
     pub host: __sdk::__query_builder::IxCol<SessionRequest, String>,
     pub id: __sdk::__query_builder::IxCol<SessionRequest, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<SessionRequest, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<SessionRequest, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for SessionRequest {

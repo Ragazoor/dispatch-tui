@@ -45,8 +45,7 @@
 -- step 3's data goes. Its hooks are in agent-health.allium
 -- (OrchestratorHooks), its caller identity in mcp-task-tools.allium
 -- (CreateTaskViaMcp's caller_identity, UpdateTaskViaMcp's ready mark), its
--- name in agents.allium (the picker, OrchestratorNameIsNotATask,
--- OrchestratorNameResolvesToItsEpic), its prompt in dispatch-prompt.allium
+-- name in agents.allium and addressing in identifiers.allium, its prompt in dispatch-prompt.allium
 -- (OrchestratorSessionPrompt). Built (step 4): the limit. It is a
 -- requires of store-split.allium's RequestDispatch, which every start in an
 -- orchestrated epic passes through, and running_tasks below is what it
@@ -1716,15 +1715,11 @@ surface OrchestratorIdentity {
 
     @guarantee ANameLikeAnAgents
         -- Its name comes from the pool task agents draw from and is unique
-        -- across both (OrchestratorNamesAreUnique). Its session carries the
-        -- name, so message_send reaches it by the name, from a Claude
-        -- or a Codex agent (mcp-task-tools.allium: SendAgentMessageViaMcp).
+        -- across both (OrchestratorNamesAreUnique). Its name is a label.
 
-    @guarantee TheNameResolvesToItsEpic
-        -- Where a tool takes a task id or an agent name, an orchestrator's
-        -- name is not a task: the tool answers that the name is the
-        -- orchestrator of epic <id> (<title>). Epic tools take the name for
-        -- its epic.
+    @guarantee SeparateAddresses
+        -- A message requires its live session UUID. An operation on its
+        -- epic requires the permanent epic UUID (identifiers.allium).
 
     @guarantee ItsOwnCallerIdentity
         -- Its MCP calls carry a third caller identity beside a task's agent
@@ -1912,7 +1907,7 @@ surface OrchestratorPrompt {
         -- and the limit, and the trouble rules with their one retry (O10). It names
         -- tasks to the operator by agent name first (dispatch-prompt.allium:
         -- TasksAreNamedByTheirAgentName). It reaches a task's agent, on
-        -- Claude Code or Codex, by its agent name with message_send
+        -- Claude Code or Codex, by its full session UUID with message_send
         -- (mcp-task-tools.allium: SendAgentMessageViaMcp).
         -- It carries the operator's rules for orchestrators, read when the
         -- session starts (orchestrator-rules.allium:

@@ -14,13 +14,13 @@ use super::*;
 pub const BOARD_RESTARTED_TEXT: &str = "restarted once more";
 
 /// `epic_label(epic)`.
-fn epic_label(r: &impl StoreReads, epic_id: i64) -> String {
+fn epic_label(r: &impl StoreReads, epic_id: u128) -> String {
     let title = r.epic(epic_id).map(|e| e.title).unwrap_or_default();
-    format!("epic #{epic_id} ({title})")
+    format!("epic #{} ({title})", spacetimedb::Uuid::from_u128(epic_id))
 }
 
 /// `limit_full_about(epic)`.
-pub fn limit_full_about(r: &impl StoreReads, epic_id: i64) -> String {
+pub fn limit_full_about(r: &impl StoreReads, epic_id: u128) -> String {
     format!(
         "limit full: no slot to switch on the orchestrator of {}",
         epic_label(r, epic_id)
@@ -28,7 +28,7 @@ pub fn limit_full_about(r: &impl StoreReads, epic_id: i64) -> String {
 }
 
 /// `open_items_about(epic)`.
-pub fn open_items_about(r: &impl StoreReads, epic_id: i64) -> String {
+pub fn open_items_about(r: &impl StoreReads, epic_id: u128) -> String {
     format!(
         "{} has open items; switching its orchestrator off would resolve them unanswered",
         epic_label(r, epic_id)
@@ -36,7 +36,7 @@ pub fn open_items_about(r: &impl StoreReads, epic_id: i64) -> String {
 }
 
 /// `no_summary_about(epic)`.
-pub fn no_summary_about(r: &impl StoreReads, epic_id: i64) -> String {
+pub fn no_summary_about(r: &impl StoreReads, epic_id: u128) -> String {
     format!(
         "{} is finished with no closing summary; switch its orchestrator off without one?",
         epic_label(r, epic_id)
@@ -125,7 +125,7 @@ fn reason_of(reason: &str) -> Result<String, String> {
 /// raise the limit-full item.
 pub fn check_board_switch_on(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     reason: &str,
     limit_full: bool,
 ) -> Result<BoardSwitchWrite, String> {
@@ -156,7 +156,7 @@ pub fn summary_recorded(r: &impl StoreReads, epic: &Epic) -> bool {
 /// raise the item that asks the operator.
 pub fn check_board_switch_off(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     restructure: bool,
     reason: &str,
 ) -> Result<BoardSwitchWrite, String> {
@@ -164,7 +164,7 @@ pub fn check_board_switch_off(
     let switch = check_switch_orchestrator_off(r, epic_id)?;
     let epic = r
         .epic(epic_id)
-        .ok_or_else(|| format!("epic {epic_id} does not exist"))?;
+        .ok_or_else(|| format!("epic {} does not exist", spacetimedb::Uuid::from_u128(epic_id)))?;
     let done = epic.status == DONE;
     if !done && !restructure {
         return Err(format!(
@@ -265,7 +265,7 @@ pub fn check_board_resolve_down_item(
         .orchestrators_of_epic(item.epic_id)
         .into_iter()
         .min_by_key(|o| o.id)
-        .ok_or_else(|| format!("epic {} has no orchestrator for item {id}", item.epic_id))?;
+        .ok_or_else(|| format!("epic {} has no orchestrator for item {id}", spacetimedb::Uuid::from_u128(item.epic_id)))?;
     if !o.board_restarted {
         return Err(format!(
             "you did not restart the orchestrator of epic {}: its orchestrator or the operator resolves item {id}",
@@ -323,7 +323,7 @@ fn write_board_switch(ctx: &ReducerContext, write: BoardSwitchWrite) {
 #[spacetimedb::reducer]
 pub fn board_switch_orchestrator_on(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     reason: String,
     limit_full: bool,
 ) -> Result<(), String> {
@@ -335,7 +335,7 @@ pub fn board_switch_orchestrator_on(
 #[spacetimedb::reducer]
 pub fn board_switch_orchestrator_off(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     restructure: bool,
     reason: String,
 ) -> Result<(), String> {

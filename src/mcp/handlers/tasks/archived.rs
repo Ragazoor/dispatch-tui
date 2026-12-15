@@ -145,16 +145,13 @@ pub(super) async fn archived_refusal(
         Ok(Some(_)) => Some(JsonRpcResponse::err(
             id.clone(),
             NOT_FOUND_CODE,
-            format!("task {} is archived and cannot be {verb}", task_id.0),
+            format!("task {} is archived and cannot be {verb}", task_id),
         )),
         Ok(None) => None,
         Err(e) => Some(JsonRpcResponse::err(
             id.clone(),
             INTERNAL_ERROR,
-            format!(
-                "could not read whether task {} is archived: {e:#}",
-                task_id.0
-            ),
+            format!("could not read whether task {} is archived: {e:#}", task_id),
         )),
     }
 }

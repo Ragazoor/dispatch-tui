@@ -500,7 +500,7 @@ pub enum Reducer {
         answer_rule: String,
     },
     ApplyLearningVerdicts {
-        task_id: i64,
+        task_id: u128,
         verdicts: Vec<LearningVerdictInput>,
     },
     ArchiveStaleLearnings {
@@ -508,8 +508,8 @@ pub enum Reducer {
     },
     BackfillAgents,
     BatchDelete {
-        task_ids: Vec<i64>,
-        epic_ids: Vec<i64>,
+        task_ids: Vec<u128>,
+        epic_ids: Vec<u128>,
     },
     BatchPatchSubStatus {
         updates: Vec<SubStatusUpdate>,
@@ -528,12 +528,12 @@ pub enum Reducer {
         id: i64,
     },
     BoardSwitchOrchestratorOff {
-        epic_id: i64,
+        epic_id: u128,
         restructure: bool,
         reason: String,
     },
     BoardSwitchOrchestratorOn {
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
     },
@@ -548,7 +548,7 @@ pub enum Reducer {
         done: Option<bool>,
     },
     ChangeOrchestratorSettings {
-        epic_id: i64,
+        epic_id: u128,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
@@ -563,14 +563,14 @@ pub enum Reducer {
     },
     ClaimStoreOwner,
     ClearReadyMark {
-        task_id: i64,
+        task_id: u128,
         actor: String,
     },
     ClearSetting {
         key: String,
     },
     CloseTask {
-        task_id: i64,
+        task_id: u128,
         actor: String,
     },
     CreateEpic {
@@ -595,7 +595,7 @@ pub enum Reducer {
         links: Vec<WorkPackageItemRef>,
     },
     DeleteEpic {
-        id: i64,
+        id: u128,
     },
     DeleteLearning {
         id: i64,
@@ -604,13 +604,13 @@ pub enum Reducer {
         path: String,
     },
     DeleteTask {
-        id: i64,
+        id: u128,
     },
     DeleteWorkPackage {
         id: i64,
     },
     EditEpic {
-        id: i64,
+        id: u128,
         patch: EpicPatch,
         group_by_repo: Option<bool>,
         switch: Option<SwitchChange>,
@@ -630,18 +630,18 @@ pub enum Reducer {
         cve_interval_secs: i64,
     },
     EnsureOrchestrator {
-        epic_id: i64,
+        epic_id: u128,
     },
     ExpireBackgroundWait {
-        id: i64,
+        id: u128,
     },
     FailInterruptedDispatchRequests,
     FailInterruptedSessionRequests,
     FlattenEpic {
-        root_id: i64,
+        root_id: u128,
     },
     IngestFeed {
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<FeedIngestItem>,
         additive: bool,
         created_by: String,
@@ -649,10 +649,10 @@ pub enum Reducer {
     LinkWorkPackageItem {
         work_package_id: i64,
         kind: String,
-        item_id: i64,
+        item_id: u128,
     },
     MarkAgentCrashed {
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,
@@ -661,26 +661,26 @@ pub enum Reducer {
         ids: Vec<i64>,
     },
     MarkPrLearningsGateShown {
-        id: i64,
+        id: u128,
         at: String,
     },
     MarkTaskReady {
-        task_id: i64,
+        task_id: u128,
         marked_by: String,
         agent_name: String,
     },
     MarkTaskSeen {
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
     },
     OpenBoardOrchestrator,
     OrchestratorCloseTask {
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
     },
     OrchestratorRequestDispatch {
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
     },
@@ -692,7 +692,7 @@ pub enum Reducer {
         reason: String,
     },
     PatchEpic {
-        id: i64,
+        id: u128,
         patch: EpicPatch,
     },
     PatchLearning {
@@ -700,7 +700,7 @@ pub enum Reducer {
         patch: LearningPatch,
     },
     PatchTask {
-        id: i64,
+        id: u128,
         patch: TaskPatch,
         actor: String,
     },
@@ -720,7 +720,7 @@ pub enum Reducer {
     },
     RaiseWaitingItem {
         name: String,
-        task_id: i64,
+        task_id: u128,
         about: String,
         tried: String,
         options: Vec<WaitingItemOption>,
@@ -731,18 +731,18 @@ pub enum Reducer {
         last_used: String,
     },
     RecordLearningRetrieval {
-        task_id: i64,
+        task_id: u128,
         learning_id: i64,
         source: String,
     },
     RecordNotification {
-        id: i64,
+        id: u128,
         mode: String,
         at: String,
     },
     RecordOrchestratorAnswer {
         name: String,
-        task_id: i64,
+        task_id: u128,
         question: String,
         answer: String,
         reason: String,
@@ -753,32 +753,32 @@ pub enum Reducer {
     },
     RecordOrchestratorTrouble {
         name: String,
-        task_id: i64,
+        task_id: u128,
         trouble: String,
         text: String,
     },
     RecordPreToolUse {
-        id: i64,
+        id: u128,
         sub_status: String,
         at: String,
     },
     RecordSessionState {
-        id: i64,
+        id: u128,
         busy: bool,
     },
     RecordUsageEvent {
         row: UsageEvent,
     },
     RecordUserPromptSubmit {
-        id: i64,
+        id: u128,
         activity_at: String,
         prompt_at: String,
     },
     RegroupEpic {
-        root_id: i64,
+        root_id: u128,
     },
     ReleaseAgentWindow {
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,
@@ -805,13 +805,13 @@ pub enum Reducer {
         reason: String,
     },
     ReportPrStatus {
-        task_id: i64,
+        task_id: u128,
         state: String,
         review_decision: String,
         activity: String,
     },
     ReportPrUnreadable {
-        task_id: i64,
+        task_id: u128,
         reason: String,
     },
     ReportSessionRequestDone {
@@ -823,20 +823,20 @@ pub enum Reducer {
         conflict: bool,
     },
     RequestDispatch {
-        task_id: i64,
+        task_id: u128,
         origin: String,
         mode: String,
         actor: String,
     },
     RequestExitSession {
-        task_id: i64,
+        task_id: u128,
         token: i64,
         action: String,
         pr_url: String,
         actor: String,
     },
     RequestWrapUp {
-        task_id: i64,
+        task_id: u128,
         action: String,
     },
     ResolveWaitingItem {
@@ -928,7 +928,7 @@ pub enum Reducer {
     },
     SetBookmark {
         subscriber: String,
-        task_id: i64,
+        task_id: u128,
         bookmarked: bool,
     },
     SetDefaultWrapUpMode {
@@ -939,7 +939,7 @@ pub enum Reducer {
         name: String,
     },
     SetEpicGroupByRepo {
-        id: i64,
+        id: u128,
         group_by_repo: bool,
     },
     SetManagedFeedSettings {
@@ -949,8 +949,8 @@ pub enum Reducer {
         version: i64,
     },
     SetTaskEpic {
-        id: i64,
-        epic_id: i64,
+        id: u128,
+        epic_id: u128,
         owner: String,
         actor: String,
     },
@@ -966,27 +966,27 @@ pub enum Reducer {
         resumed: bool,
     },
     SubagentClear {
-        task_id: i64,
+        task_id: u128,
     },
     SubagentClearAndVoidPendingStop {
-        task_id: i64,
+        task_id: u128,
     },
     SubagentStart {
-        task_id: i64,
+        task_id: u128,
         agent_id: String,
         session_id: String,
         started_at: String,
     },
     SubagentStop {
-        task_id: i64,
+        task_id: u128,
         agent_id: String,
         session_id: String,
     },
     SwitchOrchestratorOff {
-        epic_id: i64,
+        epic_id: u128,
     },
     SwitchOrchestratorOn {
-        epic_id: i64,
+        epic_id: u128,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
@@ -994,22 +994,22 @@ pub enum Reducer {
         id: i64,
     },
     TryRecordStop {
-        id: i64,
+        id: u128,
         stop_pending_at: String,
         background: BackgroundWork,
     },
     UnlinkWorkPackageItem {
         work_package_id: i64,
         kind: String,
-        item_id: i64,
+        item_id: u128,
     },
     UpdateEpic {
-        id: i64,
+        id: u128,
         patch: EpicPatch,
     },
     UpdateTask {
-        id: i64,
-        epic_id: Option<i64>,
+        id: u128,
+        epic_id: Option<u128>,
         owner: String,
         patch: TaskPatch,
         subscriber: String,

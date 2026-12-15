@@ -14,7 +14,7 @@ async fn update_task_sends_refresh_notification() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "running" }
+            "arguments": { "task_ids": [task_id], "status": "running" }
         })),
     )
     .await;
@@ -65,7 +65,7 @@ async fn failed_update_does_not_send_notification() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "bogus" }
+            "arguments": { "task_ids": [task_id], "status": "bogus" }
         })),
     )
     .await;

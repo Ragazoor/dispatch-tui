@@ -159,13 +159,13 @@ fn learning_scope_refs_and_package_links_match_the_module() {
             &p,
             bindings::Learning {
                 scope: "epic".into(),
-                scope_ref: Some(sub.0.to_string()),
+                scope_ref: Some(sub.to_string()),
                 ..blank_learning()
             },
         )
         .await;
         p.real.delete_epic(sub).await.unwrap().applied().unwrap();
-        let root_ref = root.to_string();
+        let root_ref = EpicId(root).to_string();
         p.wait(|r| {
             r.learning(scoped)
                 .is_some_and(|l| l.scope_ref.as_deref() == Some(root_ref.as_str()))
@@ -193,7 +193,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
             &p,
             bindings::Learning {
                 scope: "epic".into(),
-                scope_ref: Some(sub.to_string()),
+                scope_ref: Some(EpicId(sub).to_string()),
                 ..blank_learning()
             },
         )
@@ -204,7 +204,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
             .unwrap()
             .applied()
             .unwrap();
-        let top_ref = top.to_string();
+        let top_ref = EpicId(top).to_string();
         p.wait(|r| {
             r.learning(on_sub)
                 .is_some_and(|l| l.scope_ref.as_deref() == Some(top_ref.as_str()))
@@ -256,7 +256,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
         assert_eq!(real, mem);
         assert_eq!(
             real,
-            format!("learning {}: epic {top} does not exist", on_sub.0)
+            format!("learning {}: epic {} does not exist", on_sub.0, EpicId(top))
         );
         assert_eq!(
             p.rows_mem.learning(on_sub).map(|l| l.status),
@@ -325,7 +325,10 @@ fn learning_scope_refs_and_package_links_match_the_module() {
                     .await
                     .unwrap(),
             );
-            assert!(why.ends_with("task 999999 not found"), "{side}: {why}");
+            assert!(
+                why.ends_with(&format!("task {} not found", TaskId(999_999))),
+                "{side}: {why}"
+            );
         }
     });
 }

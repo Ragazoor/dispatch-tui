@@ -102,7 +102,7 @@ fn error_text(resp: &JsonRpcResponse) -> String {
 #[tokio::test]
 async fn an_epic_read_by_id_that_cannot_be_decoded_says_so() {
     let db = Store::open_in_memory().unwrap();
-    db.plant_undecodable_epic(77);
+    db.plant_undecodable_epic(0x0194ed5b_f38a_71a7_93fe_7d246f20004d);
     let (state, _db) = state_over(
         Arc::new(db),
         Arc::new(MockProcessRunner::new(vec![])),
@@ -110,7 +110,14 @@ async fn an_epic_read_by_id_that_cannot_be_decoded_says_so() {
         None,
         None,
     );
-    let err = error_text(&tool(&state, "epic_search", json!({"epic_id": 77})).await);
+    let err = error_text(
+        &tool(
+            &state,
+            "epic_search",
+            json!({"epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20004d"}),
+        )
+        .await,
+    );
     assert!(err.contains("cannot decode"), "{err}");
 }
 
@@ -145,7 +152,7 @@ async fn an_orchestrator_whose_row_cannot_be_decoded_is_told_so() {
     let resp = call_as(
         &state,
         "tools/call",
-        Some(json!({ "name": "learning_search", "arguments": {"task_id": name} })),
+        Some(json!({ "name": "learning_search", "arguments": {"task_id": epic.id} })),
         CallerIdentity::Orchestrator(name.clone()),
     )
     .await;

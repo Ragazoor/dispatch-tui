@@ -363,7 +363,7 @@ fn parked_and_awaiting_review_tasks_get_separate_sections() {
 /// passes for the wrong reason when the order is broken.
 #[test]
 fn review_decisions_i_made_render_as_their_own_sections_at_the_bottom() {
-    let review_task = |id: i64, sub_status: SubStatus, tag: crate::models::TaskTag| {
+    let review_task = |id: u128, sub_status: SubStatus, tag: crate::models::TaskTag| {
         let mut t = make_task(id, TaskStatus::Review);
         t.sub_status = sub_status;
         t.tag = Some(tag);

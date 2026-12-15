@@ -26,7 +26,7 @@ impl crate::service::TaskServiceApiStub for MockTaskService {
 
 crate::task_service_api!(service_api_stub_bridge, MockTaskService);
 
-fn mock_task(id: i64, title: &str) -> crate::models::Task {
+fn mock_task(id: u128, title: &str) -> crate::models::Task {
     crate::models::Task {
         id: crate::models::TaskId(id),
         title: title.to_string(),
@@ -93,7 +93,7 @@ async fn get_task_accepts_string_task_id() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": task_id.0.to_string() }
+            "arguments": { "task_id": task_id.to_string() }
         })),
     )
     .await;
@@ -127,7 +127,7 @@ async fn update_task_with_plan() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "ready", "plan_path": "/path/to/plan.md" }
+            "arguments": { "task_ids": [task_id], "status": "ready", "plan_path": "/path/to/plan.md" }
         })),
     )
     .await;
@@ -158,7 +158,7 @@ async fn update_task_title_only() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "title": "New Title" }
+            "arguments": { "task_ids": [task_id], "title": "New Title" }
         })),
     )
     .await;
@@ -193,7 +193,7 @@ async fn update_task_status_optional() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "title": "Renamed" }
+            "arguments": { "task_ids": [task_id], "title": "Renamed" }
         })),
     )
     .await;
@@ -224,7 +224,7 @@ async fn update_task_title_and_description() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "title": "New", "description": "new desc" }
+            "arguments": { "task_ids": [task_id], "title": "New", "description": "new desc" }
         })),
     )
     .await;
@@ -255,7 +255,7 @@ async fn update_task_repo_path() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "repo_path": "/new/repo" }
+            "arguments": { "task_ids": [task_id], "repo_path": "/new/repo" }
         })),
     )
     .await;
@@ -290,7 +290,7 @@ async fn update_task_no_fields_errors() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0] }
+            "arguments": { "task_ids": [task_id] }
         })),
     )
     .await;
@@ -318,7 +318,7 @@ async fn patch_task_sets_multiple_fields() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "status": "ready",
                 "title": "Updated Title"
             }
@@ -353,7 +353,7 @@ async fn update_task_without_plan_preserves_existing() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "ready" }
+            "arguments": { "task_ids": [task_id], "status": "ready" }
         })),
     )
     .await;
@@ -388,7 +388,7 @@ async fn update_task_sets_pr_fields() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://github.com/org/repo/pull/99",
                 "url_type": "pr"
             }
@@ -422,7 +422,7 @@ async fn update_task_rejects_unknown_url_type() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://x/y",
                 "url_type": "bogus"
             }
@@ -447,7 +447,7 @@ async fn update_task_rejects_unknown_url_type_even_without_a_url() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "title": "t",
                 "url_type": "bogus"
             }
@@ -467,7 +467,7 @@ async fn update_task_url_without_type_is_rejected() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "url": "https://x/y"
             }
         })),
@@ -488,7 +488,7 @@ async fn update_task_sets_wrap_up_mode() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "wrap_up_mode": "rebase" }
+            "arguments": { "task_ids": [task_id], "wrap_up_mode": "rebase" }
         })),
     )
     .await;
@@ -514,7 +514,7 @@ async fn update_task_wrap_up_mode_all_variants() {
             "tools/call",
             Some(json!({
                 "name": "task_update",
-                "arguments": { "task_ids": [task_id.0], "wrap_up_mode": input }
+                "arguments": { "task_ids": [task_id], "wrap_up_mode": input }
             })),
         )
         .await;
@@ -543,7 +543,7 @@ async fn update_task_clears_wrap_up_mode_with_null() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "wrap_up_mode": "pr" }
+            "arguments": { "task_ids": [task_id], "wrap_up_mode": "pr" }
         })),
     )
     .await;
@@ -555,7 +555,7 @@ async fn update_task_clears_wrap_up_mode_with_null() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "wrap_up_mode": null }
+            "arguments": { "task_ids": [task_id], "wrap_up_mode": null }
         })),
     )
     .await;
@@ -582,7 +582,7 @@ async fn update_task_rejects_invalid_wrap_up_mode() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "wrap_up_mode": "teleport" }
+            "arguments": { "task_ids": [task_id], "wrap_up_mode": "teleport" }
         })),
     )
     .await;
@@ -651,7 +651,7 @@ async fn update_task_sets_auto_run_plan() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "auto_run_plan": true }
+            "arguments": { "task_ids": [task_id], "auto_run_plan": true }
         })),
     )
     .await;
@@ -672,7 +672,7 @@ async fn get_task_shows_wrap_up_mode() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "wrap_up_mode": "rebase" }
+            "arguments": { "task_ids": [task_id], "wrap_up_mode": "rebase" }
         })),
     )
     .await;
@@ -682,7 +682,7 @@ async fn get_task_shows_wrap_up_mode() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -902,7 +902,7 @@ async fn create_task_with_epic_id() {
             "arguments": {
                 "title": "Epic Child",
                 "repo_path": "/repo",
-                "epic_id": epic.id.0,
+                "epic_id": epic.id,
             }
         })),
     )
@@ -931,7 +931,7 @@ async fn create_task_with_string_epic_id() {
             "arguments": {
                 "title": "String Epic Child",
                 "repo_path": "/repo",
-                "epic_id": epic.id.0.to_string(),
+                "epic_id": epic.id.to_string(),
             }
         })),
     )

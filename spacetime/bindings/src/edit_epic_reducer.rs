@@ -10,7 +10,7 @@ use super::switch_change_type::SwitchChange;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct EditEpicArgs {
-    pub id: i64,
+    pub id: u128,
     pub patch: EpicPatch,
     pub group_by_repo: Option<bool>,
     pub switch: Option<SwitchChange>,
@@ -44,7 +44,7 @@ pub trait edit_epic {
     /// /// Use [`edit_epic:edit_epic_then`] to run a callback after the reducer completes.
     fn edit_epic(
         &self,
-        id: i64,
+        id: u128,
         patch: EpicPatch,
         group_by_repo: Option<bool>,
         switch: Option<SwitchChange>,
@@ -60,7 +60,7 @@ pub trait edit_epic {
     ///  and its status can be observed with the `callback`.
     fn edit_epic_then(
         &self,
-        id: i64,
+        id: u128,
         patch: EpicPatch,
         group_by_repo: Option<bool>,
         switch: Option<SwitchChange>,
@@ -74,7 +74,7 @@ pub trait edit_epic {
 impl edit_epic for super::RemoteReducers {
     fn edit_epic_then(
         &self,
-        id: i64,
+        id: u128,
         patch: EpicPatch,
         group_by_repo: Option<bool>,
         switch: Option<SwitchChange>,

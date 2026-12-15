@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct TaskSubagent {
-    pub task_id: i64,
+    pub task_id: u128,
     pub agent_id: String,
     pub session_id: String,
     pub started_at: String,
@@ -22,7 +22,7 @@ impl __sdk::InModule for TaskSubagent {
 ///
 /// Provides typed access to columns for query building.
 pub struct TaskSubagentCols {
-    pub task_id: __sdk::__query_builder::Col<TaskSubagent, i64>,
+    pub task_id: __sdk::__query_builder::Col<TaskSubagent, u128>,
     pub agent_id: __sdk::__query_builder::Col<TaskSubagent, String>,
     pub session_id: __sdk::__query_builder::Col<TaskSubagent, String>,
     pub started_at: __sdk::__query_builder::Col<TaskSubagent, String>,
@@ -46,7 +46,7 @@ impl __sdk::__query_builder::HasCols for TaskSubagent {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct TaskSubagentIxCols {
-    pub task_id: __sdk::__query_builder::IxCol<TaskSubagent, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<TaskSubagent, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for TaskSubagent {

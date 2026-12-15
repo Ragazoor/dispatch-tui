@@ -16,6 +16,7 @@ pub struct BoardOrchestrator {
     pub session_died: bool,
     pub last_turn_at: String,
     pub operator_opened: bool,
+    pub dispatch_session_id: Option<u128>,
 }
 
 impl __sdk::InModule for BoardOrchestrator {
@@ -35,6 +36,7 @@ pub struct BoardOrchestratorCols {
     pub session_died: __sdk::__query_builder::Col<BoardOrchestrator, bool>,
     pub last_turn_at: __sdk::__query_builder::Col<BoardOrchestrator, String>,
     pub operator_opened: __sdk::__query_builder::Col<BoardOrchestrator, bool>,
+    pub dispatch_session_id: __sdk::__query_builder::Col<BoardOrchestrator, Option<u128>>,
 }
 
 impl __sdk::__query_builder::HasCols for BoardOrchestrator {
@@ -50,6 +52,10 @@ impl __sdk::__query_builder::HasCols for BoardOrchestrator {
             session_died: __sdk::__query_builder::Col::new(table_name, "session_died"),
             last_turn_at: __sdk::__query_builder::Col::new(table_name, "last_turn_at"),
             operator_opened: __sdk::__query_builder::Col::new(table_name, "operator_opened"),
+            dispatch_session_id: __sdk::__query_builder::Col::new(
+                table_name,
+                "dispatch_session_id",
+            ),
         }
     }
 }

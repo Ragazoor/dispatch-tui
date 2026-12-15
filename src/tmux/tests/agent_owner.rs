@@ -8,7 +8,7 @@ fn mark_agent_window_sets_the_dir_and_tags_the_pane_in_one_call() {
     mark_agent_window(
         &test_tmux_window("ada"),
         Some("/wt"),
-        WindowOwner::Task(TaskId(4)),
+        WindowOwner::Task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200004)),
         &mock,
     )
     .unwrap();
@@ -29,7 +29,7 @@ fn mark_agent_window_sets_the_dir_and_tags_the_pane_in_one_call() {
             "-t",
             pane.as_str(),
             AGENT_OWNER_OPTION,
-            "task:4",
+            "task:0194ed5b-f38a-71a7-93fe-7d246f200004",
         ]
     );
 }
@@ -41,7 +41,7 @@ fn mark_agent_window_without_a_dir_only_tags_the_pane() {
     mark_agent_window(
         &test_tmux_window("ada"),
         None,
-        WindowOwner::Epic(EpicId(7)),
+        WindowOwner::Epic(EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007)),
         &mock,
     )
     .unwrap();
@@ -53,7 +53,7 @@ fn mark_agent_window_without_a_dir_only_tags_the_pane() {
             "-t",
             pane.as_str(),
             AGENT_OWNER_OPTION,
-            "epic:7"
+            "epic:0194ed5b-f38a-71a7-93fe-7d246f200007"
         ]
     );
 }
@@ -69,15 +69,20 @@ fn owner_of(name: &str, listing: &[u8]) -> Option<WindowOwner> {
 #[test]
 fn a_tagged_pane_names_the_window_owner() {
     assert_eq!(
-        owner_of("ada", b"%1 agent_tree\t\t\n%2 \t\ttask:4\n"),
-        Some(WindowOwner::Task(TaskId(4)))
+        owner_of(
+            "ada",
+            b"%1 agent_tree\t\t\n%2 \t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200004\n"
+        ),
+        Some(WindowOwner::Task(TaskId(
+            0x0194ed5b_f38a_71a7_93fe_7d246f200004
+        )))
     );
 }
 
 #[test]
 fn the_roles_come_from_the_same_listing_as_the_owner() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
-        b"%1 agent_tree\t\t\n%2 \t\tepic:7\n",
+        b"%1 agent_tree\t\t\n%2 \t\tepic:0194ed5b-f38a-71a7-93fe-7d246f200007\n",
     )])
     .with_windows(&["grace"]);
     let (roles, owner) =
@@ -86,20 +91,41 @@ fn the_roles_come_from_the_same_listing_as_the_owner() {
         roles,
         vec![(crate::models::test_pane_id("%1"), "agent_tree".to_string())]
     );
-    assert_eq!(owner, Some(WindowOwner::Epic(EpicId(7))));
+    assert_eq!(
+        owner,
+        Some(WindowOwner::Epic(EpicId(
+            0x0194ed5b_f38a_71a7_93fe_7d246f200007
+        )))
+    );
     assert_eq!(mock.recorded_calls().len(), 1);
 }
 
 #[test]
 fn the_boards_window_has_no_owner_even_with_a_pinned_agent_in_it() {
-    assert_eq!(owner_of("main", b"%1 \t1\t\n%2 \t\ttask:4\n"), None);
+    assert_eq!(
+        owner_of(
+            "main",
+            b"%1 \t1\t\n%2 \t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200004\n"
+        ),
+        None
+    );
 }
 
 #[test]
 fn an_untagged_window_falls_back_to_an_older_name() {
     for (name, owner) in [
-        ("task-4", Some(WindowOwner::Task(TaskId(4)))),
-        ("epic-7", Some(WindowOwner::Epic(EpicId(7)))),
+        (
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200004",
+            Some(WindowOwner::Task(TaskId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200004,
+            ))),
+        ),
+        (
+            "epic-0194ed5b-f38a-71a7-93fe-7d246f200007",
+            Some(WindowOwner::Epic(EpicId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200007,
+            ))),
+        ),
         ("ada", None),
     ] {
         assert_eq!(owner_of(name, b"%1 agent_tree\n%2 \n"), owner, "{name}");
@@ -108,10 +134,13 @@ fn an_untagged_window_falls_back_to_an_older_name() {
 
 #[test]
 fn the_owner_lookup_asks_for_the_tag_or_the_older_name_and_inverts() {
-    let filter = owner_filter(WindowOwner::Task(TaskId(4)), &test_tmux_window("task-4"));
+    let filter = owner_filter(
+        WindowOwner::Task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200004)),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200004"),
+    );
     assert_eq!(
         filter,
-        "#{||:#{==:#{@dispatch_owner},task:4},#{==:#{window_name},task-4}}"
+        "#{||:#{==:#{@dispatch_owner},task:0194ed5b-f38a-71a7-93fe-7d246f200004},#{==:#{window_name},task-0194ed5b-f38a-71a7-93fe-7d246f200004}}"
     );
     let args = [
         "list-panes",
@@ -121,7 +150,10 @@ fn the_owner_lookup_asks_for_the_tag_or_the_older_name_and_inverts() {
         "-F",
         "#{pane_id}",
     ];
-    assert_eq!(owner_in_lookup(&args), Some("task:4"));
+    assert_eq!(
+        owner_in_lookup(&args),
+        Some("task:0194ed5b-f38a-71a7-93fe-7d246f200004")
+    );
 }
 
 #[test]
@@ -129,8 +161,8 @@ fn owner_window_is_live_reads_any_matching_pane_as_live() {
     let live = queued(vec![MockProcessRunner::ok_with_stdout(b"%3\n")]);
     let none = queued(vec![MockProcessRunner::ok_with_stdout(b"")]);
     let no_server = queued(vec![MockProcessRunner::fail("no server running on /tmp/x")]);
-    let owner = WindowOwner::Task(TaskId(4));
-    let legacy = test_tmux_window("task-4");
+    let owner = WindowOwner::Task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200004));
+    let legacy = test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200004");
     assert!(owner_window_is_live(owner, &legacy, &live).unwrap());
     assert!(!owner_window_is_live(owner, &legacy, &none).unwrap());
     assert!(!owner_window_is_live(owner, &legacy, &no_server).unwrap());
@@ -140,8 +172,8 @@ fn owner_window_is_live_reads_any_matching_pane_as_live() {
 fn owner_window_is_live_fails_on_any_other_error() {
     let mock = queued(vec![MockProcessRunner::fail("protocol version mismatch")]);
     assert!(owner_window_is_live(
-        WindowOwner::Task(TaskId(4)),
-        &test_tmux_window("task-4"),
+        WindowOwner::Task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200004)),
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200004"),
         &mock
     )
     .is_err());
@@ -151,16 +183,20 @@ fn owner_window_is_live_fails_on_any_other_error() {
 fn open_agent_windows_are_the_owned_and_the_older_names_but_never_the_board() {
     let listing = "\
 @1\t%1\t\t\tada
-@1\t%2\t\ttask:4\tada
+@1\t%2\t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200004\tada
 @2\t%3\t1\t\tTUI
-@2\t%4\t\ttask:5\tTUI
-@3\t%5\t\t\ttask-9
+@2\t%4\t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200005\tTUI
+@3\t%5\t\t\ttask-0194ed5b-f38a-71a7-93fe-7d246f200009
 @4\t%6\t\t\tbtop
-@5\t%7\t\tepic:7\tgrace
+@5\t%7\t\tepic:0194ed5b-f38a-71a7-93fe-7d246f200007\tgrace
 ";
     assert_eq!(
         agent_window_panes(listing),
-        vec![("%1", "ada"), ("%5", "task-9"), ("%7", "grace")]
+        vec![
+            ("%1", "ada"),
+            ("%5", "task-0194ed5b-f38a-71a7-93fe-7d246f200009"),
+            ("%7", "grace")
+        ]
     );
 }
 

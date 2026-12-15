@@ -14,7 +14,7 @@ use super::*;
 use std::collections::{HashMap, HashSet};
 
 /// The refusal for a feed ingest that updates a task no longer in the store.
-pub fn ingest_task_gone(task_id: i64) -> String {
+pub fn ingest_task_gone(task_id: u128) -> String {
     format!("feed ingest updated task {task_id}, which no longer exists")
 }
 
@@ -50,30 +50,30 @@ fn upsert_items(items: Vec<FeedIngestItem>) -> Vec<FeedTaskUpsertItem> {
 /// method makes a routing decision, so the two stores cannot disagree about
 /// one (`spacetime-memory-store.allium: ReducerConformance`).
 pub trait IngestStore {
-    fn epic(&self, id: i64) -> Option<Epic>;
+    fn epic(&self, id: u128) -> Option<Epic>;
     /// The direct child epics of `parent`.
-    fn child_epics(&self, parent: i64) -> Vec<Epic>;
-    fn tasks_in_epic(&self, epic_id: i64) -> Vec<Task>;
+    fn child_epics(&self, parent: u128) -> Vec<Epic>;
+    fn tasks_in_epic(&self, epic_id: u128) -> Vec<Task>;
     /// `root` and every epic under it.
-    fn subtree_ids(&self, root: i64) -> HashSet<i64>;
-    fn is_retired(&self, feed_epic_id: i64, external_id: &str) -> bool;
+    fn subtree_ids(&self, root: u128) -> HashSet<u128>;
+    fn is_retired(&self, feed_epic_id: u128, external_id: &str) -> bool;
     /// The calling identity, as `caller_identity` reads it.
     fn identity(&self) -> String;
     /// The transaction's timestamp, in the store's spelling.
     fn now(&self) -> String;
     /// Insert an epic with a generated id; its id.
-    fn insert_epic(&mut self, row: Epic) -> i64;
+    fn insert_epic(&mut self, row: Epic) -> Result<u128, String>;
     /// Overwrite a task row as given, a feed move. Its only rule is the
     /// per-person marks': leaving the epic ends unseen marks. A feed move only
     /// re-routes a task and never sets Done, so it has no finish to end
     /// bookmarks for (`end_marks_on_finish` is the other writers' seam).
     fn update_task(&mut self, row: Task) -> Result<(), String>;
-    fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64;
-    fn flatten_epic(&mut self, root: i64) -> Result<(), String>;
-    fn drop_closed_retired(&mut self, feed_epic_id: i64, keep: &HashSet<&str>);
+    fn find_or_create_repo_group(&mut self, root: u128, title: &str, created_by: String) -> Result<u128, String>;
+    fn flatten_epic(&mut self, root: u128) -> Result<(), String>;
+    fn drop_closed_retired(&mut self, feed_epic_id: u128, keep: &HashSet<&str>);
     fn upsert_feed_tasks(
         &mut self,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
@@ -81,35 +81,35 @@ pub trait IngestStore {
     ) -> Result<(), String>;
     fn delete_stale_feed_tasks_in_epic(
         &mut self,
-        epic_id: i64,
+        epic_id: u128,
         keep: &HashSet<&str>,
         held: &HashSet<&str>,
     ) -> Result<(), String>;
-    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String>;
-    fn recalculate_epic_chain(&mut self, epic_id: i64);
+    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: u128) -> Result<(), String>;
+    fn recalculate_epic_chain(&mut self, epic_id: u128);
     /// Mark `task_id` unseen for every known person, as a
     /// signalled create does (`mcp-task-tools.allium:
     /// SignalMarksTheTaskForEveryone`).
-    fn mark_task_unseen_for_everyone(&mut self, task_id: i64, epic_id: i64);
+    fn mark_task_unseen_for_everyone(&mut self, task_id: u128, epic_id: u128);
 }
 
 /// [`IngestStore`] over a reducer's live tables.
 pub(crate) struct ReducerStore<'a>(pub(crate) &'a ReducerContext);
 
 impl IngestStore for ReducerStore<'_> {
-    fn epic(&self, id: i64) -> Option<Epic> {
+    fn epic(&self, id: u128) -> Option<Epic> {
         self.0.db.epics().id().find(id)
     }
-    fn child_epics(&self, parent: i64) -> Vec<Epic> {
+    fn child_epics(&self, parent: u128) -> Vec<Epic> {
         self.0.db.epics().parent_epic_id().filter(&parent).collect()
     }
-    fn tasks_in_epic(&self, epic_id: i64) -> Vec<Task> {
+    fn tasks_in_epic(&self, epic_id: u128) -> Vec<Task> {
         self.0.db.tasks().epic_id().filter(&epic_id).collect()
     }
-    fn subtree_ids(&self, root: i64) -> HashSet<i64> {
+    fn subtree_ids(&self, root: u128) -> HashSet<u128> {
         collect_epic_subtree_ids(self.0, root)
     }
-    fn is_retired(&self, feed_epic_id: i64, external_id: &str) -> bool {
+    fn is_retired(&self, feed_epic_id: u128, external_id: &str) -> bool {
         is_retired(self.0, feed_epic_id, external_id)
     }
     fn identity(&self) -> String {
@@ -118,8 +118,8 @@ impl IngestStore for ReducerStore<'_> {
     fn now(&self) -> String {
         now(self.0)
     }
-    fn insert_epic(&mut self, row: Epic) -> i64 {
-        self.0.db.epics().insert(row).id
+    fn insert_epic(&mut self, row: Epic) -> Result<u128, String> {
+        insert_new_epic(self.0, row)
     }
     fn update_task(&mut self, row: Task) -> Result<(), String> {
         let Some(prior) = self.0.db.tasks().id().find(row.id) else {
@@ -132,18 +132,18 @@ impl IngestStore for ReducerStore<'_> {
         record_task_changes(self.0, Some(&prior), &row, &system_actor(SYSTEM_FEED));
         Ok(())
     }
-    fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64 {
+    fn find_or_create_repo_group(&mut self, root: u128, title: &str, created_by: String) -> Result<u128, String> {
         find_or_create_repo_group(self.0, root, title, created_by)
     }
-    fn flatten_epic(&mut self, root: i64) -> Result<(), String> {
+    fn flatten_epic(&mut self, root: u128) -> Result<(), String> {
         flatten_epic(self.0, root)
     }
-    fn drop_closed_retired(&mut self, feed_epic_id: i64, keep: &HashSet<&str>) {
+    fn drop_closed_retired(&mut self, feed_epic_id: u128, keep: &HashSet<&str>) {
         drop_closed_retired(self.0, feed_epic_id, keep)
     }
     fn upsert_feed_tasks(
         &mut self,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
@@ -153,19 +153,19 @@ impl IngestStore for ReducerStore<'_> {
     }
     fn delete_stale_feed_tasks_in_epic(
         &mut self,
-        epic_id: i64,
+        epic_id: u128,
         keep: &HashSet<&str>,
         held: &HashSet<&str>,
     ) -> Result<(), String> {
         delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, held)
     }
-    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
+    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: u128) -> Result<(), String> {
         delete_all_feed_tasks_in_epic(self.0, epic_id)
     }
-    fn recalculate_epic_chain(&mut self, epic_id: i64) {
+    fn recalculate_epic_chain(&mut self, epic_id: u128) {
         recalculate_epic_chain(self.0, epic_id)
     }
-    fn mark_task_unseen_for_everyone(&mut self, task_id: i64, epic_id: i64) {
+    fn mark_task_unseen_for_everyone(&mut self, task_id: u128, epic_id: u128) {
         mark_task_unseen_for_everyone(self.0, task_id, epic_id)
     }
 }
@@ -182,7 +182,7 @@ impl IngestStore for ReducerStore<'_> {
 #[spacetimedb::reducer]
 pub fn ingest_feed(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     items: Vec<FeedIngestItem>,
     additive: bool,
     created_by: String,
@@ -201,13 +201,13 @@ pub fn ingest_feed(
 /// from the epic's own row and run it.
 pub fn ingest_into(
     store: &mut impl IngestStore,
-    epic_id: i64,
+    epic_id: u128,
     items: Vec<FeedIngestItem>,
     additive: bool,
     created_by: &str,
 ) -> Result<(), String> {
     let Some(epic) = store.epic(epic_id) else {
-        return Err(format!("epic {epic_id} not found for ingest_feed"));
+        return Err(format!("epic {} not found for ingest_feed", spacetimedb::Uuid::from_u128(epic_id)));
     };
     match epic.feed_role.as_str() {
         ROLE_REVIEWS_PARENT => ingest_role_routed(store, &epic, items, additive, created_by),
@@ -278,8 +278,8 @@ fn ingest_grouped(
     // Migration by move: every feed task already in the grouped subtree,
     // indexed by external_id.
     let mut placed = grouped_feed_tasks(store, epic.id, &subs);
-    let mut moved_from: HashSet<i64> = HashSet::new();
-    let mut targets: Vec<(i64, Vec<FeedTaskUpsertItem>)> = Vec::new();
+    let mut moved_from: HashSet<u128> = HashSet::new();
+    let mut targets: Vec<(u128, Vec<FeedTaskUpsertItem>)> = Vec::new();
 
     let identity = store.identity();
     for (name, group) in &groups {
@@ -307,7 +307,7 @@ fn ingest_grouped(
                     created_at: now.clone(),
                     updated_at: now,
                     ..blank_epic()
-                })
+                })?
             }
         };
         moved_from.extend(move_into_group(store, &mut placed, sub_id, &group)?);
@@ -342,7 +342,7 @@ fn ingest_grouped(
 /// anywhere under `feed_epic_id` (`feeds.allium`: "Retired feed items").
 fn retired_without_task<'a>(
     store: &impl IngestStore,
-    feed_epic_id: i64,
+    feed_epic_id: u128,
     candidates: &[&'a str],
 ) -> HashSet<&'a str> {
     if candidates.is_empty() {
@@ -367,7 +367,7 @@ fn retired_without_task<'a>(
 /// Manual tasks (`external_id` empty) are always preserved.
 fn delete_stale_in_children(
     store: &mut impl IngestStore,
-    parent: i64,
+    parent: u128,
     keep: &HashSet<&str>,
     held: &HashSet<&str>,
 ) -> Result<(), String> {
@@ -380,17 +380,17 @@ fn delete_stale_in_children(
 /// The role sub-epic of `parent` carrying `role`, created when absent.
 fn ensure_role_sub_epic(
     store: &mut impl IngestStore,
-    parent: i64,
+    parent: u128,
     role: &str,
     title: &str,
     identity: &str,
-) -> i64 {
+) -> Result<u128, String> {
     let existing = store
         .child_epics(parent)
         .into_iter()
         .find(|e| e.feed_role == role);
     if let Some(sub) = existing {
-        return sub.id;
+        return Ok(sub.id);
     }
     let now = store.now();
     store.insert_epic(Epic {
@@ -408,7 +408,7 @@ fn ensure_role_sub_epic(
 /// indexed last, so on a tie its flat task is the one migrated.
 fn grouped_feed_tasks(
     store: &impl IngestStore,
-    parent: i64,
+    parent: u128,
     subs: &[Epic],
 ) -> HashMap<String, Task> {
     let mut placed: HashMap<String, Task> = HashMap::new();
@@ -427,9 +427,9 @@ fn grouped_feed_tasks(
 fn move_into_group(
     store: &mut impl IngestStore,
     placed: &mut HashMap<String, Task>,
-    target: i64,
+    target: u128,
     group: &[FeedTaskUpsertItem],
-) -> Result<HashSet<i64>, String> {
+) -> Result<HashSet<u128>, String> {
     let in_target: HashSet<String> = store
         .tasks_in_epic(target)
         .into_iter()
@@ -459,7 +459,7 @@ fn move_into_group(
 fn move_feed_task(
     store: &mut impl IngestStore,
     task: &mut Task,
-    target: i64,
+    target: u128,
 ) -> Result<(), String> {
     task.epic_id = target;
     task.updated_at = store.now();
@@ -470,7 +470,7 @@ fn move_feed_task(
 fn remember_feed_tasks(
     store: &impl IngestStore,
     existing: &mut HashMap<String, Task>,
-    epic_id: i64,
+    epic_id: u128,
 ) {
     for task in store.tasks_in_epic(epic_id) {
         if !task.external_id.is_empty() {
@@ -483,13 +483,13 @@ fn remember_feed_tasks(
 /// external ids that stay, the repo groups it reached, and the new My Reviews
 /// and Team Reviews PRs to signal once inserted, by target epic.
 struct RoutedItems {
-    groups: HashMap<i64, Vec<FeedTaskUpsertItem>>,
+    groups: HashMap<u128, Vec<FeedTaskUpsertItem>>,
     all_external_ids: HashSet<String>,
-    repo_group_cache: HashMap<(i64, String), i64>,
-    new_review_requests: HashMap<i64, HashSet<String>>,
+    repo_group_cache: HashMap<(u128, String), u128>,
+    new_review_requests: HashMap<u128, HashSet<String>>,
     /// Every PR inserted this cycle, by target epic, with the model its role
     /// gives it (`feeds.allium: ReviewTaskModelIsSetByRole`).
-    new_review_models: HashMap<i64, HashMap<String, &'static str>>,
+    new_review_models: HashMap<u128, HashMap<String, &'static str>>,
 }
 
 /// Index every feed task under the reviews `parent` by `external_id`, and
@@ -499,11 +499,11 @@ struct RoutedItems {
 /// sub-epics and their repo-group children.
 fn index_existing(
     store: &impl IngestStore,
-    parent_id: i64,
-    roles: &[i64; 3],
-) -> (HashMap<String, Task>, Vec<i64>) {
+    parent_id: u128,
+    roles: &[u128; 3],
+) -> (HashMap<String, Task>, Vec<u128>) {
     let mut existing: HashMap<String, Task> = HashMap::new();
-    let mut pre_existing_repo_groups: Vec<i64> = Vec::new();
+    let mut pre_existing_repo_groups: Vec<u128> = Vec::new();
     remember_feed_tasks(store, &mut existing, parent_id);
     for &sub in roles {
         for child in store.child_epics(sub) {
@@ -524,15 +524,15 @@ fn route_and_move(
     items: &[FeedIngestItem],
     dropped: &HashSet<&str>,
     existing: &HashMap<String, Task>,
-    roles: [i64; 3],
+    roles: [u128; 3],
     identity: &str,
 ) -> Result<RoutedItems, String> {
     let [my, team, bots] = roles;
-    let mut groups: HashMap<i64, Vec<FeedTaskUpsertItem>> = HashMap::new();
+    let mut groups: HashMap<u128, Vec<FeedTaskUpsertItem>> = HashMap::new();
     let mut all_external_ids: HashSet<String> = HashSet::new();
-    let mut repo_group_cache: HashMap<(i64, String), i64> = HashMap::new();
-    let mut new_review_requests: HashMap<i64, HashSet<String>> = HashMap::new();
-    let mut new_review_models: HashMap<i64, HashMap<String, &'static str>> = HashMap::new();
+    let mut repo_group_cache: HashMap<(u128, String), u128> = HashMap::new();
+    let mut new_review_requests: HashMap<u128, HashSet<String>> = HashMap::new();
+    let mut new_review_models: HashMap<u128, HashMap<String, &'static str>> = HashMap::new();
     for entry in items {
         let item = &entry.item;
         if dropped.contains(item.external_id.as_str()) {
@@ -548,11 +548,12 @@ fn route_and_move(
             .is_some_and(|e| can_auto_group(e.group_by_repo, &e.feed_command));
         let target = if groups_by_repo {
             let name = repo_name_from_url(&item.url);
-            *repo_group_cache
-                .entry((role_target, name.clone()))
-                .or_insert_with(|| {
-                    store.find_or_create_repo_group(role_target, &name, identity.to_string())
-                })
+            match repo_group_cache.entry((role_target, name.clone())) {
+                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    *entry.insert(store.find_or_create_repo_group(role_target, &name, identity.to_string())?)
+                }
+            }
         } else {
             role_target
         };
@@ -610,15 +611,15 @@ fn ingest_role_routed(
     created_by: &str,
 ) -> Result<(), String> {
     let identity = store.identity();
-    let my = ensure_role_sub_epic(store, parent.id, ROLE_MY_REVIEWS, "My Reviews", &identity);
+    let my = ensure_role_sub_epic(store, parent.id, ROLE_MY_REVIEWS, "My Reviews", &identity)?;
     let team = ensure_role_sub_epic(
         store,
         parent.id,
         ROLE_TEAM_REVIEWS,
         "Team Reviews",
         &identity,
-    );
-    let bots = ensure_role_sub_epic(store, parent.id, ROLE_BOTS, "Bots", &identity);
+    )?;
+    let bots = ensure_role_sub_epic(store, parent.id, ROLE_BOTS, "Bots", &identity)?;
     let roles = [my, team, bots];
 
     let (existing, pre_existing_repo_groups) = index_existing(store, parent.id, &roles);
@@ -686,7 +687,7 @@ fn ingest_role_routed(
         store.delete_all_feed_tasks_in_epic(parent.id)?;
     }
 
-    let repo_groups: HashSet<i64> = repo_group_cache
+    let repo_groups: HashSet<u128> = repo_group_cache
         .into_values()
         .chain(pre_existing_repo_groups)
         .collect();

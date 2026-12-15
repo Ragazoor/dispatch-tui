@@ -209,7 +209,7 @@ pub(in crate::tui) fn tree_state_at(
         })
     }
     let mut state = tui_tree_widget::TreeState::default();
-    let path = epic.and_then(|e| path_to(items, &format!("epic:{}", e.0)));
+    let path = epic.and_then(|e| path_to(items, &format!("epic:{}", e)));
     let path = path.unwrap_or_else(|| vec![REPARENT_NO_PARENT_SENTINEL.to_string()]);
     for depth in 1..path.len() {
         state.open(path[..depth].to_vec());
@@ -233,7 +233,7 @@ fn build_epic_nodes(
         })
         .filter_map(|e| {
             let children = build_epic_nodes(epics, eligible_ids, Some(e.id));
-            let id = format!("epic:{}", e.id.0);
+            let id = format!("epic:{}", e.id);
             if children.is_empty() {
                 Some(tui_tree_widget::TreeItem::new_leaf(
                     id,
@@ -255,7 +255,7 @@ mod tests {
     use super::*;
     use crate::models::EpicBuilder;
 
-    fn epic(id: i64, parent: Option<i64>) -> Epic {
+    fn epic(id: u128, parent: Option<u128>) -> Epic {
         EpicBuilder::new(id).parent(parent).build()
     }
 
@@ -283,7 +283,10 @@ mod tests {
         let eligible = [&e1, &e2];
         let items = build_reparent_tree(&eligible);
         // Only epic 1 is at the top level; epic 2 is nested under it.
-        assert_eq!(root_ids(&items), vec!["epic:1"]);
+        assert_eq!(
+            root_ids(&items),
+            vec!["epic:00000000-0000-0000-0000-000000000001"]
+        );
     }
 
     #[test]
@@ -293,6 +296,9 @@ mod tests {
         let e2 = epic(2, Some(1));
         let eligible = [&e2];
         let items = build_reparent_tree(&eligible);
-        assert_eq!(root_ids(&items), vec!["epic:2"]);
+        assert_eq!(
+            root_ids(&items),
+            vec!["epic:00000000-0000-0000-0000-000000000002"]
+        );
     }
 }

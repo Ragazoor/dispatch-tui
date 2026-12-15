@@ -3,12 +3,12 @@
 use super::super::worktree::ProvisionResult;
 use super::*;
 
-const OLD_SLUG: &str = "42-the-title-before-the-rename";
+const OLD_SLUG: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae-the-title-before-the-rename";
 
 type Calls = Vec<(String, Vec<String>)>;
 
 fn task_holding(repo_path: &str, title: &str, worktree: &str) -> Task {
-    TaskBuilder::new(42)
+    TaskBuilder::new(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)
         .title(title)
         .repo_path(repo_path)
         .worktree(Some(worktree))
@@ -62,7 +62,7 @@ fn a_renamed_task_is_dispatched_into_its_stored_worktree() {
 #[test]
 fn a_stored_worktree_longer_than_the_slug_cap_is_reused() {
     assert_reused_at(
-        "42-a-title-that-is-much-longer-than-the-fifty-character-slug-cap-allows",
+        "0194ed5b-f38a-71a7-93fe-7d246f201bae-a-title-that-is-much-longer-than-the-fifty-character-slug-cap-allows",
         "a title that is much longer than the fifty character slug cap allows",
     );
 }
@@ -104,4 +104,17 @@ fn a_stored_worktree_in_another_repo_is_refused() {
 fn a_stored_worktree_of_another_task_id_is_refused() {
     let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("421-fix-bug");
     assert_refused(&repo_path, worktree_dir.to_str().unwrap());
+}
+
+#[test]
+fn migrated_task_reuses_only_its_verified_pre_switch_path() {
+    let (_dir, repo, path) = make_test_repo_with_worktree("42-previous");
+    let mut task = task_holding(&repo, "Renamed", path.to_str().unwrap());
+    task.migrated_worktree = task.worktree.clone();
+    let (result, _) = provision(&task, &DispatchScript::provision().no_fetch());
+    assert!(result.unwrap().reused_worktree);
+    task.worktree = Some(format!("{repo}/.worktrees/43-other"));
+    assert!(provision(&task, &DispatchScript::provision().no_fetch())
+        .0
+        .is_err());
 }

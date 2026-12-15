@@ -333,7 +333,7 @@ fn cut_rows<T>(rows: &mut Vec<T>, limit: Option<std::num::NonZeroUsize>) -> Opti
 fn applied_filters(p: &ListEpicsArgs) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if let Some(e) = p.parent_epic_id {
-        parts.push(format!("parent_epic_id={}", e.0));
+        parts.push(format!("parent_epic_id={}", e));
     }
     if p.recursive == Some(true) {
         parts.push("recursive=true".to_string());
@@ -433,7 +433,7 @@ pub(super) async fn handle_epic_update(
     if board_orchestrator && !moved.is_empty() {
         let switches: Vec<String> = moved
             .iter()
-            .map(|(_, epic, title)| format!("epic {} ({title})", epic.0))
+            .map(|(_, epic, title)| format!("epic {} ({title})", epic))
             .collect();
         return service_err_to_response(
             id,

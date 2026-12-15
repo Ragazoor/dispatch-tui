@@ -25,18 +25,18 @@ impl MemoryReducerCaller {
     pub(super) fn route_to_repo_group(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
+        epic_id: u128,
         repo_path: &str,
-    ) -> i64 {
+    ) -> Result<u128, String> {
         if epic_id == 0 {
-            return 0;
+            return Ok(0);
         }
         match tables.epics.get(&epic_id) {
             Some(root) if Self::auto_groups(root) => {
                 let title = module::repo_name_from_path(repo_path);
                 self.find_or_create_repo_group(tables, epic_id, &title, self.sender.clone())
             }
-            _ => epic_id,
+            _ => Ok(epic_id),
         }
     }
 
@@ -45,10 +45,10 @@ impl MemoryReducerCaller {
     pub(super) fn find_or_create_repo_group(
         &self,
         tables: &mut Tables,
-        root: i64,
+        root: u128,
         title: &str,
         created_by: String,
-    ) -> i64 {
+    ) -> Result<u128, String> {
         let existing = tables
             .epics
             .values()
@@ -59,7 +59,7 @@ impl MemoryReducerCaller {
             })
             .map(|e| e.id);
         if let Some(id) = existing {
-            return id;
+            return Ok(id);
         }
         let now = self.now();
         self.write_epic(
@@ -76,7 +76,7 @@ impl MemoryReducerCaller {
         )
     }
 
-    fn grouping_root_of(tables: &Tables, epic_id: i64) -> Option<i64> {
+    fn grouping_root_of(tables: &Tables, epic_id: u128) -> Option<u128> {
         let epic = tables.epics.get(&epic_id)?;
         if Self::auto_groups(epic) {
             return Some(epic.id);
@@ -90,7 +90,7 @@ impl MemoryReducerCaller {
         None
     }
 
-    fn delete_if_empty_repo_group(&self, tables: &mut Tables, epic_id: i64) -> Result<(), String> {
+    fn delete_if_empty_repo_group(&self, tables: &mut Tables, epic_id: u128) -> Result<(), String> {
         let Some(epic) = tables.epics.get(&epic_id).cloned() else {
             return Ok(());
         };
@@ -113,7 +113,7 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         task: module::Task,
-        target: i64,
+        target: u128,
     ) -> std::result::Result<(), String> {
         let id = task.id;
         let row = module::Task {
@@ -131,7 +131,7 @@ impl MemoryReducerCaller {
     pub(super) fn reroute_on_repo_change(
         &self,
         tables: &mut Tables,
-        task_id: i64,
+        task_id: u128,
     ) -> std::result::Result<(), String> {
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Ok(());
@@ -140,7 +140,7 @@ impl MemoryReducerCaller {
             return Ok(());
         };
         let current = task.epic_id;
-        let target = self.route_to_repo_group(tables, root, &task.repo_path);
+        let target = self.route_to_repo_group(tables, root, &task.repo_path)?;
         if target == current {
             return Ok(());
         }
@@ -165,7 +165,7 @@ impl MemoryReducerCaller {
     }
 
     /// The body of `regroup_epic`, shared with `set_epic_group_by_repo`.
-    pub(super) fn regroup_epic_rows(&self, tables: &mut Tables, root: i64) -> Result<(), String> {
+    pub(super) fn regroup_epic_rows(&self, tables: &mut Tables, root: u128) -> Result<(), String> {
         let tasks: Vec<module::Task> = tables
             .tasks
             .values()
@@ -174,7 +174,7 @@ impl MemoryReducerCaller {
             .collect();
         let mut joined = std::collections::BTreeSet::new();
         for task in tasks {
-            let target = self.route_to_repo_group(tables, root, &task.repo_path);
+            let target = self.route_to_repo_group(tables, root, &task.repo_path)?;
             if target != root {
                 self.relink_task(tables, task, target)?;
                 joined.insert(target);
@@ -329,8 +329,8 @@ impl MemoryReducerCaller {
     }
 
     /// The body of `flatten_epic`, shared with `ingest_feed`'s flat path.
-    pub(super) fn flatten_epic_rows(&self, tables: &mut Tables, root: i64) -> Result<(), String> {
-        let subs: Vec<i64> = tables
+    pub(super) fn flatten_epic_rows(&self, tables: &mut Tables, root: u128) -> Result<(), String> {
+        let subs: Vec<u128> = tables
             .epics
             .values()
             .filter(|e| e.parent_epic_id == root && e.origin == module::REPO_GROUP_ORIGIN)

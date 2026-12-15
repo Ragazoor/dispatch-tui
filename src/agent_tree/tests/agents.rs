@@ -77,7 +77,7 @@ fn agents_view(rig: &mut KeyRig) -> String {
     render_pane_to_string(&mut rig.state, &rig.tree, 12)
 }
 
-fn shown_ids(state: &RenderState) -> Vec<i64> {
+fn shown_ids(state: &RenderState) -> Vec<u128> {
     state
         .agents
         .rows()
@@ -233,7 +233,7 @@ fn the_agents_filter_chooses_how_many_of_the_boards_hidden_agents_are_named() {
     assert!(out.contains("2 agents hidden"), "{out}");
 }
 
-fn accept(state: &mut RenderState, id: i64) {
+fn accept(state: &mut RenderState, id: u128) {
     state.adopt_resume_answer(
         TaskId(id),
         Ok(crate::hooks::wire::PaneResumeAnswer::Accepted),
@@ -742,7 +742,7 @@ impl crate::agent_tree::pane::PaneViewSource for FakeBoard {
 }
 
 /// A detached agent as the board sends it: no window.
-fn detached_pane_agent(id: i64) -> crate::hooks::wire::PaneAgent {
+fn detached_pane_agent(id: u128) -> crate::hooks::wire::PaneAgent {
     crate::hooks::wire::PaneAgent {
         tmux_window: None,
         ..pane_agent(id)
@@ -770,7 +770,7 @@ async fn detached_agents_are_listed_beside_attached_ones_without_a_window() {
     assert_eq!(rows, Ok(vec![agent(4, true), detached(6), agent(9, false)]));
 }
 
-fn pane_agent(id: i64) -> crate::hooks::wire::PaneAgent {
+fn pane_agent(id: u128) -> crate::hooks::wire::PaneAgent {
     crate::hooks::wire::PaneAgent {
         id: TaskId(id),
         title: format!("task {id}"),
@@ -780,7 +780,7 @@ fn pane_agent(id: i64) -> crate::hooks::wire::PaneAgent {
     }
 }
 
-fn pane_epic(id: i64, breadcrumb: &[&str]) -> crate::hooks::wire::PaneEpic {
+fn pane_epic(id: u128, breadcrumb: &[&str]) -> crate::hooks::wire::PaneEpic {
     crate::agent_tree::render::agents::test_pane_epic(id, breadcrumb)
 }
 
@@ -820,7 +820,7 @@ async fn the_agent_list_groups_agents_by_epic_with_epicless_last() {
         .map(|list| list.rows)
         .unwrap();
 
-    let order: Vec<(i64, Option<crate::models::EpicId>)> = rows
+    let order: Vec<(u128, Option<crate::models::EpicId>)> = rows
         .iter()
         .map(|row| {
             (
@@ -930,7 +930,7 @@ async fn the_agent_list_lays_its_groups_out_as_the_epic_tree() {
         .map(|list| list.rows)
         .unwrap();
 
-    let order: Vec<i64> = rows
+    let order: Vec<u128> = rows
         .iter()
         .filter_map(|row| row.id.task())
         .map(|id| id.0)

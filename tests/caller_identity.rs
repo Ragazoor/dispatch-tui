@@ -13,7 +13,7 @@ mod common;
 
 use serde_json::{json, Value};
 
-use dispatch_tui::mcp::identity::{HEADER_KIND, HEADER_TASK_ID};
+use dispatch_tui::mcp::identity::{HEADER_KIND, HEADER_SESSION_ID};
 use dispatch_tui::models::{TaskId, TaskStatus};
 use dispatch_tui::store::CreateTaskRequest;
 
@@ -26,7 +26,7 @@ fn parse_created_task_id(resp: &Value) -> TaskId {
         .and_then(|s| s.strip_suffix(" created"))
         .and_then(|s| s.split(' ').next())
         .expect("expected 'Task <id> (...) created'");
-    TaskId(id_str.parse().expect("numeric id"))
+    id_str.parse().expect("task UUID")
 }
 
 /// The message of a JSON-RPC error or of an `isError` tool result.
@@ -64,10 +64,12 @@ async fn create_task_via_task_header_does_not_inherit_epic() {
         )
         .await
         .unwrap();
+    let session = common::activate_session(&*db, parent_id);
+    let session = session.await;
 
     let refused = common::post_mcp(
         router.clone(),
-        &[(HEADER_TASK_ID, &parent_id.0.to_string())],
+        &[(HEADER_SESSION_ID, &session.to_string())],
         json!({
             "jsonrpc": "2.0", "id": 1,
             "method": "tools/call",
@@ -80,7 +82,7 @@ async fn create_task_via_task_header_does_not_inherit_epic() {
     .await;
     let refusal = error_text(&refused);
     assert!(
-        refusal.contains("epic_id") && refusal.contains(&format!("Epic {} (", epic.id.0)),
+        refusal.contains("epic_id") && refusal.contains(&format!("Epic {} (", epic.id)),
         "refusal must name the argument and the caller's epic, got: {refusal}"
     );
     assert_eq!(
@@ -91,7 +93,7 @@ async fn create_task_via_task_header_does_not_inherit_epic() {
 
     let resp = common::post_mcp(
         router,
-        &[(HEADER_TASK_ID, &parent_id.0.to_string())],
+        &[(HEADER_SESSION_ID, &session.to_string())],
         json!({
             "jsonrpc": "2.0", "id": 2,
             "method": "tools/call",
@@ -169,4 +171,29 @@ async fn missing_identity_headers_on_tools_call_returns_32600_with_request_id() 
     .await;
     assert_eq!(resp["error"]["code"], -32600, "got: {resp}");
     assert_eq!(resp["id"], json!(42), "id must echo request, not be null");
+}
+
+#[tokio::test]
+async fn each_call_rechecks_a_previously_live_session() {
+    let (router, db) = common::test_router().await;
+    let actor = dispatch_tui::models::ChangeActor::Operator;
+    let task = db
+        .create_task(CreateTaskRequest::fixture("caller", "/r"), &actor)
+        .await
+        .unwrap();
+    let session = common::activate_session(&*db, task).await.to_string();
+    let request = json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
+        "params":{"name":"task_search","arguments":{"task_id":task}}});
+    let headers = [(HEADER_SESSION_ID, session.as_str())];
+    let first = common::post_mcp(router.clone(), &headers, request.clone()).await;
+    assert!(first["result"]["content"].is_array(), "{first}");
+    db.patch_task(
+        task,
+        &dispatch_tui::store::TaskPatch::new().tmux_window(None),
+        &actor,
+    )
+    .await
+    .unwrap();
+    let stale = common::post_mcp(router, &headers, request).await;
+    assert!(error_text(&stale).contains("stale"), "{stale}");
 }

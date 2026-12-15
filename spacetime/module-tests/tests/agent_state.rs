@@ -15,7 +15,7 @@ use spacetimedb::Table;
 
 /// A running task on `HOST_A` with a live agent, dispatched through the public
 /// reducers.
-fn running_task() -> (Store, i64) {
+fn running_task() -> (Store, u128) {
     let store = Store::new();
     let id = store.create("alice", user_task("t", "alice"));
     dispatch_running(store, id)
@@ -23,14 +23,14 @@ fn running_task() -> (Store, i64) {
 
 /// `running_task` on an epic every member sees, so a second person is a
 /// viewer of it.
-fn running_epic_task() -> (Store, i64) {
+fn running_epic_task() -> (Store, u128) {
     let store = Store::new();
     let epic = store.create_epic("alice", "e");
     let id = store.create("alice", epic_task("t", epic, "backlog"));
     dispatch_running(store, id)
 }
 
-fn dispatch_running(store: Store, id: i64) -> (Store, i64) {
+fn dispatch_running(store: Store, id: u128) -> (Store, u128) {
     store
         .call("alice", |ctx| {
             request_dispatch(
@@ -70,13 +70,13 @@ fn dispatch_running(store: Store, id: i64) -> (Store, i64) {
     (store, id)
 }
 
-fn try_stop(store: &Store, task: i64, at: &str) -> Result<(), String> {
+fn try_stop(store: &Store, task: u128, at: &str) -> Result<(), String> {
     try_stop_with(store, task, at, BackgroundWork::default())
 }
 
 fn try_stop_with(
     store: &Store,
-    task: i64,
+    task: u128,
     at: &str,
     background: BackgroundWork,
 ) -> Result<(), String> {
@@ -92,7 +92,7 @@ fn shells(n: i64) -> BackgroundWork {
     }
 }
 
-fn current(store: &Store, task: i64) -> Agent {
+fn current(store: &Store, task: u128) -> Agent {
     store
         .db()
         .agents()
@@ -101,40 +101,40 @@ fn current(store: &Store, task: i64) -> Agent {
         .expect("a current agent")
 }
 
-fn expire(store: &Store, task: i64) {
+fn expire(store: &Store, task: u128) {
     try_expire_as(store, "alice", task).expect("expire_background_wait");
 }
 
-fn try_expire_as(store: &Store, who: &str, task: i64) -> Result<(), String> {
+fn try_expire_as(store: &Store, who: &str, task: u128) -> Result<(), String> {
     store.call(who, |ctx| expire_background_wait(ctx, task))
 }
 
-fn try_crash(store: &Store, task: i64, window_seen: &str) -> Result<(), String> {
+fn try_crash(store: &Store, task: u128, window_seen: &str) -> Result<(), String> {
     try_crash_at(store, task, window_seen, launch_of(store, task))
 }
 
-fn try_crash_at(store: &Store, task: i64, window_seen: &str, launch: i64) -> Result<(), String> {
+fn try_crash_at(store: &Store, task: u128, window_seen: &str, launch: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
         mark_agent_crashed(ctx, task, window_seen.into(), launch, "system:health".into())
     })
 }
 
-fn try_release(store: &Store, task: i64, window_seen: &str) -> Result<(), String> {
+fn try_release(store: &Store, task: u128, window_seen: &str) -> Result<(), String> {
     try_release_at(store, task, window_seen, launch_of(store, task))
 }
 
-fn try_release_at(store: &Store, task: i64, window_seen: &str, launch: i64) -> Result<(), String> {
+fn try_release_at(store: &Store, task: u128, window_seen: &str, launch: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
         release_agent_window(ctx, task, window_seen.into(), launch, "system:health".into())
     })
 }
 
-fn launch_of(store: &Store, task: i64) -> i64 {
+fn launch_of(store: &Store, task: u128) -> i64 {
     current(store, task).window_launch
 }
 
 /// A resume: the agent is given its window again, under the same name.
-fn give_window(store: &Store, task: i64, window: &str) {
+fn give_window(store: &Store, task: u128, window: &str) {
     store
         .call("alice", |ctx| {
             patch_task(
@@ -209,7 +209,7 @@ fn release_agent_window_refuses_a_late_window_gone_from_an_earlier_launch() {
     try_release(&store, id, &window_of(id)).expect("the live launch's window is released");
 }
 
-fn window_of(id: i64) -> String {
+fn window_of(id: u128) -> String {
     format!("task-{id}")
 }
 

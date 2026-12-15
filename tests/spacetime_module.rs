@@ -306,10 +306,27 @@ fn a_call_is_retried_only_when_it_failed_before_the_reducer_request() {
     ));
 }
 
+/// Stable UUIDv7 keys for SQL fixture rows. Zero is the absent-link sentinel.
+fn key(n: i64) -> u128 {
+    if n == 0 {
+        return 0;
+    }
+    0x0194ed5b_f38a_71a7_93fe_7d246f200000 | u128::try_from(n).expect("positive key")
+}
+
+fn numeric_store(instance: &Instance) -> bool {
+    let schema = instance.sql("SELECT id FROM tasks");
+    assert!(
+        schema.contains("I64") || schema.contains("U128"),
+        "{schema}"
+    );
+    schema.contains("I64")
+}
+
 /// A blank epic row, as `seed_epics` and `create_epic` both take it.
 fn epic_json(id: i64, title: &str, status: &str, parent: i64) -> serde_json::Value {
     serde_json::json!({
-        "id": id,
+        "id": key(id),
         "title": title,
         "description": "",
         "status": status,
@@ -318,7 +335,7 @@ fn epic_json(id: i64, title: &str, status: &str, parent: i64) -> serde_json::Val
         "created_at": "2026-09-19 10:00:00",
         "updated_at": "2026-09-19 10:00:00",
         "auto_dispatch": false,
-        "parent_epic_id": parent,
+        "parent_epic_id": key(parent),
         "feed_command": "",
         "feed_interval_secs": 0,
         "group_by_repo": false,
@@ -372,7 +389,7 @@ fn published_instance() -> Instance {
 /// thing in the row that says which board's work it is.
 fn task_json(id: i64, title: &str, status: &str, epic: i64, host: &str) -> serde_json::Value {
     let mut row = serde_json::json!({
-        "id": id,
+        "id": key(id),
         "title": title,
         "description": "",
         "repo_path": "/repo",
@@ -380,7 +397,7 @@ fn task_json(id: i64, title: &str, status: &str, epic: i64, host: &str) -> serde
         "worktree": "",
         "tmux_window": "",
         "plan_path": "",
-        "epic_id": epic,
+        "epic_id": key(epic),
         "sub_status": match status {
             "running" => "active",
             "review" => "awaiting_review",
@@ -419,6 +436,7 @@ fn task_json(id: i64, title: &str, status: &str, epic: i64, host: &str) -> serde
         "model": "",
     });
     // Outside the literal: one more field passes `json!`'s recursion limit.
+    row["migrated_worktree"] = serde_json::json!("");
     row["left_feed"] = serde_json::json!(false);
     row
 }
@@ -444,6 +462,7 @@ fn backfill_agents(instance: &Instance) {
 }
 
 fn current_agent_column(instance: &Instance, field: &str, task: i64) -> String {
+    let task = key(task);
     column(
         instance,
         &format!("SELECT {field} FROM agents WHERE task_id = {task} AND state = 'current'"),
@@ -451,6 +470,7 @@ fn current_agent_column(instance: &Instance, field: &str, task: i64) -> String {
 }
 
 fn task_column(instance: &Instance, field: &str, task: i64) -> String {
+    let task = key(task);
     column(
         instance,
         &format!("SELECT {field} FROM tasks WHERE id = {task}"),

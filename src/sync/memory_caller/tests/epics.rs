@@ -3,12 +3,14 @@ use super::*;
 // -- Epics ------------------------------------------------------------------
 
 #[tokio::test]
-async fn create_epic_generates_sequential_ids() {
+async fn create_epic_generates_distinct_uuid_v7_keys() {
     let (caller, rows) = caller();
     let id1 = caller.create_epic(blank_epic()).await.unwrap();
     let id2 = caller.create_epic(blank_epic()).await.unwrap();
-    assert_eq!(id1, EpicId(1));
-    assert_eq!(id2, EpicId(2));
+    assert_ne!(id1, id2);
+    for id in [id1, id2] {
+        assert_eq!(id.to_string().parse::<EpicId>(), Ok(id));
+    }
     assert_eq!(rows.epics().len(), 2);
 }
 
@@ -440,7 +442,7 @@ async fn a_review_write_under_a_dangling_parent_is_refused_whole() {
         .unwrap();
 
     assert!(
-        matches!(&outcome, ReducerOutcome::Refused(why) if why.contains("epic 999")),
+        matches!(&outcome, ReducerOutcome::Refused(why) if why.contains(&format!("epic {}", crate::models::EpicId(999)))),
         "{outcome:?}"
     );
     let tables = caller.lock();

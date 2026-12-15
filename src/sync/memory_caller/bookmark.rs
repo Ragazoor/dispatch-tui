@@ -12,7 +12,7 @@ use super::{MemoryReducerCaller, Tables, DONE};
 
 impl MemoryReducerCaller {
     /// End every person's bookmark on `task_id`.
-    pub(super) fn clear_bookmarks_for_task(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn clear_bookmarks_for_task(&self, tables: &mut Tables, task_id: u128) {
         let gone: Vec<String> = tables
             .bookmarks
             .values()
@@ -26,7 +26,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `clear_task_marks`.
-    pub(super) fn clear_task_marks(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn clear_task_marks(&self, tables: &mut Tables, task_id: u128) {
         self.clear_unseen_for_task(tables, task_id);
         self.clear_bookmarks_for_task(tables, task_id);
     }
@@ -68,7 +68,7 @@ impl MemoryReducerCaller {
     pub(super) fn check_bookmark_write(
         tables: &Tables,
         subscriber: &str,
-        task_id: i64,
+        task_id: u128,
         bookmarked: bool,
         status: Option<&str>,
     ) -> Result<(), String> {
@@ -76,7 +76,10 @@ impl MemoryReducerCaller {
             return Err("cannot bookmark without an identity".into());
         }
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
-            return Err(format!("task {task_id} does not exist"));
+            return Err(format!(
+                "task {} does not exist",
+                crate::models::TaskId(task_id)
+            ));
         };
         let status = status.unwrap_or(&task.status);
         if bookmarked && status == DONE {

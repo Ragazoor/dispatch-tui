@@ -24,7 +24,7 @@ const OTHER_HOST: &str = "host-b";
 
 fn row(
     id: i64,
-    task: i64,
+    task: u128,
     host: &str,
     origin: DispatchOrigin,
     state: DispatchRequestState,

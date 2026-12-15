@@ -251,6 +251,7 @@ fn a_dead_visibility_or_workspace_column_never_fails_the_row() {
 
 fn agent_row() -> bindings::Agent {
     bindings::Agent {
+        dispatch_session_id: None,
         id: 4,
         task_id: 9,
         name: "ada".into(),
@@ -320,6 +321,8 @@ fn an_agent_with_an_unparseable_stop_pending_at_fails() {
 #[test]
 fn an_orchestrator_with_a_malformed_window_fails() {
     let row = bindings::Orchestrator {
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
         id: 3,
         epic_id: 9,
         host: "host-a".into(),
@@ -347,6 +350,7 @@ fn an_orchestrator_with_a_malformed_window_fails() {
 #[test]
 fn a_board_orchestrator_row_and_its_log_decode_strictly() {
     let row = bindings::BoardOrchestrator {
+        dispatch_session_id: None,
         id: 1,
         host: "host-a".into(),
         name: "ines".into(),

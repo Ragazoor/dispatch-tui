@@ -7,7 +7,7 @@
 use dispatch_tui::models::{Task, TaskBuilder, TaskId, TmuxWindow};
 use dispatch_tui::tui::{App, Message};
 
-fn make_task(id: i64, title: &str) -> Task {
+fn make_task(id: u128, title: &str) -> Task {
     TaskBuilder::new(id).title(title).build()
 }
 

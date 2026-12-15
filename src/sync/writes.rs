@@ -244,14 +244,14 @@ pub trait ReducerCaller: Send + Sync {
     /// `limit_full`: the board found `slots_taken` at the limit.
     async fn board_switch_orchestrator_on(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
     ) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorSwitchesOff`.
     async fn board_switch_orchestrator_off(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         restructure: bool,
         reason: String,
     ) -> Result<ReducerOutcome>;
@@ -310,7 +310,7 @@ pub trait ReducerCaller: Send + Sync {
     async fn raise_waiting_item(
         &self,
         name: String,
-        task: i64,
+        task: u128,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,

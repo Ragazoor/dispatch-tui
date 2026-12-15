@@ -10,7 +10,7 @@ use spacetimedb::Table;
 /// Every minute: due once the clock moves a minute on.
 const EVERY_MINUTE: &str = "* * * * *";
 
-fn scheduled_task(store: &Store, phoenix: bool) -> i64 {
+fn scheduled_task(store: &Store, phoenix: bool) -> u128 {
     store.create(
         "alice",
         Task {
@@ -21,7 +21,7 @@ fn scheduled_task(store: &Store, phoenix: bool) -> i64 {
     )
 }
 
-fn request(store: &Store, task_id: i64, origin: &str) -> Result<(), String> {
+fn request(store: &Store, task_id: u128, origin: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         request_dispatch(
             ctx,
@@ -34,7 +34,7 @@ fn request(store: &Store, task_id: i64, origin: &str) -> Result<(), String> {
 }
 
 /// The newest request row for `task_id`.
-fn request_for(store: &Store, task_id: i64) -> DispatchRequest {
+fn request_for(store: &Store, task_id: u128) -> DispatchRequest {
     store
         .db()
         .dispatch_requests()
@@ -67,7 +67,7 @@ fn a_schedule_origin_request_waits_for_the_due_time() {
     assert!(!store.task(task).next_due.is_empty(), "create arms it");
 
     let why = request(&store, task, "schedule").unwrap_err();
-    assert_eq!(why, format!("task {task} is not due"));
+    assert_eq!(why, format!("task {} is not due", spacetimedb::Uuid::from_u128(task)));
 
     store.advance_secs(61);
     request(&store, task, "schedule").unwrap();
@@ -132,7 +132,7 @@ fn a_failed_scheduled_phoenix_is_marked_and_rearmed_ahead_of_now() {
     );
     // ... and is not due again at once.
     let why = request(&store, task, "schedule").unwrap_err();
-    assert_eq!(why, format!("task {task} is not due"));
+    assert_eq!(why, format!("task {} is not due", spacetimedb::Uuid::from_u128(task)));
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn a_hand_move_back_to_backlog_rearms_a_fired_phoenix() {
     let after = store.task(task);
     assert!(!after.next_due.is_empty(), "re-armed");
     let why = request(&store, task, "schedule").unwrap_err();
-    assert_eq!(why, format!("task {task} is not due"), "armed ahead of now");
+    assert_eq!(why, format!("task {} is not due", spacetimedb::Uuid::from_u128(task)), "armed ahead of now");
 }
 
 /// Review 2026-10-23 C5 (task #98505): a close fails the open schedule-origin

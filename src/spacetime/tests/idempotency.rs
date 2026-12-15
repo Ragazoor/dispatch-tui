@@ -59,18 +59,18 @@ async fn a_restore_leaves_rows_the_snapshot_does_not_mention() {
     restore(&store, &snapshot).await.unwrap();
 
     let stranger = store
-        .insert_generating_id(SharedTable::Tasks)
+        .insert_generating_id(SharedTable::WorkPackages)
         .await
         .unwrap();
     restore(&store, &snapshot).await.unwrap();
 
     assert!(
         store
-            .row_ids(SharedTable::Tasks)
+            .row_ids(SharedTable::WorkPackages)
             .await
             .unwrap()
             .contains(&stranger),
-        "the restore deleted task {stranger}, which it was only ever asked to \
+        "the restore deleted package {stranger}, which it was only ever asked to \
          leave alone"
     );
 }
@@ -84,7 +84,7 @@ async fn a_restore_overwrites_a_row_that_changed_since() {
     let store = super::store_for(&snapshot);
     restore(&store, &snapshot).await.unwrap();
 
-    let mut corrupted = super::row_with_id(3);
+    let mut corrupted = super::module_row(SharedTable::Tasks, &[("id", serde_json::json!(3))]);
     corrupted.insert("title".into(), serde_json::json!("clobbered"));
     store
         .upsert_rows(SharedTable::Tasks, &[corrupted])
@@ -96,7 +96,7 @@ async fn a_restore_overwrites_a_row_that_changed_since() {
     let rows = store.rows(SharedTable::Tasks).await.unwrap();
     let restored = rows
         .iter()
-        .find(|r| r.get("id").and_then(|v| v.as_i64()) == Some(3))
+        .find(|r| r["id"] == super::fixture_id(3).to_string())
         .unwrap();
     assert_eq!(
         restored.get("title").unwrap(),

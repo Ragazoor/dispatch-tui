@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SwitchOrchestratorOffArgs {
-    pub epic_id: i64,
+    pub epic_id: u128,
 }
 
 impl From<SwitchOrchestratorOffArgs> for super::Reducer {
@@ -33,7 +33,7 @@ pub trait switch_orchestrator_off {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`switch_orchestrator_off:switch_orchestrator_off_then`] to run a callback after the reducer completes.
-    fn switch_orchestrator_off(&self, epic_id: i64) -> __sdk::Result<()> {
+    fn switch_orchestrator_off(&self, epic_id: u128) -> __sdk::Result<()> {
         self.switch_orchestrator_off_then(epic_id, |_, _| {})
     }
 
@@ -45,7 +45,7 @@ pub trait switch_orchestrator_off {
     ///  and its status can be observed with the `callback`.
     fn switch_orchestrator_off_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,7 +56,7 @@ pub trait switch_orchestrator_off {
 impl switch_orchestrator_off for super::RemoteReducers {
     fn switch_orchestrator_off_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

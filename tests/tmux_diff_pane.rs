@@ -28,8 +28,8 @@ use dispatch_tui::tmux::{
 
 use tmux_harness::{await_stub_line, stub_lines, tmux_available_or_skip, StubLine, TmuxServer};
 
-const WINDOW: &str = "task-42";
-const TASK_ID: TaskId = TaskId(42);
+const WINDOW: &str = "task-0194ed5b-f38a-71a7-93fe-7d246f20002a";
+const TASK_ID: TaskId = TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f20002a);
 
 /// The pane runs `dispatch agent-diff`, and the harness already stubs the
 /// `dispatch` binary — so the process that starts records its own cwd and argv
@@ -272,7 +272,8 @@ fn the_diff_renderer_runs_in_the_worktree_and_is_told_its_task() {
     let got = std::fs::canonicalize(&line.cwd).expect("canonicalize");
     assert_eq!(got, want, "line: {line:?}");
     assert!(
-        line.args.contains("agent-diff 42"),
+        line.args
+            .contains("agent-diff 0194ed5b-f38a-71a7-93fe-7d246f20002a"),
         "the renderer must be told which task to read; line: {line:?}"
     );
     assert!(

@@ -7,13 +7,13 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
+fn switch_on(store: &Store, epic: u128, max: Option<i64>) {
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, max))
         .expect("switch on");
 }
 
-fn request_on(store: &Store, task: i64, origin: &str) -> Result<(), String> {
+fn request_on(store: &Store, task: u128, origin: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         request_dispatch(
             ctx,
@@ -25,11 +25,11 @@ fn request_on(store: &Store, task: i64, origin: &str) -> Result<(), String> {
     })
 }
 
-fn request(store: &Store, task: i64) -> Result<(), String> {
+fn request(store: &Store, task: u128) -> Result<(), String> {
     request_on(store, task, "user")
 }
 
-fn open_request_id(store: &Store, task: i64) -> i64 {
+fn open_request_id(store: &Store, task: u128) -> i64 {
     store
         .db()
         .dispatch_requests()
@@ -41,7 +41,7 @@ fn open_request_id(store: &Store, task: i64) -> i64 {
 }
 
 /// Request the task and claim the request for `HOST_A`: its id.
-fn claimed(store: &Store, task: i64) -> i64 {
+fn claimed(store: &Store, task: u128) -> i64 {
     request(store, task).expect("request");
     let req = open_request_id(store, task);
     store
@@ -53,7 +53,7 @@ fn claimed(store: &Store, task: i64) -> i64 {
 }
 
 /// Request, claim and report the task dispatched, with a window.
-fn start_live(store: &Store, task: i64) {
+fn start_live(store: &Store, task: u128) {
     let req = claimed(store, task);
     store
         .call("alice", |ctx| {
@@ -68,7 +68,7 @@ fn start_live(store: &Store, task: i64) {
         .expect("report dispatched");
 }
 
-fn patch(store: &Store, task: i64, patch: TaskPatch) {
+fn patch(store: &Store, task: u128, patch: TaskPatch) {
     store
         .call("alice", |ctx| {
             patch_task(ctx, task, patch, "operator".to_string())
@@ -77,7 +77,7 @@ fn patch(store: &Store, task: i64, patch: TaskPatch) {
 }
 
 /// An epic of alice's with `count` backlog tasks.
-fn epic_with(store: &Store, count: usize) -> (i64, Vec<i64>) {
+fn epic_with(store: &Store, count: usize) -> (u128, Vec<u128>) {
     let epic = store.create_epic("alice", "E");
     let ids = (0..count)
         .map(|_| store.create("alice", epic_task("t", epic, "backlog")))
@@ -85,8 +85,8 @@ fn epic_with(store: &Store, count: usize) -> (i64, Vec<i64>) {
     (epic, ids)
 }
 
-fn at_limit(epic: i64, n: i64, limit: i64) -> String {
-    format!("epic {epic} already runs {n} of {limit} tasks")
+fn at_limit(epic: u128, n: i64, limit: i64) -> String {
+    format!("epic {} already runs {n} of {limit} tasks", spacetimedb::Uuid::from_u128(epic))
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn tasks_on_any_host_count() {
 
     let why = request(&store, ids[1]).unwrap_err();
 
-    assert_eq!(why, format!("epic {epic} already runs 1 of 1 tasks"));
+    assert_eq!(why, format!("epic {} already runs 1 of 1 tasks", spacetimedb::Uuid::from_u128(epic)));
 }
 
 #[test]

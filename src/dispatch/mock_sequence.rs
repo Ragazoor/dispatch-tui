@@ -98,8 +98,8 @@ const ORIGIN_URL: &[u8] = b"git@github.com:org/repo.git\n";
 /// Only their argv matters — `finish_task` runs subprocesses and touches no
 /// filesystem of its own, so nothing here has to exist on disk.
 const FINISH_REPO: &str = "/repo";
-const FINISH_WORKTREE: &str = "/repo/.worktrees/42-fix-bug";
-const FINISH_BRANCH: &str = "42-fix-bug";
+const FINISH_WORKTREE: &str = "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug";
+const FINISH_BRANCH: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug";
 
 /// The bound every scripted finish runs under. Short enough that a timing-out
 /// shape resolves instantly: `MockProcessRunner::run_with_timeout` bails
@@ -1030,7 +1030,7 @@ impl DispatchScript {
     }
 
     /// The window `resume_agent`'s `has_window` check looks for (the
-    /// deterministic `task-<id>`, matching every resume test's `TaskId(42)` —
+    /// deterministic `task-<id>`, matching every resume test's `TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)` —
     /// see `resume_script_matches_a_real_resume`) is already alive. Resume
     /// then reports success without creating a window, sending keys, or
     /// spawning a companion pane — so this shape's sequence ends right after
@@ -1437,9 +1437,11 @@ impl DispatchScript {
                 Step::HasWindowQuery => (
                     None,
                     if self.window_already_alive {
-                        // Matches TaskId(42) -> "task-42", the id every resume
+                        // Matches TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae) -> "task-0194ed5b-f38a-71a7-93fe-7d246f201bae", the id every resume
                         // test drives (see resume_script_matches_a_real_resume).
-                        MockProcessRunner::ok_with_stdout(b"task-42\n")
+                        MockProcessRunner::ok_with_stdout(
+                            b"task-0194ed5b-f38a-71a7-93fe-7d246f201bae\n",
+                        )
                     } else {
                         MockProcessRunner::ok()
                     },

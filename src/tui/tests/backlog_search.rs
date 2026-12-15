@@ -9,14 +9,14 @@ use crate::models::{EpicId, TaskStatus};
 use crate::tui::messages::EpicMessage;
 use crossterm::event::KeyCode;
 
-fn backlog_task(id: i64, title: &str, epic_id: Option<i64>) -> Task {
+fn backlog_task(id: u128, title: &str, epic_id: Option<u128>) -> Task {
     let mut t = make_task(id, TaskStatus::Backlog);
     t.title = title.to_string();
     t.epic_id = epic_id.map(EpicId);
     t
 }
 
-fn epic(id: i64, title: &str, parent: Option<i64>) -> Epic {
+fn epic(id: u128, title: &str, parent: Option<u128>) -> Epic {
     let mut e = make_epic_with_title(id, title);
     e.parent_epic_id = parent.map(EpicId);
     e
@@ -31,7 +31,7 @@ fn app_with(tasks: Vec<Task>, epics: Vec<Epic>, query: &str) -> App {
 
 /// A column as `(kind, id, depth)`: `H` an epic header, `E` an epic card,
 /// `T` a task card, `-` the orphan separator.
-fn layout(app: &App, status: TaskStatus) -> Vec<(char, i64, usize)> {
+fn layout(app: &App, status: TaskStatus) -> Vec<(char, u128, usize)> {
     app.view()
         .column_items_for_status(status)
         .iter()
@@ -56,7 +56,7 @@ fn search_matches_a_task_by_its_agent_name() {
         vec![],
         "kat",
     );
-    let ids: Vec<i64> = app
+    let ids: Vec<u128> = app
         .view()
         .tasks_for_current_view()
         .iter()
@@ -150,20 +150,27 @@ fn an_epic_matching_by_its_own_title_lists_its_whole_subtree() {
     assert!(layout(&app, TaskStatus::Running).contains(&('T', 4, 0)));
 }
 
-/// An epic id-prefix match lists its tasks too.
+/// An exact epic id match lists its tasks too.
 #[test]
 fn an_epic_matching_by_its_id_lists_its_tasks() {
     let app = app_with(
         vec![
-            backlog_task(1, "alpha", Some(77)),
+            backlog_task(1, "alpha", Some(0x0194ed5b_f38a_71a7_93fe_7d246f20004d)),
             backlog_task(2, "beta", None),
         ],
-        vec![epic(77, "Seventy-seven", None)],
-        "#77",
+        vec![epic(
+            0x0194ed5b_f38a_71a7_93fe_7d246f20004d,
+            "Seventy-seven",
+            None,
+        )],
+        "#0194ed5b-f38a-71a7-93fe-7d246f20004d",
     );
     assert_eq!(
         layout(&app, TaskStatus::Backlog),
-        vec![('H', 77, 0), ('T', 1, 0)]
+        vec![
+            ('H', 0x0194ed5b_f38a_71a7_93fe_7d246f20004d, 0),
+            ('T', 1, 0)
+        ]
     );
 }
 

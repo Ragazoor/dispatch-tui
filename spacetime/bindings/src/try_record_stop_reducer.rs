@@ -9,7 +9,7 @@ use super::background_work_type::BackgroundWork;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct TryRecordStopArgs {
-    pub id: i64,
+    pub id: u128,
     pub stop_pending_at: String,
     pub background: BackgroundWork,
 }
@@ -41,7 +41,7 @@ pub trait try_record_stop {
     /// /// Use [`try_record_stop:try_record_stop_then`] to run a callback after the reducer completes.
     fn try_record_stop(
         &self,
-        id: i64,
+        id: u128,
         stop_pending_at: String,
         background: BackgroundWork,
     ) -> __sdk::Result<()> {
@@ -56,7 +56,7 @@ pub trait try_record_stop {
     ///  and its status can be observed with the `callback`.
     fn try_record_stop_then(
         &self,
-        id: i64,
+        id: u128,
         stop_pending_at: String,
         background: BackgroundWork,
 
@@ -69,7 +69,7 @@ pub trait try_record_stop {
 impl try_record_stop for super::RemoteReducers {
     fn try_record_stop_then(
         &self,
-        id: i64,
+        id: u128,
         stop_pending_at: String,
         background: BackgroundWork,
 

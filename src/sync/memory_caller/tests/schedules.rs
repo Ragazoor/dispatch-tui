@@ -35,7 +35,7 @@ async fn a_schedule_origin_request_waits_for_the_due_time() {
     let (caller, _rows, clock) = caller_with_clock();
     let task = scheduled(&caller, false).await;
     match request(&caller, task, "schedule", "").await {
-        ReducerOutcome::Refused(why) => assert_eq!(why, format!("task {} is not due", task.0)),
+        ReducerOutcome::Refused(why) => assert_eq!(why, format!("task {task} is not due")),
         other => panic!("expected a refusal, got {other:?}"),
     }
     clock.advance(chrono::Duration::seconds(61));

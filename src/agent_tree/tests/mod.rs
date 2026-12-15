@@ -379,11 +379,11 @@ fn recorded_usage(state: &RenderState) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-fn agent(id: i64, own: bool) -> AgentRow {
+fn agent(id: u128, own: bool) -> AgentRow {
     crate::agent_tree::render::agents::test_row(id, own)
 }
 
-fn detached(id: i64) -> AgentRow {
+fn detached(id: u128) -> AgentRow {
     crate::agent_tree::render::agents::test_detached_row(id)
 }
 

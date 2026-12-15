@@ -68,7 +68,7 @@ fn store(responses: Vec<anyhow::Result<Output>>) -> (SpacetimeCliStore, Arc<Mock
 /// Positional rows become named columns, and both arms of an optional decode.
 #[tokio::test]
 async fn positional_rows_decode_into_named_columns() {
-    let (store, _) = store(vec![ok(TASKS_JSON)]);
+    let (store, _) = store(vec![ok(&uuid_tasks())]);
 
     let rows = store.rows(SharedTable::Tasks).await.unwrap();
 
@@ -84,7 +84,7 @@ async fn positional_rows_decode_into_named_columns() {
 /// pair. A pair left undecoded looks like data and serialises into the snapshot.
 #[tokio::test]
 async fn an_absent_optional_decodes_to_null() {
-    let (store, _) = store(vec![ok(TASKS_JSON)]);
+    let (store, _) = store(vec![ok(&uuid_tasks())]);
 
     let rows = store.rows(SharedTable::Tasks).await.unwrap();
 
@@ -102,7 +102,7 @@ async fn an_absent_optional_decodes_to_null() {
 /// `[0, value]` is present, and must decode to the bare value.
 #[tokio::test]
 async fn a_present_optional_decodes_to_its_value() {
-    let (store, _) = store(vec![ok(TASKS_JSON)]);
+    let (store, _) = store(vec![ok(&uuid_tasks())]);
 
     let rows = store.rows(SharedTable::Tasks).await.unwrap();
 
@@ -120,14 +120,18 @@ async fn a_present_optional_decodes_to_its_value() {
 /// Integer ids stay integers through the decode. An id that becomes a float
 /// compares unequal to itself everywhere it matters while looking right.
 #[tokio::test]
-async fn ids_decode_as_integers() {
-    let (store, _) = store(vec![ok(TASKS_JSON)]);
+async fn ids_decode_as_uuid_strings() {
+    let (store, _) = store(vec![ok(&uuid_tasks())]);
 
     let rows = store.rows(SharedTable::Tasks).await.unwrap();
 
     for row in &rows {
         assert!(
-            row.get("id").is_some_and(serde_json::Value::is_i64),
+            row["id"]
+                .as_str()
+                .unwrap()
+                .parse::<crate::models::TaskId>()
+                .is_ok(),
             "id decoded as {:?}",
             row.get("id")
         );
@@ -201,7 +205,7 @@ async fn the_burn_is_a_single_reducer_call() {
     let (store, runner) = store(vec![ok("")]);
 
     store
-        .advance_id_sequence_past(SharedTable::Tasks, 4096)
+        .advance_id_sequence_past(SharedTable::WorkPackages, 4096)
         .await
         .unwrap();
 
@@ -221,7 +225,7 @@ async fn the_burn_is_a_single_reducer_call() {
             "-y".to_string(),
             "dispatch".to_string(),
             "burn_id_sequence".to_string(),
-            "\"tasks\"".to_string(),
+            "\"work_packages\"".to_string(),
             "4096".to_string(),
         ]
     );
@@ -348,7 +352,7 @@ async fn a_sentinel_read_back_out_becomes_a_null_again() {
 async fn a_zero_sentinel_is_absent_rather_than_a_reference_to_row_zero() {
     let response = response_with(
         TODOS_EMPTY_JSON,
-        serde_json::json!([[1, "todo", false, 0, "t", 0, 9, 0]]),
+        serde_json::json!([[1, "todo", false, 0, "t", 0, uuid_bits(9), 0]]),
     );
     let (store, _) = store(vec![ok(&response)]);
 
@@ -362,7 +366,7 @@ async fn a_zero_sentinel_is_absent_rather_than_a_reference_to_row_zero() {
     );
     assert_eq!(
         rows[0].get("epic_id").unwrap(),
-        9,
+        &serde_json::json!(crate::models::EpicId(uuid_bits(9))),
         "a real id must survive the mapping untouched"
     );
     assert_eq!(rows[0].get("parent_id").unwrap(), &serde_json::Value::Null);
@@ -373,7 +377,10 @@ async fn a_zero_sentinel_is_absent_rather_than_a_reference_to_row_zero() {
 fn epic_row(id: i64, sort_order: serde_json::Value) -> crate::spacetime::Row {
     let mut row = crate::spacetime::Row::new();
     for (column, value) in [
-        ("id", serde_json::json!(id)),
+        (
+            "id",
+            serde_json::json!(crate::models::EpicId(uuid_bits(id))),
+        ),
         ("title", serde_json::json!("E")),
         ("description", serde_json::json!("")),
         ("status", serde_json::json!("backlog")),
@@ -433,7 +440,7 @@ async fn a_failing_call_surfaces_the_reducers_message() {
     let (store, _) = store(vec![failed("seed_tasks needs each task's real id")]);
 
     let error = store
-        .advance_id_sequence_past(SharedTable::Tasks, 1)
+        .advance_id_sequence_past(SharedTable::WorkPackages, 1)
         .await
         .unwrap_err();
 
@@ -616,4 +623,16 @@ fn a_store_names_its_server_or_the_cli_default() {
         default.to_string(),
         "database dispatch on the spacetime CLI's default server"
     );
+}
+
+fn uuid_bits(n: i64) -> u128 {
+    0x0194ed5b_f38a_71a7_93fe_7d246f200000 + u128::try_from(n).unwrap()
+}
+
+fn uuid_tasks() -> String {
+    let mut result: serde_json::Value = serde_json::from_str(TASKS_JSON).unwrap();
+    for row in result[0]["rows"].as_array_mut().unwrap() {
+        row[0] = serde_json::json!(uuid_bits(row[0].as_i64().unwrap()));
+    }
+    result.to_string()
 }

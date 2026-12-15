@@ -4,7 +4,7 @@
 //! external code continues to use flat paths (`models::Task`, `models::Epic`,
 //! `models::expand_tilde`, …) regardless of which submodule owns a type.
 //!
-//! - [`ids`] — the `define_id_newtype!` macro behind `TaskId`/`EpicId`/`LearningId`
+//! - [`ids`] — numeric keys and UUIDv7 identities
 //! - [`string_enum`] — the `define_str_enum!` macro behind status/tag/mode string conversions
 //! - [`paths`] — path utilities (`expand_tilde`) and the repo-grouping family
 //!   (`repo_name_from_path`/`repo_name_from_url`/`extract_github_repo`)
@@ -26,6 +26,9 @@
 // `define_id_newtype!` is `#[macro_export]`ed (crate root); consuming modules
 // bring it into scope with `use crate::define_id_newtype;`.
 mod ids;
+mod short_uuid;
+pub use ids::DispatchSessionId;
+pub use short_uuid::unique_suffix;
 
 // `define_str_enum!` is `#[macro_export]`ed (crate root); consuming modules
 // bring it into scope with `use crate::define_str_enum;`.
@@ -33,7 +36,7 @@ mod string_enum;
 
 pub mod hex;
 
-mod message;
+pub(crate) mod message;
 pub use message::MessageDestination;
 
 mod paths;

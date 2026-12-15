@@ -404,7 +404,8 @@ async fn recalculate_epic_status_all_done_stamps_completed_at() {
         "completed_at {completed_at} should be about now, within [{before}, {after}]"
     );
     assert_eq!(
-        epic.sort_order, None,
+        epic.sort_order,
+        Some(1),
         "and the status transition must not touch sort_order"
     );
 }
@@ -732,7 +733,7 @@ async fn patch_epic_no_changes_is_noop() {
 async fn patch_epic_sort_order() {
     let db = in_memory_db().await;
     let epic = db.create_epic("E", "desc", None).await.unwrap();
-    assert!(epic.sort_order.is_none());
+    assert!(epic.sort_order.is_some());
 
     db.patch_epic(epic.id, &EpicPatch::new().sort_order(Some(42)))
         .await

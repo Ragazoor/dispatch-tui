@@ -111,7 +111,7 @@ fn task_block_includes_epic_section_when_present() {
         "D",
         Some(&ctx),
     );
-    assert!(block.contains("EpicId: 3"));
+    assert!(block.contains("EpicId: 00000000-0000-0000-0000-000000000003"));
     assert!(block.contains("Big Epic"));
 }
 
@@ -137,11 +137,15 @@ fn allium_instruction_mentions_spec_and_skills() {
 }
 
 pub(super) fn make_task(repo_path: &str) -> Task {
-    TaskBuilder::new(42)
+    let mut task = TaskBuilder::new(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)
         .title("Fix bug")
         .description("A nasty crash")
         .repo_path(repo_path)
-        .build()
+        .build();
+    task.dispatch_session_id = Some(crate::models::DispatchSessionId(
+        0x0194ed5b_f38a_71a7_93fe_7d246f201baf,
+    ));
+    task
 }
 
 /// A `git worktree remove` call, if the mock recorded one.
@@ -276,11 +280,14 @@ fn make_test_repo_returns_live_directory() {
 
 #[test]
 fn make_test_repo_with_worktree_creates_directory() {
-    let (dir, _repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (dir, _repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     assert!(worktree_dir.exists());
     assert_eq!(
         worktree_dir,
-        dir.path().join(".worktrees").join("42-fix-bug")
+        dir.path()
+            .join(".worktrees")
+            .join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug")
     );
 }
 
@@ -402,14 +409,14 @@ fn feed_item_repo_path_skips_a_saved_path_that_is_not_a_repository() {
 #[test]
 fn build_prompt_contains_task_info() {
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Fix bug",
         "A nasty crash",
         None,
         None,
         &PromptContext::default(),
     );
-    assert!(prompt.contains("42"));
+    assert!(prompt.contains("0194ed5b-f38a-71a7-93fe-7d246f201bae"));
     assert!(prompt.contains("Fix bug"));
     assert!(prompt.contains("A nasty crash"));
 }

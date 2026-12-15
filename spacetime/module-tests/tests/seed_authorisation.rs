@@ -210,7 +210,7 @@ fn the_publisher_may_use_the_restore_only_sequence_and_version_reducers() {
     let store = published_by("publisher");
     store
         .call("publisher", |ctx| burn_id_sequence(ctx, "tasks".into(), 3))
-        .expect("burn");
+        .expect_err("UUIDs have no sequence");
     store
         .call("publisher", probe_generated_task_id)
         .expect("probe");

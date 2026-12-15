@@ -14,7 +14,7 @@ use super::*;
 pub fn seed_tasks(ctx: &ReducerContext, rows: Vec<Task>) -> Result<(), String> {
     require_restore_authority(ctx)?;
     for row in rows {
-        if row.id == 0 {
+        if !is_uuid_v7(row.id) {
             return Err("seed_tasks needs each task's real id, not a generated one".into());
         }
         // An unfit pair from an older snapshot is reset as the migration
@@ -30,7 +30,7 @@ pub fn seed_tasks(ctx: &ReducerContext, rows: Vec<Task>) -> Result<(), String> {
 pub fn seed_epics(ctx: &ReducerContext, rows: Vec<Epic>) -> Result<(), String> {
     require_restore_authority(ctx)?;
     for row in rows {
-        if row.id == 0 {
+        if !is_uuid_v7(row.id) {
             return Err("seed_epics needs each epic's real id".into());
         }
         validate_status("epic", row.id, &row.status)?;

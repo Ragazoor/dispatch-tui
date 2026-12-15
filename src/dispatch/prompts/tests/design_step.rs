@@ -53,7 +53,7 @@ fn epic_section_names_no_mcp_tool() {
     };
     let text = epic.prompt_section(crate::models::Harness::ClaudeCode);
     assert!(
-        text.contains("#7") && text.contains("My Epic"),
+        text.contains("#00000000-0000-0000-0000-000000000007") && text.contains("My Epic"),
         "got: {text}"
     );
     // How to reach a sibling is the shared task block's to say
@@ -984,8 +984,7 @@ fn every_prompt_kind_names_tasks_by_their_agent_name() {
         for needle in [
             "When you mention a task to the operator (the user)",
             "a waiting item, an outcome report or a summary, even one an orchestrator relays",
-            "name it by its agent name first, then its id",
-            "\"ifeoma3 (#99472)\"",
+            "name it by its agent name first, then its collision-checked short UUID suffix",
             "never by its id alone",
         ] {
             assert!(

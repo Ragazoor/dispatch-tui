@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct Epic {
-    pub id: i64,
+    pub id: u128,
     pub title: String,
     pub description: String,
     pub status: String,
@@ -16,7 +16,7 @@ pub struct Epic {
     pub created_at: String,
     pub updated_at: String,
     pub auto_dispatch: bool,
-    pub parent_epic_id: i64,
+    pub parent_epic_id: u128,
     pub feed_command: String,
     pub feed_interval_secs: i64,
     pub group_by_repo: bool,
@@ -41,7 +41,7 @@ impl __sdk::InModule for Epic {
 ///
 /// Provides typed access to columns for query building.
 pub struct EpicCols {
-    pub id: __sdk::__query_builder::Col<Epic, i64>,
+    pub id: __sdk::__query_builder::Col<Epic, u128>,
     pub title: __sdk::__query_builder::Col<Epic, String>,
     pub description: __sdk::__query_builder::Col<Epic, String>,
     pub status: __sdk::__query_builder::Col<Epic, String>,
@@ -50,7 +50,7 @@ pub struct EpicCols {
     pub created_at: __sdk::__query_builder::Col<Epic, String>,
     pub updated_at: __sdk::__query_builder::Col<Epic, String>,
     pub auto_dispatch: __sdk::__query_builder::Col<Epic, bool>,
-    pub parent_epic_id: __sdk::__query_builder::Col<Epic, i64>,
+    pub parent_epic_id: __sdk::__query_builder::Col<Epic, u128>,
     pub feed_command: __sdk::__query_builder::Col<Epic, String>,
     pub feed_interval_secs: __sdk::__query_builder::Col<Epic, i64>,
     pub group_by_repo: __sdk::__query_builder::Col<Epic, bool>,
@@ -107,8 +107,8 @@ impl __sdk::__query_builder::HasCols for Epic {
 /// Provides typed access to indexed columns for query building.
 pub struct EpicIxCols {
     pub created_by: __sdk::__query_builder::IxCol<Epic, String>,
-    pub id: __sdk::__query_builder::IxCol<Epic, i64>,
-    pub parent_epic_id: __sdk::__query_builder::IxCol<Epic, i64>,
+    pub id: __sdk::__query_builder::IxCol<Epic, u128>,
+    pub parent_epic_id: __sdk::__query_builder::IxCol<Epic, u128>,
     pub visibility: __sdk::__query_builder::IxCol<Epic, String>,
     pub workspace_id: __sdk::__query_builder::IxCol<Epic, i64>,
 }

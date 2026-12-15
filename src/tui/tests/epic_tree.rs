@@ -10,14 +10,14 @@ use crate::models::{ColumnSection, EpicId, SubStatus, TaskStatus};
 use crate::tui::types::Lens;
 
 /// A Running task owned by `epic_id`.
-fn owned(id: i64, epic_id: i64) -> Task {
+fn owned(id: u128, epic_id: u128) -> Task {
     let mut t = make_task(id, TaskStatus::Running);
     t.sub_status = SubStatus::Active;
     t.epic_id = Some(EpicId(epic_id));
     t
 }
 
-fn epic_under(id: i64, parent: Option<i64>) -> Epic {
+fn epic_under(id: u128, parent: Option<u128>) -> Epic {
     let mut e = make_epic(id);
     e.parent_epic_id = parent.map(EpicId);
     e
@@ -25,7 +25,7 @@ fn epic_under(id: i64, parent: Option<i64>) -> Epic {
 
 /// The Running column as `(kind, id, depth)`: `H` an open epic header, `F` a
 /// folded one (its id and depth), `T` a task card (depth 0, it has none).
-fn running_layout(app: &App) -> Vec<(char, i64, usize)> {
+fn running_layout(app: &App) -> Vec<(char, u128, usize)> {
     app.view()
         .column_items_for_status(TaskStatus::Running)
         .iter()
@@ -517,7 +517,7 @@ fn a_fold_on_an_epic_that_stops_drawing_moves_to_the_epic_below() {
 #[test]
 fn a_fold_moves_only_in_the_section_that_skips_its_epic() {
     let (a, b) = (1, 2);
-    let in_section = |id: i64, epic: i64, sub_status: SubStatus| {
+    let in_section = |id: u128, epic: u128, sub_status: SubStatus| {
         let mut t = owned(id, epic);
         t.sub_status = sub_status;
         t

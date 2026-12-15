@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct OrchestratorRequestDispatchArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub name: String,
     pub reason: String,
 }
@@ -39,7 +39,7 @@ pub trait orchestrator_request_dispatch {
     /// /// Use [`orchestrator_request_dispatch:orchestrator_request_dispatch_then`] to run a callback after the reducer completes.
     fn orchestrator_request_dispatch(
         &self,
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait orchestrator_request_dispatch {
     ///  and its status can be observed with the `callback`.
     fn orchestrator_request_dispatch_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
 
@@ -67,7 +67,7 @@ pub trait orchestrator_request_dispatch {
 impl orchestrator_request_dispatch for super::RemoteReducers {
     fn orchestrator_request_dispatch_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         name: String,
         reason: String,
 

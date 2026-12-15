@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct WorkPackageItemRef {
     pub kind: String,
-    pub item_id: i64,
+    pub item_id: u128,
 }
 
 impl __sdk::InModule for WorkPackageItemRef {

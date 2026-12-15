@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SetEpicGroupByRepoArgs {
-    pub id: i64,
+    pub id: u128,
     pub group_by_repo: bool,
 }
 
@@ -35,7 +35,7 @@ pub trait set_epic_group_by_repo {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`set_epic_group_by_repo:set_epic_group_by_repo_then`] to run a callback after the reducer completes.
-    fn set_epic_group_by_repo(&self, id: i64, group_by_repo: bool) -> __sdk::Result<()> {
+    fn set_epic_group_by_repo(&self, id: u128, group_by_repo: bool) -> __sdk::Result<()> {
         self.set_epic_group_by_repo_then(id, group_by_repo, |_, _| {})
     }
 
@@ -47,7 +47,7 @@ pub trait set_epic_group_by_repo {
     ///  and its status can be observed with the `callback`.
     fn set_epic_group_by_repo_then(
         &self,
-        id: i64,
+        id: u128,
         group_by_repo: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +59,7 @@ pub trait set_epic_group_by_repo {
 impl set_epic_group_by_repo for super::RemoteReducers {
     fn set_epic_group_by_repo_then(
         &self,
-        id: i64,
+        id: u128,
         group_by_repo: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

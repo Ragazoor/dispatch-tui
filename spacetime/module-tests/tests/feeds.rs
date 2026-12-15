@@ -26,7 +26,7 @@ fn feed_item(external_id: &str, title: &str, status: &str) -> FeedTaskUpsertItem
     }
 }
 
-fn ingest(store: &Store, epic: i64, items: Vec<FeedTaskUpsertItem>, created_by: &str) {
+fn ingest(store: &Store, epic: u128, items: Vec<FeedTaskUpsertItem>, created_by: &str) {
     let wrapped = items
         .into_iter()
         .map(|item| FeedIngestItem {
@@ -43,15 +43,15 @@ fn ingest(store: &Store, epic: i64, items: Vec<FeedTaskUpsertItem>, created_by: 
 
 /// A top-level (or nested) epic that carries a `feed_command`, which is what
 /// makes it the key a retirement is written under.
-fn feed_epic(store: &Store, title: &str, parent: i64) -> i64 {
+fn feed_epic(store: &Store, title: &str, parent: u128) -> u128 {
     plain_epic_with(store, title, parent, "echo []")
 }
 
-fn plain_epic(store: &Store, title: &str, parent: i64) -> i64 {
+fn plain_epic(store: &Store, title: &str, parent: u128) -> u128 {
     plain_epic_with(store, title, parent, "")
 }
 
-fn plain_epic_with(store: &Store, title: &str, parent: i64, feed_command: &str) -> i64 {
+fn plain_epic_with(store: &Store, title: &str, parent: u128, feed_command: &str) -> u128 {
     let row = Epic {
         title: title.into(),
         parent_epic_id: parent,
@@ -65,13 +65,12 @@ fn plain_epic_with(store: &Store, title: &str, parent: i64, feed_command: &str) 
         .db()
         .epics()
         .iter()
-        .map(|e| e.id)
-        .max()
-        .expect("an epic")
+        .max_by_key(|e| e.sort_order)
+        .expect("an epic").id
 }
 
 /// A feed task: a task row carrying `external_id`, in `epic`.
-fn feed_task(store: &Store, external_id: &str, status: &str, epic: i64) -> i64 {
+fn feed_task(store: &Store, external_id: &str, status: &str, epic: u128) -> u128 {
     let row = Task {
         external_id: external_id.into(),
         ..epic_task(external_id, epic, status)
@@ -79,7 +78,7 @@ fn feed_task(store: &Store, external_id: &str, status: &str, epic: i64) -> i64 {
     store.create("alice", row)
 }
 
-fn retire_seed(store: &Store, rows: &[(i64, i64, &str)]) {
+fn retire_seed(store: &Store, rows: &[(i64, u128, &str)]) {
     let rows: Vec<RetiredFeedItem> = rows
         .iter()
         .map(|&(id, feed_epic_id, external_id)| RetiredFeedItem {
@@ -112,7 +111,7 @@ fn by_external_id(store: &Store, external_id: &str) -> Vec<Task> {
         .collect()
 }
 
-fn task_exists(store: &Store, id: i64) -> bool {
+fn task_exists(store: &Store, id: u128) -> bool {
     store.db().tasks().id().find(id).is_some()
 }
 

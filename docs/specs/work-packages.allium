@@ -62,7 +62,7 @@ enum WorkPackageItemKind { task | epic }
 entity WorkPackage {
     title: String               -- non-empty after trimming
     description: String         -- free text, may be empty; holds the plan for the window
-    sort_order: Integer?        -- manual ordering of the package's card, and nothing else; lower sorts first via sort_order ?? id (null falls back to the package id). Written by ReorderPackage and by the work-package_update tool
+    sort_order: Integer?        -- manual ordering of the package's card, and nothing else; lower sorts first via stored numeric rank (identifiers.allium: AppendCardAcrossKinds). Written by ReorderPackage and by the work-package_update tool
     created_by: core/UserIdentity    -- stamped once with the caller, never rewritten; required (a create with no settled identity is refused). The board receives the packages its identity created (sync.allium: own_packages)
     created_at: Timestamp
     updated_at: Timestamp
@@ -199,8 +199,8 @@ rule ReorderPackage {
     requires: target_index < cards.count
 
     let target = element_at(cards, target_index)
-    let package_eff = package.sort_order ?? package.id
-    let target_eff = target.sort_order ?? target.id
+    let package_eff = card_rank(package)
+    let target_eff = card_rank(target)
 
     ensures:
         if package_eff = target_eff:
@@ -215,7 +215,7 @@ rule ReorderPackage {
 
     @guidance
         -- A package has no completed_at, so Done has no completion key to
-        -- swap: a package card orders by sort_order ?? id ascending in
+        -- swap: a package card orders by stored numeric rank ascending in
         -- every column, Backlog and Done alike.
         -- No-op at the edge of the package block: J on the last package
         -- card and K on the first do nothing, and the cursor does not move
@@ -609,7 +609,7 @@ surface PackageCardPlacement {
         -- (EmptiedPackageDrawsNoCard), and a search query. Hiding a package
         -- hides its card only; its linked tasks and epics stay.
         -- Within a column, package cards sort above every epic and task card,
-        -- by sort_order ?? id ascending (so in package id order, oldest
+        -- by stored numeric rank ascending (so in package id order, oldest
         -- first, until one is reordered with J/K: ReorderPackage). They do
         -- not sit in a column section.
         -- A search query also narrows packages by their own title: a package

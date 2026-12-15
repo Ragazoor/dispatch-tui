@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde_json::{json, Map, Value};
 
 use super::{read_json_file, update_json_file};
-use crate::models::TaskId;
+use crate::models::DispatchSessionId;
 
 // ---------------------------------------------------------------------------
 // MCP config merging
@@ -24,7 +24,7 @@ pub struct MergeResult {
     pub changed: bool,
 }
 
-/// The installed `dispatch` entry, restated to identify `task_id` by a fixed
+/// The installed `dispatch` entry, restated to identify `session_id` by a fixed
 /// header instead of by a helper.
 ///
 /// Read-back of what [`merge_mcp_config`] wrote, and it lives beside it so the
@@ -37,41 +37,18 @@ pub struct MergeResult {
 ///
 /// Dropping `headersHelper` is required, not tidiness: with both present the
 /// two would answer the same request, and a request carrying both identity
-/// headers is rejected outright (`CallerIdentity::from_headers` → `Conflict`).
+/// headers is rejected outright (`src/mcp/identity.rs::resolve` → `Conflict`).
 ///
 /// `Ok(None)` when there is no config to read, or no `dispatch` entry in
 /// it; an error when the config is there and cannot be read.
 pub(crate) fn dispatch_entry_identifying(
     claude_json: &std::path::Path,
-    task_id: TaskId,
+    session_id: DispatchSessionId,
 ) -> Result<Option<Value>> {
     dispatch_entry_with_header(
         claude_json,
-        crate::mcp::identity::HEADER_TASK_ID,
-        &task_id.to_string(),
-    )
-}
-
-/// [`dispatch_entry_identifying`] for an epic's orchestrator: the same entry,
-/// identifying it by its name (`orchestrators.allium: ItsOwnCallerIdentity`).
-pub(crate) fn dispatch_entry_identifying_orchestrator(
-    claude_json: &std::path::Path,
-    name: &str,
-) -> Result<Option<Value>> {
-    dispatch_entry_with_header(claude_json, crate::mcp::identity::HEADER_ORCHESTRATOR, name)
-}
-
-/// [`dispatch_entry_identifying`] for the board orchestrator: the same entry,
-/// identifying it by its name (`board-orchestrator.allium:
-/// BoardOrchestratorIdentity`).
-pub(crate) fn dispatch_entry_identifying_board_orchestrator(
-    claude_json: &std::path::Path,
-    name: &str,
-) -> Result<Option<Value>> {
-    dispatch_entry_with_header(
-        claude_json,
-        crate::mcp::identity::HEADER_BOARD_ORCHESTRATOR,
-        name,
+        crate::mcp::identity::HEADER_SESSION_ID,
+        &session_id.to_string(),
     )
 }
 

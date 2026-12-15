@@ -38,17 +38,23 @@ fn push(
     line: &str,
 ) -> anyhow::Result<Option<File>> {
     match to {
-        MessageDestination::ClaudeSession { sessions, name } => {
-            crate::claude_inbox::send(sessions, name, line)?;
+        MessageDestination::ClaudeSession {
+            sessions,
+            name,
+            conversation,
+        } => {
+            crate::claude_inbox::send_bound(sessions, name, conversation, line)?;
             Ok(None)
         }
-        MessageDestination::CodexWorktree { worktree } => {
+        MessageDestination::CodexWorktree {
+            worktree,
+            conversation,
+        } => {
             let home = runner
                 .codex_home()
                 .context("Codex's home directory is unknown on this machine")?;
-            let Some((path, thread)) = crate::dispatch::newest_codex_thread(&home, worktree) else {
-                bail!("no Codex session in its worktree {}", worktree.display());
-            };
+            let (path, thread) =
+                crate::dispatch::bound_codex_thread(&home, worktree, conversation)?;
             // Start before queueing so a fast idle handoff cannot race the reader.
             let mut rollout = File::open(path).context("cannot watch Codex rollout")?;
             rollout.seek(SeekFrom::End(0))?;

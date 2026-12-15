@@ -9,7 +9,7 @@ use crate::tui::types::{ColumnAnchor, EpicFoldRef, EpicFoldState, FoldedEpicHead
 use crossterm::event::KeyCode;
 
 /// A Running task in `sub_status`, owned by `epic_id`.
-fn owned(id: i64, sub_status: SubStatus, epic_id: i64) -> Task {
+fn owned(id: u128, sub_status: SubStatus, epic_id: u128) -> Task {
     let mut t = make_task(id, TaskStatus::Running);
     t.sub_status = sub_status;
     t.epic_id = Some(EpicId(epic_id));
@@ -243,7 +243,7 @@ fn folding_an_epic_hides_its_cards_but_keeps_its_header() {
     let items = app
         .view()
         .column_items_for_status_with_placements(TaskStatus::Running, None);
-    let task_ids: Vec<i64> = items
+    let task_ids: Vec<u128> = items
         .iter()
         .filter_map(|i| match i {
             ColumnItem::Task(t) => Some(t.id.0),
@@ -295,7 +295,7 @@ fn folding_an_epic_in_one_section_leaves_its_group_in_another_open() {
     let items = app
         .view()
         .column_items_for_status_with_placements(TaskStatus::Running, None);
-    let task_ids: Vec<i64> = items
+    let task_ids: Vec<u128> = items
         .iter()
         .filter_map(|i| match i {
             ColumnItem::Task(t) => Some(t.id.0),
@@ -402,7 +402,7 @@ fn an_orphan_tasks_card_is_unaffected_by_any_epic_fold() {
         .any(|i| matches!(i, ColumnItem::Task(t) if t.id.0 == 2)));
 }
 
-fn running(id: i64) -> Task {
+fn running(id: u128) -> Task {
     let mut t = make_task(id, TaskStatus::Running);
     t.sub_status = SubStatus::Active;
     t

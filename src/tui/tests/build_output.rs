@@ -10,7 +10,7 @@ use crate::tui::messages::SystemMessage;
 const HOST: &str = "this-machine";
 
 /// A task in `status` holding `worktree` on `host`.
-fn held(id: i64, status: TaskStatus, worktree: &str, host: &str) -> Task {
+fn held(id: u128, status: TaskStatus, worktree: &str, host: &str) -> Task {
     Task {
         worktree: Some(worktree.to_string()),
         host: Some(host.to_string()),

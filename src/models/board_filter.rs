@@ -129,8 +129,8 @@ pub fn parse_hide_list(value: Option<&str>) -> Result<HashSet<EpicId>, Unreadabl
     let Some(value) = value else {
         return Ok(HashSet::new());
     };
-    serde_json::from_str::<Vec<i64>>(value)
-        .map(|ids| ids.into_iter().map(EpicId).collect())
+    serde_json::from_str::<Vec<EpicId>>(value)
+        .map(|ids| ids.into_iter().collect())
         .map_err(|e| UnreadableHideList(e.to_string()))
 }
 
@@ -208,11 +208,19 @@ mod tests {
         let f = SavedBoardFilter::parse(
             Some(r#"["/a"]"#),
             Some("exclude"),
-            parse_hide_list(Some("[3, 5]")),
+            parse_hide_list(Some(
+                r#"["0194ed5b-f38a-71a7-93fe-7d246f200003","0194ed5b-f38a-71a7-93fe-7d246f200005"]"#,
+            )),
         );
         assert_eq!(f.repos, HashSet::from(["/a".to_string()]));
         assert_eq!(f.mode, RepoFilterMode::Exclude);
-        assert_eq!(f.hidden_epics, Ok(HashSet::from([EpicId(3), EpicId(5)])));
+        assert_eq!(
+            f.hidden_epics,
+            Ok(HashSet::from([
+                EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200003),
+                EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200005)
+            ]))
+        );
     }
 
     #[test]

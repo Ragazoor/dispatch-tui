@@ -305,7 +305,8 @@ fn router_over(state: McpState, bound_port: Option<u16>) -> Router {
             crate::hooks::wire::PANE_RESUME_PATH,
             post(handlers::handle_pane_resume),
         )
-        .layer(axum::middleware::from_fn(
+        .layer(axum::middleware::from_fn_with_state(
+            state.db.clone(),
             middleware::extract_caller_identity,
         ))
         // Outermost: a rejected origin never reaches identity or a handler.

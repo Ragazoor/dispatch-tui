@@ -959,7 +959,7 @@ impl TaskService {
     /// "That task id doesn't exist", for a module refusal that says so; the
     /// service's own misses go through [`crate::service::task_missing`].
     fn task_not_found(id: TaskId) -> ServiceError {
-        ServiceError::NotFound(format!("Task {} not found", id.0))
+        ServiceError::NotFound(format!("Task {} not found", id))
     }
 
     /// Map the module's "task N not found" / "task N does not exist" / "epic M
@@ -974,17 +974,17 @@ impl TaskService {
     ) -> ServiceError {
         if let Some(refusal) = e.downcast_ref::<crate::sync::writes::StoreRefusal>() {
             // update_task says "not found", write_bookmark "does not exist".
-            if refusal.0 == format!("task {} not found", task_id.0)
-                || refusal.0 == format!("task {} does not exist", task_id.0)
+            if refusal.0 == format!("task {} not found", task_id)
+                || refusal.0 == format!("task {} does not exist", task_id)
             {
                 return Self::task_not_found(task_id);
             }
             if let Some(epic_id) = epic_id {
                 if refusal
                     .0
-                    .contains(&format!("epic {} does not exist", epic_id.0))
+                    .contains(&format!("epic {} does not exist", epic_id))
                 {
-                    return ServiceError::NotFound(format!("Epic {} not found", epic_id.0));
+                    return ServiceError::NotFound(format!("Epic {} not found", epic_id));
                 }
             }
         }
@@ -1001,9 +1001,9 @@ impl TaskService {
         ) {
             if refusal
                 .0
-                .contains(&format!("epic {} does not exist", epic_id.0))
+                .contains(&format!("epic {} does not exist", epic_id))
             {
-                return ServiceError::NotFound(format!("Epic {} not found", epic_id.0));
+                return ServiceError::NotFound(format!("Epic {} not found", epic_id));
             }
         }
         ServiceError::from(e)

@@ -26,10 +26,8 @@ async fn seed_task_with_worktree(
         .unwrap();
     db.patch_task(
         task_id,
-        &store::TaskPatch::new().worktree(Some(&format!(
-            "/repo/.worktrees/{}-task-{suffix}",
-            task_id.0
-        ))),
+        &store::TaskPatch::new()
+            .worktree(Some(&format!("/repo/.worktrees/{}-task-{suffix}", task_id))),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -50,7 +48,7 @@ async fn wrap_up_rebase_directs_to_exit_session_not_reflection_nudge() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -81,7 +79,7 @@ async fn wrap_up_rebase_omits_reflection_nudge_regardless_of_setting() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -157,7 +155,7 @@ async fn exit_session_pr_without_pr_url_errors() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "pr" }
+            "arguments": { "task_id": task_id, "token": token, "action": "pr" }
         })),
     )
     .await;
@@ -186,7 +184,7 @@ async fn exit_session_action_mismatch_errors() {
         Some(json!({
             "name": "session_exit",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "token": token,
                 "action": "pr",
                 "pr_url": "https://github.com/owner/repo/pull/1"
@@ -219,7 +217,7 @@ async fn exit_session_without_action_errors() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token }
+            "arguments": { "task_id": task_id, "token": token }
         })),
     )
     .await;
@@ -238,7 +236,7 @@ async fn exit_session_after_close_token_is_gone() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -250,7 +248,7 @@ async fn exit_session_after_close_token_is_gone() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -287,7 +285,7 @@ async fn exit_session_full_flow_rebase() {
         &state,
         "tools/call",
         Some(
-            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "rebase" } }),
+            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "rebase" } }),
         ),
     )
     .await;
@@ -301,7 +299,7 @@ async fn exit_session_full_flow_rebase() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "rebase" }
+            "arguments": { "task_id": task_id, "token": token, "action": "rebase" }
         })),
     )
     .await;
@@ -349,7 +347,7 @@ async fn wrap_up_second_call_overwrites_token() {
         &state,
         "tools/call",
         Some(
-            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "rebase" } }),
+            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "rebase" } }),
         ),
     )
     .await;
@@ -359,7 +357,7 @@ async fn wrap_up_second_call_overwrites_token() {
         &state,
         "tools/call",
         Some(
-            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id.0, "action": "rebase" } }),
+            json!({ "name": "session_wrap-up", "arguments": { "task_id": task_id, "action": "rebase" } }),
         ),
     )
     .await;
@@ -376,7 +374,7 @@ async fn wrap_up_second_call_overwrites_token() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": first_token, "action": "rebase" }
+            "arguments": { "task_id": task_id, "token": first_token, "action": "rebase" }
         })),
     )
     .await;
@@ -392,12 +390,12 @@ async fn exit_session_unknown_task_returns_error() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": 9999, "token": "any" }
+            "arguments": { "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f", "token": "any" }
         })),
     )
     .await;
 
-    assert_error(&resp, "9999");
+    assert_error(&resp, "0194ed5b-f38a-71a7-93fe-7d246f20270f");
 }
 
 #[tokio::test]
@@ -423,7 +421,7 @@ async fn exit_session_task_without_window_returns_error() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -439,7 +437,7 @@ async fn exit_session_without_token_errors() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "session_exit", "arguments": { "task_id": task_id.0, "action": "done" } })),
+        Some(json!({ "name": "session_exit", "arguments": { "task_id": task_id, "action": "done" } })),
     )
     .await;
 
@@ -459,7 +457,7 @@ async fn exit_session_with_wrong_token_errors() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": "wrong-token", "action": "done" }
+            "arguments": { "task_id": task_id, "token": "wrong-token", "action": "done" }
         })),
     )
     .await;
@@ -504,7 +502,7 @@ async fn wrap_up_rebase_does_not_kill_window() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -533,7 +531,7 @@ async fn exit_session_marks_task_done_with_no_epic() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -571,7 +569,7 @@ async fn exit_session_already_done_task_stays_done() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -608,7 +606,7 @@ async fn exit_session_recalculates_epic_status() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -643,7 +641,7 @@ async fn exit_session_resets_sub_status_to_default_for_done() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -672,7 +670,7 @@ async fn exit_session_emits_refresh_after_done_patch() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -746,7 +744,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -777,7 +775,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "rebase" }
+            "arguments": { "task_id": task_id, "token": token, "action": "rebase" }
         })),
     )
     .await;
@@ -830,7 +828,7 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "done" }
+            "arguments": { "task_id": task_id, "action": "done" }
         })),
     )
     .await;
@@ -864,7 +862,7 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": task_id.0, "token": token, "action": "done" }
+            "arguments": { "task_id": task_id, "token": token, "action": "done" }
         })),
     )
     .await;

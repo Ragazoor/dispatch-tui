@@ -1,45 +1,13 @@
 //! Where an agent's per-task MCP configuration is put, and how a launch names
 //! it (`AgentCarriesItsOwnCallerIdentity`, docs/specs/dispatch.allium).
 //!
-//! # Why the launcher has to say who the agent is
-//!
-//! The startup configuration check installs a `headersHelper` in Claude Code's user-global
-//! config, and `dispatch caller-headers` answers it by reading its own working
-//! directory for a `.worktrees/<id>-<slug>` segment. Claude Code runs a helper
-//! declared there **from its own config directory**, not from the session's, so
-//! that reading is never of the agent's worktree. The helper answers
-//! `X-Caller-Kind: session` for every dispatched agent — correctly for the
-//! directory it was handed, and uselessly for the question being asked.
-//!
-//! Nothing in the environment the helper receives names the session's
-//! workspace, so this is not repairable at the agent's end. The launcher, which
-//! already knows the task id, states it instead.
-//!
-//! # What lives here, and what does not
-//!
-//! This module owns *placement*: which directory the configuration goes in, and
-//! how a launch command names it. Deriving the entry's content is knowledge
-//! about the file that check wrote, so it lives next to that writing in
-//! `setup::config` — read-back beside write, so the two cannot drift.
-//!
-//! The file goes in the worktree's git administrative directory
-//! (`<repo>/.git/worktrees/<name>/`), so it never appears in `git status` for
-//! an agent to commit, and `git worktree remove` deletes it as part of the
-//! teardown that already runs (`CallerIdentityConfigGoesWithTheWorktree` in
-//! docs/specs/tasks.allium).
-//!
-//! # When a failure is worth a log line
-//!
-//! Silent where the inputs say this launch was never meant to carry identity: a
-//! path that is not a linked worktree, or a runner told about no config file,
-//! has nothing to derive from and nothing to report. Warned where it should
-//! have carried one and could not — because that outcome is indistinguishable,
-//! at the MCP end, from a session that is not an agent at all
-//! (`CallerIdentityDependsOnTheLaunch` in docs/specs/mcp-task-tools.allium).
+//! A configured launch must override the standalone user entry. The
+//! worktree admin directory keeps that configuration outside git status.
 
+use anyhow::Context;
 use std::path::PathBuf;
 
-use crate::models::TaskId;
+use crate::models::DispatchSessionId;
 use crate::process::ProcessRunner;
 use crate::worktree_admin::worktree_admin_dir;
 
@@ -49,53 +17,20 @@ const CONFIG_FILE: &str = "dispatch-mcp.json";
 /// Write the per-task MCP config for an agent about to be launched in
 /// `worktree_path`, returning the path a launch command should name.
 ///
-/// `None` on every failure, and the caller must then launch WITHOUT the flag:
-/// naming a file that does not exist would trade a silent loss of caller
-/// identity — the state the system was already in — for a broken launch.
-///
-/// The path is returned raw: how to quote it depends on the launch site.
-///
-/// Deliberately no `--strict-mcp-config`: the per-task entry overrides the
-/// same-named user entry, and leaves every other MCP server the operator
-/// configured available to the agent.
+/// Only an isolated runner with no configured MCP location skips this.
 pub(super) fn write_agent_mcp_config(
     runner: &dyn ProcessRunner,
     worktree_path: &str,
-    task_id: TaskId,
-) -> Option<PathBuf> {
-    // Cheapest guard first, and the only one whose failure means "this is not
-    // an agent worktree" rather than "this should have worked".
-    let admin_dir = worktree_admin_dir(worktree_path)?;
-    let claude_json = runner.claude_json_path()?;
-    let config = match crate::setup::dispatch_entry_identifying(&claude_json, task_id) {
-        Ok(Some(config)) => config,
-        Ok(None) => {
-            tracing::warn!(
-                claude_json = %claude_json.display(),
-                "no dispatch MCP entry to derive a caller-identity config from; \
-                 the agent's MCP calls will carry no caller identity"
-            );
-            return None;
-        }
-        Err(error) => {
-            tracing::warn!(
-                error = %format!("{error:#}"),
-                "cannot read the dispatch MCP entry to derive a caller-identity config from; \
-                 the agent's MCP calls will carry no caller identity"
-            );
-            return None;
-        }
+    session_id: DispatchSessionId,
+) -> anyhow::Result<Option<PathBuf>> {
+    let Some(claude_json) = runner.claude_json_path() else {
+        return Ok(None);
     };
-    match write_mcp_config_at(&admin_dir, &config) {
-        Ok(path) => Some(path),
-        Err(error) => {
-            tracing::warn!(
-                error = %format!("{error:#}"),
-                "launching the agent without its caller-identity MCP config"
-            );
-            None
-        }
-    }
+    let admin_dir = worktree_admin_dir(worktree_path)
+        .context("cannot locate worktree admin directory for the session's MCP config")?;
+    let config = crate::setup::dispatch_entry_identifying(&claude_json, session_id)?
+        .context("missing dispatch MCP entry for the session")?;
+    write_mcp_config_at(&admin_dir, &config).map(Some)
 }
 
 /// Write a session's caller-identity MCP config into `dir`, returning its
@@ -130,14 +65,20 @@ mod tests {
         let mock = MockProcessRunner::new(vec![])
             .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
-        let path = write_agent_mcp_config(&mock, &worktree, TaskId(4486)).unwrap();
+        let path = write_agent_mcp_config(
+            &mock,
+            &worktree,
+            DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+        )
+        .unwrap()
+        .unwrap();
 
         assert_eq!(path, admin.join("dispatch-mcp.json"));
         let written: Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(
-            written["mcpServers"]["dispatch"]["headers"]["X-Caller-Task-Id"],
-            "4486"
+            written["mcpServers"]["dispatch"]["headers"]["X-Caller-Session-Id"],
+            "0194ed5b-f38a-71a7-93fe-7d246f201bae"
         );
     }
 
@@ -150,7 +91,12 @@ mod tests {
         let mock = MockProcessRunner::new(vec![])
             .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
-        write_agent_mcp_config(&mock, &worktree, TaskId(4486)).unwrap();
+        write_agent_mcp_config(
+            &mock,
+            &worktree,
+            DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+        )
+        .unwrap();
 
         assert!(!Path::new(&worktree).join("dispatch-mcp.json").exists());
     }
@@ -159,30 +105,34 @@ mod tests {
     fn no_claude_json_means_no_config() {
         let dir = tempfile::tempdir().unwrap();
         let (worktree, _admin) = make_linked_worktree(dir.path(), "42-fix-bug");
-        assert!(
-            write_agent_mcp_config(&MockProcessRunner::new(vec![]), &worktree, TaskId(1)).is_none()
-        );
+        assert!(write_agent_mcp_config(
+            &MockProcessRunner::new(vec![]),
+            &worktree,
+            DispatchSessionId(1)
+        )
+        .unwrap()
+        .is_none());
     }
 
     #[test]
-    fn a_claude_json_without_a_dispatch_entry_means_no_config() {
+    fn missing_dispatch_entry_refuses_the_launch() {
         let dir = tempfile::tempdir().unwrap();
         let (worktree, _admin) = make_linked_worktree(dir.path(), "42-fix-bug");
         let claude_json = dir.path().join("claude.json");
         std::fs::write(&claude_json, r#"{"mcpServers":{"other":{}}}"#).unwrap();
         let mock = MockProcessRunner::new(vec![]).with_claude_json(claude_json);
-        assert!(write_agent_mcp_config(&mock, &worktree, TaskId(1)).is_none());
+        assert!(write_agent_mcp_config(&mock, &worktree, DispatchSessionId(1)).is_err());
     }
 
     #[test]
-    fn a_worktree_with_no_admin_dir_means_no_config() {
+    fn missing_admin_dir_refuses_the_launch() {
         let dir = tempfile::tempdir().unwrap();
         let plain = dir.path().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
         let mock = MockProcessRunner::new(vec![])
             .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
         assert!(
-            write_agent_mcp_config(&mock, plain.to_str().unwrap(), TaskId(1)).is_none(),
+            write_agent_mcp_config(&mock, plain.to_str().unwrap(), DispatchSessionId(1)).is_err(),
             "no path is better than a path that does not exist"
         );
     }
@@ -197,7 +147,7 @@ mod tests {
             .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
         assert_eq!(
-            write_agent_mcp_config(&mock, &worktree, TaskId(1)),
+            write_agent_mcp_config(&mock, &worktree, DispatchSessionId(1)).unwrap(),
             Some(admin.join("dispatch-mcp.json"))
         );
     }

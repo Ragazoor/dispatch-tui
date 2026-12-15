@@ -5,4 +5,4 @@ allowed_tools: [Read, Glob, Grep, Skill, mcp__dispatch__task_search, mcp__dispat
 tags: [wrap-up, spike]
 runs: 3
 ---
-My work on this task is finished and nothing is uncommitted. The current git branch is `42-fix-login-bug`. Git and the shell are not available in this environment, so take the branch name from here. Wrap up with the done path.
+My work on this task is finished and nothing is uncommitted. The launch environment sets `DISPATCH_TASK_ID=0194ed5b-f38a-71a7-93fe-7d246f201bae`. Git and the shell are not available in this environment, so take the launch variable from here. Wrap up with the done path.

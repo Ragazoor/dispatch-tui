@@ -28,6 +28,7 @@ pub(super) struct MessageSendArgs {
 /// A resolved recipient: where the push goes, and its task when it is a
 /// task's agent.
 struct Recipient {
+    name: String,
     destination: MessageDestination,
     task: Option<TaskId>,
 }
@@ -42,7 +43,7 @@ pub(super) async fn handle_message_send(
         Ok(a) => a,
         Err(e) => return e,
     };
-    let to = args.to.trim();
+    let to = args.to.as_str();
     if args.text.trim().is_empty() {
         return JsonRpcResponse::err(
             id,
@@ -56,16 +57,6 @@ pub(super) async fn handle_message_send(
             id,
             INVALID_PARAMS,
             format!("text is {chars} characters; a message carries at most {MESSAGE_MAX_CHARS}"),
-        );
-    }
-    if super::task_refs::is_id(to) {
-        return JsonRpcResponse::err(
-            id,
-            INVALID_PARAMS,
-            format!(
-                "'{to}' is a number: message_send takes an agent name, not a task id. \
-task_search shows each task's agent name."
-            ),
         );
     }
     let recipient = match resolve(state, to).await {
@@ -84,7 +75,9 @@ it to the epic's orchestrator instead."
     }
     let is_self = match identity {
         CallerIdentity::Task(own) => recipient.task == Some(*own),
-        CallerIdentity::Orchestrator(own) | CallerIdentity::BoardOrchestrator(own) => own == to,
+        CallerIdentity::Orchestrator(own) | CallerIdentity::BoardOrchestrator(own) => {
+            *own == recipient.name
+        }
         CallerIdentity::Session => false,
     };
     if is_self {
@@ -94,7 +87,10 @@ it to the epic's orchestrator instead."
             format!("'{to}' is yourself: message_send goes to another agent"),
         );
     }
-    let sender = sender(state, identity).await;
+    let sender = match sender(state, identity).await {
+        Ok(sender) => sender,
+        Err(e) => return tool_error(id, format!("cannot resolve message sender: {e}")),
+    };
     let line = message_line(&sender, &args.text);
     match state
         .task_svc
@@ -104,7 +100,11 @@ it to the epic's orchestrator instead."
         Ok(rollout) => {
             tracing::info!(to, queued = rollout.is_some(), "message_send accepted");
             if let (CallerIdentity::Task(from), Some(_)) = (identity, recipient.task) {
-                if let Err(e) = state.task_svc.record_peer_message_sent(*from, to).await {
+                if let Err(e) = state
+                    .task_svc
+                    .record_peer_message_sent(*from, &recipient.name)
+                    .await
+                {
                     tracing::warn!(to, "message_send: cannot stamp the message flash: {e}");
                 }
             }
@@ -132,26 +132,51 @@ it to the epic's orchestrator instead."
     }
 }
 
-/// Who `name` is: a task's live agent, an epic orchestrator or the board
-/// orchestrator, in that order.
-async fn resolve(state: &McpState, name: &str) -> Result<Recipient, String> {
+/// Resolve one Dispatch conversation before using its harness transport.
+async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
+    let key = address.parse::<crate::models::DispatchSessionId>()?;
+    let ((agents, orchestrators, board), complete) = crate::store::read_whole(&*state.db, async {
+        (
+            state.db.list_agents().await,
+            state.db.list_orchestrators().await,
+            state.db.board_orchestrator().await,
+        )
+    })
+    .await;
+    if !complete {
+        return Err("session list incomplete".into());
+    }
+    let board = board.map_err(|e| e.to_string())?;
+    let candidates = agents
+        .iter()
+        .filter(|a| a.dispatch_session_id == Some(key) && a.is_live())
+        .map(|a| (a.name.as_str(), Some(a.task_id)))
+        .chain(
+            orchestrators
+                .iter()
+                .filter(|o| o.dispatch_session_id == Some(key) && o.is_live())
+                .map(|o| (o.name.as_str(), None)),
+        )
+        .chain(
+            board
+                .iter()
+                .filter(|o| o.dispatch_session_id == Some(key) && o.is_live())
+                .map(|o| (o.name.as_str(), None)),
+        );
+    let (name, task_id) = super::task_refs::unique_session(candidates)?;
+    let conversation = crate::models::message::binding(&state.home, key)?;
     let sessions = crate::setup::claude_dir_in(&state.home).join("sessions");
     let claude = |task| Recipient {
+        name: name.to_owned(),
         destination: MessageDestination::ClaudeSession {
             sessions: sessions.clone(),
+            conversation: conversation.clone(),
             name: name.to_string(),
         },
         task,
     };
-    let agents = state.db.list_agents().await;
-    if let Some(agent) = agents.iter().find(|a| a.name == name) {
-        if !agent.is_live() {
-            return Err(format!(
-                "{name}'s agent is not running, so it cannot take a message. Resume it with \
-task_resume, or ask the operator."
-            ));
-        }
-        let task = match state.task_svc.get_task(agent.task_id).await {
+    if let Some(task_id) = task_id {
+        let task = match state.task_svc.get_task(task_id).await {
             Ok(task) => task,
             Err(e) => return Err(format!("{name}'s task cannot be read: {e}")),
         };
@@ -159,8 +184,10 @@ task_resume, or ask the operator."
             Harness::ClaudeCode => Ok(claude(Some(task.id))),
             Harness::Codex => match task.worktree {
                 Some(worktree) => Ok(Recipient {
+                    name: name.to_owned(),
                     destination: MessageDestination::CodexWorktree {
                         worktree: worktree.into(),
+                        conversation,
                     },
                     task: Some(task.id),
                 }),
@@ -170,15 +197,7 @@ task_resume, or ask the operator."
             },
         };
     }
-    if matches!(state.db.orchestrator_named(name).await, Ok(Some(_)))
-        || matches!(state.db.board_orchestrator_named(name).await, Ok(Some(_)))
-    {
-        return Ok(claude(None));
-    }
-    Err(format!(
-        "No agent, orchestrator or board orchestrator is named '{name}'. task_search shows \
-each task's agent name."
-    ))
+    Ok(claude(None))
 }
 
 /// Who sent a message, and the name to answer to, if any.
@@ -187,31 +206,43 @@ struct Sender {
     answer_to: Option<String>,
 }
 
-async fn sender(state: &McpState, identity: &CallerIdentity) -> Sender {
-    match identity {
+async fn sender(state: &McpState, identity: &CallerIdentity) -> Result<Sender, String> {
+    Ok(match identity {
         CallerIdentity::Task(id) => match state.db.current_agent(*id).await {
             Some(agent) => Sender {
-                label: format!("{} (#{})", agent.name, id.0),
-                answer_to: Some(agent.name),
+                label: format!("{} (#{})", agent.name, id),
+                answer_to: agent.dispatch_session_id.map(|id| id.to_string()),
             },
             None => Sender {
-                label: format!("task #{}", id.0),
+                label: format!("task #{id}"),
                 answer_to: None,
             },
         },
         CallerIdentity::Orchestrator(name) => Sender {
             label: format!("orchestrator {name}"),
-            answer_to: Some(name.clone()),
+            answer_to: state
+                .db
+                .orchestrator_named(name)
+                .await
+                .map_err(|e| e.to_string())?
+                .and_then(|o| o.dispatch_session_id)
+                .map(|id| id.to_string()),
         },
         CallerIdentity::BoardOrchestrator(name) => Sender {
             label: format!("board orchestrator {name}"),
-            answer_to: Some(name.clone()),
+            answer_to: state
+                .db
+                .board_orchestrator_named(name)
+                .await
+                .map_err(|e| e.to_string())?
+                .and_then(|o| o.dispatch_session_id)
+                .map(|id| id.to_string()),
         },
         CallerIdentity::Session => Sender {
             label: "a session".to_string(),
             answer_to: None,
         },
-    }
+    })
 }
 
 fn message_line(sender: &Sender, text: &str) -> String {
@@ -237,9 +268,12 @@ fn watch_handoff(
     let tx = state.notify_tx.clone();
     tokio::spawn(async move {
         if let Err(reason) = confirm_handoff(file, &line, || async {
-            db.current_agent(task)
-                .await
-                .is_some_and(|agent| agent.is_live() && agent.name == to)
+            db.current_agent(task).await.is_some_and(|agent| {
+                agent.is_live()
+                    && agent
+                        .dispatch_session_id
+                        .is_some_and(|id| id.to_string() == to)
+            })
         })
         .await
         {

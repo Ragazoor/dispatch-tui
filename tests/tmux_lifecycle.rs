@@ -46,7 +46,7 @@ use tmux_harness::{
 /// the state during any dispatch or resume triggered from the board, and the
 /// pane that must never receive keystrokes.
 const BOARD_WINDOW: &str = "board";
-const TASK_ID: i64 = 42;
+const TASK_ID: u128 = 42;
 
 // ---------------------------------------------------------------------------
 // Fixture
@@ -160,13 +160,20 @@ fn git_stdout(cwd: &Path, args: &[&str]) -> String {
 }
 
 /// The agent each fixture task runs: one name per task, as the store gives.
-fn agent_name(id: i64) -> String {
+fn agent_name(id: u128) -> String {
     format!("agent{id}")
 }
 
-fn task(id: i64, repo: &Path) -> Task {
+fn key(id: u128) -> TaskId {
+    TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200000 | id)
+}
+
+fn task(id: u128, repo: &Path) -> Task {
     Task {
-        id: TaskId(id),
+        id: key(id),
+        dispatch_session_id: Some(dispatch_tui::models::DispatchSessionId(
+            0x0194ed5b_f38a_71a7_93fe_7d246f201baf,
+        )),
         title: "Some task".to_string(),
         description: "Do the thing".to_string(),
         repo_path: repo.to_string_lossy().into_owned(),
@@ -177,12 +184,12 @@ fn task(id: i64, repo: &Path) -> Task {
 impl Fixture {
     /// The window of task `id`'s agent, named after it
     /// (`dispatch.allium: AgentWindowIsNamedAfterItsAgent`).
-    fn window(&self, id: i64) -> TmuxWindow {
+    fn window(&self, id: u128) -> TmuxWindow {
         TmuxWindow::parse(&agent_name(id)).unwrap()
     }
 
     /// Dispatch a task through the production entry point.
-    fn dispatch(&self, id: i64) -> dispatch_tui::models::DispatchResult {
+    fn dispatch(&self, id: u128) -> dispatch_tui::models::DispatchResult {
         dispatch::dispatch_agent(
             &task(id, &self.repo),
             &agent_name(id),
@@ -194,9 +201,12 @@ impl Fixture {
     }
 
     /// Resume a task whose worktree exists but whose window does not.
-    fn resume(&self, id: i64, worktree: &Path) -> dispatch_tui::models::ResumeResult {
+    fn resume(&self, id: u128, worktree: &Path) -> dispatch_tui::models::ResumeResult {
         dispatch::resume_agent(
-            TaskId(id),
+            (
+                key(id),
+                dispatch_tui::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+            ),
             None,
             &agent_name(id),
             dispatch_tui::models::TaskModel::DEFAULT,
@@ -229,7 +239,7 @@ impl Fixture {
     /// An agent window with no companion pane — the state after the user toggles
     /// the tree pane off. Its pane holds open on `cat` so it cannot vanish
     /// mid-assertion.
-    fn bare_agent_window(&self, id: i64) -> TmuxWindow {
+    fn bare_agent_window(&self, id: u128) -> TmuxWindow {
         let window = self.window(id);
         self.server.tmux_ok(&[
             "new-window",
@@ -249,8 +259,8 @@ impl Fixture {
     /// Doubles as the happens-before anchor for negative assertions: the
     /// companion split is what fires the `after-split-window` hook, so once this
     /// returns, anything the hook misrouted has already been written too.
-    fn await_companion(&self, id: i64) -> StubLine {
-        let want = format!("agent-tree {id}");
+    fn await_companion(&self, id: u128) -> StubLine {
+        let want = format!("agent-tree {}", key(id));
         await_stub_line(&self.server, |l| l.args == want).unwrap_or_else(|| {
             panic!(
                 "companion pane for task {id} never ran `{want}`; log: {:?}",
@@ -263,8 +273,8 @@ impl Fixture {
     /// in (worktree on disk, no live window), which is what `resume_agent`
     /// expects. Done with git directly rather than by dispatching and killing
     /// the window, so resume is observed in isolation.
-    fn add_worktree(&self, id: i64) -> PathBuf {
-        let branch = format!("{id}-some-task");
+    fn add_worktree(&self, id: u128) -> PathBuf {
+        let branch = format!("{}-some-task", key(id));
         let path = self.repo.join(".worktrees").join(&branch);
         git(
             &self.repo,
@@ -765,7 +775,7 @@ fn the_owner_tag_travels_with_the_agent_pane_into_the_board_window() {
         .server
         .active_pane_id(window.as_str())
         .expect("agent pane");
-    let tag = format!("task:{TASK_ID}");
+    let tag = format!("task:{}", key(TASK_ID));
     assert_eq!(fx.server.pane_option(&agent_pane, "@dispatch_owner"), tag);
 
     let joined = fx.pin(&window);
@@ -887,7 +897,7 @@ fn swap_replaces_the_pinned_task_and_resyncs_the_companion() {
     // directory reflects the window's new identity rather than racing whatever
     // @dispatch_dir happened to hold from when the window was still task B's.
     assert!(
-        canonical(&companion.cwd).ends_with(&format!("{a}-some-task")),
+        canonical(&companion.cwd).ends_with(&format!("{}-some-task", key(a))),
         "expected the companion to start in A's own worktree, got: {:?}",
         companion.cwd
     );
@@ -1389,7 +1399,13 @@ fn fresh_dispatch_prefers_local_base_when_it_is_ahead_of_origin() {
 
     let result = fx.dispatch(4242);
 
-    let branch = git_stdout(&fx.repo, &["rev-parse", "4242-some-task"]);
+    let branch = git_stdout(
+        &fx.repo,
+        &[
+            "rev-parse",
+            "0194ed5b-f38a-71a7-93fe-7d246f201092-some-task",
+        ],
+    );
     assert_eq!(
         branch, local_main,
         "worktree must start from local main, which holds the landed work"
@@ -1408,7 +1424,13 @@ fn fresh_dispatch_with_level_base_starts_from_origin() {
     let Some(fx) = setup_or_skip() else { return };
     let result = fx.dispatch(4243);
 
-    let branch = git_stdout(&fx.repo, &["rev-parse", "4243-some-task"]);
+    let branch = git_stdout(
+        &fx.repo,
+        &[
+            "rev-parse",
+            "0194ed5b-f38a-71a7-93fe-7d246f201093-some-task",
+        ],
+    );
     assert_eq!(branch, git_stdout(&fx.repo, &["rev-parse", "origin/main"]));
     assert!(std::path::Path::new(&result.worktree_path).exists());
 }
@@ -1435,7 +1457,13 @@ fn fresh_dispatch_falls_back_to_local_base_with_no_origin_remote() {
 
     let result = fx.dispatch(4244);
 
-    let branch = git_stdout(&fx.repo, &["rev-parse", "4244-some-task"]);
+    let branch = git_stdout(
+        &fx.repo,
+        &[
+            "rev-parse",
+            "0194ed5b-f38a-71a7-93fe-7d246f201094-some-task",
+        ],
+    );
     assert_eq!(
         branch, local_main,
         "with no origin remote at all, the worktree must fall back to local main"

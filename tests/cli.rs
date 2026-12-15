@@ -86,7 +86,7 @@ fn store_backed_commands_fail_cleanly_when_the_store_is_unreachable() {
         vec!["repo", "set-verify", "/r", "true"],
         vec!["repo", "set-wrap-up", "/r", "rebase"],
         vec!["prune-repo-paths"],
-        vec!["plan", "1", plan],
+        vec!["plan", "0194ed5b-f38a-71a7-93fe-7d246f200001", plan],
     ] {
         let out = binary()
             .env_remove("DISPATCH_SPACETIME_SERVER")
@@ -334,7 +334,7 @@ async fn plan_attaches_to_existing_task() {
         .unwrap();
     let stdout = String::from_utf8(out).unwrap();
     assert!(
-        stdout.contains(&format!("Plan attached to task #{}", id.0)),
+        stdout.contains(&format!("Plan attached to task #{}", id)),
         "Expected confirmation, got: {stdout}"
     );
 
@@ -416,7 +416,13 @@ fn fetch_security_subcommand_removed() {
 /// is built — hence [`UNOPENABLE_DB`] and no board.
 fn assert_action_rejected_by_clap(subcommand: &str, bogus: &str, valid: &[&str]) {
     let out = binary()
-        .args(["--data-dir", UNOPENABLE_DB, subcommand, "1", bogus])
+        .args([
+            "--data-dir",
+            UNOPENABLE_DB,
+            subcommand,
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
+            bogus,
+        ])
         .output()
         .unwrap();
     assert!(
@@ -1398,7 +1404,16 @@ fn statusline_still_succeeds_without_a_home_directory() {
 #[test]
 fn a_hook_does_not_need_a_home_directory() {
     let cwd = tempfile::tempdir().unwrap();
-    let out = without_a_home_directory(cwd.path(), &["hook", "1", "stop", "--port", "1"]);
+    let out = without_a_home_directory(
+        cwd.path(),
+        &[
+            "hook",
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
+            "stop",
+            "--port",
+            "1",
+        ],
+    );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!stderr.contains("HOME"), "{stderr}");
     assert!(std::fs::read_dir(cwd.path()).unwrap().next().is_none());

@@ -5,7 +5,7 @@ use super::*;
 /// `source_task_id` is not indexed — nothing else ever looks a learning up by
 /// it, and a full scan on a task delete is the same cost class
 /// `rescope_learnings_of_deleted_epics` already accepts for `scope_ref`.
-pub(crate) fn detach_learnings_from_task(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn detach_learnings_from_task(ctx: &ReducerContext, task_id: u128) {
     update_matching_learnings(
         ctx,
         |l| l.source_task_id == Some(task_id),
@@ -143,7 +143,7 @@ pub fn epic_scope_ref_names_an_epic(r: &impl StoreReads, row: &Learning) -> bool
         || row
             .scope_ref
             .as_deref()
-            .and_then(|s| s.parse::<i64>().ok())
+            .and_then(parse_uuid_key)
             .is_some_and(|id| r.epic(id).is_some())
 }
 
@@ -216,7 +216,7 @@ pub fn retire_task_scoped_learning(ctx: &ReducerContext, row: &Learning) -> Opti
     let repo = row
         .scope_ref
         .as_deref()
-        .and_then(|r| r.parse::<i64>().ok())
+        .and_then(parse_uuid_key)
         .and_then(|id| ctx.db.tasks().id().find(id))
         .map(|t| t.repo_path);
     retired_task_scoped_learning(row, repo)
@@ -301,10 +301,10 @@ pub(crate) fn delete_learning_rows(ctx: &ReducerContext, id: i64) {
 /// archived. Call it before the rows go, in the delete's transaction.
 pub(crate) fn rescope_learnings_of_deleted_epics(
     ctx: &ReducerContext,
-    doomed: &std::collections::HashSet<i64>,
-    target: i64,
+    doomed: &std::collections::HashSet<u128>,
+    target: u128,
 ) {
-    let refs: std::collections::HashSet<String> = doomed.iter().map(|id| id.to_string()).collect();
+    let refs: std::collections::HashSet<String> = doomed.iter().map(|id| spacetimedb::Uuid::from_u128(*id).to_string()).collect();
     let now = now(ctx);
     update_matching_learnings(
         ctx,
@@ -312,7 +312,7 @@ pub(crate) fn rescope_learnings_of_deleted_epics(
         |row| {
             if target != 0 {
                 Learning {
-                    scope_ref: Some(target.to_string()),
+                    scope_ref: Some(spacetimedb::Uuid::from_u128(target).to_string()),
                     ..row
                 }
             } else if row.status == "approved" {
@@ -334,9 +334,9 @@ pub(crate) fn rescope_learnings_of_deleted_epics(
 /// is refused.
 pub fn surviving_ancestor(
     r: &impl StoreReads,
-    parent: i64,
-    doomed: &std::collections::HashSet<i64>,
-) -> Result<i64, String> {
+    parent: u128,
+    doomed: &std::collections::HashSet<u128>,
+) -> Result<u128, String> {
     let mut next = parent;
     for _ in 0..MAX_EPIC_DEPTH {
         if next == 0 || !doomed.contains(&next) {
@@ -344,7 +344,7 @@ pub fn surviving_ancestor(
         }
         next = r
             .epic(next)
-            .ok_or_else(|| format!("epic {next} in the delete does not exist"))?
+            .ok_or_else(|| format!("epic {} in the delete does not exist",spacetimedb::Uuid::from_u128(next)))?
             .parent_epic_id;
     }
     Err(format!(
@@ -378,7 +378,7 @@ pub fn archived_if_orphaned(ctx: &ReducerContext, row: &Learning) -> Option<Lear
     let exists = row
         .scope_ref
         .as_deref()
-        .and_then(|r| r.parse::<i64>().ok())
+        .and_then(parse_uuid_key)
         .is_some_and(|id| ctx.db.epics().id().find(id).is_some());
     if exists {
         return None;
@@ -394,7 +394,7 @@ pub fn archived_if_orphaned(ctx: &ReducerContext, row: &Learning) -> Option<Lear
 #[spacetimedb::reducer]
 pub fn record_learning_retrieval(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     learning_id: i64,
     source: String,
 ) -> Result<(), String> {
@@ -452,8 +452,8 @@ pub fn verdict_score_change(previous: Option<&str>, verdict: &str) -> Result<i64
 ///
 /// `pub` for the same reason as [`verdict_weight`]: the service maps it to a
 /// validation error by this text.
-pub fn not_retrieved_message(learning_id: i64, task_id: i64) -> String {
-    format!("learning {learning_id} was not retrieved during task {task_id}")
+pub fn not_retrieved_message(learning_id: i64, task_id: u128) -> String {
+    format!("learning {learning_id} was not retrieved during task {}",spacetimedb::Uuid::from_u128(task_id))
 }
 
 /// Apply a batch of verdicts from `task_id`.
@@ -471,11 +471,11 @@ pub fn not_retrieved_message(learning_id: i64, task_id: i64) -> String {
 #[spacetimedb::reducer]
 pub fn apply_learning_verdicts(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     verdicts: Vec<LearningVerdictInput>,
 ) -> Result<(), String> {
     if ctx.db.tasks().id().find(task_id).is_none() {
-        return Err(format!("task {task_id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(task_id)));
     }
     for v in &verdicts {
         // A missing learning first, whether or not it was ever retrieved.
@@ -586,4 +586,9 @@ pub fn archive_stale_learnings(ctx: &ReducerContext, cutoff: String) -> Result<(
         },
     );
     Ok(())
+}
+
+fn parse_uuid_key(value: &str) -> Option<u128> {
+    let uuid = spacetimedb::Uuid::parse_str(value).ok()?;
+    (is_uuid_v7(uuid.as_u128()) && uuid.to_string() == value).then_some(uuid.as_u128())
 }

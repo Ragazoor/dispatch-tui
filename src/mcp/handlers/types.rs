@@ -290,48 +290,47 @@ where
 // ---------------------------------------------------------------------------
 // Typed-id deserializers
 //
-// The three `*_flexible_i64` deserializers above, lifted to any `From<i64>`
-// newtype (`TaskId`, `EpicId`, `LearningId`). Args structs name the newtype
-// directly so the compiler — not review — catches a swapped pair of adjacent
-// ids. The wire format is unchanged: these newtypes are transparent over
-// `i64`, and the same flexible int-or-string acceptance applies.
-// ---------------------------------------------------------------------------
+// Entity UUIDs and the unrelated numeric row keys have distinct wire formats.
+pub(super) trait WireId: Sized {
+    fn decode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error>;
+}
+macro_rules! wire_ids {
+    ($decode:path, $($kind:ident),+) => {$(
+        impl WireId for crate::models::$kind {
+            fn decode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                $decode(d)
+            }
+        }
+    )+};
+}
+wire_ids!(serde::Deserialize::deserialize, TaskId, EpicId);
+fn numeric_id<'de, D: serde::Deserializer<'de>, T: From<i64>>(d: D) -> Result<T, D::Error> {
+    deserialize_flexible_i64(d).map(T::from)
+}
+wire_ids!(numeric_id, LearningId, WorkPackageId);
 
-/// One element of an id list argument (`task_ids`, `link_epic_ids`, ...),
-/// accepting a number or a numeric string like every single id argument.
 #[derive(Deserialize)]
-#[serde(bound = "T: From<i64>")]
+#[serde(bound = "T: WireId")]
 pub(super) struct FlexibleId<T>(#[serde(deserialize_with = "deserialize_flexible_id")] pub T);
 
-pub(super) fn deserialize_flexible_id<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: From<i64>,
-{
-    deserialize_flexible_i64(deserializer).map(T::from)
+pub(super) fn deserialize_flexible_id<'de, D: serde::Deserializer<'de>, T: WireId>(
+    d: D,
+) -> Result<T, D::Error> {
+    T::decode(d)
 }
 
-pub(super) fn deserialize_optional_flexible_id<'de, D, T>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: From<i64>,
-{
-    deserialize_optional_flexible_i64(deserializer).map(|v| v.map(T::from))
+pub(super) fn deserialize_optional_flexible_id<'de, D: serde::Deserializer<'de>, T: WireId>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<FlexibleId<T>>::deserialize(d).map(|id| id.map(|id| id.0))
 }
 
-pub(super) fn deserialize_nullable_flexible_id<'de, D, T>(
-    deserializer: D,
-) -> Result<Option<Option<T>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: From<i64>,
-{
-    deserialize_nullable_flexible_i64(deserializer).map(|v| v.map(|inner| inner.map(T::from)))
+pub(super) fn deserialize_nullable_flexible_id<'de, D: serde::Deserializer<'de>, T: WireId>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    deserialize_optional_flexible_id(d).map(Some)
 }
 
-// ---------------------------------------------------------------------------
 // UrlType boundary parser
 // ---------------------------------------------------------------------------
 
@@ -740,7 +739,10 @@ mod fetch_caller_task_tests {
         let result = resp.result.unwrap();
         assert_eq!(result["isError"], true);
         let text = result["content"][0]["text"].as_str().unwrap();
-        assert!(text.contains("99999"), "got: {text}");
+        assert!(
+            text.contains("00000000-0000-0000-0000-00000001869f"),
+            "got: {text}"
+        );
     }
 }
 
@@ -779,41 +781,28 @@ mod typed_id_tests {
         parent_epic_id: Option<Option<EpicId>>,
     }
 
-    /// Typed ids keep the flexible int-or-string acceptance the raw `i64`
-    /// deserializers had — Claude Code sends either encoding.
+    const KEY: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
     #[test]
-    fn typed_ids_accept_both_integer_and_string_encodings() {
-        let from_int: Ids =
-            serde_json::from_value(json!({"task_id": 7, "epic_id": 3, "parent_epic_id": 9}))
+    fn typed_ids_require_complete_uuid_strings() {
+        for bad in [json!(7), json!("7"), json!("ada"), json!("6f201bae")] {
+            assert!(serde_json::from_value::<Ids>(json!({"task_id": bad})).is_err());
+        }
+        let ids: Ids =
+            serde_json::from_value(json!({"task_id": KEY, "epic_id": KEY, "parent_epic_id": KEY}))
                 .unwrap();
-        let from_str: Ids =
-            serde_json::from_value(json!({"task_id": "7", "epic_id": "3", "parent_epic_id": "9"}))
-                .unwrap();
-        assert_eq!(from_int, from_str);
-        assert_eq!(from_int.task_id, TaskId(7));
-        assert_eq!(from_int.epic_id, Some(EpicId(3)));
-        assert_eq!(from_int.parent_epic_id, Some(Some(EpicId(9))));
+        assert_eq!(ids.task_id.to_string(), KEY);
+        assert_eq!(ids.epic_id.unwrap().to_string(), KEY);
+        assert_eq!(ids.parent_epic_id.unwrap().unwrap().to_string(), KEY);
     }
 
-    /// The nullable form keeps its three-way distinction after the newtype
-    /// lift: absent is not the same as an explicit `null`.
     #[test]
     fn nullable_typed_id_distinguishes_absent_from_null() {
-        let absent: Ids = serde_json::from_value(json!({"task_id": 1})).unwrap();
+        let absent: Ids = serde_json::from_value(json!({"task_id": KEY})).unwrap();
         assert_eq!(absent.parent_epic_id, None);
         assert_eq!(absent.epic_id, None);
-
         let null: Ids =
-            serde_json::from_value(json!({"task_id": 1, "parent_epic_id": null})).unwrap();
+            serde_json::from_value(json!({"task_id": KEY, "parent_epic_id": null})).unwrap();
         assert_eq!(null.parent_epic_id, Some(None));
-    }
-
-    /// Wire format is unchanged: these are transparent newtypes, so a typed id
-    /// serialises to the same bare integer a raw `i64` did.
-    #[test]
-    fn typed_ids_serialise_as_bare_integers() {
-        assert_eq!(serde_json::to_value(TaskId(42)).unwrap(), json!(42));
-        assert_eq!(serde_json::to_value(EpicId(-1)).unwrap(), json!(-1));
     }
 
     #[derive(Debug, Deserialize, PartialEq)]

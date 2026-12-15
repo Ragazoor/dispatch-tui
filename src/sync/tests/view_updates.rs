@@ -147,6 +147,8 @@ pins_view_updates!(
     upsert_orchestrator,
     retire_orchestrator,
     |tag: &str| bindings::Orchestrator {
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
         id: 4,
         epic_id: 3,
         host: "host-a".into(),

@@ -207,6 +207,8 @@ impl EpicOrchestration {
 /// `core.allium: Orchestrator`: an orchestrated epic's orchestrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Orchestrator {
+    pub migrated_directory: String,
+    pub dispatch_session_id: Option<super::DispatchSessionId>,
     pub id: i64,
     pub epic_id: EpicId,
     pub host: String,
@@ -392,7 +394,7 @@ pub fn log_line(e: &OrchestratorLogEntry) -> String {
         e.kind
     );
     if let Some(task) = e.task_id {
-        line.push_str(&format!(" task #{}", task.0));
+        line.push_str(&format!(" task #{}", task));
     }
     if let Some(trouble) = &e.trouble {
         line.push_str(&format!(" ({trouble})"));
@@ -407,7 +409,7 @@ pub fn log_line(e: &OrchestratorLogEntry) -> String {
 /// One open item as the epic read and the prompt render it.
 pub fn item_line(i: &WaitingItem) -> String {
     let about = match i.task_id {
-        Some(task) => format!("task #{}: {}", task.0, i.about),
+        Some(task) => format!("task #{}: {}", task, i.about),
         None => format!("the epic: {}", i.about),
     };
     let advice = if i.options.is_empty() {

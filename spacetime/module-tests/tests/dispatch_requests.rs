@@ -11,11 +11,11 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 /// One backlog task, ready to dispatch.
-fn host_and_task(store: &Store) -> i64 {
+fn host_and_task(store: &Store) -> u128 {
     store.create("alice", user_task("t", "alice"))
 }
 
-fn request(store: &Store, task_id: i64) -> Result<(), String> {
+fn request(store: &Store, task_id: u128) -> Result<(), String> {
     store.call("alice", |ctx| {
         request_dispatch(
             ctx,
@@ -28,7 +28,7 @@ fn request(store: &Store, task_id: i64) -> Result<(), String> {
 }
 
 /// The request row for `task_id`.
-fn request_for(store: &Store, task_id: i64) -> DispatchRequest {
+fn request_for(store: &Store, task_id: u128) -> DispatchRequest {
     store
         .db()
         .dispatch_requests()
@@ -40,7 +40,7 @@ fn request_for(store: &Store, task_id: i64) -> DispatchRequest {
 fn request_as(
     store: &Store,
     who: &str,
-    task_id: i64,
+    task_id: u128,
     origin: &str,
     mode: &str,
 ) -> Result<(), String> {
@@ -73,7 +73,7 @@ fn sweep(store: &Store, who: &str) -> Result<(), String> {
     store.call(who, |ctx| fail_interrupted_dispatch_requests(ctx))
 }
 
-fn patch(store: &Store, id: i64, patch: TaskPatch) {
+fn patch(store: &Store, id: u128, patch: TaskPatch) {
     store
         .call("alice", |ctx| {
             patch_task(ctx, id, patch, "operator".to_string())
@@ -91,7 +91,7 @@ fn timer_count(store: &Store, req: i64) -> usize {
 }
 
 /// Alice's tasks inside a fresh epic, plus the epic's id.
-fn epic_with_tasks(store: &Store, count: usize) -> (i64, Vec<i64>) {
+fn epic_with_tasks(store: &Store, count: usize) -> (u128, Vec<u128>) {
     let epic = store.create_epic("alice", "E");
     let ids = (0..count)
         .map(|_| store.create("alice", epic_task("t", epic, "backlog")))
@@ -101,7 +101,7 @@ fn epic_with_tasks(store: &Store, count: usize) -> (i64, Vec<i64>) {
 
 /// Leave the epic `done` over its unfinished subtask, as a rollup that never
 /// ran would; any rollup returns it to backlog.
-fn make_epic_stale(store: &Store, epic: i64) {
+fn make_epic_stale(store: &Store, epic: u128) {
     let mut row = store.epic(epic);
     row.status = "done".into();
     store
@@ -111,7 +111,7 @@ fn make_epic_stale(store: &Store, epic: i64) {
 }
 
 /// A request claimed by `HOST_A`, left provisioning, under a stale epic.
-fn provisioning_under_a_stale_epic(store: &Store) -> (i64, i64) {
+fn provisioning_under_a_stale_epic(store: &Store) -> (u128, i64) {
     let (epic, ids) = epic_with_tasks(store, 1);
     request_as(store, "alice", ids[0], "user", "").expect("request");
     let req = request_for(store, ids[0]).id;
@@ -578,7 +578,7 @@ fn a_dispatched_report_after_the_row_failed_is_refused() {
 #[test]
 fn a_restart_fails_every_provisioning_request_whatever_its_host() {
     let store = Store::new();
-    let ids: Vec<i64> = (0..3)
+    let ids: Vec<u128> = (0..3)
         .map(|_| store.create("alice", user_task("t", "alice")))
         .collect();
     request_as(&store, "alice", ids[0], "user", "").unwrap();
@@ -778,7 +778,7 @@ fn a_dispatched_report_rolls_up_the_subtasks_epic() {
 }
 
 /// One task, requested by `HOST_A` and claimed by it: its id and the request's.
-fn provisioning(store: &Store) -> (i64, i64) {
+fn provisioning(store: &Store) -> (u128, i64) {
     let id = host_and_task(store);
     request(store, id).expect("request");
     let req = only_request(store).id;
@@ -787,7 +787,7 @@ fn provisioning(store: &Store) -> (i64, i64) {
 }
 
 /// The agent the dispatch claim started for `task`, current or ended.
-fn claims_agent(store: &Store, task: i64) -> Agent {
+fn claims_agent(store: &Store, task: u128) -> Agent {
     store
         .db()
         .agents()

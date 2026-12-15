@@ -1,21 +1,20 @@
 ---
 source: src/tui/tests/snapshots.rs
-assertion_line: 777
 expression: rendered
 ---
                                                                                                                   🔕  [N]
         ▸ BACKLOG 3 [ ]                ◦ RUNNING 0                   ◦ REVIEW 0                      ◦ DONE 0
 ──────────────────────────────╭ Move task: "Task 1" ─────────────────────────────────────╮──────────────────────────────
  ╭──────────────────────────╮ │  — no parent —                                           │
- │  ▎ Task 1                │ │  Platform                                                │
+ │  ▎ Task 1 #00000001      │ │  Platform                                                │
  │   ◦ <1h                  │ │  Backend                                                 │
  ╰──────────────────────────╯ │                                                          │
  ╭──────────────────────────╮ │                                                          │
- │  ▎ Platform              │ │                                                          │
+ │  ▎ Platform #0000000a    │ │                                                          │
  │    no subtasks           │ │                                                          │
  ╰──────────────────────────╯ │                                                          │
  ╭──────────────────────────╮ │                                                          │
- │  ▎ Backend               │ │                                                          │
+ │  ▎ Backend #00000014     │ │                                                          │
  │    no subtasks           │ │                                                          │
  ╰──────────────────────────╯ │                                                          │
                               │                                                          │

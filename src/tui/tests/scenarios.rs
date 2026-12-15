@@ -204,7 +204,7 @@ fn scenario_lowercase_m_is_no_longer_bound_to_move() {
 // Feed epic manual trigger — key binding scenarios
 // ---------------------------------------------------------------------------
 
-fn make_feed_epic(id: i64) -> crate::models::Epic {
+fn make_feed_epic(id: u128) -> crate::models::Epic {
     crate::models::EpicBuilder::new(id)
         .feed_command(Some("echo '[]'"))
         .build()
@@ -292,7 +292,7 @@ fn r_in_epic_view_of_non_feed_epic_does_nothing() {
 
 #[test]
 fn search_narrows_board_to_matching_titles() {
-    fn titled_task(id: i64, title: &str) -> crate::models::Task {
+    fn titled_task(id: u128, title: &str) -> crate::models::Task {
         let mut t = make_task(id, TaskStatus::Backlog);
         t.title = title.to_string();
         t

@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RequestDispatchArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub origin: String,
     pub mode: String,
     pub actor: String,
@@ -41,7 +41,7 @@ pub trait request_dispatch {
     /// /// Use [`request_dispatch:request_dispatch_then`] to run a callback after the reducer completes.
     fn request_dispatch(
         &self,
-        task_id: i64,
+        task_id: u128,
         origin: String,
         mode: String,
         actor: String,
@@ -57,7 +57,7 @@ pub trait request_dispatch {
     ///  and its status can be observed with the `callback`.
     fn request_dispatch_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         origin: String,
         mode: String,
         actor: String,
@@ -71,7 +71,7 @@ pub trait request_dispatch {
 impl request_dispatch for super::RemoteReducers {
     fn request_dispatch_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         origin: String,
         mode: String,
         actor: String,

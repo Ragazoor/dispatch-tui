@@ -14,13 +14,13 @@ use spacetimedb::Table;
 
 const B: &str = "host-b";
 
-fn on(store: &Store, epic: i64) -> Result<(), String> {
+fn on(store: &Store, epic: u128) -> Result<(), String> {
     on_with(store, epic, None, None)
 }
 
 fn on_with(
     store: &Store,
-    epic: i64,
+    epic: u128,
     rule: Option<&str>,
     max: Option<i64>,
 ) -> Result<(), String> {
@@ -29,19 +29,19 @@ fn on_with(
     })
 }
 
-fn off(store: &Store, epic: i64) -> Result<(), String> {
+fn off(store: &Store, epic: u128) -> Result<(), String> {
     store.call("alice", |ctx| switch_orchestrator_off(ctx, epic))
 }
 
-fn switches(store: &Store, epic: i64) -> Vec<HostOrchestration> {
+fn switches(store: &Store, epic: u128) -> Vec<HostOrchestration> {
     store.db().host_orchestrations().epic_id().filter(epic).collect()
 }
 
-fn orchestrators(store: &Store, epic: i64) -> Vec<Orchestrator> {
+fn orchestrators(store: &Store, epic: u128) -> Vec<Orchestrator> {
     store.db().orchestrators().epic_id().filter(epic).collect()
 }
 
-fn ensure(store: &Store, epic: i64) -> Result<(), String> {
+fn ensure(store: &Store, epic: u128) -> Result<(), String> {
     store.call("alice", |ctx| ensure_orchestrator(ctx, epic))
 }
 
@@ -71,7 +71,7 @@ fn raise(store: &Store, name: &str) {
         .expect("raise");
 }
 
-fn open_items(store: &Store, epic: i64) -> usize {
+fn open_items(store: &Store, epic: u128) -> usize {
     store
         .db()
         .waiting_items()
@@ -81,7 +81,7 @@ fn open_items(store: &Store, epic: i64) -> usize {
         .count()
 }
 
-fn reparent(store: &Store, epic: i64, to: i64) {
+fn reparent(store: &Store, epic: u128, to: u128) {
     store
         .call("alice", |ctx| {
             patch_epic(
@@ -105,7 +105,7 @@ fn an_epic_has_one_switch_whatever_host_asks() {
 
     assert_eq!(
         on(&store, epic).unwrap_err(),
-        format!("epic {epic} already has an orchestrator")
+        format!("epic {} already has an orchestrator", spacetimedb::Uuid::from_u128(epic))
     );
     let only = switches(&store, epic);
     assert_eq!(only.len(), 1);
@@ -302,7 +302,7 @@ fn entering_review_is_logged_once_in_the_covering_switchs_log() {
             .expect("to review");
     }
 
-    let mut reviews: Vec<(i64, i64)> = store
+    let mut reviews: Vec<(u128, u128)> = store
         .db()
         .orchestrator_log()
         .iter()
@@ -334,5 +334,5 @@ fn the_limit_counts_running_tasks_whatever_host_runs_them() {
         )
     });
 
-    assert_eq!(refused.unwrap_err(), format!("epic {epic} already runs 1 of 1 tasks"));
+    assert_eq!(refused.unwrap_err(), format!("epic {} already runs 1 of 1 tasks", spacetimedb::Uuid::from_u128(epic)));
 }

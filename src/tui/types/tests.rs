@@ -2,11 +2,11 @@ use super::*;
 use crate::models::{EpicBuilder, TaskId};
 use std::collections::HashSet;
 
-fn make_test_epic(id: i64, parent: Option<i64>) -> Epic {
+fn make_test_epic(id: u128, parent: Option<u128>) -> Epic {
     EpicBuilder::new(id).parent(parent).build()
 }
 
-fn make_test_task(id: i64, status: TaskStatus, epic: Option<i64>) -> Task {
+fn make_test_task(id: u128, status: TaskStatus, epic: Option<u128>) -> Task {
     Task {
         id: TaskId(id),
         title: format!("Task {id}"),

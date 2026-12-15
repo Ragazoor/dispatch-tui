@@ -174,7 +174,7 @@ async fn undecodable_hook_body_answers_a_failed_outcome() {
     use crate::hooks::wire::{HookResponse, ObserveOutcome};
     let state = test_state().await;
     let body = axum::body::Bytes::from_static(
-        br#"{"hook":"observe","event":"from_the_future","task_id":1}"#,
+        br#"{"hook":"observe","event":"from_the_future","task_id":"0194ed5b-f38a-71a7-93fe-7d246f200001"}"#,
     );
     let resp = crate::mcp::handlers::handle_hook_body(State(state), json_headers(), body).await;
     assert_eq!(resp.status(), axum::http::StatusCode::OK);
@@ -204,7 +204,7 @@ fn json_headers() -> axum::http::HeaderMap {
 async fn non_json_hook_post_is_refused() {
     let state = test_state().await;
     let body = axum::body::Bytes::from_static(
-        br#"{"hook":"observe","event":"event","task_id":1,"kind":"pre_tool_use"}"#,
+        br#"{"hook":"observe","event":"event","task_id":"0194ed5b-f38a-71a7-93fe-7d246f200001","kind":"pre_tool_use"}"#,
     );
     for headers in [axum::http::HeaderMap::new(), {
         let mut h = axum::http::HeaderMap::new();
@@ -373,5 +373,5 @@ async fn a_stop_with_unknown_counts_is_applied_and_warned() {
         logged.contains("WARN") && logged.contains("background counts unknown"),
         "log: {logged}"
     );
-    assert!(logged.contains(&task_id.0.to_string()), "log: {logged}");
+    assert!(logged.contains(&task_id.to_string()), "log: {logged}");
 }

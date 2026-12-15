@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 /// collateral: it never recorded its columns, so there is nothing to check it
 /// against under the new rule, and the alternatives are guessing or restoring
 /// unchecked. See `spacetime-seed.allium`'s `config.snapshot_format_version`.
-pub const SNAPSHOT_FORMAT_VERSION: u32 = 2;
+pub const SNAPSHOT_FORMAT_VERSION: u32 = 3;
 
 /// How many tables a complete snapshot carries.
 ///
@@ -168,9 +168,7 @@ impl SharedTable {
     /// question, and this method answers the second one.
     pub fn id_column(self) -> Option<&'static str> {
         match self {
-            SharedTable::Tasks
-            | SharedTable::Epics
-            | SharedTable::Todos
+            SharedTable::Todos
             | SharedTable::TaskWatchers
             | SharedTable::RepoPaths
             | SharedTable::RepoBaseBranches
@@ -187,8 +185,8 @@ impl SharedTable {
             // A link's id is derived (`"<package>/<kind>/<item>"`), like a
             // subscription's: nothing generated, nothing to burn.
             SharedTable::WorkPackageLinks
-            // A record keeps its task's id: the TASK sequence handed it out,
-            // and the burn passes that sequence over it (`BurnIdSequences`).
+            | SharedTable::Tasks
+            | SharedTable::Epics
             | SharedTable::ArchivedTasks
             // A ledger row is its name.
             | SharedTable::HandedOutAgentNames
@@ -314,6 +312,7 @@ impl SharedTable {
     pub fn sentinel_columns(self) -> &'static [(&'static str, Sentinel)] {
         use Sentinel::{EmptyString as S, Zero as Z};
         match self {
+            SharedTable::ArchivedTasks => &[("epic_id", Z)],
             SharedTable::Tasks => &[
                 ("worktree", S),
                 ("tmux_window", S),
@@ -384,7 +383,6 @@ impl SharedTable {
             | SharedTable::RetiredFeedItems
             // Only ever in the store, so nothing converts it to or from a
             // local row: its sentinels stay as the module wrote them.
-            | SharedTable::ArchivedTasks
             | SharedTable::WorkPackageLinks
             | SharedTable::HandedOutAgentNames
             | SharedTable::UserProfiles
@@ -504,17 +502,6 @@ impl SharedTable {
             | SharedTable::UserProfiles
             | SharedTable::Workspaces
             | SharedTable::Memberships => &[],
-        }
-    }
-
-    /// The table whose rows keep ids from this table's counter, if any:
-    /// archived records keep their task's id (`core.allium: ArchivedTask`).
-    /// Read by the restore's burn and its plausibility check, so the two
-    /// cannot disagree.
-    pub fn shares_ids_with(self) -> Option<SharedTable> {
-        match self {
-            SharedTable::Tasks => Some(SharedTable::ArchivedTasks),
-            _ => None,
         }
     }
 
@@ -690,10 +677,7 @@ impl Snapshot {
         self.extract(table).map_or(0, TableExtract::highest_id)
     }
 
-    /// The id `table`'s counter must pass after a restore
-    /// (`spacetime-seed.allium: BurnIdSequences`): its own highest id, and for
-    /// `tasks` every archived task's id too, since an archived task keeps the
-    /// id its row had and that id must never be handed out again.
+    /// Largest key of a numeric sequence. UUID tables have no counter.
     pub fn burn_ceiling(&self, table: SharedTable) -> i64 {
         self.id_sharing_extracts(table)
             .map(|e| e.max_of("id"))
@@ -712,7 +696,7 @@ impl Snapshot {
 
     fn id_sharing_extracts(&self, table: SharedTable) -> impl Iterator<Item = &TableExtract> {
         std::iter::once(table)
-            .chain(table.shares_ids_with())
+            .filter(|t| t.generates_ids())
             .filter_map(|t| self.extract(t))
     }
 
@@ -754,6 +738,29 @@ impl Snapshot {
                     RefusalReason::Incomplete,
                     format!("table {} appears more than once", extract.table.name()),
                 ));
+            }
+            for row in &extract.rows {
+                for (field, value) in row {
+                    if !super::cli_store::uuid_column(extract.table, field) {
+                        continue;
+                    }
+                    if value.is_null()
+                        && (field == "dispatch_session_id"
+                            || field == "source_task_id"
+                            || extract.table.sentinel_for(field).is_some())
+                    {
+                        continue;
+                    }
+                    if !value
+                        .as_str()
+                        .is_some_and(|s| s.parse::<crate::models::TaskId>().is_ok())
+                    {
+                        return Some(Refusal::new(
+                            RefusalReason::Incomplete,
+                            format!("{}.{} requires a full UUIDv7", extract.table.name(), field),
+                        ));
+                    }
+                }
             }
             seen.push(extract.table);
         }

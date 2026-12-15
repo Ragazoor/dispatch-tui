@@ -32,7 +32,7 @@ pub const BOARD_DOWN_RECOMMENDATION: &str = "open its window with its key, which
 
 /// A line of the board log, its `at` left for the caller. `item_id` and
 /// `epic_id` are `0` for none.
-pub fn board_log_entry(kind: &str, item_id: i64, epic_id: i64, text: &str) -> BoardLogEntry {
+pub fn board_log_entry(kind: &str, item_id: i64, epic_id: u128, text: &str) -> BoardLogEntry {
     BoardLogEntry {
         id: 0,
         host: String::new(),
@@ -56,6 +56,7 @@ pub fn check_ensure_board_orchestrator(
     }
     Ok(Some(BoardOrchestrator {
         id: 0,
+        dispatch_session_id: None,
         host: String::new(),
         name: pick_agent_name(seed, |n| name_taken(r, n)),
         tmux_window: String::new(),
@@ -380,6 +381,7 @@ pub fn start_board_orchestrator_session(ctx: &ReducerContext, resumed: bool) -> 
     let row = check_start_board_orchestrator_session(ctx)?;
     insert_board_log(ctx, session_line(start_entry_text(resumed)));
     ctx.db.board_orchestrators().id().update(BoardOrchestrator {
+        dispatch_session_id: Some(conversation_id(row.dispatch_session_id, resumed, || fresh_uuid(ctx))?),
         started_at: now(ctx),
         ..row
     });

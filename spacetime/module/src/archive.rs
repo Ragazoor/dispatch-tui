@@ -66,7 +66,7 @@ pub(crate) fn archive_task_row(ctx: &ReducerContext, task: &Task) {
 /// remaining `list_tasks` filters.
 pub fn archived_tasks_for(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     repo_paths: &[String],
 ) -> Vec<ArchivedTask> {
     let mut rows = r.all_archived_tasks();

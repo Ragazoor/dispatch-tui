@@ -17,7 +17,7 @@ pub struct TaskBuilder {
 }
 
 impl TaskBuilder {
-    pub fn new(id: i64) -> Self {
+    pub fn new(id: u128) -> Self {
         Self {
             task: Task {
                 id: TaskId(id),
@@ -57,7 +57,7 @@ impl TaskBuilder {
         self
     }
 
-    pub fn epic(mut self, epic_id: Option<i64>) -> Self {
+    pub fn epic(mut self, epic_id: Option<u128>) -> Self {
         self.task.epic_id = epic_id.map(EpicId);
         self
     }

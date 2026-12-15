@@ -7,9 +7,11 @@ use axum::{
 };
 
 use crate::mcp::identity::{
-    CallerIdentity, IdentityError, HEADER_BOARD_ORCHESTRATOR, HEADER_KIND, HEADER_ORCHESTRATOR,
-    HEADER_TASK_ID,
+    CallerIdentity, IdentityError, HEADER_KIND, HEADER_SESSION_ID, KIND_SESSION,
 };
+use crate::models::DispatchSessionId;
+use crate::store::TaskReadStore;
+use std::sync::Arc;
 
 /// Parse the two caller-identity headers and attach the result to the
 /// request extensions as `Result<CallerIdentity, IdentityError>`.
@@ -25,15 +27,37 @@ use crate::mcp::identity::{
 /// Methods that do (`tools/call`) return JSON-RPC -32600 with the
 /// request's actual id when identity is missing or invalid.
 pub async fn extract_caller_identity(
+    State(db): State<Arc<dyn TaskReadStore>>,
     headers: HeaderMap,
     mut req: Request<Body>,
     next: Next,
 ) -> Response {
-    req.extensions_mut().insert(caller_identity(&headers));
+    let role = match caller_identity(&headers) {
+        Ok(Some(key)) => super::identity::resolve(&*db, key).await,
+        Ok(None) => Ok(CallerIdentity::Session),
+        Err(e) => Err(e),
+    };
+    req.extensions_mut().insert(role);
     next.run(req).await
 }
 
-fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError> {
+fn caller_identity(headers: &HeaderMap) -> Result<Option<DispatchSessionId>, IdentityError> {
+    if [
+        "X-Caller-Task-Id",
+        "X-Caller-Orchestrator",
+        "X-Caller-Board-Orchestrator",
+    ]
+    .iter()
+    .any(|key| headers.contains_key(*key))
+    {
+        return Err(IdentityError::Obsolete);
+    }
+    if [HEADER_SESSION_ID, HEADER_KIND]
+        .iter()
+        .any(|key| headers.get_all(*key).iter().count() > 1)
+    {
+        return Err(IdentityError::Conflict);
+    }
     #[expect(
         clippy::map_err_ignore,
         reason = "ToStrError says only that the value is not visible ASCII, which Unreadable says too"
@@ -44,12 +68,16 @@ fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError>
             .map(|v| v.to_str().map_err(|_| IdentityError::Unreadable(name)))
             .transpose()
     };
-    CallerIdentity::from_headers(
-        read(HEADER_TASK_ID)?,
-        read(HEADER_KIND)?,
-        read(HEADER_ORCHESTRATOR)?,
-        read(HEADER_BOARD_ORCHESTRATOR)?,
-    )
+    match (read(HEADER_SESSION_ID)?, read(HEADER_KIND)?) {
+        (Some(_), Some(_)) => Err(IdentityError::Conflict),
+        (None, None) => Err(IdentityError::Missing),
+        (None, Some(KIND_SESSION)) => Ok(None),
+        (None, Some(kind)) => Err(IdentityError::UnknownKind(kind.into())),
+        (Some(key), None) => key
+            .parse()
+            .map(Some)
+            .map_err(|why: &str| IdentityError::InvalidSession(why.to_owned())),
+    }
 }
 
 /// Split a `Host` value (`host[:port]`) or an `Origin` value
@@ -147,8 +175,6 @@ mod tests {
     };
     use tower::util::ServiceExt;
 
-    use crate::models::TaskId;
-
     async fn echo(Extension(result): Extension<Result<CallerIdentity, IdentityError>>) -> String {
         format!("{result:?}")
     }
@@ -156,7 +182,10 @@ mod tests {
     fn app() -> Router {
         Router::new()
             .route("/mcp", post(echo))
-            .layer(middleware::from_fn(extract_caller_identity))
+            .layer(middleware::from_fn_with_state(
+                Arc::new(crate::store::Store::open_in_memory().unwrap()) as Arc<dyn TaskReadStore>,
+                extract_caller_identity,
+            ))
     }
 
     async fn body_of(resp: Response) -> String {
@@ -172,7 +201,7 @@ mod tests {
             .oneshot(
                 Request::post("/mcp")
                     .header(
-                        HEADER_TASK_ID,
+                        HEADER_SESSION_ID,
                         axum::http::HeaderValue::from_bytes(b"\xff").unwrap(),
                     )
                     .header(HEADER_KIND, "session")
@@ -183,17 +212,17 @@ mod tests {
             .unwrap();
         let body = body_of(resp).await;
         assert!(
-            body.contains(&format!("Err(Unreadable({HEADER_TASK_ID:?}))")),
+            body.contains(&format!("Err(Unreadable({HEADER_SESSION_ID:?}))")),
             "got {body}"
         );
     }
 
     #[tokio::test]
-    async fn task_header_populates_extension() {
+    async fn numeric_header_is_invalid() {
         let resp = app()
             .oneshot(
                 Request::post("/mcp")
-                    .header(HEADER_TASK_ID, "7")
+                    .header(HEADER_SESSION_ID, "7")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -201,10 +230,7 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
         let body = body_of(resp).await;
-        assert!(
-            body.contains(&format!("Ok(Task({:?}))", TaskId(7))),
-            "got {body}"
-        );
+        assert!(body.contains("InvalidSession"), "got {body}");
     }
 
     #[tokio::test]
@@ -239,7 +265,7 @@ mod tests {
         let resp = app()
             .oneshot(
                 Request::post("/mcp")
-                    .header(HEADER_TASK_ID, "1")
+                    .header(HEADER_SESSION_ID, "1")
                     .header(HEADER_KIND, "session")
                     .body(Body::empty())
                     .unwrap(),
@@ -360,4 +386,16 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
     }
+}
+
+#[test]
+fn legacy_and_duplicate_caller_headers_are_refused() {
+    let mut headers = HeaderMap::new();
+    headers.insert("X-Caller-Task-Id", "42".parse().unwrap());
+    assert!(caller_identity(&headers).is_err());
+    headers.clear();
+    for _ in 0..2 {
+        headers.append("X-Caller-Kind", "session".parse().unwrap());
+    }
+    assert!(caller_identity(&headers).is_err());
 }

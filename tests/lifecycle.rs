@@ -97,7 +97,7 @@ async fn full_lifecycle() {
     assert_eq!(app.tasks()[0].status, TaskStatus::Running);
     assert_eq!(
         app.tasks()[0].tmux_window.as_ref().map(|w| w.as_str()),
-        Some("task-1")
+        Some("task-00000000-0000-0000-0000-000000000001")
     );
 
     // 4. WindowGone on a Running task → the store is asked, and its applied

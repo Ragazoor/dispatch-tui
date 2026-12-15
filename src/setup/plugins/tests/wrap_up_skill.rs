@@ -258,12 +258,12 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
             "ask what should replace it before you wrap up",
         ),
         (
-            "TaskIdComesFromTheBranch",
-            "leading integer of the `{id}-{slug}` branch name",
+            "TaskIdComesFromTheLaunch",
+            "full UUIDv7 from `DISPATCH_TASK_ID`",
         ),
         (
-            "TaskIdComesFromTheBranch",
-            "doesn't follow the dispatch naming convention",
+            "TaskIdComesFromTheLaunch",
+            "Missing or invalid DISPATCH_TASK_ID UUIDv7",
         ),
         ("PathIsTheOperatorsChoice", "Ignore any other argument"),
         (

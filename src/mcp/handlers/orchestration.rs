@@ -56,7 +56,7 @@ pub(super) async fn ready_marker(
             Some(name) => Ok((ReadyMarker::Agent, Some(name))),
             None => Err(ServiceError::Validation(format!(
                     "your task {} has no agent name to mark with; an agent's ready mark names the agent",
-                    task.0
+                    task
                 ))),
         },
     }
@@ -148,7 +148,7 @@ pub(super) fn task_lines(
                 (ReadyMarker::Operator, _) => "yes (marked by the operator)".to_string(),
             },
             (None, Some((epic, on))) if on.start_rule == StartRule::Everything => {
-                format!("no mark; epic {} starts every backlog task", epic.id.0)
+                format!("no mark; epic {} starts every backlog task", epic.id)
             }
             (None, _) => "no".to_string(),
         };
@@ -157,7 +157,7 @@ pub(super) fn task_lines(
     if let Some((epic, _)) = covered_by {
         text.push_str(&format!(
             "\nOrchestrated by: epic {} ({})",
-            epic.id.0, epic.title
+            epic.id, epic.title
         ));
         for o in orchestrators {
             text.push_str(&format!(", orchestrator {} on {}", o.name, o.host));
@@ -195,7 +195,7 @@ pub(super) async fn epic_line(state: &McpState, epic: &Epic) -> String {
     match covering(state, epic.parent_epic_id).await {
         Ok(Some((above, _))) => format!(
             "\nOrchestrator: covered by epic {} ({}){own_model}",
-            above.id.0, above.title
+            above.id, above.title
         ),
         Ok(None) if own_model.is_empty() => String::new(),
         Ok(None) => format!("\nOrchestrator: off{own_model}"),

@@ -154,8 +154,8 @@ fn same_target(a: &EditKind, b: &EditKind) -> bool {
 /// The tempfile prefix for a given [`EditKind`].
 fn prefix_for(kind: &EditKind) -> String {
     match kind {
-        EditKind::TaskEdit(task) => format!("task-{}-", task.id.0),
-        EditKind::EpicEdit(epic, _) => format!("epic-{}-", epic.id.0),
+        EditKind::TaskEdit(task) => format!("task-{}-", task.id),
+        EditKind::EpicEdit(epic, _) => format!("epic-{}-", epic.id),
         EditKind::Description { .. } => "description-".to_string(),
     }
 }

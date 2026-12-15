@@ -3,7 +3,7 @@ use super::*;
 /// The store's spelling of "absent", named so the assertions below read as
 /// the domain statements they are rather than as bare literals. See
 /// "Absence is a sentinel, not a null" in this file's header.
-const NO_EPIC: i64 = 0;
+const NO_EPIC: u128 = 0;
 const NO_OWNER: &str = "";
 
 /// `spacetime-seed.allium: StoreRefusesUnknownStatus`. The module is the

@@ -142,7 +142,6 @@ const RECORD: &str = "record your one retry with orchestrator-trouble_record";
 
 /// A trouble event as what happened and what to do about it.
 fn trouble_event(id: TaskId, sub: SubStatus) -> Option<(String, String)> {
-    let id = id.0;
     Some(match sub {
         SubStatus::NeedsInput => (
             format!("task #{id}'s agent needs input"),
@@ -200,16 +199,16 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
             by_actor(event, prev.newest_change, reads, *id, matches)
         };
         let Some(was) = prev.tasks.get(id) else {
-            events.push(by(format!("task #{} is new in the epic", id.0), &|c| {
+            events.push(by(format!("task #{} is new in the epic", id), &|c| {
                 matches!(c.field, ChangeField::Created | ChangeField::Epic)
             }));
             continue;
         };
         if was.ready != now.ready && now.status == TaskStatus::Backlog {
             let (event, to) = if now.ready {
-                (format!("task #{} was marked ready", id.0), Some("ready"))
+                (format!("task #{} was marked ready", id), Some("ready"))
             } else {
-                (format!("task #{} is no longer marked ready", id.0), None)
+                (format!("task #{} is no longer marked ready", id), None)
             };
             events.push(by(event, &changed_to(ChangeField::Ready, to)));
         }
@@ -217,7 +216,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
             let moved = by(
                 format!(
                     "task #{} moved from {} to {}",
-                    id.0,
+                    id,
                     was.status.as_str(),
                     now.status.as_str()
                 ),
@@ -243,7 +242,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
     }
     for id in prev.tasks.keys().filter(|id| !cur.tasks.contains_key(id)) {
         if let Some(open) = open_items_line(reads, *id) {
-            events.push(format!("task #{} left the epic: {open}", id.0));
+            events.push(format!("task #{} left the epic: {open}", id));
         }
     }
     for request in reads
@@ -253,7 +252,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
     {
         events.push(format!(
             "the start of task #{} failed (reason {}): {RECORD}, mark it ready and start it again",
-            request.task_id.0,
+            request.task_id,
             quoted(request.reason.as_deref().unwrap_or("none given"))
         ));
     }
@@ -310,12 +309,12 @@ fn answered_event(item: &WaitingItem, cur: &Subtree) -> String {
             "waiting item #{} of task #{}, which is {state}, was answered: {given}: act on it \
              yourself with a follow-up task or a running sibling, record it with \
              orchestrator-answer_record, then resolve the item",
-            item.id, task.0
+            item.id, task
         ),
         None => format!(
             "waiting item #{} of task #{} was answered: {given}: relay it to the task's agent, \
              record it with orchestrator-answer_record, then resolve the item",
-            item.id, task.0
+            item.id, task
         ),
     }
 }
@@ -387,7 +386,7 @@ pub(super) fn due(reads: &EpicReads, now: DateTime<Utc>, woken: &mut Woken) -> V
         }
         events.push(format!(
             "task #{}'s agent did not answer your status ping: raise a waiting item",
-            id.0
+            id
         ));
     }
     for (id, entry) in newest_per_task(reads.log, LogEntryKind::Review, None) {
@@ -408,7 +407,7 @@ pub(super) fn due(reads: &EpicReads, now: DateTime<Utc>, woken: &mut Woken) -> V
             "task #{} has waited in review for {} hours (sub-status {}): raise a waiting item for \
              the operator, unless that sub-status shows the operator has given their review and \
              it waits on the other author",
-            id.0,
+            id,
             review_reminder_after().num_hours(),
             t.sub_status.as_str()
         ));
@@ -425,13 +424,13 @@ pub(super) fn restart_event() -> String {
 pub(super) fn summary_event(epic: EpicId) -> String {
     format!(
         "epic #{} is done: curate its knowledge, then record your closing summary with orchestrator-summary_record",
-        epic.0
+        epic
     )
 }
 
 /// The one line sent to the orchestrator's inbox.
 pub(super) fn wake_line(epic: EpicId, events: &[String]) -> String {
-    let mut line = format!("[dispatch] Epic #{}: {}.", epic.0, events.join("; "));
+    let mut line = format!("[dispatch] Epic #{}: {}.", epic, events.join("; "));
     if events.iter().any(|e| e.contains(RECORD)) {
         line.push_str(" If a retry record is refused, raise a waiting item instead.");
     }
@@ -494,7 +493,7 @@ mod tests {
         DateTime::from_timestamp(1_800_000_000, 0).unwrap() + Duration::minutes(min)
     }
 
-    fn task(id: i64, status: TaskStatus, sub: SubStatus, host: Option<&str>) -> Task {
+    fn task(id: u128, status: TaskStatus, sub: SubStatus, host: Option<&str>) -> Task {
         let mut t = TaskBuilder::new(id)
             .title(format!("t{id}"))
             .epic(Some(1))
@@ -508,7 +507,7 @@ mod tests {
     fn entry(
         id: i64,
         kind: LogEntryKind,
-        task: i64,
+        task: u128,
         trouble: Option<&str>,
         when: DateTime<Utc>,
     ) -> OrchestratorLogEntry {
@@ -527,7 +526,7 @@ mod tests {
 
     fn item(
         id: i64,
-        task: i64,
+        task: u128,
         raised: DateTime<Utc>,
         resolved: Option<DateTime<Utc>>,
     ) -> WaitingItem {
@@ -547,7 +546,7 @@ mod tests {
         }
     }
 
-    fn failed_request(id: i64, task: i64, requested: DateTime<Utc>) -> DispatchRequest {
+    fn failed_request(id: i64, task: u128, requested: DateTime<Utc>) -> DispatchRequest {
         DispatchRequest {
             id: DispatchRequestId(id),
             task_id: TaskId(task),
@@ -572,7 +571,7 @@ mod tests {
         items: &'a [WaitingItem],
         log: &'a [OrchestratorLogEntry],
         requests: &'a [DispatchRequest],
-        ready: &[i64],
+        ready: &[u128],
     ) -> EpicReads<'a> {
         EpicReads {
             tasks: tasks.iter().collect(),
@@ -590,7 +589,7 @@ mod tests {
 
     fn change(
         id: i64,
-        task: i64,
+        task: u128,
         field: ChangeField,
         to: Option<&str>,
         actor: crate::models::ChangeActor,
@@ -665,9 +664,9 @@ mod tests {
         assert_eq!(
             diff(&before_reads, &after_reads),
             vec![
-                "task #10 moved from running to backlog (by ismail4)",
-                "task #12 was marked ready (by orchestrator maja2)",
-                "task #13 is new in the epic (by the feed)",
+                "task #00000000-0000-0000-0000-00000000000a moved from running to backlog (by ismail4)",
+                "task #00000000-0000-0000-0000-00000000000c was marked ready (by orchestrator maja2)",
+                "task #00000000-0000-0000-0000-00000000000d is new in the epic (by the feed)",
             ]
         );
     }
@@ -695,7 +694,7 @@ mod tests {
         };
         assert_eq!(
             diff(&before_reads, &after_reads),
-            vec!["task #12 is no longer marked ready"]
+            vec!["task #00000000-0000-0000-0000-00000000000c is no longer marked ready"]
         );
     }
 
@@ -724,7 +723,7 @@ mod tests {
         };
         let events = diff(&reads(&before, &[], &[], &[], &[]), &after_reads);
         assert!(
-            events[0].starts_with("task #10's agent crashed (by the health check): "),
+            events[0].starts_with("task #00000000-0000-0000-0000-00000000000a's agent crashed (by the health check): "),
             "{events:?}"
         );
     }
@@ -740,7 +739,7 @@ mod tests {
                 &reads(&before, &[], &[], &[], &[]),
                 &reads(&after, &[], &[], &[], &[])
             ),
-            vec!["task #10 moved from running to backlog"]
+            vec!["task #00000000-0000-0000-0000-00000000000a moved from running to backlog"]
         );
     }
 
@@ -769,7 +768,10 @@ mod tests {
         );
         assert_eq!(
             events,
-            vec!["task #10 was marked ready", "task #11 is new in the epic"]
+            vec![
+                "task #00000000-0000-0000-0000-00000000000a was marked ready",
+                "task #00000000-0000-0000-0000-00000000000b is new in the epic"
+            ]
         );
     }
 
@@ -801,15 +803,21 @@ mod tests {
         );
         assert_eq!(events.len(), 3, "{events:?}");
         assert!(
-            events[0].starts_with("task #10's agent crashed"),
+            events[0].starts_with("task #00000000-0000-0000-0000-00000000000a's agent crashed"),
             "{events:?}"
         );
         assert!(
             events[0].contains("orchestrator-trouble_record"),
             "{events:?}"
         );
-        assert_eq!(events[1], "task #11 moved from running to review");
-        assert_eq!(events[2], "task #12 moved from running to review");
+        assert_eq!(
+            events[1],
+            "task #00000000-0000-0000-0000-00000000000b moved from running to review"
+        );
+        assert_eq!(
+            events[2],
+            "task #00000000-0000-0000-0000-00000000000c moved from running to review"
+        );
     }
 
     #[test]
@@ -825,7 +833,7 @@ mod tests {
         );
         assert_eq!(woke.len(), 1, "{woke:?}");
         assert!(
-            woke[0].contains("the start of task #10 failed (reason \"worktree exists\")"),
+            woke[0].contains("the start of task #00000000-0000-0000-0000-00000000000a failed (reason \"worktree exists\")"),
             "{woke:?}"
         );
         assert!(diff(
@@ -877,7 +885,7 @@ mod tests {
         assert_eq!(
             events,
             vec![
-                "waiting item #3 of task #10 was answered: option 1 \"keep it\", text \"tell the team\": \
+                "waiting item #3 of task #00000000-0000-0000-0000-00000000000a was answered: option 1 \"keep it\", text \"tell the team\": \
                  relay it to the task's agent, record it with orchestrator-answer_record, then resolve the item"
             ]
         );
@@ -908,7 +916,7 @@ mod tests {
             assert_eq!(
                 events,
                 vec![format!(
-                    "waiting item #3 of task #10, which is {state}, was answered: text \"hex grid\": \
+                    "waiting item #3 of task #00000000-0000-0000-0000-00000000000a, which is {state}, was answered: text \"hex grid\": \
                      act on it yourself with a follow-up task or a running sibling, record it with \
                      orchestrator-answer_record, then resolve the item"
                 )]
@@ -943,8 +951,8 @@ mod tests {
         assert_eq!(
             events,
             vec![
-                format!("task #10 moved from running to done: its open items #3, #6: {keep}"),
-                format!("task #11 left the epic: its open items #5: {keep}"),
+                format!("task #00000000-0000-0000-0000-00000000000a moved from running to done: its open items #3, #6: {keep}"),
+                format!("task #00000000-0000-0000-0000-00000000000b left the epic: its open items #5: {keep}"),
             ]
         );
     }
@@ -1081,7 +1089,7 @@ mod tests {
             }],
         );
         assert!(
-            line.starts_with("[dispatch] Epic #4: task #9's agent crashed"),
+            line.starts_with("[dispatch] Epic #00000000-0000-0000-0000-000000000004: task #00000000-0000-0000-0000-000000000009's agent crashed"),
             "{line}"
         );
         assert!(
@@ -1089,8 +1097,11 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains('\n'));
-        let plain = wake_line(EpicId(4), &["task #9 was marked ready".into()]);
-        assert_eq!(plain, "[dispatch] Epic #4: task #9 was marked ready.");
+        let plain = wake_line(
+            EpicId(4),
+            &["task #00000000-0000-0000-0000-000000000009 was marked ready".into()],
+        );
+        assert_eq!(plain, "[dispatch] Epic #00000000-0000-0000-0000-000000000004: task #00000000-0000-0000-0000-000000000009 was marked ready.");
     }
 
     #[test]
@@ -1116,7 +1127,7 @@ mod tests {
     fn the_summary_ask_says_to_curate_first() {
         assert_eq!(
             summary_event(EpicId(4)),
-            "epic #4 is done: curate its knowledge, then record your closing summary with orchestrator-summary_record"
+            "epic #00000000-0000-0000-0000-000000000004 is done: curate its knowledge, then record your closing summary with orchestrator-summary_record"
         );
     }
 }

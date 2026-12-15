@@ -131,9 +131,9 @@ async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
         MockProcessRunner::ok(),                            // bind_key (space)
         MockProcessRunner::ok(),                            // bind_key (agent-tree toggle)
         MockProcessRunner::ok_with_stdout(
-            b"@1\t%7\t1\t\tTUI\n@2\t%9\t\t\ttask-4\n@2\t%8\t\t\ttask-4\n@3\t%10\t\t\tbtop\n@4\t%11\t\ttask:5\tada\n",
+            b"@1\t%7\t1\t\tTUI\n@2\t%9\t\t\ttask-0194ed5b-f38a-71a7-93fe-7d246f200004\n@2\t%8\t\t\ttask-0194ed5b-f38a-71a7-93fe-7d246f200004\n@3\t%10\t\t\tbtop\n@4\t%11\t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200005\tada\n",
         ),
-        MockProcessRunner::ok(), // set-option (hide task-4)
+        MockProcessRunner::ok(), // set-option (hide task-0194ed5b-f38a-71a7-93fe-7d246f200004)
         MockProcessRunner::ok(), // set-option (hide ada)
         MockProcessRunner::ok(), // set-environment
         MockProcessRunner::ok(), // set-environment
@@ -285,7 +285,9 @@ async fn a_quit_with_an_agent_still_pinned_keeps_the_tui_name() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
-        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%9\ttask-42\t/work/42\n"),
+        MockProcessRunner::ok_with_stdout(
+            b"%7\t\t\n%9\ttask-0194ed5b-f38a-71a7-93fe-7d246f201bae\t/work/42\n",
+        ),
     ]);
     teardown_tmux_for_tui(
         "work",
@@ -373,15 +375,26 @@ async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
         MockProcessRunner::ok(),                        // unbind C-t
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
         MockProcessRunner::ok(),                        // set-option -wu: the board's mark
-        MockProcessRunner::ok(),                        // rename_window: has_window("task-3")
-        MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok(), // rename_window: has_window("task-0194ed5b-f38a-71a7-93fe-7d246f200003")
+        MockProcessRunner::ok(), // rename_window
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: no tag, an older name
-        MockProcessRunner::ok(),                        // set-option (hide)
+        MockProcessRunner::ok(), // set-option (hide)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
-    tear_down_tmux_on_termination(&wired(Some("task-3")), &mock);
+    tear_down_tmux_on_termination(
+        &wired(Some("task-0194ed5b-f38a-71a7-93fe-7d246f200003")),
+        &mock,
+    );
     let calls = mock.recorded_calls();
-    assert_eq!(calls[5].1, vec!["rename-window", "-t", "%7", "task-3"]);
+    assert_eq!(
+        calls[5].1,
+        vec![
+            "rename-window",
+            "-t",
+            "%7",
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200003"
+        ]
+    );
     assert_eq!(
         calls[7].1,
         vec!["set-option", "-w", "-t", "%7", "window-status-format", ""]
@@ -397,13 +410,16 @@ async fn a_board_that_gives_back_an_old_orch_name_hides_it_again() {
         MockProcessRunner::ok(),                        // unbind C-t
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
         MockProcessRunner::ok(),                        // set-option -wu: the board's mark
-        MockProcessRunner::ok(),                        // rename_window: has_window("orch-3")
-        MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok(), // rename_window: has_window("orch-0194ed5b-f38a-71a7-93fe-7d246f200003")
+        MockProcessRunner::ok(), // rename_window
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: no tag
-        MockProcessRunner::ok(),                        // set-option (hide)
+        MockProcessRunner::ok(), // set-option (hide)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
-    tear_down_tmux_on_termination(&wired(Some("orch-3")), &mock);
+    tear_down_tmux_on_termination(
+        &wired(Some("orch-0194ed5b-f38a-71a7-93fe-7d246f200003")),
+        &mock,
+    );
     let calls = mock.recorded_calls();
     assert_eq!(
         calls[7].1,
@@ -417,14 +433,16 @@ async fn a_board_that_gives_back_an_old_orch_name_hides_it_again() {
 #[tokio::test]
 async fn a_board_that_gives_back_an_agent_named_window_hides_it_by_its_tag() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok(),                                      // unbind j
-        MockProcessRunner::ok(),                                      // unbind C-t
-        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"),               // list-panes: nothing pinned
-        MockProcessRunner::ok(), // set-option -wu: the board's mark
-        MockProcessRunner::ok(), // rename_window: has_window("ada")
-        MockProcessRunner::ok(), // rename_window
-        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%8\t\ttask:3\n"), // list-panes: a tagged pane
-        MockProcessRunner::ok(), // set-option (hide)
+        MockProcessRunner::ok(),                        // unbind j
+        MockProcessRunner::ok(),                        // unbind C-t
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
+        MockProcessRunner::ok(),                        // rename_window: has_window("ada")
+        MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok_with_stdout(
+            b"%7\t\t\n%8\t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200003\n",
+        ), // list-panes: a tagged pane
+        MockProcessRunner::ok(),                        // set-option (hide)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     tear_down_tmux_on_termination(&wired(Some("ada")), &mock);
@@ -448,7 +466,9 @@ async fn a_signalled_board_with_a_pinned_agent_keeps_the_tui_name() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // unbind j
         MockProcessRunner::ok(), // unbind C-t
-        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%9\ttask-42\t/work/42\n"),
+        MockProcessRunner::ok_with_stdout(
+            b"%7\t\t\n%9\ttask-0194ed5b-f38a-71a7-93fe-7d246f201bae\t/work/42\n",
+        ),
     ]);
     tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
     let calls = mock.recorded_calls();
@@ -2068,4 +2088,17 @@ mod split_mode;
 mod startup_smoke;
 mod store_cache;
 mod task_exec;
+
+async fn prepare_test_worktree(rt: &TuiRuntime) {
+    for task in rt.db_write().list_all().await {
+        let path = std::path::Path::new(&task.repo_path);
+        if path.starts_with(std::env::temp_dir()) && path.is_dir() {
+            crate::dispatch::tests::create_worktree_dir(path.join(".worktrees").join(format!(
+                "{}-{}",
+                task.id,
+                crate::models::slugify(&task.title)
+            )));
+        }
+    }
+}
 mod terminal;

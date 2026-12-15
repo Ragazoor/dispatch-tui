@@ -126,7 +126,7 @@ async fn an_orchestrator_records_at_user_scope_with_no_source_task() {
             &name,
             "learning_record",
             json!({
-                "task_id": name,
+                "task_id": e,
                 "kind": "landscape",
                 "summary": "The vendor API pages at 100 rows",
                 "scope": "user"
@@ -152,7 +152,7 @@ async fn an_orchestrator_records_at_repo_scope_only_with_a_scope_ref() {
     let name = orchestrator_of(&state, e).await;
     let record = |scope: &'static str, scope_ref: Option<&'static str>| {
         let mut args = json!({
-            "task_id": name.clone(),
+            "task_id": e,
             "kind": "landscape",
             "summary": "The vendor API pages at 100 rows",
             "scope": scope
@@ -163,21 +163,23 @@ async fn an_orchestrator_records_at_repo_scope_only_with_a_scope_ref() {
         args
     };
 
-    let epic_scoped = tool(&state, "learning_record", record("epic", Some("1"))).await;
+    let epic_scoped =
+        tool_as_orchestrator(&state, &name, "learning_record", record("epic", Some("1"))).await;
     assert!(is_error(&epic_scoped));
     assert_eq!(
         error_message(&epic_scoped),
         "an orchestrator records at repo or user scope; keep an epic fact as an epic note"
     );
-    let no_ref = tool(&state, "learning_record", record("repo", None)).await;
+    let no_ref = tool_as_orchestrator(&state, &name, "learning_record", record("repo", None)).await;
     assert!(is_error(&no_ref));
     assert_eq!(
         error_message(&no_ref),
         "an orchestrator has no repo: pass scope_ref"
     );
     ok_text(
-        &tool(
+        &tool_as_orchestrator(
             &state,
+            &name,
             "learning_record",
             record("repo", Some("/work/vendor")),
         )
@@ -202,7 +204,7 @@ async fn an_orchestrators_search_covers_its_subtree_and_records_no_retrieval() {
         &state,
         "on top",
         LearningScope::Epic,
-        Some(&top.0.to_string()),
+        Some(&top.to_string()),
         None,
     )
     .await;
@@ -210,7 +212,7 @@ async fn an_orchestrators_search_covers_its_subtree_and_records_no_retrieval() {
         &state,
         "on e",
         LearningScope::Epic,
-        Some(&e.0.to_string()),
+        Some(&e.to_string()),
         None,
     )
     .await;
@@ -235,22 +237,24 @@ async fn an_orchestrators_search_covers_its_subtree_and_records_no_retrieval() {
         &state,
         "other epic",
         LearningScope::Epic,
-        Some(&other.0.to_string()),
+        Some(&other.to_string()),
         None,
     )
     .await;
 
-    let text = ok_text(&tool(&state, "learning_search", json!({ "task_id": name })).await);
+    let text = ok_text(
+        &tool_as_orchestrator(&state, &name, "learning_search", json!({ "task_id": e })).await,
+    );
 
     for found in [on_top, on_e, in_repo, user] {
         assert!(
-            text.contains(&format!("[{}]", found.0)),
+            text.contains(&json!([found]).to_string()),
             "{found:?} in {text}"
         );
     }
     for missing in [elsewhere, other_epic] {
         assert!(
-            !text.contains(&format!("[{}]", missing.0)),
+            !text.contains(&json!([missing]).to_string()),
             "{missing:?} in {text}"
         );
     }
@@ -278,7 +282,7 @@ async fn an_orchestrators_name_is_still_no_task_for_learning_rate() {
 
     assert!(is_error(&resp));
     assert!(
-        error_message(&resp).contains("is the orchestrator of epic"),
+        error_message(&resp).contains("UUIDv7"),
         "{}",
         error_message(&resp)
     );
@@ -315,16 +319,16 @@ async fn the_list_form_shows_unsorted_entries_with_their_source() {
         &tool(
             &state,
             "learning_search",
-            json!({ "task_id": t.0, "list": true }),
+            json!({ "task_id": t, "list": true }),
         )
         .await,
     );
 
-    assert!(text.contains(&format!("[{}]", first.0)), "{text}");
-    assert!(text.contains(&format!("[{}]", second.0)), "{text}");
-    assert!(!text.contains(&format!("[{}]", sorted.0)), "{text}");
+    assert!(text.contains(&json!([first]).to_string()), "{text}");
+    assert!(text.contains(&json!([second]).to_string()), "{text}");
+    assert!(!text.contains(&json!([sorted]).to_string()), "{text}");
     assert!(
-        text.contains(&format!("task #{} (repo /repo/a, epic #{} done)", t.0, e.0)),
+        text.contains(&format!("task #{} (repo /repo/a, epic #{} done)", t, e)),
         "{text}"
     );
 
@@ -332,18 +336,18 @@ async fn the_list_form_shows_unsorted_entries_with_their_source() {
         &tool(
             &state,
             "learning_search",
-            json!({ "task_id": t.0, "list": true, "include_sorted": true }),
+            json!({ "task_id": t, "list": true, "include_sorted": true }),
         )
         .await,
     );
     assert!(
-        with_sorted.contains(&format!("[{}]", sorted.0)),
+        with_sorted.contains(&json!([sorted]).to_string()),
         "{with_sorted}"
     );
 }
 
 fn position(text: &str, id: LearningId) -> usize {
-    text.find(&format!("[{}]", id.0))
+    text.find(&json!([id]).to_string())
         .unwrap_or_else(|| panic!("{id:?} not listed in {text}"))
 }
 
@@ -374,7 +378,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
         &state,
         "done scope",
         LearningScope::Epic,
-        Some(&done.0.to_string()),
+        Some(&done.to_string()),
         None,
     )
     .await;
@@ -390,7 +394,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
         &state,
         "open ancestor",
         LearningScope::Epic,
-        Some(&done_under_open.0.to_string()),
+        Some(&done_under_open.to_string()),
         None,
     )
     .await;
@@ -409,7 +413,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
         &tool(
             &state,
             "learning_search",
-            json!({ "task_id": in_none.0, "list": true }),
+            json!({ "task_id": in_none, "list": true }),
         )
         .await,
     );
@@ -421,7 +425,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
     assert!(order.windows(2).all(|w| w[0] < w[1]), "{text}");
     for held in [open_source, open_ancestor] {
         assert!(
-            !text.contains(&format!("[{}]", held.0)),
+            !text.contains(&json!([held]).to_string()),
             "{held:?} in {text}"
         );
     }
@@ -436,7 +440,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
         &tool(
             &state,
             "learning_search",
-            json!({ "task_id": in_none.0, "list": true, "limit": 3 }),
+            json!({ "task_id": in_none, "list": true, "limit": 3 }),
         )
         .await,
     );
@@ -484,7 +488,7 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
         &state,
         "area scope",
         LearningScope::Epic,
-        Some(&area.0.to_string()),
+        Some(&area.to_string()),
         None,
     )
     .await;
@@ -503,7 +507,7 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
             &tool(
                 &state,
                 "learning_search",
-                json!({ "task_id": in_none.0, "list": true }),
+                json!({ "task_id": in_none, "list": true }),
             )
             .await,
         )
@@ -515,7 +519,7 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
         .map(|id| position(&text, id))
         .collect();
     assert!(order.windows(2).all(|w| w[0] < w[1]), "{text}");
-    assert!(!text.contains(&format!("[{}]", sub_source.0)), "{text}");
+    assert!(!text.contains(&json!([sub_source]).to_string()), "{text}");
     assert!(
         text.ends_with(
             "1 unsorted entry waits for an orchestrated epic; its orchestrator sorts it when the epic is done."
@@ -582,13 +586,13 @@ async fn a_done_epic_holds_its_entries_until_its_summary() {
             &tool(
                 &state,
                 "learning_search",
-                json!({ "task_id": gardener.0, "list": true }),
+                json!({ "task_id": gardener, "list": true }),
             )
             .await,
         )
     };
     let text = list().await;
-    assert!(!text.contains(&format!("[{}]", curating.0)), "{text}");
+    assert!(!text.contains(&json!([curating]).to_string()), "{text}");
     position(&text, waited_out);
     assert!(
         text.ends_with(
@@ -622,7 +626,7 @@ async fn the_list_form_with_an_epic_lists_its_curation_set() {
         &state,
         "scoped",
         LearningScope::Epic,
-        Some(&sub.0.to_string()),
+        Some(&sub.to_string()),
         None,
     )
     .await;
@@ -641,14 +645,14 @@ async fn the_list_form_with_an_epic_lists_its_curation_set() {
             &state,
             &name,
             "learning_search",
-            json!({ "task_id": name, "list": true, "epic_id": name }),
+            json!({ "task_id": e, "list": true, "epic_id": e }),
         )
         .await,
     );
 
-    assert!(text.contains(&format!("[{}]", scoped.0)), "{text}");
-    assert!(text.contains(&format!("[{}]", recorded.0)), "{text}");
-    assert!(!text.contains(&format!("[{}]", not_ours.0)), "{text}");
+    assert!(text.contains(&json!([scoped]).to_string()), "{text}");
+    assert!(text.contains(&json!([recorded]).to_string()), "{text}");
+    assert!(!text.contains(&json!([not_ours]).to_string()), "{text}");
 }
 
 #[tokio::test]
@@ -670,7 +674,7 @@ async fn the_list_form_says_how_many_unsorted_entries_remain_when_cut() {
         &tool(
             &state,
             "learning_search",
-            json!({ "task_id": t.0, "list": true, "limit": 2 }),
+            json!({ "task_id": t, "list": true, "limit": 2 }),
         )
         .await,
     );
@@ -686,7 +690,7 @@ async fn the_list_form_refuses_a_query_or_tag_filter() {
     let state = test_state().await;
     let t = task_in(&state, None, "/repo/a").await;
     for extra in [json!({ "query": "q" }), json!({ "tag_filter": ["x"] })] {
-        let mut args = json!({ "task_id": t.0, "list": true });
+        let mut args = json!({ "task_id": t, "list": true });
         args.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
@@ -707,12 +711,15 @@ async fn the_list_form_with_an_unknown_epic_answers_not_found() {
     let resp = tool(
         &state,
         "learning_search",
-        json!({ "task_id": t.0, "list": true, "epic_id": 9999 }),
+        json!({ "task_id": t, "list": true, "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }),
     )
     .await;
 
     assert!(is_error(&resp));
-    assert_eq!(error_message(&resp), "Epic 9999 not found");
+    assert_eq!(
+        error_message(&resp),
+        "Epic 0194ed5b-f38a-71a7-93fe-7d246f20270f not found"
+    );
 }
 
 #[tokio::test]
@@ -725,7 +732,7 @@ async fn the_list_form_records_no_retrieval() {
         &tool(
             &state,
             "learning_search",
-            json!({ "task_id": t.0, "list": true }),
+            json!({ "task_id": t, "list": true }),
         )
         .await,
     );

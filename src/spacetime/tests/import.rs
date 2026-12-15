@@ -9,7 +9,7 @@
 //! [`MemoryStore`](crate::spacetime::MemoryStore) agreeing with it about the
 //! schema.
 
-use super::{snapshot_of_a_populated_board, store_for};
+use super::{fixture_id, snapshot_of_a_populated_board, store_for};
 use crate::spacetime::{
     import_old_store, restore, MemoryStore, RefusalReason, Row, SharedTable, Snapshot,
     SnapshotTarget,
@@ -27,7 +27,7 @@ fn set(snapshot: &mut Snapshot, table: SharedTable, id: i64, column: &str, value
     let row = extract
         .rows
         .iter_mut()
-        .find(|r| r.get("id").and_then(Value::as_i64) == Some(id))
+        .find(|r| r.get("id").and_then(fixture_number) == Some(id))
         .unwrap_or_else(|| panic!("no {} row {id}", table.name()));
     row.insert(column.to_string(), value);
 }
@@ -40,10 +40,20 @@ async fn rows(store: &MemoryStore, table: SharedTable) -> Vec<Row> {
     store.rows(table).await.unwrap()
 }
 
+fn fixture_number(value: &Value) -> Option<i64> {
+    value.as_i64().or_else(|| {
+        value
+            .as_str()?
+            .parse::<crate::models::TaskId>()
+            .ok()
+            .map(|id| (id.0 & 0xffff) as i64)
+    })
+}
+
 fn ids(rows: &[Row]) -> Vec<i64> {
     let mut ids: Vec<i64> = rows
         .iter()
-        .filter_map(|r| r.get("id").and_then(Value::as_i64))
+        .filter_map(|r| r.get("id").and_then(fixture_number))
         .collect();
     ids.sort_unstable();
     ids
@@ -51,7 +61,7 @@ fn ids(rows: &[Row]) -> Vec<i64> {
 
 fn by_id(rows: &[Row], id: i64) -> &Row {
     rows.iter()
-        .find(|r| r.get("id").and_then(Value::as_i64) == Some(id))
+        .find(|r| r.get("id").and_then(fixture_number) == Some(id))
         .unwrap_or_else(|| panic!("no row {id}"))
 }
 
@@ -92,7 +102,10 @@ async fn an_import_never_overwrites_a_row_the_target_already_holds() {
     let target = store_for(&source);
     restore(&target, &source).await.unwrap();
     let mut edited = rows(&target, SharedTable::Tasks).await;
-    let task = edited.iter_mut().find(|r| r["id"] == 3).unwrap();
+    let task = edited
+        .iter_mut()
+        .find(|r| r["id"] == fixture_id(3).to_string())
+        .unwrap();
     task.insert("title".into(), Value::from("Edited on the managed store"));
     target
         .upsert_rows(SharedTable::Tasks, std::slice::from_ref(task))
@@ -160,32 +173,32 @@ async fn todos_shells_and_claims_of_a_dropped_task_are_dropped_with_it() {
     push(
         &mut source,
         SharedTable::Todos,
-        json!({"id": 1, "task_id": 3, "epic_id": 0}),
+        json!({"id": 1, "task_id": fixture_id(3), "epic_id": null}),
     );
     push(
         &mut source,
         SharedTable::Todos,
-        json!({"id": 2, "task_id": 4, "epic_id": 0}),
+        json!({"id": 2, "task_id": fixture_id(4), "epic_id": null}),
     );
     push(
         &mut source,
         SharedTable::TaskShells,
-        json!({"task_id": 3, "shell_id": "s-3"}),
+        json!({"task_id": fixture_id(3), "shell_id": "s-3"}),
     );
     push(
         &mut source,
         SharedTable::TaskShells,
-        json!({"task_id": 4, "shell_id": "s-4"}),
+        json!({"task_id": fixture_id(4), "shell_id": "s-4"}),
     );
     push(
         &mut source,
         SharedTable::PollOwners,
-        json!({"id": 1, "scope": "task", "scope_id": 3, "host": "host-1"}),
+        json!({"id": 1, "scope": "task", "scope_id": fixture_id(3), "host": "host-1"}),
     );
     push(
         &mut source,
         SharedTable::PollOwners,
-        json!({"id": 2, "scope": "task", "scope_id": 4, "host": "host-1"}),
+        json!({"id": 2, "scope": "task", "scope_id": fixture_id(4), "host": "host-1"}),
     );
     let target = store_for(&source);
 
@@ -194,7 +207,7 @@ async fn todos_shells_and_claims_of_a_dropped_task_are_dropped_with_it() {
     assert_eq!(ids(&rows(&target, SharedTable::Todos).await), vec![2]);
     let shells = rows(&target, SharedTable::TaskShells).await;
     assert_eq!(shells.len(), 1);
-    assert_eq!(shells[0].get("task_id").and_then(Value::as_i64), Some(4));
+    assert_eq!(shells[0].get("task_id").and_then(fixture_number), Some(4));
     assert_eq!(ids(&rows(&target, SharedTable::PollOwners).await), vec![2]);
     assert_eq!(report.dropped(SharedTable::Todos), 1);
     assert_eq!(report.dropped(SharedTable::TaskShells), 1);
@@ -277,9 +290,9 @@ async fn a_live_task_in_a_dropped_epic_arrives_with_no_epic_and_the_importer_as_
     assert!(matches!(orphan.get("epic_id"), Some(Value::Null)) || orphan["epic_id"] == 0);
     assert_eq!(orphan["owner"], OPERATOR);
     assert_eq!(orphan["title"], "Far ahead");
-    assert_eq!(report.orphaned, vec![4096]);
+    assert_eq!(report.orphaned, vec![fixture_id(4096)]);
     // A task whose epic survives is untouched.
-    assert_eq!(by_id(&tasks, 3)["epic_id"], 7);
+    assert_eq!(by_id(&tasks, 3)["epic_id"], fixture_id(7).to_string());
 }
 
 /// `OrphansLeaveTheirDroppedEpic`: a live sub-epic becomes a root epic.
@@ -291,7 +304,7 @@ async fn a_live_epic_under_a_dropped_parent_arrives_as_a_root_epic() {
         SharedTable::Epics,
         9,
         "parent_epic_id",
-        Value::from(7),
+        serde_json::json!(fixture_id(7)),
     );
     archive(&mut source, SharedTable::Epics, 7);
     let target = store_for(&source);
@@ -304,19 +317,19 @@ async fn a_live_epic_under_a_dropped_parent_arrives_as_a_root_epic() {
         matches!(orphan.get("parent_epic_id"), Some(Value::Null)) || orphan["parent_epic_id"] == 0
     );
     // Only tasks are reported as orphaned; a re-homed epic is not.
-    assert!(!report.orphaned.contains(&9));
+    assert!(!report.orphaned.contains(&fixture_id(9)));
 }
 
 /// `ImportOldStore`: the next task the store creates cannot collide.
 #[tokio::test]
-async fn a_task_created_after_an_import_gets_an_id_past_every_imported_one() {
-    let source = snapshot_of_a_populated_board().await;
+async fn a_package_created_after_an_import_gets_an_id_past_every_imported_one() {
+    let source = super::sequence_burn::counter_fixture().await;
     let target = store_for(&source);
 
     import_old_store(&target, &source, OPERATOR).await.unwrap();
 
     let next = target
-        .insert_generating_id(SharedTable::Tasks)
+        .insert_generating_id(SharedTable::WorkPackages)
         .await
         .unwrap();
     assert!(next > 4096, "got {next}");
@@ -333,11 +346,10 @@ async fn a_dropped_tasks_id_is_never_handed_out_after_an_import() {
     import_old_store(&target, &source, OPERATOR).await.unwrap();
 
     assert!(!ids(&rows(&target, SharedTable::Tasks).await).contains(&4096));
-    let next = target
+    assert!(target
         .insert_generating_id(SharedTable::Tasks)
         .await
-        .unwrap();
-    assert!(next > 4096, "got {next}");
+        .is_err());
 }
 
 /// The natural key is the second "already present" test.

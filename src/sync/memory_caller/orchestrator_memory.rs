@@ -114,7 +114,7 @@ impl MemoryReducerCaller {
     pub(super) fn apply_raise_waiting_item(
         &self,
         name: String,
-        task: i64,
+        task: u128,
         about: String,
         tried: String,
         options: Vec<crate::models::ItemOption>,
@@ -304,13 +304,13 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `resolve_items_of_epic`.
-    pub(super) fn resolve_items_of_epic(&self, tables: &mut Tables, epic_id: i64) {
+    pub(super) fn resolve_items_of_epic(&self, tables: &mut Tables, epic_id: u128) {
         let open = module::open_items_of_epic(&*tables, epic_id);
         self.resolve_all(tables, open);
     }
 
     /// Mirrors the module's `delete_orchestrator_memory`.
-    pub(super) fn delete_orchestrator_memory(&self, tables: &mut Tables, epic_id: i64) {
+    pub(super) fn delete_orchestrator_memory(&self, tables: &mut Tables, epic_id: u128) {
         let log: Vec<i64> = tables
             .orchestrator_log
             .values()

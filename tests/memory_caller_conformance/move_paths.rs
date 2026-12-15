@@ -183,7 +183,7 @@ impl Pair<'_> {
         .unwrap_or_else(|_| panic!("real store never reached the expected state"));
     }
 
-    pub(super) async fn epic(&self, grouped: bool) -> i64 {
+    pub(super) async fn epic(&self, grouped: bool) -> u128 {
         let row = bindings::Epic {
             group_by_repo: grouped,
             created_by: self.identity.clone(),
@@ -197,7 +197,7 @@ impl Pair<'_> {
     }
 
     /// A signalled task, so it carries an unseen mark on both sides.
-    async fn signalled_task(&self, epic: i64, repo: &str) -> TaskId {
+    async fn signalled_task(&self, epic: u128, repo: &str) -> TaskId {
         let row = bindings::Task {
             repo_path: repo.into(),
             created_by: self.identity.clone(),
@@ -210,6 +210,15 @@ impl Pair<'_> {
             .unwrap();
         self.wait(|r| r.task(id).is_some() && r.unseen_task_ids().contains(&id))
             .await;
+        if let Some(sub) = self
+            .rows_real
+            .task(id)
+            .unwrap()
+            .epic_id
+            .filter(|e| e.0 != epic)
+        {
+            self.mem.align_next_epic_id(sub.0);
+        }
         self.mem.align_next_task_id(id.0);
         assert_eq!(
             self.mem
@@ -223,7 +232,7 @@ impl Pair<'_> {
     }
 
     /// The one set of rules every move path meets.
-    async fn assert_move_rules(&self, label: &str, task: TaskId, expect_in: i64) {
+    async fn assert_move_rules(&self, label: &str, task: TaskId, expect_in: u128) {
         self.wait(|r| !r.unseen_task_ids().contains(&task)).await;
         assert!(
             !self.rows_mem.unseen_task_ids().contains(&task),
@@ -231,7 +240,21 @@ impl Pair<'_> {
         );
         let shape = |rows: &SharedRows| rows.task(task).map(|t| task_shape(&t));
         let (real, mem) = (shape(self.rows_real), shape(self.rows_mem));
-        assert_eq!(real, mem, "{label}: task shape differs");
+        let mut mem = mem.unwrap();
+        if mem.epic_id != Some(expect_in) {
+            // Store-generated repo groups have independent UUIDs. Check
+            // the whole group before normalising its key for comparison.
+            let group = |rows: &SharedRows, id| {
+                let row = rows.epic(EpicId(id)).unwrap();
+                (row.title, row.parent_epic_id, row.origin)
+            };
+            assert_eq!(
+                group(self.rows_real, expect_in),
+                group(self.rows_mem, mem.epic_id.unwrap())
+            );
+            mem.epic_id = Some(expect_in);
+        }
+        assert_eq!(real, Some(mem), "{label}: task shape differs");
         assert_eq!(
             real.and_then(|t| t.epic_id),
             Some(expect_in),
@@ -240,7 +263,7 @@ impl Pair<'_> {
     }
 }
 
-pub(super) async fn make_epic(p: &Pair<'_>, row: bindings::Epic) -> i64 {
+pub(super) async fn make_epic(p: &Pair<'_>, row: bindings::Epic) -> u128 {
     let row = bindings::Epic {
         created_by: p.identity.clone(),
         ..row
@@ -252,7 +275,7 @@ pub(super) async fn make_epic(p: &Pair<'_>, row: bindings::Epic) -> i64 {
     id
 }
 
-pub(super) async fn make_task(p: &Pair<'_>, epic: i64) -> TaskId {
+pub(super) async fn make_task(p: &Pair<'_>, epic: u128) -> TaskId {
     let row = bindings::Task {
         created_by: p.identity.clone(),
         ..blank_task_in_epic(epic)

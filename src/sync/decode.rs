@@ -52,7 +52,7 @@ pub struct DecodeError {
 }
 
 impl DecodeError {
-    fn new(table: &str, id: i64, detail: impl std::fmt::Display) -> Self {
+    fn new(table: &str, id: impl std::fmt::Display, detail: impl std::fmt::Display) -> Self {
         Self {
             message: format!("{table} row {id}: {detail}"),
         }
@@ -83,12 +83,17 @@ pub(super) fn text(raw: &str) -> Option<&str> {
 /// Safe because every id this is applied to is generated and SpacetimeDB's
 /// `auto_inc` starts at 1 — zero is the value that ASKS for an id, so no real
 /// row ever holds it.
-fn id(raw: i64) -> Option<i64> {
-    (raw != 0).then_some(raw)
+fn id<T: Default + PartialEq>(raw: T) -> Option<T> {
+    (raw != T::default()).then_some(raw)
 }
 
 /// An optional timestamp column, sentinel-encoded as `""`.
-fn timestamp(table: &str, row_id: i64, column: &str, raw: &str) -> Decoded<Option<DateTime<Utc>>> {
+fn timestamp(
+    table: &str,
+    row_id: impl std::fmt::Display + Copy,
+    column: &str,
+    raw: &str,
+) -> Decoded<Option<DateTime<Utc>>> {
     match text(raw) {
         None => Ok(None),
         Some(raw) => super::parse_datetime(raw)
@@ -98,7 +103,12 @@ fn timestamp(table: &str, row_id: i64, column: &str, raw: &str) -> Decoded<Optio
 }
 
 /// A required timestamp column.
-fn required_timestamp(table: &str, row_id: i64, column: &str, raw: &str) -> Decoded<DateTime<Utc>> {
+fn required_timestamp(
+    table: &str,
+    row_id: impl std::fmt::Display + Copy,
+    column: &str,
+    raw: &str,
+) -> Decoded<DateTime<Utc>> {
     super::parse_datetime(raw)
         .map_err(|e| DecodeError::new(table, row_id, format!("{column}: {e}")))
 }
@@ -127,11 +137,13 @@ pub fn task(row: &bindings::Task) -> Decoded<Task> {
         repo_path: row.repo_path.clone(),
         status,
         worktree: text(&row.worktree).map(str::to_owned),
+        migrated_worktree: text(&row.migrated_worktree).map(str::to_owned),
         // The live-session facts are the current agent's (agents A4): the
         // stored Task row's columns are never written and never read here.
         // `SharedRows` lays the agent's over this default when it hands the
         // task out (`models::with_session_of`).
         tmux_window: None,
+        dispatch_session_id: None,
         host: text(&row.host).map(str::to_owned),
         plan_path: text(&row.plan_path).map(str::to_owned),
         epic_id: id(row.epic_id).map(EpicId),
@@ -243,7 +255,11 @@ fn task_tag(raw: &str) -> Result<Option<TaskTag>, String> {
 
 /// A window name an orchestrator row must carry well-formed when it carries
 /// one: read as windowless, a live orchestrator reads as not live.
-fn strict_tmux_window(table: &str, row_id: i64, raw: &str) -> Decoded<Option<TmuxWindow>> {
+fn strict_tmux_window(
+    table: &str,
+    row_id: impl std::fmt::Display + Copy,
+    raw: &str,
+) -> Decoded<Option<TmuxWindow>> {
     text(raw)
         .map(|raw| {
             TmuxWindow::from_owned(raw.to_owned()).map_err(|raw| {
@@ -283,7 +299,7 @@ fn tmux_window(raw: &str) -> Option<TmuxWindow> {
 
 /// Labels travel as a JSON array, the same encoding a snapshot dump carries,
 /// so a dump moves in and out of the store untouched.
-fn labels(table: &str, row_id: i64, raw: &str) -> Decoded<Vec<String>> {
+fn labels(table: &str, row_id: impl std::fmt::Display + Copy, raw: &str) -> Decoded<Vec<String>> {
     let Some(raw) = text(raw) else {
         return Ok(Vec::new());
     };
@@ -568,6 +584,9 @@ pub fn agent(row: &bindings::Agent) -> Decoded<Agent> {
     };
 
     Ok(Agent {
+        dispatch_session_id: row
+            .dispatch_session_id
+            .map(crate::models::DispatchSessionId),
         id: AgentId(row.id),
         task_id: TaskId(row.task_id),
         name: row.name.clone(),
@@ -702,6 +721,10 @@ pub fn epic_orchestration(
 pub fn orchestrator(row: &bindings::Orchestrator) -> Decoded<crate::models::Orchestrator> {
     const T: &str = "orchestrators";
     Ok(crate::models::Orchestrator {
+        migrated_directory: row.migrated_directory.clone(),
+        dispatch_session_id: row
+            .dispatch_session_id
+            .map(crate::models::DispatchSessionId),
         id: row.id,
         epic_id: EpicId(row.epic_id),
         host: row.host.clone(),
@@ -720,6 +743,9 @@ pub fn board_orchestrator(
 ) -> Decoded<crate::models::BoardOrchestrator> {
     const T: &str = "board_orchestrators";
     Ok(crate::models::BoardOrchestrator {
+        dispatch_session_id: row
+            .dispatch_session_id
+            .map(crate::models::DispatchSessionId),
         id: row.id,
         host: row.host.clone(),
         name: row.name.clone(),

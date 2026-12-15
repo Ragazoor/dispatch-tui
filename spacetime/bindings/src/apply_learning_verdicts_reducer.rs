@@ -9,7 +9,7 @@ use super::learning_verdict_input_type::LearningVerdictInput;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct ApplyLearningVerdictsArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub verdicts: Vec<LearningVerdictInput>,
 }
 
@@ -39,7 +39,7 @@ pub trait apply_learning_verdicts {
     /// /// Use [`apply_learning_verdicts:apply_learning_verdicts_then`] to run a callback after the reducer completes.
     fn apply_learning_verdicts(
         &self,
-        task_id: i64,
+        task_id: u128,
         verdicts: Vec<LearningVerdictInput>,
     ) -> __sdk::Result<()> {
         self.apply_learning_verdicts_then(task_id, verdicts, |_, _| {})
@@ -53,7 +53,7 @@ pub trait apply_learning_verdicts {
     ///  and its status can be observed with the `callback`.
     fn apply_learning_verdicts_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         verdicts: Vec<LearningVerdictInput>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -65,7 +65,7 @@ pub trait apply_learning_verdicts {
 impl apply_learning_verdicts for super::RemoteReducers {
     fn apply_learning_verdicts_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         verdicts: Vec<LearningVerdictInput>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

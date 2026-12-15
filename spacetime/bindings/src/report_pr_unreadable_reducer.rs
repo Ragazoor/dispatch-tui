@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct ReportPrUnreadableArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub reason: String,
 }
 
@@ -35,7 +35,7 @@ pub trait report_pr_unreadable {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`report_pr_unreadable:report_pr_unreadable_then`] to run a callback after the reducer completes.
-    fn report_pr_unreadable(&self, task_id: i64, reason: String) -> __sdk::Result<()> {
+    fn report_pr_unreadable(&self, task_id: u128, reason: String) -> __sdk::Result<()> {
         self.report_pr_unreadable_then(task_id, reason, |_, _| {})
     }
 
@@ -47,7 +47,7 @@ pub trait report_pr_unreadable {
     ///  and its status can be observed with the `callback`.
     fn report_pr_unreadable_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +59,7 @@ pub trait report_pr_unreadable {
 impl report_pr_unreadable for super::RemoteReducers {
     fn report_pr_unreadable_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         reason: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

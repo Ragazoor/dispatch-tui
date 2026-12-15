@@ -4,7 +4,7 @@
 use anyhow::Context;
 use std::path::{Path, PathBuf};
 
-use crate::models::{TaskId, TaskModel};
+use crate::models::{DispatchSessionId, TaskModel};
 use crate::process::{shell_quote, ProcessRunner};
 
 /// The variable that moves Codex CLI's home away from `~/.codex`.
@@ -32,11 +32,11 @@ const APPROVAL_LEVEL: &[&str] = &[
 /// Codex splits a `-c` key on every '.', so a path or a url only ever sits
 /// in the TOML value.
 pub(super) fn codex_flags(
-    task_id: TaskId,
+    session_id: DispatchSessionId,
     model: TaskModel,
     repo_path: &str,
     runner: &dyn ProcessRunner,
-) -> Vec<String> {
+) -> anyhow::Result<Vec<String>> {
     let mut flags = vec!["-m".to_string(), model.as_str().to_string()];
     // Per-task -c overrides require embedded mode. Select it explicitly
     // so Codex does not report a fallback from the shared server.
@@ -52,17 +52,19 @@ pub(super) fn codex_flags(
         toml_string(repo_path)
     ));
     flags.extend(["-c".to_owned(), hook_config()]);
-    if let Some(url) = dispatch_mcp_url(runner) {
+    if let Some(json) = runner.claude_json_path() {
+        let url = crate::setup::dispatch_entry_url(&json)?
+            .context("missing dispatch MCP URL for the session")?;
         flags.push("-c".to_string());
         flags.push(format!("mcp_servers.dispatch.url={}", toml_string(&url)));
         flags.push("-c".to_string());
         flags.push(format!(
             "mcp_servers.dispatch.http_headers={{{}={}}}",
-            toml_string(crate::mcp::identity::HEADER_TASK_ID),
-            toml_string(&task_id.to_string())
+            toml_string(crate::mcp::identity::HEADER_SESSION_ID),
+            toml_string(&session_id.to_string())
         ));
     }
-    flags
+    Ok(flags)
 }
 
 /// Codex CLI 0.177.4 hashes each hook during discovery. Each
@@ -106,30 +108,6 @@ fn hook_config() -> String {
         groups.join(","),
         states.join(",")
     )
-}
-
-/// The url of the operator's dispatch MCP entry, or `None` with a warning
-/// when it cannot be read: the agent then starts without the dispatch tools,
-/// as a Claude agent starts without its caller identity.
-fn dispatch_mcp_url(runner: &dyn ProcessRunner) -> Option<String> {
-    let claude_json = runner.claude_json_path()?;
-    match crate::setup::dispatch_entry_url(&claude_json) {
-        Ok(Some(url)) => Some(url),
-        Ok(None) => {
-            tracing::warn!(
-                claude_json = %claude_json.display(),
-                "no dispatch MCP entry to read a url from; the Codex agent starts without the dispatch tools"
-            );
-            None
-        }
-        Err(error) => {
-            tracing::warn!(
-                error = %format!("{error:#}"),
-                "cannot read the dispatch MCP entry; the Codex agent starts without the dispatch tools"
-            );
-            None
-        }
-    }
 }
 
 /// `s` as a TOML basic string.
@@ -219,13 +197,20 @@ fn valid_thread_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-/// The rollout path and id of the newest Codex session that ran in `dir`: the rollout with the
-/// latest file name (Codex names them `rollout-<start time>-<id>.jsonl`) among
-/// those whose first line records `dir` as its cwd. `codex queue` takes it
-/// as `--thread` (`mcp-task-tools.allium:
-/// MessageReachesACodexSessionThroughItsQueue`).
-pub(crate) fn newest_thread(codex_home: &Path, dir: &Path) -> Option<(PathBuf, String)> {
-    user_threads(codex_home, dir).max_by(|(a, _), (b, _)| a.file_name().cmp(&b.file_name()))
+/// Require one user rollout matching both the launch directory and the bound thread.
+pub(crate) fn bound_thread(
+    home: &Path,
+    dir: &Path,
+    thread: &str,
+) -> anyhow::Result<(PathBuf, String)> {
+    let mut matches = user_threads(home, dir).filter(|(_, id)| id == thread);
+    let Some(found) = matches.next() else {
+        anyhow::bail!("unknown Codex session binding {thread}")
+    };
+    if matches.next().is_some() {
+        anyhow::bail!("ambiguous Codex session binding {thread}")
+    }
+    Ok(found)
 }
 
 fn user_threads<'a>(
@@ -326,10 +311,8 @@ mod tests {
         std::fs::write(dir.join(name), format!("{meta}\n{{}}\n")).unwrap();
     }
 
-    /// `MessageReachesACodexSessionThroughItsQueue`: the thread is the newest
-    /// rollout whose first line records the worktree as its cwd.
     #[test]
-    fn newest_thread_is_the_latest_rollout_in_the_worktree() {
+    fn replacement_in_same_directory_never_receives_predecessors_message() {
         let home = tempfile::tempdir().unwrap();
         let dir = Path::new("/w/42");
         rollout(home.path(), "rollout-2026-12-14T09-00-00-a.jsonl", "a", dir);
@@ -352,10 +335,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            newest_thread(home.path(), dir).map(|(_, id)| id).as_deref(),
-            Some("b")
+            bound_thread(home.path(), dir, "a")
+                .ok()
+                .map(|(_, id)| id)
+                .as_deref(),
+            Some("a")
         );
-        assert_eq!(newest_thread(home.path(), Path::new("/w/44")), None);
+        assert!(bound_thread(home.path(), dir, "unknown").is_err());
     }
 
     /// Runs `cmd` through a real shell in a directory holding the prompt file,

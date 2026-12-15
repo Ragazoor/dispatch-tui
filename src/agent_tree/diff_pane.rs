@@ -397,7 +397,10 @@ mod tests {
 
         let split = &runner.flattened_calls()[1];
         assert!(split.contains("--data-dir /data"), "got {split}");
-        assert!(split.contains("agent-diff 42"), "got {split}");
+        assert!(
+            split.contains("agent-diff 00000000-0000-0000-0000-00000000002a"),
+            "got {split}"
+        );
     }
 
     #[test]
@@ -883,7 +886,7 @@ mod tests {
         assert!(
             calls[1].contains("respawn-pane -k")
                 && calls[1].contains("-t %9")
-                && calls[1].contains("agent-diff 42"),
+                && calls[1].contains("agent-diff 00000000-0000-0000-0000-00000000002a"),
             "{calls:?}"
         );
         assert!(

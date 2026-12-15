@@ -53,7 +53,7 @@ async fn the_epic_pane_view_lists_the_subtrees_open_work_by_stage() {
     // The board's hide-list does not narrow the Epic view (E4).
     state
         .db
-        .set_setting_string("hidden_epics", &format!("[{}]", sub.id.0))
+        .set_setting_string("hidden_epics", &json!([sub.id]).to_string())
         .await
         .unwrap();
 
@@ -151,7 +151,7 @@ async fn the_board_filter_does_not_narrow_the_agents_view() {
         .unwrap();
     let live = create_running_task_with_window_in(&state, "/dropped", Some(sub.id)).await;
     let detached = detached_in(&state, "/dropped", Some(root.id)).await;
-    save(&state, "hidden_epics", &format!("[{}]", root.id.0)).await;
+    save(&state, "hidden_epics", &json!([root.id]).to_string()).await;
     save(&state, "repo_filter", r#"["/dropped"]"#).await;
     save(&state, "repo_filter_mode", "exclude").await;
 

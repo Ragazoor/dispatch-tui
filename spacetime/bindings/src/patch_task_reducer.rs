@@ -9,7 +9,7 @@ use super::task_patch_type::TaskPatch;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct PatchTaskArgs {
-    pub id: i64,
+    pub id: u128,
     pub patch: TaskPatch,
     pub actor: String,
 }
@@ -39,7 +39,7 @@ pub trait patch_task {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`patch_task:patch_task_then`] to run a callback after the reducer completes.
-    fn patch_task(&self, id: i64, patch: TaskPatch, actor: String) -> __sdk::Result<()> {
+    fn patch_task(&self, id: u128, patch: TaskPatch, actor: String) -> __sdk::Result<()> {
         self.patch_task_then(id, patch, actor, |_, _| {})
     }
 
@@ -51,7 +51,7 @@ pub trait patch_task {
     ///  and its status can be observed with the `callback`.
     fn patch_task_then(
         &self,
-        id: i64,
+        id: u128,
         patch: TaskPatch,
         actor: String,
 
@@ -64,7 +64,7 @@ pub trait patch_task {
 impl patch_task for super::RemoteReducers {
     fn patch_task_then(
         &self,
-        id: i64,
+        id: u128,
         patch: TaskPatch,
         actor: String,
 

@@ -462,7 +462,7 @@ async fn ci_status_badge_is_coloured_by_state() {
     .iter()
     .enumerate()
     {
-        let mut task = make_task(i as i64 + 1, TaskStatus::Backlog);
+        let mut task = make_task(i as u128 + 1, TaskStatus::Backlog);
         // A plain label alongside the CI one, to prove ordinary badges are
         // unaffected on the very same card.
         task.labels = vec![label.to_string(), "dispatch".to_string()];

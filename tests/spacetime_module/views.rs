@@ -61,6 +61,12 @@ fn the_views_serve_every_epic_and_task_whoever_made_it() {
     let bob = instance.identity_as("bob");
     seed_scenario(&instance, &me, &bob);
 
-    assert_eq!(ids(&instance, "own_epics"), ["1", "2", "3", "4", "5"]);
-    assert_eq!(ids(&instance, "own_tasks"), ["10", "11", "12"]);
+    assert_eq!(
+        ids(&instance, "own_epics"),
+        [1, 2, 3, 4, 5].map(|n| key(n).to_string())
+    );
+    assert_eq!(
+        ids(&instance, "own_tasks"),
+        [10, 11, 12].map(|n| key(n).to_string())
+    );
 }

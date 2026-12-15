@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RecordLearningRetrievalArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub learning_id: i64,
     pub source: String,
 }
@@ -39,7 +39,7 @@ pub trait record_learning_retrieval {
     /// /// Use [`record_learning_retrieval:record_learning_retrieval_then`] to run a callback after the reducer completes.
     fn record_learning_retrieval(
         &self,
-        task_id: i64,
+        task_id: u128,
         learning_id: i64,
         source: String,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait record_learning_retrieval {
     ///  and its status can be observed with the `callback`.
     fn record_learning_retrieval_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         learning_id: i64,
         source: String,
 
@@ -67,7 +67,7 @@ pub trait record_learning_retrieval {
 impl record_learning_retrieval for super::RemoteReducers {
     fn record_learning_retrieval_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         learning_id: i64,
         source: String,
 

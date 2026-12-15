@@ -6,9 +6,9 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-fn unseen_for(store: &Store, who: &str) -> Vec<i64> {
+fn unseen_for(store: &Store, who: &str) -> Vec<u128> {
     let subscriber = identity_of(who);
-    let mut ids: Vec<i64> = store
+    let mut ids: Vec<u128> = store
         .db()
         .unseen_tasks()
         .iter()
@@ -106,8 +106,8 @@ fn seeing_a_task_clears_only_that_task_for_that_person() {
         })
         .expect("mark_task_seen");
 
-    assert_eq!(unseen_for(&store, "bob"), vec![sibling, deep]);
-    assert_eq!(unseen_for(&store, "carol"), vec![shallow, sibling, deep]);
+    assert_eq!(unseen_for(&store, "bob"), {let mut expected = vec![sibling, deep]; expected.sort_unstable(); expected});
+    assert_eq!(unseen_for(&store, "carol"), {let mut expected = vec![shallow, sibling, deep]; expected.sort_unstable(); expected});
 }
 
 /// Marking seen needs an identity; a task with no mark, or one that does not

@@ -82,7 +82,7 @@ async fn list_epics_with_parent_returns_direct_children_only() {
     let state = test_state().await;
     let t = make_tree(&state).await;
 
-    let resp = tool(&state, "epic_search", json!({ "parent_epic_id": t.root.0 })).await;
+    let resp = tool(&state, "epic_search", json!({ "parent_epic_id": t.root })).await;
     let text = extract_response_text(&resp);
 
     assert!(row(&text, t.child).is_some(), "{text}");
@@ -100,7 +100,7 @@ async fn list_epics_recursive_returns_every_descendant_but_not_the_parent() {
     let resp = tool(
         &state,
         "epic_search",
-        json!({ "parent_epic_id": t.root.0, "recursive": true }),
+        json!({ "parent_epic_id": t.root, "recursive": true }),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -141,7 +141,12 @@ async fn list_epics_recursive_without_parent_is_invalid_params() {
 async fn list_epics_with_unknown_parent_is_not_found() {
     let state = test_state().await;
 
-    let resp = tool(&state, "epic_search", json!({ "parent_epic_id": 9999 })).await;
+    let resp = tool(
+        &state,
+        "epic_search",
+        json!({ "parent_epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }),
+    )
+    .await;
     assert!(is_error(&resp), "{:?}", resp.result);
 }
 
@@ -150,14 +155,9 @@ async fn list_epics_with_childless_parent_reports_none_found() {
     let state = test_state().await;
     let t = make_tree(&state).await;
 
-    let resp = tool(
-        &state,
-        "epic_search",
-        json!({ "parent_epic_id": t.other.0 }),
-    )
-    .await;
+    let resp = tool(&state, "epic_search", json!({ "parent_epic_id": t.other })).await;
     assert!(extract_response_text(&resp)
-        .contains(&format!("No epics match parent_epic_id={}", t.other.0)));
+        .contains(&format!("No epics match parent_epic_id={}", t.other)));
 }
 
 // -- task_search ---------------------------------------------------------------
@@ -195,7 +195,7 @@ async fn list_tasks_recursive_includes_tasks_of_descendant_epics() {
     let resp = tool(
         &state,
         "task_search",
-        json!({ "epic_id": t.root.0, "recursive": true }),
+        json!({ "epic_id": t.root, "recursive": true }),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -221,7 +221,7 @@ async fn list_tasks_without_recursive_stays_on_the_named_epic() {
     .await;
 
     let text =
-        extract_response_text(&tool(&state, "task_search", json!({ "epic_id": t.root.0 })).await);
+        extract_response_text(&tool(&state, "task_search", json!({ "epic_id": t.root })).await);
 
     assert!(row(&text, in_root).is_some(), "{text}");
     assert!(row(&text, in_child).is_none(), "{text}");
@@ -246,7 +246,7 @@ async fn list_tasks_recursive_follows_an_explicit_epic_for_an_agent_and_keeps_it
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "epic_id": t.root.0, "recursive": true }
+            "arguments": { "epic_id": t.root, "recursive": true }
         })),
         CallerIdentity::Task(caller),
     )
@@ -302,7 +302,7 @@ async fn update_tasks_updates_every_named_task_whatever_its_status() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [backlog.0, running.0, done.0], "base_branch": "master" }),
+        json!({ "task_ids": [backlog, running, done], "base_branch": "master" }),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -330,7 +330,7 @@ async fn update_tasks_reports_a_failure_and_carries_on() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [first.0, 9999, last.0], "base_branch": "master" }),
+        json!({ "task_ids": [first, "0194ed5b-f38a-71a7-93fe-7d246f20270f", last], "base_branch": "master" }),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -340,7 +340,10 @@ async fn update_tasks_reports_a_failure_and_carries_on() {
         lines[0].starts_with(&format!("{} updated", task_ref_of(&state, first).await)),
         "{text}"
     );
-    assert!(lines[1].starts_with("Task 9999 failed: "), "{text}");
+    assert!(
+        lines[1].starts_with("Task 0194ed5b-f38a-71a7-93fe-7d246f20270f failed: "),
+        "{text}"
+    );
     assert!(
         lines[2].starts_with(&format!("{} updated", task_ref_of(&state, last).await)),
         "{text}"
@@ -362,7 +365,7 @@ async fn update_tasks_handles_a_repeated_id_once() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [id.0, id.0], "title": "renamed" }),
+        json!({ "task_ids": [id, id], "title": "renamed" }),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -383,7 +386,7 @@ async fn update_tasks_applies_the_done_guard_to_a_single_id_as_an_error() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [id.0], "status": "done", "title": "x" }),
+        json!({ "task_ids": [id], "status": "done", "title": "x" }),
     )
     .await;
 
@@ -403,7 +406,7 @@ async fn update_tasks_applies_the_done_guard_per_task_with_several_ids() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [a.0, b.0], "status": "done", "title": "x" }),
+        json!({ "task_ids": [a, b], "status": "done", "title": "x" }),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -426,7 +429,7 @@ async fn update_tasks_with_one_id_replies_with_the_single_task_line() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [id.0], "base_branch": "master" }),
+        json!({ "task_ids": [id], "base_branch": "master" }),
     )
     .await;
 
@@ -446,7 +449,7 @@ async fn update_tasks_with_one_unknown_id_is_an_error() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [9999], "base_branch": "master" }),
+        json!({ "task_ids": ["0194ed5b-f38a-71a7-93fe-7d246f20270f"], "base_branch": "master" }),
     )
     .await;
 
@@ -485,7 +488,7 @@ async fn update_tasks_rejects_a_call_with_no_field() {
     let state = test_state().await;
     let id = make_task(&state, "a", None, TaskStatus::Backlog, "main").await;
 
-    let resp = tool(&state, "task_update", json!({ "task_ids": [id.0] })).await;
+    let resp = tool(&state, "task_update", json!({ "task_ids": [id] })).await;
     assert!(is_error(&resp), "{:?}", resp.result);
 }
 
@@ -497,7 +500,7 @@ async fn update_tasks_rejects_task_id() {
     let resp = tool(
         &state,
         "task_update",
-        json!({ "task_ids": [id.0], "task_id": id.0, "title": "x" }),
+        json!({ "task_ids": [id], "task_id": id, "title": "x" }),
     )
     .await;
     assert!(is_error(&resp), "{:?}", resp.result);

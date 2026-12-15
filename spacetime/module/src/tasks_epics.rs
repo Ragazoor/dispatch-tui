@@ -38,7 +38,7 @@ pub(crate) fn write_task_keeping_session_facts(
 /// change (`tasks.allium: TaskWriteRecordsItsChange`).
 fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Task, String> {
     validate_task_ownership(row.epic_id, &row.owner)
-        .map_err(|why| format!("task {}: {why}", row.id))?;
+        .map_err(|why| format!("task {}: {why}", spacetimedb::Uuid::from_u128(row.id)))?;
     validate_status("task", row.id, &row.status)?;
     let prior = if row.id != 0 {
         ctx.db.tasks().id().find(row.id)
@@ -95,6 +95,11 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
         Ok(row)
     } else {
         let created = row.id == 0;
+        let mut row = row;
+        if created {
+            row.sort_order = creation_rank(ctx, row.sort_order)?;
+            row.id = fresh_uuid(ctx)?;
+        }
         let row = ctx.db.tasks().insert(row);
         // `agents.allium`: AssignAgentOnTaskCreated (A17), in the same
         // transaction as the insert. Only a generated id is a creation: a
@@ -167,7 +172,7 @@ pub fn with_fit_sub_status(task: Task) -> Task {
 /// epic and `""` is no owner. See "Absence is a sentinel, not a null" in this
 /// file's header. Whitespace counts as absent too — a blank owner answers
 /// nothing while passing any test for presence, which is the gap this closes.
-pub fn validate_task_ownership(epic_id: i64, owner: &str) -> Result<(), String> {
+pub fn validate_task_ownership(epic_id: u128, owner: &str) -> Result<(), String> {
     let has_epic = epic_id != 0;
     let has_owner = !owner.trim().is_empty();
     match (has_epic, has_owner) {
@@ -210,7 +215,7 @@ pub const CLAUDE_MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable"];
 /// before the rule stays writable. `""` is no model and passes.
 fn check_model_alias(
     what: &str,
-    id: i64,
+    id: u128,
     column: &str,
     prior: Option<&str>,
     value: &str,
@@ -240,7 +245,7 @@ pub fn check_model_write(prior: Option<&Task>, row: &Task) -> Result<(), String>
 /// `epics.allium: OrchestratorModelIsAKnownAlias` over an epic write of
 /// `value`; `prior` is the stored value, `None` for a create.
 pub fn check_orchestrator_model_write(
-    id: i64,
+    id: u128,
     prior: Option<&str>,
     value: &str,
 ) -> Result<(), String> {
@@ -326,7 +331,7 @@ pub struct TaskPatch {
     /// AGENT's since A4: `patch_task` applies them there, never to the Task.
     pub tmux_window: Patch<String>,
     pub plan_path: Patch<String>,
-    pub epic_id: Patch<i64>,
+    pub epic_id: Patch<u128>,
     pub sub_status: Patch<String>,
     pub tag: Patch<String>,
     /// Doubly optional, and the one place the module's sentinel rule does not
@@ -410,7 +415,7 @@ pub struct EpicPatch {
     pub status: Patch<String>,
     pub plan_path: Patch<String>,
     pub sort_order: Patch<Option<i64>>,
-    pub parent_epic_id: Patch<i64>,
+    pub parent_epic_id: Patch<u128>,
     pub feed_command: Patch<String>,
     pub feed_interval_secs: Patch<i64>,
     pub group_by_repo: Patch<bool>,
@@ -508,7 +513,7 @@ pub fn create_task(ctx: &ReducerContext, row: Task, actor: String) -> Result<(),
     check_epic_exists(ctx, "task", row.epic_id)?;
     // Into the per-repo sub-epic when the epic named is a grouped root
     // (`epics.allium`'s routing note). Every client gets the same placement.
-    let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path);
+    let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path)?;
     let (owner, created_by) = stamp_new_task(ctx, &row);
     write_task(
         ctx,
@@ -552,7 +557,7 @@ fn stamp_new_task(ctx: &ReducerContext, row: &Task) -> (String, String) {
 pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
-    let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path);
+    let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path)?;
     let (owner, created_by) = stamp_new_task(ctx, &row);
     let stored = store_task(
         ctx,
@@ -575,7 +580,7 @@ pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> 
 #[spacetimedb::reducer]
 pub fn patch_task(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     patch: TaskPatch,
     actor: String,
 ) -> Result<(), String> {
@@ -594,13 +599,13 @@ pub fn patch_task(
 /// forwards is whatever its in-memory row holds, which may be stale.
 pub(crate) fn patch_task_row(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     patch: TaskPatch,
     as_update: bool,
     actor: &str,
 ) -> Result<(), String> {
     let Some(mut row) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     // Before anything is applied: a refused patch leaves the row untouched.
     check_task_patch(&row, &patch)?;
@@ -709,12 +714,12 @@ pub(crate) fn patch_task_row(
 /// delete makes a stale-view false pass irrecoverable. Refusing leaves the row
 /// (and everything it would have retired or torn down) untouched.
 #[spacetimedb::reducer]
-pub fn delete_task(ctx: &ReducerContext, id: i64) -> Result<(), String> {
+pub fn delete_task(ctx: &ReducerContext, id: u128) -> Result<(), String> {
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
     };
     if row.status != DONE {
-        return Err(format!("task {id}: cannot delete because it is not done"));
+        return Err(format!("task {}: cannot delete because it is not done", spacetimedb::Uuid::from_u128(id)));
     }
     let epic_id = row.epic_id;
     retire_task_if_feed_backed(ctx, epic_id, &row.external_id);
@@ -737,7 +742,7 @@ pub fn delete_task(ctx: &ReducerContext, id: i64) -> Result<(), String> {
 /// `delete_epic_subtree`, and `feed.rs`'s `delete_feed_task`. A second, hand-copied version of this
 /// list is exactly how the latter two DRIFTED from `delete_task` and shipped
 /// without it (task #4971's design doc flagged the gap).
-pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
+pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: u128) -> Result<(), String> {
     delete_agent_state_for(ctx, task_id);
     clear_task_marks(ctx, task_id);
     delete_ready_mark(ctx, task_id);
@@ -768,8 +773,8 @@ pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) -> Re
 #[spacetimedb::reducer]
 pub fn set_task_epic(
     ctx: &ReducerContext,
-    id: i64,
-    epic_id: i64,
+    id: u128,
+    epic_id: u128,
     owner: String,
     actor: String,
 ) -> Result<(), String> {
@@ -780,22 +785,22 @@ pub fn set_task_epic(
 /// [`set_task_epic`]'s body, shared with [`update_task`].
 fn move_task_row(
     ctx: &ReducerContext,
-    id: i64,
-    epic_id: i64,
+    id: u128,
+    epic_id: u128,
     owner: String,
     actor: &str,
 ) -> Result<(), String> {
     // A missing task is a refusal, not a no-op: the caller owes the operator
     // a not-found answer a pre-read of a stale view cannot give.
     let Some(task) = ctx.db.tasks().id().find(id) else {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     };
     // The epic-exists check `patch_task` leaves to this reducer (see
     // `check_task_patch`): a missing epic would be written as a dangling id.
-    check_epic_exists(ctx, &format!("task {id}"), epic_id)?;
+    check_epic_exists(ctx, &format!("task {}", spacetimedb::Uuid::from_u128(id)), epic_id)?;
     // Routed first, then compared: a task already in the per-repo sub-epic of
     // the grouped root it is "moved" onto is where it belongs.
-    let epic_id = route_to_repo_group(ctx, epic_id, &task.repo_path);
+    let epic_id = route_to_repo_group(ctx, epic_id, &task.repo_path)?;
     let was_in = task.epic_id;
     if was_in == epic_id {
         return Ok(());
@@ -850,8 +855,8 @@ fn move_task_row(
 #[spacetimedb::reducer]
 pub fn update_task(
     ctx: &ReducerContext,
-    id: i64,
-    epic_id: Option<i64>,
+    id: u128,
+    epic_id: Option<u128>,
     owner: String,
     patch: TaskPatch,
     subscriber: String,
@@ -860,14 +865,14 @@ pub fn update_task(
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     if ctx.db.tasks().id().find(id).is_none() {
-        return Err(format!("task {id} not found"));
+        return Err(format!("task {} not found", spacetimedb::Uuid::from_u128(id)));
     }
     // Every refusal that can be read off the row and the patch is raised
     // before the first write. What only the write can see (the legality of the
     // sub-status the row will hold) is raised by a write, and the reducer's
     // rolled-back transaction undoes the half already done.
     if let Some(epic_id) = epic_id {
-        check_epic_exists(ctx, &format!("task {id}"), epic_id)?;
+        check_epic_exists(ctx, &format!("task {}", spacetimedb::Uuid::from_u128(id)), epic_id)?;
     }
     let relink_first = patch.repo_path.is_some();
     match epic_id {
@@ -930,7 +935,7 @@ pub fn batch_patch_sub_status(
 /// One `(task_id, sub_status)` pair in a [`batch_patch_sub_status`] call.
 #[derive(spacetimedb::SpacetimeType, Clone, Debug)]
 pub struct SubStatusUpdate {
-    pub task_id: i64,
+    pub task_id: u128,
     pub sub_status: String,
 }
 
@@ -945,7 +950,7 @@ pub fn create_epic(ctx: &ReducerContext, row: Epic) -> Result<(), String> {
     let parent = row.parent_epic_id;
     let row = Epic { id: 0, ..row };
     check_epic_unique_among(&row, &ctx.epics_under(parent))?;
-    ctx.db.epics().insert(row);
+    insert_new_epic(ctx, row)?;
     // The new epic is a child of its parent and a parent has no children rule
     // it can break by gaining a backlog one — but the parent may have been
     // done, in which case it is not any more.
@@ -959,7 +964,7 @@ pub fn create_epic(ctx: &ReducerContext, row: Epic) -> Result<(), String> {
 /// derivation sees as "current" — which is how `epics.allium`'s "manual
 /// placements are preserved" rule and its two auto-transitions coexist.
 #[spacetimedb::reducer]
-pub fn patch_epic(ctx: &ReducerContext, id: i64, patch: EpicPatch) -> Result<(), String> {
+pub fn patch_epic(ctx: &ReducerContext, id: u128, patch: EpicPatch) -> Result<(), String> {
     let Some(row) = ctx.db.epics().id().find(id) else {
         return Ok(());
     };
@@ -972,7 +977,7 @@ pub fn patch_epic(ctx: &ReducerContext, id: i64, patch: EpicPatch) -> Result<(),
 /// Unlike [`patch_epic`], a missing epic is an error: this is the board's
 /// user-facing update.
 #[spacetimedb::reducer]
-pub fn update_epic(ctx: &ReducerContext, id: i64, patch: EpicPatch) -> Result<(), String> {
+pub fn update_epic(ctx: &ReducerContext, id: u128, patch: EpicPatch) -> Result<(), String> {
     patch_epic_row(ctx, require_epic(ctx, id)?, patch)
 }
 
@@ -986,7 +991,7 @@ pub fn update_epic(ctx: &ReducerContext, id: i64, patch: EpicPatch) -> Result<()
 #[spacetimedb::reducer]
 pub fn set_epic_group_by_repo(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     group_by_repo: bool,
 ) -> Result<(), String> {
     group_by_repo_rows(ctx, require_epic(ctx, id)?, group_by_repo)
@@ -998,7 +1003,7 @@ pub fn set_epic_group_by_repo(
 #[spacetimedb::reducer]
 pub fn edit_epic(
     ctx: &ReducerContext,
-    id: i64,
+    id: u128,
     patch: EpicPatch,
     group_by_repo: Option<bool>,
     switch: Option<SwitchChange>,
@@ -1129,7 +1134,7 @@ pub fn settle_ongoing_change(before: &Epic, row: &mut Epic, names_status: bool) 
 /// free.
 ///
 #[spacetimedb::reducer]
-pub fn delete_epic(ctx: &ReducerContext, id: i64) -> Result<(), String> {
+pub fn delete_epic(ctx: &ReducerContext, id: u128) -> Result<(), String> {
     let Some(row) = ctx.db.epics().id().find(id) else {
         return Ok(());
     };
@@ -1147,8 +1152,8 @@ pub fn delete_epic(ctx: &ReducerContext, id: i64) -> Result<(), String> {
 /// while the rows still exist. Shared by every path that deletes an epic.
 pub(crate) fn delete_epic_subtree_with_feed_cleanup(
     ctx: &ReducerContext,
-    id: i64,
-    doomed: &std::collections::HashSet<i64>,
+    id: u128,
+    doomed: &std::collections::HashSet<u128>,
 ) -> Result<(), String> {
     retire_feed_tasks_before_epic_delete(ctx, doomed);
     delete_epic_subtree(ctx, id, 0)?;
@@ -1187,13 +1192,13 @@ pub(crate) fn delete_epic_subtree_with_feed_cleanup(
 #[spacetimedb::reducer]
 pub fn batch_delete(
     ctx: &ReducerContext,
-    task_ids: Vec<i64>,
-    epic_ids: Vec<i64>,
+    task_ids: Vec<u128>,
+    epic_ids: Vec<u128>,
 ) -> Result<(), String> {
     // Validate every epic's whole subtree FIRST, over the true state, mutating
     // nothing yet — see collect_epic_subtree_ids's doc comment for why the
     // subtree must be captured before anything downstream can change it.
-    let mut epic_doomed: Vec<(i64, std::collections::HashSet<i64>)> = Vec::new();
+    let mut epic_doomed: Vec<(u128, std::collections::HashSet<u128>)> = Vec::new();
     for &id in &epic_ids {
         if ctx.db.epics().id().find(id).is_none() {
             continue;
@@ -1203,14 +1208,14 @@ pub fn batch_delete(
     }
     // Validate every plain task next. A task inside one of the doomed epic
     // subtrees goes with its epic, whatever its status.
-    let batch_doomed: std::collections::HashSet<i64> = epic_doomed
+    let batch_doomed: std::collections::HashSet<u128> = epic_doomed
         .iter()
         .flat_map(|(_, doomed)| doomed.iter().copied())
         .collect();
     for &id in &task_ids {
         if let Some(row) = ctx.db.tasks().id().find(id) {
             if row.status != DONE && !batch_doomed.contains(&row.epic_id) {
-                return Err(format!("task {id}: cannot delete because it is not done"));
+                return Err(format!("task {}: cannot delete because it is not done", spacetimedb::Uuid::from_u128(id)));
             }
         }
     }
@@ -1218,7 +1223,7 @@ pub fn batch_delete(
     // Nothing failed: perform every delete together, in this same
     // transaction. From here on this calls the same helpers delete_epic/
     // delete_task's own bodies do, just over the whole batch at once.
-    let mut recalc: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let mut recalc: std::collections::HashSet<u128> = std::collections::HashSet::new();
     // Learnings move past an epic above that this batch deletes too, to the
     // nearest one left standing.
     for (id, doomed) in &epic_doomed {
@@ -1257,8 +1262,8 @@ pub fn batch_delete(
 /// CTE.
 pub(crate) fn collect_epic_subtree_ids(
     ctx: &ReducerContext,
-    root: i64,
-) -> std::collections::HashSet<i64> {
+    root: u128,
+) -> std::collections::HashSet<u128> {
     let mut doomed = std::collections::HashSet::new();
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
@@ -1278,8 +1283,8 @@ pub(crate) fn collect_epic_subtree_ids(
 /// subtree so callers reuse it rather than recomputing the walk.
 pub(crate) fn validate_epic_deletable(
     ctx: &ReducerContext,
-    id: i64,
-) -> Result<std::collections::HashSet<i64>, String> {
+    id: u128,
+) -> Result<std::collections::HashSet<u128>, String> {
     if subtree_exceeds_depth(
         id,
         |epic| {
@@ -1317,7 +1322,7 @@ pub(crate) const MAX_EPIC_DEPTH: usize = 64;
 /// task removal — see that function's doc comment — and is archived first
 /// (`tasks.allium: ArchiveDeletedTask`): every caller is a person's delete,
 /// or the empty repo-group cleanup, whose subtree holds no task.
-pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: i64, depth: usize) -> Result<(), String> {
+pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: u128, depth: usize) -> Result<(), String> {
     if depth > MAX_EPIC_DEPTH {
         return Err(format!(
             "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
@@ -1360,7 +1365,7 @@ pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: i64, depth: usize) -
 /// Called by the mutations above, so the recalculation is part of the same
 /// transaction as the change that provoked it. An epic whose status lagged its children by one round trip
 /// would be a board showing a column that is briefly wrong, on every machine.
-pub(crate) fn recalculate_epic_chain(ctx: &ReducerContext, epic_id: i64) {
+pub(crate) fn recalculate_epic_chain(ctx: &ReducerContext, epic_id: u128) {
     // Zero is the absent epic, not epic zero. A task on somebody's user board
     // reaches here with it and there is nothing to recalculate.
     let mut next = epic_id;
@@ -1378,7 +1383,7 @@ pub(crate) fn recalculate_epic_chain(ctx: &ReducerContext, epic_id: i64) {
 }
 
 /// The status of every task and sub-epic whose parent is epic `id`.
-pub(crate) fn child_statuses(ctx: &ReducerContext, id: i64) -> Vec<String> {
+pub(crate) fn child_statuses(ctx: &ReducerContext, id: u128) -> Vec<String> {
     ctx.db
         .tasks()
         .epic_id()
@@ -1473,7 +1478,7 @@ pub(crate) fn is_bare_claim(task: &Task) -> bool {
 /// `HandMoveReleasesAWindowTheBoardDidNotSee`: clear the current agent's
 /// window and write a `close` row naming it, so the board kills it. Nothing
 /// when the agent holds none.
-fn release_unseen_window(ctx: &ReducerContext, id: i64) -> Result<bool, String> {
+fn release_unseen_window(ctx: &ReducerContext, id: u128) -> Result<bool, String> {
     let window = session_window(&AgentTables(ctx), id);
     if window.is_empty() {
         return Ok(false);
@@ -1484,4 +1489,24 @@ fn release_unseen_window(ctx: &ReducerContext, id: i64) -> Result<bool, String> 
     close_agent_session(&mut AgentTables(ctx), id);
     request_close_teardown(ctx, &task, &window, &now(ctx))?;
     Ok(true)
+}
+
+
+pub(crate) fn creation_rank(ctx: &ReducerContext, rank: Option<i64>) -> Result<Option<i64>, String> {
+    if rank.is_some() {
+        return Ok(rank);
+    }
+    card_rank::next_rank(ctx.db.tasks().iter().filter_map(|row| row.sort_order)
+        .chain(ctx.db.epics().iter().filter_map(|row| row.sort_order))
+        .chain(ctx.db.work_packages().iter().filter_map(|row| row.sort_order))).map(Some)
+}
+
+pub(crate) fn fresh_uuid(ctx: &ReducerContext) -> Result<u128, String> {
+    ctx.new_uuid_v7().map(|id| id.as_u128()).map_err(|error| error.to_string())
+}
+
+pub(crate) fn insert_new_epic(ctx: &ReducerContext, mut row: Epic) -> Result<u128, String> {
+    row.sort_order = creation_rank(ctx, row.sort_order)?;
+    row.id = fresh_uuid(ctx)?;
+    Ok(ctx.db.epics().insert(row).id)
 }

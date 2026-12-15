@@ -7,7 +7,7 @@ fn switched(rows: &SharedRows, epic: EpicId) -> bool {
     rows.epic_orchestration(epic).is_some()
 }
 
-fn log_of(rows: &SharedRows) -> Vec<(String, i64, String)> {
+fn log_of(rows: &SharedRows) -> Vec<(String, u128, String)> {
     rows.board_log()
         .into_iter()
         .filter(|e| e.host == HOST)

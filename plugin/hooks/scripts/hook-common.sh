@@ -19,7 +19,7 @@ data_dir() {
 # CWD is the payload's.
 no_task() {
     local name="${0##*/}"
-    local line="$name: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
+    local line="$name: no task id (missing or invalid DISPATCH_TASK_ID UUIDv7); $1"
     local data size
     data=$(data_dir)
     echo "$line" >&2
@@ -36,3 +36,27 @@ no_task() {
         echo "$name: cannot append to $log" >&2
     fi
 }
+
+dispatch_uuid() {
+    [[ "$1" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]
+}
+
+# Publish a complete file atomically. Concurrent starts may only confirm the
+# same binding. A different harness conversation needs a new Dispatch UUID.
+bind_conversation() (
+    local key="${DISPATCH_SESSION_ID:-}" dir="$HOME/.local/state/dispatch/bindings" temp
+    dispatch_uuid "$key" && [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || {
+        echo "invalid Dispatch session UUID or harness conversation id" >&2
+        exit 1
+    }
+    umask 077
+    mkdir -p "$dir" || exit 1
+    temp=$(mktemp "$dir/.binding.XXXXXXXX") || exit 1
+    trap 'rm -f "$temp"' EXIT
+    printf '%s\n' "$1" > "$temp" || exit 1
+    if ! ln "$temp" "$dir/$key" 2>/dev/null && ! cmp -s "$temp" "$dir/$key"; then
+        echo "cannot bind Dispatch session $key to a different conversation" >&2
+        exit 1
+    fi
+    rm -f "$HOME/.local/state/dispatch/first-resume/$key"
+)

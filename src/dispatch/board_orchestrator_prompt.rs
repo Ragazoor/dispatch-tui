@@ -111,10 +111,10 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
     for i in items.iter() {
         let epic = i
             .epic_id
-            .map_or_else(|| "yours".to_string(), |e| format!("epic #{}", e.0));
+            .map_or_else(|| "yours".to_string(), |e| format!("epic #{e}"));
         let task = i
             .task_id
-            .map(|t| format!(", task #{}", t.0))
+            .map(|t| format!(", task #{}", t))
             .unwrap_or_default();
         let state = if i.answer.is_some() {
             "answered"
@@ -133,7 +133,7 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
     for o in orchestrators.iter() {
         p.push_str(&format!(
             "- {} — epic #{} {:?}, {}\n",
-            o.name, o.epic.0, o.epic_title, o.state
+            o.name, o.epic, o.epic_title, o.state
         ));
     }
     p.push_str(&format!(
@@ -145,7 +145,7 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
         p.push_str("- none\n");
     }
     for (epic, title) in candidates.iter() {
-        p.push_str(&format!("- epic #{} {title:?}\n", epic.0));
+        p.push_str(&format!("- epic #{} {title:?}\n", epic));
     }
     p.push_str(
         "\nYou manage the epic orchestrators. While a slot is free, switch on a \
@@ -192,12 +192,12 @@ mod tests {
     use super::*;
     use crate::models::{BoardLogKind, EpicId, TaskId};
 
-    fn item(id: i64, epic: Option<i64>, about: &str) -> WaitingItem {
+    fn item(id: i64, epic: Option<u128>, about: &str) -> WaitingItem {
         WaitingItem {
             id,
             epic_id: epic.map(EpicId),
             host: "laptop".into(),
-            task_id: epic.map(|_| TaskId(40 + id)),
+            task_id: epic.map(|_| TaskId(40 + u128::try_from(id).unwrap())),
             about: about.to_string(),
             tried: String::new(),
             options: Vec::new(),

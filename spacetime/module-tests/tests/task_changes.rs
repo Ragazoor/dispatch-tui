@@ -9,7 +9,7 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 /// The task's changes, oldest first, as (field, from, to, actor).
-fn changes(store: &Store, task: i64) -> Vec<(String, String, String, String)> {
+fn changes(store: &Store, task: u128) -> Vec<(String, String, String, String)> {
     let mut rows: Vec<TaskChange> = store.db().task_changes().task_id().filter(task).collect();
     rows.sort_by_key(|c| c.id);
     rows.into_iter()
@@ -21,7 +21,7 @@ fn change(field: &str, from: &str, to: &str, actor: &str) -> (String, String, St
     (field.into(), from.into(), to.into(), actor.into())
 }
 
-fn agent_of(store: &Store, task: i64) -> String {
+fn agent_of(store: &Store, task: u128) -> String {
     store
         .db()
         .agents()
@@ -49,7 +49,7 @@ fn a_create_records_who_created_the_task() {
 }
 
 /// The name of an orchestrator the store holds, over `epic` on HOST_A.
-fn orchestrator_over(store: &Store, epic: i64) -> String {
+fn orchestrator_over(store: &Store, epic: u128) -> String {
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
@@ -140,8 +140,8 @@ fn an_epic_move_records_the_epics() {
         .expect("move");
     assert!(changes(&store, task).contains(&change(
         "epic",
-        &a.to_string(),
-        &b.to_string(),
+        &spacetimedb::Uuid::from_u128(a).to_string(),
+        &spacetimedb::Uuid::from_u128(b).to_string(),
         "session"
     )));
 }

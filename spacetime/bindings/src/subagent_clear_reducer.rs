@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SubagentClearArgs {
-    pub task_id: i64,
+    pub task_id: u128,
 }
 
 impl From<SubagentClearArgs> for super::Reducer {
@@ -33,7 +33,7 @@ pub trait subagent_clear {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`subagent_clear:subagent_clear_then`] to run a callback after the reducer completes.
-    fn subagent_clear(&self, task_id: i64) -> __sdk::Result<()> {
+    fn subagent_clear(&self, task_id: u128) -> __sdk::Result<()> {
         self.subagent_clear_then(task_id, |_, _| {})
     }
 
@@ -45,7 +45,7 @@ pub trait subagent_clear {
     ///  and its status can be observed with the `callback`.
     fn subagent_clear_then(
         &self,
-        task_id: i64,
+        task_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -56,7 +56,7 @@ pub trait subagent_clear {
 impl subagent_clear for super::RemoteReducers {
     fn subagent_clear_then(
         &self,
-        task_id: i64,
+        task_id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

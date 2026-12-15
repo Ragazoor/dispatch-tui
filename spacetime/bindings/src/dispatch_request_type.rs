@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct DispatchRequest {
     pub id: i64,
-    pub task_id: i64,
+    pub task_id: u128,
     pub kind: String,
     pub host: String,
     pub mode: String,
@@ -34,7 +34,7 @@ impl __sdk::InModule for DispatchRequest {
 /// Provides typed access to columns for query building.
 pub struct DispatchRequestCols {
     pub id: __sdk::__query_builder::Col<DispatchRequest, i64>,
-    pub task_id: __sdk::__query_builder::Col<DispatchRequest, i64>,
+    pub task_id: __sdk::__query_builder::Col<DispatchRequest, u128>,
     pub kind: __sdk::__query_builder::Col<DispatchRequest, String>,
     pub host: __sdk::__query_builder::Col<DispatchRequest, String>,
     pub mode: __sdk::__query_builder::Col<DispatchRequest, String>,
@@ -81,7 +81,7 @@ impl __sdk::__query_builder::HasCols for DispatchRequest {
 pub struct DispatchRequestIxCols {
     pub host: __sdk::__query_builder::IxCol<DispatchRequest, String>,
     pub id: __sdk::__query_builder::IxCol<DispatchRequest, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<DispatchRequest, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<DispatchRequest, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for DispatchRequest {

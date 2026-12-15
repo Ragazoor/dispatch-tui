@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct ReleaseAgentWindowArgs {
-    pub id: i64,
+    pub id: u128,
     pub window_seen: String,
     pub launch_seen: i64,
     pub actor: String,
@@ -41,7 +41,7 @@ pub trait release_agent_window {
     /// /// Use [`release_agent_window:release_agent_window_then`] to run a callback after the reducer completes.
     fn release_agent_window(
         &self,
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,
@@ -57,7 +57,7 @@ pub trait release_agent_window {
     ///  and its status can be observed with the `callback`.
     fn release_agent_window_then(
         &self,
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,
@@ -71,7 +71,7 @@ pub trait release_agent_window {
 impl release_agent_window for super::RemoteReducers {
     fn release_agent_window_then(
         &self,
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,

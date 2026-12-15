@@ -25,7 +25,7 @@ impl MemoryReducerCaller {
 
     /// Walk `epic_id`'s ancestry, itself first, for the nearest epic carrying
     /// a `feed_command`. Mirrors the module's own `nearest_feed_epic`.
-    pub(super) fn nearest_feed_epic(tables: &Tables, epic_id: i64) -> Option<i64> {
+    pub(super) fn nearest_feed_epic(tables: &Tables, epic_id: u128) -> Option<u128> {
         let mut next = epic_id;
         for _ in 0..MAX_EPIC_DEPTH {
             if next == 0 {
@@ -40,7 +40,7 @@ impl MemoryReducerCaller {
         None
     }
 
-    pub(super) fn is_retired(tables: &Tables, feed_epic_id: i64, external_id: &str) -> bool {
+    pub(super) fn is_retired(tables: &Tables, feed_epic_id: u128, external_id: &str) -> bool {
         tables
             .retired_feed_items
             .values()
@@ -52,7 +52,7 @@ impl MemoryReducerCaller {
     pub(super) fn retire_feed_item(
         &self,
         tables: &mut Tables,
-        feed_epic_id: i64,
+        feed_epic_id: u128,
         external_id: &str,
     ) {
         if !Self::is_retired(tables, feed_epic_id, external_id) {
@@ -73,7 +73,7 @@ impl MemoryReducerCaller {
     pub(super) fn retire_task_if_feed_backed(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
+        epic_id: u128,
         external_id: &str,
     ) {
         if external_id.is_empty() || epic_id == 0 {
@@ -90,20 +90,20 @@ impl MemoryReducerCaller {
     pub(super) fn retire_feed_tasks_before_epic_delete(
         &self,
         tables: &mut Tables,
-        doomed: &std::collections::HashSet<i64>,
+        doomed: &std::collections::HashSet<u128>,
     ) {
         // One pass over every task, not one pass per doomed epic id — the
         // module's own version (`retire_feed_tasks_before_epic_delete` in
         // spacetime/module/src/lib.rs) gets this for free from an indexed
         // `epic_id()` filter per epic; this store has no such index, so
         // repeating the filter per id would be a real repeated scan here.
-        let tasks: Vec<(i64, String)> = tables
+        let tasks: Vec<(u128, String)> = tables
             .tasks
             .values()
             .filter(|t| doomed.contains(&t.epic_id) && !t.external_id.is_empty())
             .map(|t| (t.epic_id, t.external_id.clone()))
             .collect();
-        let mut nearest_feed_epic_cache: std::collections::HashMap<i64, Option<i64>> =
+        let mut nearest_feed_epic_cache: std::collections::HashMap<u128, Option<u128>> =
             std::collections::HashMap::new();
         for (epic_id, external_id) in tasks {
             let feed_epic_id = *nearest_feed_epic_cache
@@ -124,7 +124,7 @@ impl MemoryReducerCaller {
     pub(super) fn drop_retired_feed_items_for_epics(
         &self,
         tables: &mut Tables,
-        doomed: &std::collections::HashSet<i64>,
+        doomed: &std::collections::HashSet<u128>,
     ) {
         // One pass over every retired-feed-item row, not one pass per doomed
         // epic id — see `retire_feed_tasks_before_epic_delete`'s matching
@@ -145,8 +145,8 @@ impl MemoryReducerCaller {
     pub(super) fn upsert_feed_item(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
-        feed_epic_id: Option<i64>,
+        epic_id: u128,
+        feed_epic_id: Option<u128>,
         item: &module::FeedTaskUpsertItem,
         created_by: &str,
     ) -> Result<(), String> {
@@ -201,7 +201,7 @@ impl MemoryReducerCaller {
     pub(super) fn delete_stale_feed_tasks_in_epic(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
+        epic_id: u128,
         keep: &std::collections::HashSet<&str>,
         held: &std::collections::HashSet<&str>,
     ) -> Result<(), String> {
@@ -221,7 +221,7 @@ impl MemoryReducerCaller {
     pub(super) fn delete_all_feed_tasks_in_epic(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
+        epic_id: u128,
     ) -> Result<(), String> {
         let none = std::collections::HashSet::new();
         for task in Self::feed_tasks_in_epic(tables, epic_id, &none) {
@@ -233,7 +233,7 @@ impl MemoryReducerCaller {
     /// Mirrors the module's `feed_tasks_in_epic`.
     fn feed_tasks_in_epic(
         tables: &Tables,
-        epic_id: i64,
+        epic_id: u128,
         keep: &std::collections::HashSet<&str>,
     ) -> Vec<module::Task> {
         tables
@@ -293,7 +293,7 @@ impl MemoryReducerCaller {
     pub(super) fn upsert_feed_tasks_inner(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<module::FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
@@ -404,9 +404,9 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         role: &str,
-        parent_epic_id: i64,
+        parent_epic_id: u128,
         command: Option<(&str, i64)>,
-    ) -> Result<i64, String> {
+    ) -> Result<u128, String> {
         let existing = tables
             .epics
             .values()
@@ -437,14 +437,14 @@ impl MemoryReducerCaller {
                 row.feed_command = cmd.to_string();
                 row.feed_interval_secs = interval;
             }
-            self.write_epic(tables, row);
+            self.write_epic(tables, row)?;
             return Ok(id);
         }
         let (feed_command, feed_interval_secs) =
             command.map(|(c, i)| (c.to_string(), i)).unwrap_or_default();
         let now = self.now();
         let title = module::managed_role_title(role)?.to_string();
-        Ok(self.write_epic(
+        self.write_epic(
             tables,
             module::Epic {
                 title,
@@ -462,7 +462,7 @@ impl MemoryReducerCaller {
                 updated_at: now,
                 ..module::blank_epic()
             },
-        ))
+        )
     }
 }
 
@@ -475,11 +475,11 @@ pub(super) struct TablesIngest<'a> {
 }
 
 impl module::IngestStore for TablesIngest<'_> {
-    fn epic(&self, id: i64) -> Option<module::Epic> {
+    fn epic(&self, id: u128) -> Option<module::Epic> {
         self.tables.epics.get(&id).cloned()
     }
 
-    fn child_epics(&self, parent: i64) -> Vec<module::Epic> {
+    fn child_epics(&self, parent: u128) -> Vec<module::Epic> {
         self.tables
             .epics
             .values()
@@ -488,7 +488,7 @@ impl module::IngestStore for TablesIngest<'_> {
             .collect()
     }
 
-    fn tasks_in_epic(&self, epic_id: i64) -> Vec<module::Task> {
+    fn tasks_in_epic(&self, epic_id: u128) -> Vec<module::Task> {
         self.tables
             .tasks
             .values()
@@ -497,11 +497,11 @@ impl module::IngestStore for TablesIngest<'_> {
             .collect()
     }
 
-    fn subtree_ids(&self, root: i64) -> HashSet<i64> {
+    fn subtree_ids(&self, root: u128) -> HashSet<u128> {
         MemoryReducerCaller::collect_epic_subtree_ids(self.tables, root)
     }
 
-    fn is_retired(&self, feed_epic_id: i64, external_id: &str) -> bool {
+    fn is_retired(&self, feed_epic_id: u128, external_id: &str) -> bool {
         MemoryReducerCaller::is_retired(self.tables, feed_epic_id, external_id)
     }
 
@@ -513,7 +513,7 @@ impl module::IngestStore for TablesIngest<'_> {
         self.caller.now()
     }
 
-    fn insert_epic(&mut self, row: module::Epic) -> i64 {
+    fn insert_epic(&mut self, row: module::Epic) -> Result<u128, String> {
         self.caller.write_epic(self.tables, row)
     }
 
@@ -533,16 +533,21 @@ impl module::IngestStore for TablesIngest<'_> {
         Ok(())
     }
 
-    fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64 {
+    fn find_or_create_repo_group(
+        &mut self,
+        root: u128,
+        title: &str,
+        created_by: String,
+    ) -> Result<u128, String> {
         self.caller
             .find_or_create_repo_group(self.tables, root, title, created_by)
     }
 
-    fn flatten_epic(&mut self, root: i64) -> Result<(), String> {
+    fn flatten_epic(&mut self, root: u128) -> Result<(), String> {
         self.caller.flatten_epic_rows(self.tables, root)
     }
 
-    fn drop_closed_retired(&mut self, feed_epic_id: i64, keep: &HashSet<&str>) {
+    fn drop_closed_retired(&mut self, feed_epic_id: u128, keep: &HashSet<&str>) {
         let stale: Vec<i64> = self
             .tables
             .retired_feed_items
@@ -555,7 +560,7 @@ impl module::IngestStore for TablesIngest<'_> {
 
     fn upsert_feed_tasks(
         &mut self,
-        epic_id: i64,
+        epic_id: u128,
         items: Vec<module::FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
@@ -576,7 +581,7 @@ impl module::IngestStore for TablesIngest<'_> {
 
     fn delete_stale_feed_tasks_in_epic(
         &mut self,
-        epic_id: i64,
+        epic_id: u128,
         keep: &HashSet<&str>,
         held: &HashSet<&str>,
     ) -> Result<(), String> {
@@ -584,16 +589,16 @@ impl module::IngestStore for TablesIngest<'_> {
             .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, held)
     }
 
-    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
+    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: u128) -> Result<(), String> {
         self.caller
             .delete_all_feed_tasks_in_epic(self.tables, epic_id)
     }
 
-    fn recalculate_epic_chain(&mut self, epic_id: i64) {
+    fn recalculate_epic_chain(&mut self, epic_id: u128) {
         self.caller.recalculate_epic_chain(self.tables, epic_id);
     }
 
-    fn mark_task_unseen_for_everyone(&mut self, task_id: i64, epic_id: i64) {
+    fn mark_task_unseen_for_everyone(&mut self, task_id: u128, epic_id: u128) {
         self.caller
             .mark_task_unseen_for_everyone(self.tables, task_id, epic_id);
     }

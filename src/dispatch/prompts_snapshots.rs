@@ -24,7 +24,7 @@ fn fixture_epic() -> EpicContext {
 #[test]
 fn snapshot_dispatch_prompt_no_plan() {
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Fix the authentication bug",
         "Users cannot log in after the password hash migration",
         None,
@@ -37,7 +37,7 @@ fn snapshot_dispatch_prompt_no_plan() {
 #[test]
 fn snapshot_dispatch_prompt_with_plan() {
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Fix the authentication bug",
         "Users cannot log in after the password hash migration",
         Some("/home/user/repo/docs/plans/fix-auth.md"),
@@ -54,7 +54,7 @@ fn snapshot_dispatch_prompt_with_plan_auto_run() {
         ..PromptContext::default()
     };
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Fix the authentication bug",
         "Users cannot log in after the password hash migration",
         Some("/home/user/repo/docs/plans/fix-auth.md"),
@@ -89,7 +89,7 @@ fn cve_prompt(fix_pr_linked: bool) -> String {
         "idna accepts Punycode labels that do not produce any non-ASCII output"
     };
     build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "[HIGH] dispatch: CVE-2026-1234",
         description,
         None,
@@ -122,7 +122,7 @@ fn snapshot_dispatch_prompt_dependabot() {
         ..PromptContext::default()
     };
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Bump serde from 1.0.195 to 1.0.197",
         "https://github.com/example/repo/pull/42",
         None,
@@ -136,7 +136,7 @@ fn snapshot_dispatch_prompt_dependabot() {
 fn snapshot_dispatch_prompt_with_epic() {
     let epic = fixture_epic();
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Fix the authentication bug",
         "Users cannot log in after the password hash migration",
         None,
@@ -150,7 +150,7 @@ fn snapshot_dispatch_prompt_with_epic() {
 fn snapshot_dispatch_prompt_with_plan_and_epic() {
     let epic = fixture_epic();
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Fix the authentication bug",
         "Users cannot log in after the password hash migration",
         Some("/home/user/repo/docs/plans/fix-auth.md"),
@@ -163,7 +163,7 @@ fn snapshot_dispatch_prompt_with_plan_and_epic() {
 #[test]
 fn snapshot_quick_dispatch_prompt() {
     let prompt = build_quick_dispatch_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Quick task",
         "",
         None,
@@ -175,7 +175,7 @@ fn snapshot_quick_dispatch_prompt() {
 #[test]
 fn snapshot_research_prompt() {
     let prompt = build_research_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Research async runtimes",
         "Compare tokio vs async-std for our use case",
         None,
@@ -193,7 +193,7 @@ fn snapshot_dispatch_prompt_pr_review() {
         ..PromptContext::default()
     };
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -216,7 +216,7 @@ fn snapshot_dispatch_prompt_release_please() {
         ..PromptContext::default()
     };
     let prompt = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "chore(master): release 8.21.10",
         "https://github.com/example/repo/pull/77",
         None,

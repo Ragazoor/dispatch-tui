@@ -46,7 +46,7 @@ fn memory_caller_keeps_the_repo_group_origin_and_clears_marks_on_relink() {
                 .unwrap_or_else(|_| panic!("real store never reached the expected state"))
             };
         }
-        let same_epic = |id: i64| {
+        let same_epic = |id: u128| {
             let shape = |rows: &SharedRows| {
                 rows.epic(EpicId(id)).map(|e| EpicShape {
                     created_at: chrono::DateTime::UNIX_EPOCH,

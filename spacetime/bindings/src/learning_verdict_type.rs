@@ -8,7 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub struct LearningVerdict {
     pub id: i64,
-    pub task_id: i64,
+    pub task_id: u128,
     pub learning_id: i64,
     pub verdict: String,
 }
@@ -22,7 +22,7 @@ impl __sdk::InModule for LearningVerdict {
 /// Provides typed access to columns for query building.
 pub struct LearningVerdictCols {
     pub id: __sdk::__query_builder::Col<LearningVerdict, i64>,
-    pub task_id: __sdk::__query_builder::Col<LearningVerdict, i64>,
+    pub task_id: __sdk::__query_builder::Col<LearningVerdict, u128>,
     pub learning_id: __sdk::__query_builder::Col<LearningVerdict, i64>,
     pub verdict: __sdk::__query_builder::Col<LearningVerdict, String>,
 }
@@ -45,7 +45,7 @@ impl __sdk::__query_builder::HasCols for LearningVerdict {
 pub struct LearningVerdictIxCols {
     pub id: __sdk::__query_builder::IxCol<LearningVerdict, i64>,
     pub learning_id: __sdk::__query_builder::IxCol<LearningVerdict, i64>,
-    pub task_id: __sdk::__query_builder::IxCol<LearningVerdict, i64>,
+    pub task_id: __sdk::__query_builder::IxCol<LearningVerdict, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for LearningVerdict {

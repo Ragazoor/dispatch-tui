@@ -77,7 +77,7 @@ pub fn prunable_requests(
     let session_ids: HashSet<i64> = sessions.iter().map(|r| r.id).collect();
     // The newest done wrap_up of each task, by `check_exit_token`'s order. An
     // older one is superseded, so it is no token and prunes like any row.
-    let mut newest: HashMap<i64, &SessionRequest> = HashMap::new();
+    let mut newest: HashMap<u128, &SessionRequest> = HashMap::new();
     for r in sessions
         .iter()
         .filter(|r| r.kind == SESSION_KIND_WRAP_UP && r.state == SESSION_DONE)
@@ -161,7 +161,7 @@ fn delete_request_ids(ctx: &ReducerContext, dispatch_ids: &[i64], session_ids: &
 /// `DeletingATaskDeletesItsRequestRows`: every request row of a deleted task,
 /// finished or not. Called by [`delete_task_side_effects`] AFTER it has failed
 /// the open ones, which cancels their timers.
-pub(crate) fn delete_request_rows_of(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn delete_request_rows_of(ctx: &ReducerContext, task_id: u128) {
     let dispatch_ids: Vec<i64> = ctx
         .db
         .dispatch_requests()

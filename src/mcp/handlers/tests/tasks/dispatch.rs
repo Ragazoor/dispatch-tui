@@ -168,7 +168,7 @@ impl CloseFixture {
         crate::dispatch::tests::create_worktree_dir(
             std::path::Path::new(&self.repo_path)
                 .join(".worktrees")
-                .join(format!("{}-{}", id.0, crate::models::slugify(title))),
+                .join(format!("{}-{}", id, crate::models::slugify(title))),
         );
         id
     }
@@ -203,7 +203,7 @@ impl CloseFixture {
             "tools/call",
             Some(json!({
                 "name": "task_update",
-                "arguments": { "task_ids": [task_id.0], "status": "done" }
+                "arguments": { "task_ids": [task_id], "status": "done" }
             })),
         )
         .await
@@ -451,7 +451,7 @@ async fn a_refused_exit_session_changes_nothing_and_kills_nothing() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": closing.0, "token": token, "action": "rebase" }
+            "arguments": { "task_id": closing, "token": token, "action": "rebase" }
         })),
     )
     .await;
@@ -477,7 +477,7 @@ async fn a_refused_exit_session_changes_nothing_and_kills_nothing() {
         "tools/call",
         Some(json!({
             "name": "session_exit",
-            "arguments": { "task_id": closing.0, "token": token, "action": "done" }
+            "arguments": { "task_id": closing, "token": token, "action": "done" }
         })),
     )
     .await;
@@ -544,7 +544,7 @@ async fn dispatch_next_tool_no_longer_exists() {
         "tools/call",
         Some(json!({
             "name": "dispatch_next",
-            "arguments": { "epic_id": 1 }
+            "arguments": { "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200001" }
         })),
     )
     .await;
@@ -587,7 +587,7 @@ async fn wrap_up_rebase_preserves_tmux_window() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -647,7 +647,7 @@ async fn wrap_up_rebase_conflict_sets_conflict_substatus() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -712,7 +712,7 @@ async fn wrap_up_rebase_clears_conflict_substatus_on_non_conflict_error() {
         "tools/call",
         Some(json!({
             "name": "session_wrap-up",
-            "arguments": { "task_id": task_id.0, "action": "rebase" }
+            "arguments": { "task_id": task_id, "action": "rebase" }
         })),
     )
     .await;
@@ -746,7 +746,7 @@ async fn call_dispatch_task(
         "tools/call",
         Some(json!({
             "name": "task_dispatch",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await
@@ -837,7 +837,7 @@ async fn dispatch_task_warns_when_the_task_is_hidden_on_this_board() {
     let task_id = fx.backlog_subtask(Some(epic), "Hidden Task", None).await;
     fx.state
         .db
-        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &json!([epic]).to_string())
         .await
         .unwrap();
 
@@ -849,7 +849,7 @@ async fn dispatch_task_warns_when_the_task_is_hidden_on_this_board() {
         text.contains(&format!(
             "Warning: {} is in epic {} (Epic), which the operator hid on this board; start hidden work only when the operator asks.",
             task_ref_of(&fx.state, task_id).await,
-            epic.0
+            epic
         )),
         "{text}"
     );
@@ -1040,7 +1040,7 @@ async fn dispatch_task_unknown_task_id_returns_error() {
         "tools/call",
         Some(json!({
             "name": "task_dispatch",
-            "arguments": { "task_id": 9999 }
+            "arguments": { "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
@@ -1093,7 +1093,7 @@ async fn dispatch_task_dependabot_tag_routes_through_dispatch_agent() {
         .unwrap();
     let worktree_dir = std::path::Path::new(&fx.repo_path)
         .join(".worktrees")
-        .join(format!("{}-{}", task_id.0, crate::models::slugify(title)));
+        .join(format!("{}-{}", task_id, crate::models::slugify(title)));
 
     let resp = call_dispatch_task(&fx.state, task_id).await;
 

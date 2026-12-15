@@ -221,7 +221,7 @@ mod wrap_up_mode_tests {
 fn a_task_reference_keeps_the_id_and_adds_name_and_title() {
     assert_eq!(
         task_reference(TaskId(5), Some("ada"), "Fix it"),
-        "Task 5 (ada, \"Fix it\")"
+        "Task 00000000-0000-0000-0000-000000000005 (ada, \"Fix it\")"
     );
 }
 
@@ -229,11 +229,11 @@ fn a_task_reference_keeps_the_id_and_adds_name_and_title() {
 fn a_task_reference_without_a_display_name_shows_the_title_only() {
     assert_eq!(
         task_reference(TaskId(5), None, "Fix it"),
-        "Task 5 (\"Fix it\")"
+        "Task 00000000-0000-0000-0000-000000000005 (\"Fix it\")"
     );
     assert_eq!(
         task_reference(TaskId(5), Some(""), "Fix it"),
-        "Task 5 (\"Fix it\")"
+        "Task 00000000-0000-0000-0000-000000000005 (\"Fix it\")"
     );
 }
 
@@ -241,6 +241,6 @@ fn a_task_reference_without_a_display_name_shows_the_title_only() {
 fn an_epic_reference_keeps_the_id_and_adds_the_title() {
     assert_eq!(
         crate::models::epic_reference(crate::models::EpicId(314), "Dispatch"),
-        "Epic 314 (\"Dispatch\")"
+        "Epic 00000000-0000-0000-0000-00000000013a (\"Dispatch\")"
     );
 }

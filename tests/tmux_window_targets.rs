@@ -478,18 +478,35 @@ fn duplicate_window_names_are_refused_rather_than_resolved_arbitrarily() {
 /// again when it takes an agent's name back.
 #[test]
 fn a_renamed_window_follows_its_name_on_the_status_bar() {
-    let Some(fx) = setup_or_skip(&[BOARD, "task-1"]) else {
+    let Some(fx) = setup_or_skip(&[BOARD, "task-0194ed5b-f38a-71a7-93fe-7d246f200001"]) else {
         return;
     };
     tmux::hide_open_agent_windows("t", &fx.runner());
-    assert_eq!(fx.server.status_entry("task-1"), "");
-    let pane = fx.server.pane_ids("task-1").remove(0);
+    assert_eq!(
+        fx.server
+            .status_entry("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+        ""
+    );
+    let pane = fx
+        .server
+        .pane_ids("task-0194ed5b-f38a-71a7-93fe-7d246f200001")
+        .remove(0);
 
     tmux::rename_window_in_session("t", &pane, &w("mine"), &fx.runner()).unwrap();
     assert_ne!(fx.server.status_entry("mine"), "");
 
-    tmux::rename_window_in_session("t", &pane, &w("task-1"), &fx.runner()).unwrap();
-    assert_eq!(fx.server.status_entry("task-1"), "");
+    tmux::rename_window_in_session(
+        "t",
+        &pane,
+        &w("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+        &fx.runner(),
+    )
+    .unwrap();
+    assert_eq!(
+        fx.server
+            .status_entry("task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+        ""
+    );
 }
 
 /// dispatch.allium: AgentWindowsStayOffTheStatusBar — the board hides, when it
@@ -498,9 +515,9 @@ fn a_renamed_window_follows_its_name_on_the_status_bar() {
 fn hiding_open_agent_windows_leaves_every_other_window_listed() {
     let Some(fx) = setup_or_skip(&[
         BOARD,
-        "task-1",
-        "epic-2",
-        "orch-5",
+        "task-0194ed5b-f38a-71a7-93fe-7d246f200001",
+        "epic-0194ed5b-f38a-71a7-93fe-7d246f200002",
+        "orch-0194ed5b-f38a-71a7-93fe-7d246f200005",
         "dispatch-edit-3",
         "btop",
     ]) else {
@@ -530,9 +547,21 @@ fn hiding_open_agent_windows_leaves_every_other_window_listed() {
     );
     // Named with their session: with two sessions a bare name no longer
     // resolves to the board's.
-    assert_eq!(fx.server.status_entry("t:task-1"), "");
-    assert_eq!(fx.server.status_entry("t:epic-2"), "");
-    assert_eq!(fx.server.status_entry("t:orch-5"), "");
+    assert_eq!(
+        fx.server
+            .status_entry("t:task-0194ed5b-f38a-71a7-93fe-7d246f200001"),
+        ""
+    );
+    assert_eq!(
+        fx.server
+            .status_entry("t:epic-0194ed5b-f38a-71a7-93fe-7d246f200002"),
+        ""
+    );
+    assert_eq!(
+        fx.server
+            .status_entry("t:orch-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+        ""
+    );
     for listed in [BOARD, "dispatch-edit-3", "btop"] {
         assert_ne!(
             fx.server.status_entry(&format!("t:{listed}")),

@@ -34,20 +34,17 @@ pub(in crate::tui) fn fuzzy_matches_lower(path: &str, query_lower: &str) -> bool
     true
 }
 
-/// The digit payload of a board-search query, if it can address a task by id:
-/// the query with one optional leading `#` stripped, provided the remainder is
-/// non-empty and entirely ASCII digits. `None` for anything else (`"38a"`,
-/// `"a38"`, a lone `"#"`, an empty query), which means title-only matching.
-pub(in crate::tui) fn id_digits_query(query: &str) -> Option<&str> {
+/// Accept one optional hash before a full canonical UUID.
+pub(in crate::tui) fn id_query(query: &str) -> Option<&str> {
     let digits = query.strip_prefix('#').unwrap_or(query);
-    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(digits)
+    digits
+        .parse::<crate::models::TaskId>()
+        .is_ok()
+        .then_some(digits)
 }
 
-/// Returns true if the decimal spelling of `id` starts with `digits` (a payload
-/// from [`id_digits_query`]). Prefix, not substring: `"38"` matches `3837` but
-/// not `1385`.
-pub(in crate::tui) fn id_prefix_matches(id: i64, digits: &str) -> bool {
-    id.to_string().starts_with(digits)
+pub(in crate::tui) fn id_matches(id: impl std::fmt::Display, digits: &str) -> bool {
+    id.to_string() == digits
 }
 
 /// Returns true if every character in `query` appears in `path` as a
@@ -99,18 +96,17 @@ pub(in crate::tui) fn epic_active_matches_for_ids(
 }
 
 /// Whether `title`/`id` themselves satisfy the board-search query: a
-/// case-insensitive forward-subsequence title match, or a decimal id-prefix
-/// match against `id_digits` (see [`id_digits_query`]). Shared by the task
+/// case-insensitive forward-subsequence title match, or a decimal exact id
+/// match against `query_id` (see [`id_query`]). Shared by the task
 /// and epic own-match checks so the OR is expressed once. See
 /// board_search_filter in `docs/specs/board-layout.allium`.
 pub(in crate::tui) fn own_search_match(
     title: &str,
-    id: i64,
+    id: impl std::fmt::Display,
     query_lower: &str,
-    id_digits: Option<&str>,
+    query_id: Option<&str>,
 ) -> bool {
-    fuzzy_matches_lower(title, query_lower)
-        || id_digits.is_some_and(|digits| id_prefix_matches(id, digits))
+    fuzzy_matches_lower(title, query_lower) || query_id.is_some_and(|digits| id_matches(id, digits))
 }
 
 /// The board-wide filters every card is held to, resolved once per pass.
@@ -131,7 +127,7 @@ pub(in crate::tui) fn own_search_match(
 pub(in crate::tui) struct BoardFilters<'a> {
     pub(in crate::tui) filter: &'a FilterState,
     pub(in crate::tui) query_lower: String,
-    pub(in crate::tui) id_digits: Option<&'a str>,
+    pub(in crate::tui) query_id: Option<&'a str>,
     /// Every epic the hide-list hides: the hidden ones and all their
     /// descendants. See [`crate::models::hidden_epic_closure`].
     pub(in crate::tui) hidden_epics: HashSet<EpicId>,
@@ -145,14 +141,14 @@ impl<'a> BoardFilters<'a> {
         // Lowercased once per pass, not once per task: this is the render
         // hot path.
         let query_lower = query.to_lowercase();
-        let id_digits = id_digits_query(query);
+        let query_id = id_query(query);
         let matched_epics = if query.is_empty() {
             HashSet::new()
         } else {
             crate::models::epic_subtree_closure(
                 epics
                     .iter()
-                    .filter(|e| own_search_match(&e.title, e.id.0, &query_lower, id_digits))
+                    .filter(|e| own_search_match(&e.title, e.id, &query_lower, query_id))
                     .map(|e| &e.id),
                 epics,
             )
@@ -160,7 +156,7 @@ impl<'a> BoardFilters<'a> {
         BoardFilters {
             filter,
             query_lower,
-            id_digits,
+            query_id,
             hidden_epics: crate::models::hidden_epic_closure(&filter.hidden_epics, epics),
             matched_epics,
         }
@@ -182,7 +178,7 @@ impl<'a> BoardFilters<'a> {
     /// agent, or an epic above it matching by its own title or id
     /// (`BoardView.task_matches_search`).
     pub(in crate::tui) fn matches_task_query(&self, task: &Task) -> bool {
-        own_search_match(&task.title, task.id.0, &self.query_lower, self.id_digits)
+        own_search_match(&task.title, task.id, &self.query_lower, self.query_id)
             || task
                 .lead()
                 .is_some_and(|name| fuzzy_matches_lower(name, &self.query_lower))
@@ -193,7 +189,7 @@ impl<'a> BoardFilters<'a> {
 }
 
 /// The epic ids that *directly own* at least one task carrying the
-/// board-search match: the task has an own match (title or id-prefix) AND the
+/// board-search match: the task has an own match (title or exact id) AND the
 /// board would actually show it under the repo and only-active filters — the
 /// same predicates `tasks_for_current_view` applies. A task the board would hide
 /// cannot keep an ancestor epic's card alive: drilling into that card would be a
@@ -229,7 +225,7 @@ pub(in crate::tui) fn epic_ids_owning_matching_task(
 /// verdict would go stale on a title edit or a keystroke in the search bar.
 pub(in crate::tui) struct EpicSearchIndex<'a> {
     pub(in crate::tui) query_lower: String,
-    pub(in crate::tui) id_digits: Option<&'a str>,
+    pub(in crate::tui) query_id: Option<&'a str>,
     pub(in crate::tui) by_id: HashMap<EpicId, &'a Epic>,
     pub(in crate::tui) children: HashMap<EpicId, Vec<EpicId>>,
     pub(in crate::tui) task_owners: HashSet<EpicId>,
@@ -252,7 +248,7 @@ impl EpicSearchIndex<'_> {
     /// sub-epic branches of `BoardView::epic_search_matches_indexed` ask the same
     /// question, so the parsed-query plumbing is expressed once.
     pub(in crate::tui) fn own_match(&self, epic: &Epic) -> bool {
-        own_search_match(&epic.title, epic.id.0, &self.query_lower, self.id_digits)
+        own_search_match(&epic.title, epic.id, &self.query_lower, self.query_id)
     }
 
     /// Whether `epic_id` itself is in the index, and matches. `None` — an id with

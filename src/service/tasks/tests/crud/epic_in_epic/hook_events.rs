@@ -47,7 +47,7 @@ async fn record_peer_message_sent_stamps_sender_and_resolved_target() {
         .await
         .unwrap();
 
-    svc.record_peer_message_sent(sender, &format!("task-{}", target.0))
+    svc.record_peer_message_sent(sender, &format!("task-{}", target))
         .await
         .unwrap();
 
@@ -162,7 +162,7 @@ async fn record_peer_message_sent_strips_a_disambiguating_ref_suffix() {
     // SendMessage's `to` field can carry a disambiguating " [ref]" suffix
     // (per ListAgents' listing format) even though dispatch's task-<id>
     // names are unique by construction and should rarely need one.
-    svc.record_peer_message_sent(sender, &format!("task-{} [3fa9c1]", target.0))
+    svc.record_peer_message_sent(sender, &format!("task-{} [3fa9c1]", target))
         .await
         .unwrap();
 
@@ -202,7 +202,7 @@ async fn record_peer_message_sent_ignores_a_target_the_store_deleted_before_the_
     assert!(db.task_exists(target).await, "the board has not heard");
     let svc = task_svc(&db);
 
-    svc.record_peer_message_sent(sender, &format!("task-{}", target.0))
+    svc.record_peer_message_sent(sender, &format!("task-{}", target))
         .await
         .unwrap();
 }

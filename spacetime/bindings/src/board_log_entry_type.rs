@@ -12,7 +12,7 @@ pub struct BoardLogEntry {
     pub at: String,
     pub kind: String,
     pub item_id: i64,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub text: String,
 }
 
@@ -29,7 +29,7 @@ pub struct BoardLogEntryCols {
     pub at: __sdk::__query_builder::Col<BoardLogEntry, String>,
     pub kind: __sdk::__query_builder::Col<BoardLogEntry, String>,
     pub item_id: __sdk::__query_builder::Col<BoardLogEntry, i64>,
-    pub epic_id: __sdk::__query_builder::Col<BoardLogEntry, i64>,
+    pub epic_id: __sdk::__query_builder::Col<BoardLogEntry, u128>,
     pub text: __sdk::__query_builder::Col<BoardLogEntry, String>,
 }
 

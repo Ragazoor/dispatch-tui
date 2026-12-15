@@ -14,7 +14,7 @@ pub struct EpicBuilder {
 }
 
 impl EpicBuilder {
-    pub fn new(id: i64) -> Self {
+    pub fn new(id: u128) -> Self {
         let now = Utc::now();
         Self {
             epic: Epic {
@@ -65,7 +65,7 @@ impl EpicBuilder {
         self
     }
 
-    pub fn parent(mut self, parent: Option<i64>) -> Self {
+    pub fn parent(mut self, parent: Option<u128>) -> Self {
         self.epic.parent_epic_id = parent.map(EpicId);
         self
     }

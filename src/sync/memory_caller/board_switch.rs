@@ -10,7 +10,7 @@ use dispatch_spacetime_module as module;
 impl MemoryReducerCaller {
     pub(super) fn apply_board_switch_orchestrator_on(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         reason: String,
         limit_full: bool,
     ) -> Result<ReducerOutcome> {
@@ -26,7 +26,7 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_board_switch_orchestrator_off(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         restructure: bool,
         reason: String,
     ) -> Result<ReducerOutcome> {

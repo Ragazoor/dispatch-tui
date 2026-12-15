@@ -1481,14 +1481,14 @@ rule ReorderItem {
     let target = element_at(items, target_index)
     let in_done = column_status(item) = done
 
-    -- Outside Done a card is ordered by sort_order ?? id, ascending. In Done
+    -- Outside Done a card is ordered by stored numeric rank, ascending. In Done
     -- it is ordered by its completion key, descending — for a task its own
     -- completed_at, for an epic card its own completed_at falling back to the
     -- freshest completed_at among the done tasks that placed it in the column
     -- (board-layout.allium, BoardView.done_sort_key). The two columns
     -- therefore write different fields.
-    let item_eff = item.sort_order ?? item.id
-    let target_eff = target.sort_order ?? target.id
+    let item_eff = card_rank(item)
+    let target_eff = card_rank(target)
     let item_done_eff = done_sort_key(item)
     let target_done_eff = done_sort_key(target)
 
@@ -1520,7 +1520,7 @@ rule ReorderItem {
 
     @guidance
         -- Operates on both tasks and epics within the same visual
-        -- column. Outside Done the effective sort_order is sort_order ?? id
+        -- column. Outside Done the effective sort_order is stored numeric rank
         -- (falling back to the item's database id when unset), and both
         -- updated sort_order values are persisted to the database.
         -- No-op when the item is already at the boundary of its column.

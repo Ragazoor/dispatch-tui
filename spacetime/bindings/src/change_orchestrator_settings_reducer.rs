@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct ChangeOrchestratorSettingsArgs {
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub start_rule: Option<String>,
     pub max_parallel: Option<i64>,
 }
@@ -39,7 +39,7 @@ pub trait change_orchestrator_settings {
     /// /// Use [`change_orchestrator_settings:change_orchestrator_settings_then`] to run a callback after the reducer completes.
     fn change_orchestrator_settings(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> __sdk::Result<()> {
@@ -54,7 +54,7 @@ pub trait change_orchestrator_settings {
     ///  and its status can be observed with the `callback`.
     fn change_orchestrator_settings_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
 
@@ -67,7 +67,7 @@ pub trait change_orchestrator_settings {
 impl change_orchestrator_settings for super::RemoteReducers {
     fn change_orchestrator_settings_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
 

@@ -379,7 +379,7 @@ impl OrchestratorHost {
                 self.report_unopened(|epic| {
                     format!(
                         "The orchestrator of epic {} did not start: this board is not connected to the store, or its rows have not all arrived",
-                        epic.0
+                        epic
                     )
                 });
                 return;
@@ -396,7 +396,7 @@ impl OrchestratorHost {
                 self.report_unopened(|epic| {
                     format!(
                         "The orchestrator of epic {} did not start: this board cannot decode {} {}",
-                        epic.0, first.kind, first.key
+                        epic, first.kind, first.key
                     )
                 });
                 return;
@@ -421,7 +421,7 @@ impl OrchestratorHost {
                 self.report_unopened(|epic| {
                     format!(
                         "The orchestrator of epic {} did not start: {unreadable}",
-                        epic.0
+                        epic
                     )
                 });
                 return;
@@ -520,7 +520,7 @@ impl OrchestratorHost {
             let title = epics
                 .iter()
                 .find(|e| e.id == epic)
-                .map_or_else(|| format!("epic {}", epic.0), |e| e.title.clone());
+                .map_or_else(|| format!("epic {}", epic), |e| e.title.clone());
             let why = if hidden.contains(&epic) {
                 "its epic is hidden on this board"
             } else {
@@ -689,9 +689,26 @@ impl OrchestratorHost {
         o: &Orchestrator,
         line: String,
     ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
+        self.send_to_session(o.dispatch_session_id, o.name.clone(), line)
+    }
+
+    fn send_to_session(
+        &self,
+        id: Option<crate::models::DispatchSessionId>,
+        name: String,
+        line: String,
+    ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
         let sessions = self.sessions.clone();
-        let name = o.name.clone();
-        tokio::task::spawn_blocking(move || crate::claude_inbox::send(&sessions, &name, &line))
+        let config = self.claude_json.clone();
+        tokio::task::spawn_blocking(move || {
+            let home = config
+                .parent()
+                .ok_or_else(|| anyhow::anyhow!("missing home"))?;
+            let id = id.ok_or_else(|| anyhow::anyhow!("missing Dispatch session UUID"))?;
+            let conversation =
+                crate::models::message::binding(home, id).map_err(anyhow::Error::msg)?;
+            crate::claude_inbox::send_bound(&sessions, &name, &conversation, &line)
+        })
     }
 
     /// Turn a send's outcome into an error on the board.
@@ -732,7 +749,7 @@ impl OrchestratorHost {
                 if let Err(e) = db.ensure_orchestrator(epic).await {
                     self.failed(format!(
                         "Could not create the orchestrator of epic {}: {e:#}",
-                        epic.0
+                        epic
                     ));
                 }
             }
@@ -846,7 +863,7 @@ impl OrchestratorHost {
                 o,
                 &format!(
                     "epic {} or its orchestrator switch is not on the board",
-                    o.epic_id.0
+                    o.epic_id
                 ),
             );
             return;
@@ -857,7 +874,17 @@ impl OrchestratorHost {
             self.start_failed(o, "its name cannot name a tmux window");
             return;
         };
-        let dir = crate::dispatch::orchestrator_dir(&self.data_dir, o.epic_id);
+        let dir = match crate::dispatch::conversation_dir(
+            &self.data_dir,
+            o.epic_id,
+            &o.migrated_directory,
+        ) {
+            Ok(dir) => dir,
+            Err(e) => {
+                self.start_failed(o, &e.to_string());
+                return;
+            }
+        };
         // A session that died may have died of its conversation; the next one
         // starts fresh, and the prompt carries what it needs (O13).
         let resume =
@@ -866,7 +893,21 @@ impl OrchestratorHost {
             self.start_failed(o, &format!("the store refused the start: {e:#}"));
             return;
         }
+        let Some(session) = db
+            .list_orchestrators()
+            .await
+            .into_iter()
+            .find(|row| row.id == o.id)
+            .and_then(|row| row.dispatch_session_id)
+        else {
+            self.start_failed(o, "missing orchestrator session UUID");
+            if let Err(e) = db.end_orchestrator_session(o.id, true).await {
+                self.start_failed(o, &format!("cannot close session: {e}"));
+            }
+            return;
+        };
         let prompt = self.prompt(o, epic, on, epics, tasks, hidden).await;
+        let prompt = format!("{prompt}\nYour Dispatch session UUID is {session}.\n");
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
         let name = o.name.clone();
@@ -875,6 +916,7 @@ impl OrchestratorHost {
         let launched = run_blocking(move || {
             crate::dispatch::launch_orchestrator(
                 &crate::dispatch::OrchestratorLaunch {
+                    session,
                     name: &name,
                     epic: epic_id,
                     window: &window,
@@ -907,7 +949,7 @@ impl OrchestratorHost {
     fn start_failed(&self, o: &Orchestrator, why: &str) {
         self.failed(format!(
             "Orchestrator {} of epic {} did not start: {why}",
-            o.name, o.epic_id.0
+            o.name, o.epic_id
         ));
     }
 
@@ -993,7 +1035,7 @@ mod tests {
 
     const HOST: &str = "host-a";
 
-    fn switch(epic: i64) -> EpicOrchestration {
+    fn switch(epic: u128) -> EpicOrchestration {
         EpicOrchestration {
             epic_id: EpicId(epic),
             host: HOST.into(),
@@ -1003,12 +1045,14 @@ mod tests {
         }
     }
 
-    fn task(id: i64, epic: i64, status: TaskStatus) -> Task {
+    fn task(id: u128, epic: u128, status: TaskStatus) -> Task {
         TaskBuilder::new(id).epic(Some(epic)).status(status).build()
     }
 
-    fn row(id: i64, epic: i64, host: &str) -> Orchestrator {
+    fn row(id: i64, epic: u128, host: &str) -> Orchestrator {
         Orchestrator {
+            dispatch_session_id: None,
+            migrated_directory: String::new(),
             id,
             epic_id: EpicId(epic),
             host: host.into(),
@@ -1064,7 +1108,7 @@ mod tests {
         tasks: &[Task],
         rows: &[Orchestrator],
         names: Option<&HashSet<String>>,
-        hidden: &[i64],
+        hidden: &[u128],
     ) -> Vec<OrchestratorAction> {
         plan_full(epics, switches, tasks, &[], rows, names, hidden)
     }
@@ -1076,7 +1120,7 @@ mod tests {
         items: &[WaitingItem],
         rows: &[Orchestrator],
         names: Option<&HashSet<String>>,
-        hidden: &[i64],
+        hidden: &[u128],
     ) -> Vec<OrchestratorAction> {
         let hidden: HashSet<EpicId> = hidden.iter().map(|&e| EpicId(e)).collect();
         plan_orchestrators(
@@ -1091,7 +1135,7 @@ mod tests {
         )
     }
 
-    fn item(epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
+    fn item(epic: u128, host: &str, task: Option<u128>) -> WaitingItem {
         WaitingItem {
             id: 1,
             epic_id: Some(EpicId(epic)),
@@ -1538,8 +1582,13 @@ mod tests {
     /// Code registers a live session.
     use crate::claude_inbox::fake::{self, Inbox};
 
-    fn inbox(sessions: &std::path::Path, name: &str) -> Inbox {
-        fake::session(sessions, name)
+    fn bind(home: &std::path::Path, row: &Orchestrator) {
+        fake::bind(home, row.dispatch_session_id.unwrap(), &row.name);
+    }
+
+    fn inbox(home: &std::path::Path, row: &Orchestrator) -> Inbox {
+        bind(home, row);
+        fake::session(&home.join("sessions"), &row.name)
     }
 
     fn assert_nothing_typed(runner: &MockProcessRunner) {
@@ -1653,7 +1702,7 @@ mod tests {
             runner
                 .flattened_calls()
                 .iter()
-                .any(|c| c.ends_with(&format!("@dispatch_owner epic:{}", epic.id.0))),
+                .any(|c| c.ends_with(&format!("@dispatch_owner epic:{}", epic.id))),
             "the orchestrator's pane is tagged with its epic"
         );
         assert!(row.started_at.is_some());
@@ -1665,7 +1714,7 @@ mod tests {
             "{opened:?}"
         );
 
-        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let orchestrator_inbox = inbox(tmp.path(), &row);
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
@@ -1774,7 +1823,7 @@ mod tests {
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
         assert!(row.is_live());
-        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let orchestrator_inbox = inbox(tmp.path(), &row);
         let item = db
             .raise_waiting_item(
                 &row.name,
@@ -2027,9 +2076,12 @@ mod tests {
         host.tick().await;
         assert!(db.list_orchestrators().await[0].is_live());
 
-        db.set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.id.0))
-            .await
-            .unwrap();
+        db.set_setting_string(
+            crate::models::HIDDEN_EPICS_KEY,
+            &serde_json::json!([epic.id]).to_string(),
+        )
+        .await
+        .unwrap();
         host.tick().await;
 
         let row = &db.list_orchestrators().await[0];
@@ -2363,7 +2415,7 @@ mod tests {
         .reporting_to(board);
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
-        let _orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let _orchestrator_inbox = inbox(tmp.path(), &row);
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
@@ -2442,8 +2494,8 @@ mod tests {
             tmp.path().join("sessions"),
             tmp.path().join("rules"),
         );
-        let name = db.list_orchestrators().await[0].name.clone();
-        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &name);
+        let row = db.list_orchestrators().await.remove(0);
+        let orchestrator_inbox = inbox(tmp.path(), &row);
 
         host.tick().await;
         let mut lines = received(&orchestrator_inbox);
@@ -2458,7 +2510,7 @@ mod tests {
         lines.extend(received(&orchestrator_inbox));
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert!(
-            lines[1].contains(&format!("task #{} was marked ready", task.0)),
+            lines[1].contains(&format!("task #{} was marked ready", task)),
             "{lines:?}"
         );
 
@@ -2468,6 +2520,19 @@ mod tests {
             "a quiet tick sends nothing"
         );
         assert_nothing_typed(&runner);
+    }
+
+    #[tokio::test]
+    async fn a_matching_name_does_not_authorise_a_wake_without_a_binding() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, _, row, host, _) = reviewed_epic_host(tmp.path()).await;
+        let other = fake::session(&tmp.path().join("sessions"), &row.name);
+        let sent = host.start_send(&row, "private wake".into()).await.unwrap();
+        assert!(sent
+            .unwrap_err()
+            .to_string()
+            .contains("unknown session binding"));
+        assert!(received(&other).is_empty());
     }
 
     /// agent-health.allium: WakeGoesToTheInbox — no session in the registry
@@ -2566,7 +2631,8 @@ mod tests {
         host.tick().await;
         assert_eq!(errors(&mut heard).len(), 1);
 
-        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let row = db.list_orchestrators().await.remove(0);
+        let orchestrator_inbox = inbox(tmp.path(), &row);
         host.tick().await;
 
         let woken = received(&orchestrator_inbox);
@@ -2679,7 +2745,7 @@ mod tests {
         host.wake_live(&[&row], &reads, later).await;
         assert_eq!(errors(&mut heard).len(), 1);
 
-        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let orchestrator_inbox = inbox(tmp.path(), &row);
         host.wake_live(&[&row], &reads, later).await;
 
         let woken = received(&orchestrator_inbox);
@@ -2805,9 +2871,12 @@ mod tests {
         )
         .await
         .unwrap();
-        db.set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.id.0))
-            .await
-            .unwrap();
+        db.set_setting_string(
+            crate::models::HIDDEN_EPICS_KEY,
+            &serde_json::json!([epic.id]).to_string(),
+        )
+        .await
+        .unwrap();
         let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
@@ -3049,6 +3118,7 @@ mod tests {
     async fn a_held_wake_is_sent_again_only_after_the_retry_wait() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, _, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
+        bind(tmp.path(), &row);
         let parked = fake::holding_session(&tmp.path().join("sessions"), &row.name);
         let reads = snapshot(&db).await;
         let due = chrono::Utc::now() + chrono::Duration::hours(25);
@@ -3078,6 +3148,7 @@ mod tests {
         let reads = snapshot(&db).await;
         let due = chrono::Utc::now() + chrono::Duration::hours(25);
         let sessions = tmp.path().join("sessions");
+        bind(tmp.path(), &row);
         let parked = fake::holding_session(&sessions, &row.name);
         host.wake_live(&[&row], &reads, due).await;
         assert_eq!(received(&parked).len(), 1);
@@ -3087,6 +3158,7 @@ mod tests {
         host.wake_live(&[&row], &reads, retry).await;
 
         assert!(host.wake_states()[&epic].held.is_some());
+        bind(tmp.path(), &row);
         let parked = fake::holding_session(&sessions, &row.name);
         host.wake_live(&[&row], &reads, retry + chrono::Duration::minutes(1))
             .await;
@@ -3102,6 +3174,7 @@ mod tests {
     async fn a_held_wake_with_new_events_is_sent_at_once() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
+        bind(tmp.path(), &row);
         let parked = fake::holding_session(&tmp.path().join("sessions"), &row.name);
         let now = chrono::Utc::now();
         host.wake_live(&[&row], &snapshot(&db).await, now).await;
@@ -3128,7 +3201,7 @@ mod tests {
 
         let woken = received(&parked);
         assert_eq!(woken.len(), 1, "{woken:?}");
-        assert!(woken[0].contains(&format!("#{}", added.0)), "{woken:?}");
+        assert!(woken[0].contains(&format!("#{}", added)), "{woken:?}");
     }
 
     /// orchestrators.allium: BoardRunsItsOrchestrators — a wake reads only
@@ -3151,7 +3224,7 @@ mod tests {
         db.mark_task_ready(marked, crate::models::ReadyMarker::Operator, None)
             .await
             .unwrap();
-        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let orchestrator_inbox = inbox(tmp.path(), &row);
         let reads = snapshot(&db).await;
         let now = chrono::Utc::now();
         host.wake_live(&[&row], &reads, now).await;
@@ -3220,6 +3293,7 @@ mod tests {
     async fn a_held_summary_ask_keeps_the_session_waiting() {
         let tmp = tempfile::tempdir().unwrap();
         let (epic, row, host, reads) = finished_epic_host(tmp.path()).await;
+        bind(tmp.path(), &row);
         let parked = fake::holding_session(&tmp.path().join("sessions"), &row.name);
         let now = chrono::Utc::now();
 
@@ -3237,6 +3311,7 @@ mod tests {
     async fn an_unanswered_summary_ask_keeps_the_session_waiting() {
         let tmp = tempfile::tempdir().unwrap();
         let (epic, row, host, reads) = finished_epic_host(tmp.path()).await;
+        bind(tmp.path(), &row);
         let silent = fake::silent_session(&tmp.path().join("sessions"), &row.name);
 
         assert!(
@@ -3270,6 +3345,7 @@ mod tests {
     async fn an_unanswered_wake_is_sent_again_after_the_retry_wait() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
+        bind(tmp.path(), &row);
         let silent = fake::silent_session(&tmp.path().join("sessions"), &row.name);
         let reads = snapshot(&db).await;
         let due = chrono::Utc::now() + chrono::Duration::hours(25);
@@ -3380,6 +3456,10 @@ mod tests {
         .await;
 
         let said = errors(&mut heard);
-        assert!(said.iter().any(|e| e.contains("epic 7")), "{said:?}");
+        assert!(
+            said.iter()
+                .any(|e| e.contains("epic 00000000-0000-0000-0000-000000000007")),
+            "{said:?}"
+        );
     }
 }

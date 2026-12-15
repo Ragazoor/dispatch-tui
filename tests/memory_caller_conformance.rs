@@ -115,8 +115,9 @@ async fn register_profiles(_real: &SdkReducerCaller, mem: &MemoryReducerCaller, 
     mem.register_user_profile();
 }
 
-fn blank_task_in_epic(epic_id: i64) -> bindings::Task {
+fn blank_task_in_epic(epic_id: u128) -> bindings::Task {
     bindings::Task {
+        migrated_worktree: String::new(),
         id: 0,
         title: "conformance task".into(),
         description: String::new(),
@@ -261,7 +262,7 @@ struct LearningShape {
     scope_ref: Option<String>,
     tags: Vec<String>,
     status: dispatch_tui::models::LearningStatus,
-    source_task_id: Option<i64>,
+    source_task_id: Option<u128>,
     upvote_count: i64,
     has_last_upvoted_at: bool,
     created_at: chrono::DateTime<chrono::Utc>,
@@ -320,7 +321,7 @@ struct TaskShape {
     repo_path: String,
     status: TaskStatus,
     sub_status: dispatch_tui::models::SubStatus,
-    epic_id: Option<i64>,
+    epic_id: Option<u128>,
     host: Option<String>,
     worktree: Option<String>,
     tmux_window: Option<dispatch_tui::models::TmuxWindow>,
@@ -401,7 +402,7 @@ struct EpicShape {
     status: TaskStatus,
     plan_path: Option<String>,
     sort_order: Option<i64>,
-    parent_epic_id: Option<i64>,
+    parent_epic_id: Option<u128>,
     feed_command: Option<String>,
     feed_interval_secs: Option<i64>,
     group_by_repo: bool,

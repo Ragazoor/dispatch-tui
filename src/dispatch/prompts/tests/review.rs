@@ -7,7 +7,7 @@ fn build_prompt_with_dependabot_tag_includes_review_section() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Bump serde from 1.0.0 to 1.0.1",
         "https://github.com/example/repo/pull/7",
         None,
@@ -21,7 +21,7 @@ fn build_prompt_with_dependabot_tag_includes_review_section() {
     assert!(text.contains("gh pr diff"));
     assert!(text.contains("gh pr checks"));
     // No pr_url on this context, so the find-it-yourself step survives.
-    assert!(text.contains("task_update(task_ids=[42], url="));
+    assert!(text.contains("task_update(task_ids=[0194ed5b-f38a-71a7-93fe-7d246f201bae], url="));
     assert!(text.contains("url_type=\"pr\""));
     assert!(text.contains("needs_input"));
     // 1.0.0 -> 1.0.1 is a patch, so this prompt takes the merge route and
@@ -72,7 +72,7 @@ fn build_prompt_with_pr_review_tag_includes_review_commands() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -129,7 +129,7 @@ fn build_prompt_with_pr_review_tag_omits_the_spec_first_design_addendum() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -158,7 +158,7 @@ fn build_prompt_with_pr_review_tag_omits_tdd_and_allium_instructions() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -183,7 +183,7 @@ fn build_prompt_with_pr_review_tag_omits_wrap_up() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -235,7 +235,7 @@ fn review_runbooks_no_longer_forbid_wrap_up() {
             ..PromptContext::default()
         };
         let text = build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "Bump serde from 1.0.0 to 1.0.1",
             "https://x/pull/9",
             None,
@@ -358,7 +358,14 @@ fn a_dependabot_prompt_carries_only_the_branch_its_bump_takes() {
             tag: Some(TaskTag::Dependabot),
             ..PromptContext::default()
         };
-        let text = build_prompt(TaskId(42), case.title, case.body, None, None, &ctx);
+        let text = build_prompt(
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            case.title,
+            case.body,
+            None,
+            None,
+            &ctx,
+        );
         let label = case.label;
         for needle in case.present {
             assert!(
@@ -388,9 +395,16 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
         ..PromptContext::default()
     };
     let variants = [
-        build_prompt(TaskId(42), "t", "d", None, None, &PromptContext::default()),
         build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            "t",
+            "d",
+            None,
+            None,
+            &PromptContext::default(),
+        ),
+        build_prompt(
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "t",
             "d",
             Some("/p/plan.md"),
@@ -398,7 +412,7 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
             &PromptContext::default(),
         ),
         build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "Bump foo from 1.0.0 to 2.0.0",
             "d",
             None,
@@ -409,7 +423,7 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
             },
         ),
         build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "Bump foo from 1.0.0 to 1.0.1",
             "d",
             None,
@@ -417,7 +431,7 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
             &with_pr,
         ),
         build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "t",
             "d",
             None,
@@ -428,7 +442,7 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
             },
         ),
         build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "chore(master): release 8.21.10",
             "d",
             None,
@@ -439,7 +453,7 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
             },
         ),
         build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "chore(master): release 8.21.10",
             "d",
             None,
@@ -450,8 +464,20 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
                 ..PromptContext::default()
             },
         ),
-        build_quick_dispatch_prompt(TaskId(42), "t", "d", None, &PromptContext::default()),
-        build_research_prompt(TaskId(42), "t", "d", None, &PromptContext::default()),
+        build_quick_dispatch_prompt(
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            "t",
+            "d",
+            None,
+            &PromptContext::default(),
+        ),
+        build_research_prompt(
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            "t",
+            "d",
+            None,
+            &PromptContext::default(),
+        ),
     ];
     for text in variants {
         assert!(
@@ -513,7 +539,7 @@ fn without_a_recorded_pr_url_the_runbook_still_asks_the_agent_to_find_it() {
         &ctx,
     );
     assert!(
-        text.contains("task_update(task_ids=[7], url=<URL>, url_type=\"pr\")"),
+        text.contains("task_update(task_ids=[00000000-0000-0000-0000-000000000007], url=<URL>, url_type=\"pr\")"),
         "got: {text}"
     );
 }
@@ -534,7 +560,14 @@ fn every_dependabot_route_keeps_the_shared_steps_and_the_ask_terminal() {
             tag: Some(TaskTag::Dependabot),
             ..PromptContext::default()
         };
-        let text = build_prompt(TaskId(42), title, "", None, None, &ctx);
+        let text = build_prompt(
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            title,
+            "",
+            None,
+            None,
+            &ctx,
+        );
         for needle in ["gh pr view", "gh pr checks", "ASK THE USER", "needs_input"] {
             assert!(
                 text.contains(needle),
@@ -603,7 +636,14 @@ fn dependabot_prompt(title: &str) -> String {
         tag: Some(TaskTag::Dependabot),
         ..PromptContext::default()
     };
-    build_prompt(TaskId(42), title, "", None, None, &ctx)
+    build_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+        title,
+        "",
+        None,
+        None,
+        &ctx,
+    )
 }
 
 /// `TheRunbookStatesThePolicyNotItsMechanics`: the dep-only check is a plain
@@ -771,7 +811,7 @@ fn build_prompt_with_pr_review_tag_includes_the_learning_instruction() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -833,7 +873,7 @@ fn dependabot_prompt_with(pr_url: Option<&str>, bots: &BotLogins) -> String {
         ..PromptContext::default()
     };
     build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "#42 Bump serde from 1.0.0 to 1.0.1",
         "",
         None,
@@ -849,7 +889,14 @@ fn pr_review_prompt_with(bots: &BotLogins) -> String {
         bot_logins: bots,
         ..PromptContext::default()
     };
-    build_prompt(TaskId(42), "Review PR", "", None, None, &ctx)
+    build_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+        "Review PR",
+        "",
+        None,
+        None,
+        &ctx,
+    )
 }
 
 #[test]
@@ -961,7 +1008,7 @@ fn build_prompt_with_pr_review_tag_runs_the_default_review_command() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -982,7 +1029,7 @@ fn build_prompt_with_pr_review_tag_runs_the_configured_review_command() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR: Add new login flow",
         "https://github.com/example/repo/pull/99",
         None,
@@ -1030,7 +1077,7 @@ fn pr_review_runbook_states_the_pr_url_when_the_task_has_one() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "#99 Add new login flow",
         "This PR adds a login flow.",
         None,
@@ -1061,7 +1108,7 @@ fn pr_review_runbook_keeps_the_find_step_without_a_pr_url() {
         ..PromptContext::default()
     };
     let text = build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "Review PR",
         "https://github.com/example/repo/pull/99",
         None,
@@ -1105,7 +1152,7 @@ fn every_review_runbook_accepts_an_answer_the_orchestrator_relays() {
         prompts.push((
             format!("{tag:?}"),
             build_prompt(
-                TaskId(42),
+                TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
                 "chore(master): release 1.2.3",
                 "",
                 None,
@@ -1135,7 +1182,14 @@ fn the_pr_review_runbook_merges_only_a_clean_bot_pr() {
         tag: Some(TaskTag::PrReview),
         ..PromptContext::default()
     };
-    let text = build_prompt(TaskId(42), "Review PR", "", None, None, &ctx);
+    let text = build_prompt(
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+        "Review PR",
+        "",
+        None,
+        None,
+        &ctx,
+    );
     for needle in [
         "--json author",
         "no findings",
@@ -1178,7 +1232,7 @@ fn each_merge_rule_quotes_a_line_its_rendered_prompt_carries() {
             ..PromptContext::default()
         };
         let text = build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "chore(master): release 1.2.3",
             "",
             None,
@@ -1212,7 +1266,7 @@ fn a_covered_review_task_prompt_names_its_orchestrator() {
             ..PromptContext::default()
         };
         let text = build_prompt(
-            TaskId(42),
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
             "chore(master): release 1.2.3",
             "",
             None,
@@ -1243,7 +1297,7 @@ fn every_ci_gated_runbook_reads_the_required_checks() {
         (
             "release",
             build_prompt(
-                TaskId(42),
+                TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
                 "chore(master): release 1.2.3",
                 "",
                 None,

@@ -55,22 +55,22 @@ fn session_name_flag(agent_name: &str) -> String {
 /// so. Coming through here, forgetting it also drops `--plugin-dir` and
 /// `--name`, which fails loudly.
 fn agent_launch_flags(
-    task_id: TaskId,
+    session: crate::models::DispatchSessionId,
     tag: Option<TaskTag>,
     agent_name: &str,
     model: TaskModel,
     worktree_path: &str,
     runner: &dyn ProcessRunner,
-) -> LaunchFlags {
-    LaunchFlags {
+) -> Result<LaunchFlags> {
+    Ok(LaunchFlags {
         base: format!(
             "{}{} --model {model}",
             task_spawn_flags(tag),
             session_name_flag(agent_name)
         ),
-        mcp_config: super::caller_identity::write_agent_mcp_config(runner, worktree_path, task_id)
+        mcp_config: super::caller_identity::write_agent_mcp_config(runner, worktree_path, session)?
             .map(|p| p.to_string_lossy().into_owned()),
-    }
+    })
 }
 
 /// The flags of a task agent's `claude` command line, with the one value that
@@ -182,7 +182,7 @@ fn spawn_agent_tree_pane(
     spawn_companion_pane(
         tmux_window,
         AGENT_TREE_SUBCOMMAND,
-        task_id.0,
+        task_id,
         worktree,
         runner,
     );
@@ -198,7 +198,7 @@ pub(crate) fn spawn_epic_pane(
     dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
-    let id = epic.0.to_string();
+    let id = epic.to_string();
     spawn_marked_or_closed(tmux_window, &[EPIC_PANE_SUBCOMMAND, &id], dir, runner);
 }
 
@@ -242,7 +242,7 @@ fn spawn_marked_or_closed(
 fn spawn_companion_pane(
     tmux_window: &TmuxWindow,
     subcommand: &str,
-    id: i64,
+    id: impl std::fmt::Display,
     start_dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
@@ -259,7 +259,7 @@ fn spawn_companion_pane(
     // `OneDiffPanePerAgentWindow`).
     if let Err(e) = mark_companion_pane(&pane, runner) {
         tracing::warn!(
-            id,
+            %id,
             %pane,
             error = %e,
             "failed to mark the companion pane with its role"
@@ -580,25 +580,9 @@ fn launch_agent(
 ) -> Result<()> {
     let prompt_file = format!("{}/.claude-prompt", provision.worktree_path);
     let model = task.launch_model();
-    let command = match model.harness() {
-        Harness::ClaudeCode => {
-            let launch_flags = agent_launch_flags(
-                task.id,
-                task.tag,
-                agent_name,
-                model,
-                &provision.worktree_path,
-                runner,
-            );
-            prompt_launch_command(&runner.agent_binaries().claude_quoted(), &launch_flags)
-        }
-        Harness::Codex => super::codex::launch_command(
-            &runner.agent_binaries().codex_quoted(),
-            &super::codex::codex_flags(task.id, model, &task.repo_path, runner),
-        ),
-    };
-    let agent_cmd = super::in_agent_scope(command, runner);
-
+    let session = task
+        .dispatch_session_id
+        .context("missing Dispatch session UUID")?;
     // Anything failing here happens after the worktree and tmux window both
     // exist — a fresh worktree (this attempt's own `git worktree add`) and the
     // window this same provisioning call just opened must both be rolled back
@@ -606,6 +590,25 @@ fn launch_agent(
     // reuse path with its weaker fetch guarantee. A reused worktree predates
     // this attempt and is never touched — see rollback_failed_provisioning.
     let launch: Result<()> = (|| {
+        let command = match model.harness() {
+            Harness::ClaudeCode => {
+                let launch_flags = agent_launch_flags(
+                    session,
+                    task.tag,
+                    agent_name,
+                    model,
+                    &provision.worktree_path,
+                    runner,
+                )?;
+                prompt_launch_command(&runner.agent_binaries().claude_quoted(), &launch_flags)
+            }
+            Harness::Codex => super::codex::launch_command(
+                &runner.agent_binaries().codex_quoted(),
+                &super::codex::codex_flags(session, model, &task.repo_path, runner)?,
+            ),
+        };
+        let agent_cmd = super::in_agent_scope(command, runner);
+
         fs::write(&prompt_file, full_prompt)
             .with_context(|| format!("failed to write {prompt_file}"))?;
         tmux::send_keys(&provision.tmux_window, &agent_cmd, runner)
@@ -653,6 +656,11 @@ fn dispatch_with_prompt(
                 .to_string(),
         ));
     }
+    anyhow::ensure!(
+        task.dispatch_session_id.is_some(),
+        "missing Dispatch session UUID for task {}",
+        task.id
+    );
     let repo_path = &task.repo_path;
 
     // Review tasks (pr-review / dependabot / release-please) that carry a PR URL base
@@ -690,7 +698,10 @@ fn dispatch_with_prompt(
     );
     let head = compose_prompt_head(&preamble, provision.fetch_warning.as_deref());
 
-    let full_prompt = full_agent_prompt(&head, &make_prompt());
+    let mut full_prompt = full_agent_prompt(&head, &make_prompt());
+    if let Some(session) = task.dispatch_session_id {
+        full_prompt.push_str(&format!("\nYour Dispatch session UUID is {session}.\n"));
+    }
     launch_agent(
         task,
         agent_name,
@@ -859,11 +870,15 @@ pub fn run_agent_for_mode(
     inputs: DispatchInputs,
 ) -> Result<DispatchResult> {
     let DispatchInputs {
+        session,
         epic_ctx,
         agent_name,
         review_command,
         bot_logins,
     } = inputs;
+    let mut launch_task = task.clone();
+    launch_task.dispatch_session_id = Some(session);
+    let task = &launch_task;
     match mode {
         crate::models::DispatchMode::Dispatch => dispatch_agent_with_review_command(
             task,
@@ -892,6 +907,7 @@ pub fn run_agent_for_mode(
 ///
 /// Deliberately carries no verify command — see `fetch_verify_command` below.
 pub struct DispatchInputs {
+    pub session: crate::models::DispatchSessionId,
     pub epic_ctx: Option<EpicContext>,
     /// The task's current agent's name: the session's `--name` and what the
     /// prompt tells the agent it is called.
@@ -918,7 +934,7 @@ pub async fn prepare_inputs(
     task: &Task,
     bots_conf: Option<&std::path::Path>,
 ) -> Result<DispatchInputs> {
-    let agent_name = current_agent_name(db, task.id).await?;
+    let (agent_name, session) = current_agent_identity(db, task.id).await?;
     let epic_ctx = EpicContext::from_db(task, db).await?;
     let review_command = effective_review_command(
         db.get_setting_string(REVIEW_COMMAND_KEY)
@@ -934,6 +950,7 @@ pub async fn prepare_inputs(
         ),
     };
     Ok(DispatchInputs {
+        session,
         epic_ctx,
         agent_name,
         review_command,
@@ -947,8 +964,20 @@ pub async fn current_agent_name(
     db: &dyn crate::store::TaskReadStore,
     task: TaskId,
 ) -> Result<String> {
+    Ok(current_agent_identity(db, task).await?.0)
+}
+
+async fn current_agent_identity(
+    db: &dyn crate::store::TaskReadStore,
+    task: TaskId,
+) -> Result<(String, crate::models::DispatchSessionId)> {
     match crate::store::read_whole(db, db.current_agent(task)).await {
-        (Some(agent), _) => Ok(agent.name),
+        (Some(agent), _) => Ok((
+            agent.name,
+            agent
+                .dispatch_session_id
+                .context("missing Dispatch session UUID")?,
+        )),
         (None, false) => Err(crate::store::RowsIncomplete.into()),
         (None, true) => {
             anyhow::bail!("task {task} has no current agent to name the session after")
@@ -988,14 +1017,22 @@ pub async fn fetch_verify_command(
 /// This function is **synchronous** and should be called via
 /// `tokio::task::spawn_blocking` from async contexts.
 pub fn resume_agent(
-    task_id: TaskId,
+    identity: (TaskId, crate::models::DispatchSessionId),
     tag: Option<TaskTag>,
     agent_name: &str,
     model: TaskModel,
     worktree_path: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<ResumeResult> {
-    resume_agent_with_message(task_id, tag, agent_name, model, worktree_path, None, runner)
+    resume_agent_with_message(
+        identity,
+        tag,
+        agent_name,
+        model,
+        worktree_path,
+        None,
+        runner,
+    )
 }
 
 /// [`resume_agent`] that hands the resumed session `message` as its first
@@ -1004,7 +1041,7 @@ pub fn resume_agent(
 /// dispatch prompt, so it is never typed into the pane. A live window means
 /// nothing is launched and the message is dropped.
 pub fn resume_agent_with_message(
-    task_id: TaskId,
+    (task_id, session): (TaskId, crate::models::DispatchSessionId),
     tag: Option<TaskTag>,
     agent_name: &str,
     model: TaskModel,
@@ -1058,7 +1095,14 @@ pub fn resume_agent_with_message(
         }
     };
 
-    let launch_env = super::agent_launch_env(runner, task_id, worktree_path);
+    let combined = runner
+        .claude_json_path()
+        .and_then(|json| json.parent().map(std::path::Path::to_owned))
+        .map(|home| crate::models::message::resume_prompt(&home, session, message))
+        .transpose()?
+        .flatten();
+    let message = combined.as_deref().or(message);
+    let launch_env = super::agent_launch_env(runner, task_id, Some(session), worktree_path);
     tmux::new_window(
         &tmux_window,
         worktree_path,
@@ -1092,7 +1136,7 @@ pub fn resume_agent_with_message(
                 // Below the live-window early return above, deliberately: these flags
                 // cost a config write, and a resume that only reattaches launches nothing.
                 let launch_flags =
-                    agent_launch_flags(task_id, tag, agent_name, model, worktree_path, runner);
+                    agent_launch_flags(session, tag, agent_name, model, worktree_path, runner)?;
                 match message {
                     Some(_) => prompt_launch_command_with(&claude, &launch_flags, " --continue"),
                     None => format!("{claude} {} --continue", launch_flags.inline()),
@@ -1101,7 +1145,7 @@ pub fn resume_agent_with_message(
             Some(thread) => super::codex::resume_command(
                 &thread,
                 &runner.agent_binaries().codex_quoted(),
-                &super::codex::codex_flags(task_id, model, &main_repo_of(worktree_path), runner),
+                &super::codex::codex_flags(session, model, &main_repo_of(worktree_path), runner)?,
                 message.is_some(),
             ),
         };
@@ -1156,8 +1200,8 @@ mod tests {
         ]);
 
         spawn_epic_pane(
-            &test_tmux_window("epic-7"),
-            crate::models::EpicId(7),
+            &test_tmux_window("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+            crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             None,
             &mock,
         );
@@ -1206,7 +1250,9 @@ mod tests {
     #[test]
     fn resync_reads_the_task_from_the_owner_tag_of_the_pane_now_in_the_window() {
         let mock = MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1 agent_tree\t\t\n%2 \t\ttask:7\n"),
+            MockProcessRunner::ok_with_stdout(
+                b"%1 agent_tree\t\t\n%2 \t\ttask:0194ed5b-f38a-71a7-93fe-7d246f200007\n",
+            ),
             MockProcessRunner::ok(),                  // kill the stale tree
             MockProcessRunner::ok(),                  // show-options @dispatch_dir
             MockProcessRunner::ok_with_stdout(b"%9"), // split-window
@@ -1218,7 +1264,7 @@ mod tests {
             calls.iter().any(|(_, a)| a.ends_with(&[
                 "dispatch".to_string(),
                 "agent-tree".to_string(),
-                "7".to_string()
+                "0194ed5b-f38a-71a7-93fe-7d246f200007".to_string()
             ])),
             "the tree must be relaunched for task 7: {calls:?}"
         );
@@ -1230,7 +1276,10 @@ mod tests {
             // list-panes: one pane, running a plain shell — no companion
             MockProcessRunner::ok_with_stdout(b"%1 \n"),
         ]);
-        resync_agent_tree_pane(&test_tmux_window("task-5"), &mock);
+        resync_agent_tree_pane(
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+            &mock,
+        );
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 1, "only the companion check should run");
     }
@@ -1251,7 +1300,10 @@ mod tests {
         ])
         .with_agent_binaries(AgentBinaries::stub());
 
-        resync_agent_tree_pane(&test_tmux_window("task-5"), &mock);
+        resync_agent_tree_pane(
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+            &mock,
+        );
 
         let split = &mock.recorded_calls()[3].1;
         assert!(
@@ -1270,7 +1322,10 @@ mod tests {
             MockProcessRunner::ok_with_stdout(b"%20\n"), // split-window relaunch
             MockProcessRunner::ok(),                     // set-option: the role marker
         ]);
-        resync_agent_tree_pane(&test_tmux_window("task-5"), &mock);
+        resync_agent_tree_pane(
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+            &mock,
+        );
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 5);
         assert_eq!(calls[1].1, vec!["kill-pane", "-t", "%9"]);
@@ -1278,8 +1333,14 @@ mod tests {
         // The window being split is targeted by its resolved pane ID, not its
         // name — otherwise the companion pane could open inside a
         // prefix-matched sibling's window (see `tmux::window_target`).
-        assert!(calls[3].1.contains(&mock.pane_id_of("task-5").to_string()));
-        assert!(calls[3].1.contains(&"5".to_string()));
+        assert!(calls[3].1.contains(
+            &mock
+                .pane_id_of("task-0194ed5b-f38a-71a7-93fe-7d246f200005")
+                .to_string()
+        ));
+        assert!(calls[3]
+            .1
+            .contains(&"0194ed5b-f38a-71a7-93fe-7d246f200005".to_string()));
         assert!(calls[3].1.contains(&"agent-tree".to_string()));
         // The worktree read back from @dispatch_dir becomes the new pane's
         // start directory, so the correction hook leaves it alone.
@@ -1316,7 +1377,10 @@ mod tests {
             MockProcessRunner::ok_with_stdout(b"%20\n"), // split-window
             MockProcessRunner::ok(),                     // set-option: the role marker
         ]);
-        resync_agent_tree_pane(&test_tmux_window("task-5"), &mock);
+        resync_agent_tree_pane(
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+            &mock,
+        );
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 5);
         assert!(calls[3].1.contains(&"split-window".to_string()));
@@ -1330,7 +1394,10 @@ mod tests {
     #[test]
     fn resync_agent_tree_pane_soft_fails_when_companion_check_errors() {
         let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("list-panes error")]);
-        resync_agent_tree_pane(&test_tmux_window("task-5"), &mock);
+        resync_agent_tree_pane(
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+            &mock,
+        );
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 1, "no further calls after a failed check");
     }
@@ -1344,7 +1411,10 @@ mod tests {
             MockProcessRunner::ok_with_stdout(b"%20\n"),
             MockProcessRunner::ok(), // set-option: the role marker
         ]);
-        resync_agent_tree_pane(&test_tmux_window("task-5"), &mock);
+        resync_agent_tree_pane(
+            &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f200005"),
+            &mock,
+        );
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 5, "a respawn is still attempted");
         assert!(calls[3].1.contains(&"split-window".to_string()));

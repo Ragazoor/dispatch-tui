@@ -378,7 +378,7 @@ fn every_epic_at_any_depth_arrives_live() {
             .unwrap_or_else(|_| {
                 panic!("cold start: the epics never arrived: {:?}", epic_ids(&rows))
             });
-        assert_eq!(epic_ids(&rows), vec![1, 2, 3, 9]);
+        assert_eq!(epic_ids(&rows), [1, 2, 3, 9].map(key));
 
         call_ok(
             &instance,
@@ -402,7 +402,7 @@ fn every_epic_at_any_depth_arrives_live() {
                 rows.tasks().len()
             )
         });
-        assert_eq!(epic_ids(&rows), vec![1, 2, 3, 4, 9]);
+        assert_eq!(epic_ids(&rows), [1, 2, 3, 4, 9].map(key));
         assert_eq!(rows.tasks()[0].title, "deep inside");
     });
 }
@@ -526,8 +526,8 @@ fn shared_epic(id: i64, title: &str, parent: i64) -> serde_json::Value {
     epic_json(id, title, "backlog", parent)
 }
 
-fn epic_ids(rows: &SharedRows) -> Vec<i64> {
-    let mut ids: Vec<i64> = rows.epics().iter().map(|e| e.id.0).collect();
+fn epic_ids(rows: &SharedRows) -> Vec<u128> {
+    let mut ids: Vec<u128> = rows.epics().iter().map(|e| e.id.0).collect();
     ids.sort_unstable();
     ids
 }
@@ -547,7 +547,7 @@ fn learning_json(summary: &str, embedding: &[u8]) -> serde_json::Value {
         "scope_ref": {"some": "/repo/a"},
         "tags": "[]",
         "status": "approved",
-        "source_task_id": {"some": 1},
+        "source_task_id": {"some": key(1)},
         "upvote_count": 0,
         "last_upvoted_at": {"none": []},
         "created_at": "2026-09-26 10:00:00",

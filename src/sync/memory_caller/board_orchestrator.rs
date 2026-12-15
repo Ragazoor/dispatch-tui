@@ -31,8 +31,14 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         match module::check_start_board_orchestrator_session(&*tables) {
             Ok(row) => {
+                let dispatch_session_id =
+                    module::conversation_id(row.dispatch_session_id, resumed, || {
+                        Ok(uuid::Uuid::now_v7().as_u128())
+                    })
+                    .map_err(super::super::writes::StoreRefusal)?;
                 self.insert_board_log(&mut tables, session_line(module::start_entry_text(resumed)));
                 let row = module::BoardOrchestrator {
+                    dispatch_session_id: Some(dispatch_session_id),
                     started_at: self.now(),
                     ..row
                 };

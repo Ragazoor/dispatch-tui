@@ -362,10 +362,11 @@ fn worktree_paths(task: &Task, agent_name: &str) -> Result<WorktreePaths> {
         Some(stored) => {
             let stored = lexical_path(stored);
             let id_prefix = format!("{}-", task.id);
-            let name = stored
-                .file_name()
-                .and_then(|n| n.to_str())
-                .filter(|n| n.starts_with(&id_prefix) && stored.parent() == Some(root.as_path()));
+            let name = stored.file_name().and_then(|n| n.to_str()).filter(|n| {
+                (n.starts_with(&id_prefix)
+                    || task.migrated_worktree.as_deref() == task.worktree.as_deref())
+                    && stored.parent() == Some(root.as_path())
+            });
             let Some(name) = name else {
                 anyhow::bail!(super::SetupRefusal(format!(
                     "refusing to dispatch task {}: its stored worktree {} is not one of \
@@ -755,7 +756,7 @@ pub(super) fn add_worktree(
 /// with commits of its own is left alone for the agent to merge. Best-effort:
 /// any failure is logged and the dispatch carries on with the branch as it was.
 fn fast_forward_reused_branch(
-    task_id: i64,
+    task_id: u128,
     runner: &dyn ProcessRunner,
     worktree_path: &str,
     branch: &str,
@@ -908,7 +909,8 @@ pub(super) fn provision_worktree(
     // flag kept in sync: a create that never happened leaves no window for this
     // attempt to roll back. See "Provisioning-failure rollback" in
     // docs/specs/dispatch.allium for why that distinction matters.
-    let launch_env = super::agent_launch_env(runner, task.id, &worktree_path);
+    let launch_env =
+        super::agent_launch_env(runner, task.id, task.dispatch_session_id, &worktree_path);
     if let Err(e) = tmux::new_window(
         &tmux_window,
         &worktree_path,

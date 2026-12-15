@@ -118,23 +118,14 @@ rule SendAgentMessageViaMcp {
     )
 
     @guidance
-        -- A recipient is a task's live agent, an epic's orchestrator or this
-        -- machine's board orchestrator, each named by its agent name and
-        -- nothing else: a task id is no address. It carries the name its
-        -- session carries, its harness, and a task agent's worktree.
-        --
-        -- message_recipient(to) resolves an agent name, in order: a task's
-        -- agent that is live (core/Agent.is_live), with
-        -- harness_of(task.model ?? opus); an epic orchestrator's name; the
-        -- board orchestrator's name. Orchestrators run on Claude Code
-        -- (ADR 0008), so their harness is claude_code. A name of nothing, a
-        -- task id, an agent that is not live, a blank or too long
-        -- text, and a message to oneself are refused as a tool error whose
-        -- text says which, naming the recipient. A plain session cannot be
-        -- addressed: it has no name.
+        -- RequireExactAddress (identifiers.allium) selects one live task
+        -- agent, epic orchestrator or board orchestrator by full session UUID.
+        -- Never resolve by label, entity key or harness token. Reject a
+        -- self-send and report the reason for any failed selection.
+        -- A plain session has no return address.
         --
         -- message_line puts the sender first, so the recipient can answer:
-        -- "[message from <sender>; answer with message_send to <name>]
+        -- "[message from <sender>; answer with message_send to <sender session UUID>]
         -- <text>". The sender is "<agent name> (#<task id>)" for a task's
         -- agent, "orchestrator <name>" for an epic orchestrator, "board
         -- orchestrator <name>" for the board orchestrator; a plain session
@@ -172,12 +163,13 @@ rule MessageReachesAClaudeSessionThroughItsInbox {
 
     requires: recipient.harness = claude_code
 
-    ensures: ClaudeInboxLineSent(session_name: recipient.name, text: line)
+    ensures: ClaudeInboxLineSent(session_id: recipient.session_id, text: line)
 
     @guidance
-        -- HOST-SIDE. The session registered under recipient.name in
-        -- `<claude dir>/sessions`, the newest when several are, takes one
-        -- user-message line on its socket. No registered session, no socket,
+        -- HOST-SIDE. SessionStart binds the Dispatch session UUID to one
+        -- harness conversation. Only the matching sessionId in the Claude
+        -- registry takes the line. Missing or ambiguous bindings fail.
+        -- No registered session, no socket,
         -- another peer protocol, a "held" or "dropped" answer, or no answer
         -- within the listen time is a failed push: Claude Code may deliver a
         -- held message later or drop it and never says which, so the sender
@@ -195,22 +187,19 @@ rule MessageReachesACodexSessionThroughItsQueue {
 
     requires: recipient.harness = codex
 
-    let thread = codex_thread_of(recipient.worktree)
+    let thread = codex_thread_of(recipient.session_id)
 
     ensures:
         if thread != null:
             CodexQueueLineSent(thread: thread, text: line)
         else:
-            AgentMessageNotPushed(recipient: recipient, reason: "no Codex session in its worktree")
+            AgentMessageNotPushed(recipient: recipient, reason: "unknown Codex session binding")
 
     @guidance
-        -- HOST-SIDE. codex_thread_of reads the session the worktree's
-        -- `codex resume --last` would continue: the newest rollout under
-        -- `<codex home>/sessions` whose first line records the worktree as
-        -- its cwd and whose thread_source, when it has one, is "user" (Codex's
-        -- approval reviewer writes rollouts of its own in the same cwd), by
-        -- the session id that line carries (the same files as
-        -- dispatch.allium: ResumeNeedsASessionOfTheModelsHarness). The push
+        -- SessionStart binds the Dispatch UUID to one user thread. A resume
+        -- must report the same thread. Never select by rollout recency.
+        -- A replacement in the same directory has a different UUID and
+        -- cannot receive a queued message for its predecessor. The push
         -- runs `codex queue --thread <id> --message <line>` with a timeout;
         -- a non-zero exit or the timeout is a failed push whose error carries
         -- codex's own message. While the board runs it watches new user input
@@ -1032,7 +1021,7 @@ rule CreateTaskViaMcp {
     -- epic_id is REQUIRED and nullable. Required means the ARGUMENT must be
     -- present; nullable means the VALUE may be null. The three cases are:
     --   absent       — the call is refused (EveryTaskNamesItsEpicOrNull below)
-    --   an integer   — that epic, which must exist
+    --   a full UUID  — that epic, which must exist
     --   null         — the task is deliberately standalone, with no epic
     -- There is no inheritance from the caller: a Task-kind caller's own epic
     -- is never consulted here, and the effective epic is exactly the argument.
@@ -1048,33 +1037,11 @@ rule CreateTaskViaMcp {
     --
     -- The identities reach the transport by different routes, and the
     -- headersHelper supplies only Session:
-    --   Orchestrator(name) — a fixed X-Caller-Orchestrator header in the MCP
-    --     configuration the board writes into the orchestrator's own
-    --     directory before it launches it (orchestrators.allium:
-    --     StartOrchestratorSession). It is read where the other two are,
-    --     with the same rules: one identity header per request, and a
-    --     request with two is refused as conflicting. A present identity
-    --     header whose value is not plain text (bytes outside visible
-    --     ASCII) is refused as unreadable, naming the header; it never
-    --     reads as absent, which would let another header stand alone. An orchestrator is
-    --     no task's agent, so wherever a tool reads its caller's task it
-    --     reads an orchestrator as it reads a Session, except where a rule
-    --     says otherwise (UpdateTaskViaMcp's ready mark, which refuses a
-    --     name no orchestrator holds: the header carries any string). A
-    --     task write naming it is refused the same way
-    --     (tasks.allium: ActorNamesAHeldOrchestrator).
-    --   BoardOrchestrator(name) — a fixed X-Caller-Board-Orchestrator
-    --     header in the MCP configuration the board writes into the board
-    --     orchestrator's own directory before it launches it
-    --     (board-orchestrator.allium: StartBoardOrchestratorSession), read
-    --     with the same rules as the other three. A name that is not the
-    --     board orchestrator's is refused: "no board orchestrator is named
-    --     <name>". It may call only the tools that
-    --     read and the writes that are its own (BoardOrchestratorToolsOnly);
-    --     every other tool refuses it.
-    --   Task(id) — a fixed X-Caller-Task-Id header in the per-task MCP
-    --     configuration the launcher writes for that agent (see
-    --     AgentCarriesItsOwnCallerIdentity in dispatch.allium).
+    --   Every dispatched caller supplies one X-Caller-Session-Id with
+    --   its full Dispatch session UUIDv7. Resolve the current task, epic
+    --   orchestrator or board orchestrator role on every call. Reject stale,
+    --   unknown, ambiguous, malformed, unreadable or conflicting identities,
+    --   including the former task and orchestrator headers.
     --   Session — X-Caller-Kind: session, from the
     --     `dispatch caller-headers` headersHelper installed in Claude Code's
     --     user-global config (~/.claude.json) by `dispatch tui`'s startup
@@ -1090,7 +1057,7 @@ rule CreateTaskViaMcp {
     -- EveryLocalProcessIsTrusted (D7, D10). The identity headers are claims,
     -- not credentials, and no per-launch secret backs them: any process the
     -- operator runs on this machine may send any of them, an
-    -- X-Caller-Orchestrator naming an orchestrator that task listings print
+    -- X-Caller-Session-Id printed in a task listing
     -- included. The board trusts every local process alike. What the store
     -- checks (an orchestrator name no row holds, a task outside the
     -- orchestrator's epic) is the whole
@@ -1318,12 +1285,8 @@ rule CreateTaskViaMcp {
         -- dispatched agent is indistinguishable, here, from a genuine
         -- non-dispatched session.
         --
-        -- The degradation is never silent here: task_create requires epic_id of every caller, so a
-        -- misconfigured agent that omits it is REFUSED outright rather than
-        -- quietly given no epic. What it loses is the refusal's help, not the
-        -- refusal: TheRefusalNamesTheLikelyAnswer can only name the caller's
-        -- epic when identity is Task(t), so a Session-identified agent is told
-        -- the argument is required and nothing more.
+        -- A launcher that cannot supply the configured session identity
+        -- must stop before sending the command to the harness.
         --
         -- The obligation still lives entirely on the dispatch side — see
         -- AgentCarriesItsOwnCallerIdentity in dispatch.allium.
@@ -2243,7 +2206,7 @@ rule ResumeTaskViaMcp {
         -- with none of that context (DispatchTaskViaMcp).
         --
         -- == Arguments ==
-        -- task_id (a task id or agent name, like every task tool) and an
+        -- task_id (the full task UUID) and an
         -- optional message, delivered as the resumed session's first input
         -- (dispatch.allium: ResumeTask). The message is the one place to say
         -- why the agent was woken; the task description is not rewritten.
@@ -3130,12 +3093,9 @@ surface McpContextResources {
         -- loads it into the system prompt of every session connected to the
         -- server, so it is the one place to state a convention that spans
         -- several tools and that no single tool's schema owns:
-        --   * the name of one of a task's agents works wherever a tool takes
-        --     a task id (TaskRefAcceptsAgentName; agents.allium:
-        --     AgentNameResolvesToTask);
-        --   * task details and listings show agent names, and a message
-        --     reaches a task's agent, an epic orchestrator or the board
-        --     orchestrator by that name, whichever harness runs it. The text
+        --   * task and epic arguments require full UUIDv7 keys.
+        --   * listings and details show labels and full keys. Messages use
+        --     the live recipient's full session UUID. The text
         --     names no tool: message_send's description does
         --     (SendAgentMessageViaMcp). Shared instructions and task_resume
         --     guidance name no harness-specific tools;
@@ -3324,17 +3284,11 @@ surface McpTaskTools {
         -- that holds only a title asks which epic was meant. The
         -- `Task <id> not found` errors keep bare ids on purpose.
 
-    @guarantee TaskRefAcceptsAgentName
-        -- Anywhere an MCP tool takes a task id it also takes the name of one of the
-        -- task's agents.
-        --
-        -- `task_search`, `task_update`, `task_dispatch`, `session_wrap-up` and the rest resolve
-        -- the argument first: digits are an id, anything else is looked up as an agent
-        -- name, current or ended (agents.allium: AgentNameResolvesToTask). A word that
-        -- is no agent's name is the same NotFound (-32001) an unknown id gets. Results
-        -- still report the numeric id.
-        -- There are no task aliases (agents.allium, A6), and `task_update`
-        -- has no `alias` field.
+    @guarantee TaskRefRequiresUuid
+        -- Apply identifiers.allium RequireExactAddress to every required
+        -- task or epic argument, including each member of a list, before
+        -- acting. A malformed argument is invalid params. An unknown
+        -- canonical UUID gives NotFound. Return full UUIDs in results.
 
     @guarantee TheNextCallIsNamedJustInTime
         -- The instruction to call session_exit next, as the session's final

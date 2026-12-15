@@ -226,7 +226,7 @@ fn space_on_stale_running_with_window_jumps() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-4"
+            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-00000000-0000-0000-0000-000000000004"
         )),
         "Space on a Stale task with a window should jump, not open retry, got {cmds:?}"
     );
@@ -246,7 +246,7 @@ fn space_on_crashed_running_with_window_jumps() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-4"
+            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-00000000-0000-0000-0000-000000000004"
         )),
         "Space on a Crashed task with a window should jump, got {cmds:?}"
     );
@@ -261,7 +261,7 @@ fn space_on_review_with_window_jumps() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-5"
+            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-00000000-0000-0000-0000-000000000005"
         )),
         "Space on a Review task with a window should jump, got {cmds:?}"
     );
@@ -270,7 +270,9 @@ fn space_on_review_with_window_jumps() {
 #[test]
 fn space_on_done_with_window_jumps() {
     let mut task = make_task(1, TaskStatus::Done);
-    task.tmux_window = Some(test_tmux_window("task-1"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000001",
+    ));
     task.worktree = Some("/repo/.worktrees/1-task-1".to_string());
     let mut app = App::new(vec![task]);
     app.selection_mut().set_column(4); // Done column
@@ -278,7 +280,7 @@ fn space_on_done_with_window_jumps() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-1"
+            Command::Task(TaskCommand::JumpToTmux { window }) if window == "task-00000000-0000-0000-0000-000000000001"
         )),
         "Space on a Done task with a window should jump, got {cmds:?}"
     );
@@ -349,7 +351,7 @@ fn mcp_resume(app: &mut App) {
 fn report_resumed(app: &mut App) -> Vec<Command> {
     app.update(Message::Task(TaskMessage::Resumed {
         id: TaskId(4),
-        tmux_window: crate::models::test_tmux_window("task-4"),
+        tmux_window: crate::models::test_tmux_window("task-00000000-0000-0000-0000-000000000004"),
     }))
 }
 
@@ -390,7 +392,7 @@ fn space_resume_jumps_to_the_window_once_resumed() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            Command::Task(TaskCommand::JumpToTmux { window }) if window.as_str() == "task-4"
+            Command::Task(TaskCommand::JumpToTmux { window }) if window.as_str() == "task-00000000-0000-0000-0000-000000000004"
         )),
         "a Space resume should jump to the resumed window, got {cmds:?}"
     );

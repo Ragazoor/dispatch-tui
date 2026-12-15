@@ -37,7 +37,7 @@ fn check_max_parallel(max_parallel: i64) -> Result<(), String> {
 /// refused.
 pub fn covering_orchestration(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
 ) -> Result<Option<HostOrchestration>, String> {
     let mut found = None;
     walk_up(r, epic_id, |id| {
@@ -52,8 +52,8 @@ pub fn covering_orchestration(
 /// too deep.
 fn walk_up(
     r: &impl StoreReads,
-    epic_id: i64,
-    mut stop: impl FnMut(i64) -> bool,
+    epic_id: u128,
+    mut stop: impl FnMut(u128) -> bool,
 ) -> Result<(), String> {
     let mut next = epic_id;
     for _ in 0..MAX_EPIC_DEPTH {
@@ -62,7 +62,7 @@ fn walk_up(
         }
         next = r
             .epic(next)
-            .ok_or_else(|| format!("epic {next} above epic {epic_id} does not exist"))?
+            .ok_or_else(|| format!("epic {} above epic {} does not exist",spacetimedb::Uuid::from_u128(next),spacetimedb::Uuid::from_u128(epic_id)))?
             .parent_epic_id;
     }
     Err(format!(
@@ -82,8 +82,8 @@ pub fn orchestration_limit(o: &HostOrchestration) -> i64 {
 /// `orchestrators.allium`'s `running_tasks(epic)`, counted: the running
 /// tasks of `epic_id`'s subtree whose current agent has a window or is
 /// still being started.
-pub fn running_count(r: &impl StoreReads, epic_id: i64) -> i64 {
-    let subtree: std::collections::BTreeSet<i64> = std::iter::once(epic_id)
+pub fn running_count(r: &impl StoreReads, epic_id: u128) -> i64 {
+    let subtree: std::collections::BTreeSet<u128> = std::iter::once(epic_id)
         .chain(descendant_epic_ids(r, epic_id))
         .collect();
     let holds_a_slot = |a: &Agent| {
@@ -107,14 +107,14 @@ pub fn check_start_limit(r: &impl StoreReads, task: &Task) -> Result<(), String>
     if running >= limit {
         return Err(format!(
             "epic {} already runs {running} of {limit} tasks",
-            orchestration.epic_id
+            spacetimedb::Uuid::from_u128(orchestration.epic_id)
         ));
     }
     Ok(())
 }
 
 /// Every epic id under `root`, `root` itself excluded, ascending.
-fn descendant_epic_ids(r: &impl StoreReads, root: i64) -> Vec<i64> {
+fn descendant_epic_ids(r: &impl StoreReads, root: u128) -> Vec<u128> {
     let mut seen = std::collections::BTreeSet::new();
     let mut pending = vec![root];
     while let Some(id) = pending.pop() {
@@ -127,24 +127,24 @@ fn descendant_epic_ids(r: &impl StoreReads, root: i64) -> Vec<i64> {
     seen.into_iter().collect()
 }
 
-fn named(r: &impl StoreReads, epic_id: i64) -> String {
+fn named(r: &impl StoreReads, epic_id: u128) -> String {
     let title = r.epic(epic_id).map(|e| e.title).unwrap_or_default();
-    format!("epic {epic_id} ({title})")
+    format!("epic {} ({title})", spacetimedb::Uuid::from_u128(epic_id))
 }
 
 /// `orchestrators.allium: SwitchOrchestratorOn`'s refusals, and the row it
 /// writes, its `switched_on_at` and id left for the store.
 pub fn check_switch_orchestrator_on(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     start_rule: Option<&str>,
     max_parallel: Option<i64>,
 ) -> Result<HostOrchestration, String> {
     let epic = r
         .epic(epic_id)
-        .ok_or_else(|| format!("epic {epic_id} does not exist"))?;
+        .ok_or_else(|| format!("epic {} does not exist", spacetimedb::Uuid::from_u128(epic_id)))?;
     if r.orchestration_of(epic_id).is_some() {
-        return Err(format!("epic {epic_id} already has an orchestrator"));
+        return Err(format!("epic {} already has an orchestrator", spacetimedb::Uuid::from_u128(epic_id)));
     }
     let start_rule = start_rule.unwrap_or(START_RULE_MARKED_ONLY);
     check_start_rule(start_rule)?;
@@ -176,16 +176,16 @@ pub fn check_switch_orchestrator_on(
     })
 }
 
-fn require_orchestration(r: &impl StoreReads, epic_id: i64) -> Result<HostOrchestration, String> {
+fn require_orchestration(r: &impl StoreReads, epic_id: u128) -> Result<HostOrchestration, String> {
     r.orchestration_of(epic_id)
-        .ok_or_else(|| format!("epic {epic_id} has no orchestrator"))
+        .ok_or_else(|| format!("epic {} has no orchestrator", spacetimedb::Uuid::from_u128(epic_id)))
 }
 
 /// `orchestrators.allium: ChangeOrchestratorSettings`: the switch as it will
 /// be stored.
 pub fn check_change_orchestrator_settings(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     start_rule: Option<&str>,
     max_parallel: Option<i64>,
 ) -> Result<HostOrchestration, String> {
@@ -204,7 +204,7 @@ pub fn check_change_orchestrator_settings(
 }
 
 /// `orchestrators.allium: SwitchOrchestratorOff`'s refusal.
-pub fn check_switch_orchestrator_off(r: &impl StoreReads, epic_id: i64) -> Result<HostOrchestration, String> {
+pub fn check_switch_orchestrator_off(r: &impl StoreReads, epic_id: u128) -> Result<HostOrchestration, String> {
     require_orchestration(r, epic_id)
 }
 
@@ -214,8 +214,8 @@ pub fn check_switch_orchestrator_off(r: &impl StoreReads, epic_id: i64) -> Resul
 /// orchestrated.
 pub fn switches_off_on_reparent(
     r: &impl StoreReads,
-    epic_id: i64,
-    new_parent: i64,
+    epic_id: u128,
+    new_parent: u128,
 ) -> Result<Vec<HostOrchestration>, String> {
     if covering_orchestration(r, new_parent)?.is_none() {
         return Ok(Vec::new());
@@ -231,13 +231,13 @@ pub fn switches_off_on_reparent(
 /// the caller to stamp.
 pub fn check_mark_task_ready(
     r: &impl StoreReads,
-    task_id: i64,
+    task_id: u128,
     marked_by: &str,
     agent_name: &str,
 ) -> Result<Option<ReadyMark>, String> {
     let task = r
         .task(task_id)
-        .ok_or_else(|| format!("task {task_id} not found"))?;
+        .ok_or_else(|| format!("task {} not found", spacetimedb::Uuid::from_u128(task_id)))?;
     if task.status != BACKLOG {
         return Err("only a backlog task can be marked ready".into());
     }
@@ -274,10 +274,10 @@ pub fn check_mark_task_ready(
 }
 
 /// `tasks.allium: ClearReadyMark`'s refusal.
-pub fn check_clear_ready_mark(r: &impl StoreReads, task_id: i64) -> Result<(), String> {
+pub fn check_clear_ready_mark(r: &impl StoreReads, task_id: u128) -> Result<(), String> {
     r.task(task_id)
         .map(|_| ())
-        .ok_or_else(|| format!("task {task_id} not found"))
+        .ok_or_else(|| format!("task {} not found", spacetimedb::Uuid::from_u128(task_id)))
 }
 
 /// `tasks.allium: LeavingBacklogDropsTheReadyMark`'s trigger.
@@ -311,7 +311,7 @@ pub enum SwitchWrite {
 /// the same change alone.
 pub fn check_switch_change(
     r: &impl StoreReads,
-    epic_id: i64,
+    epic_id: u128,
     change: &SwitchChange,
 ) -> Result<SwitchWrite, String> {
     let rule = change.start_rule.as_deref();
@@ -332,7 +332,7 @@ pub fn check_switch_change(
 
 pub(crate) fn apply_switch_change(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     change: &SwitchChange,
 ) -> Result<(), String> {
     write_switch(ctx, check_switch_change(ctx, epic_id, change)?);
@@ -357,7 +357,7 @@ fn write_switch(ctx: &ReducerContext, write: SwitchWrite) {
 #[spacetimedb::reducer]
 pub fn switch_orchestrator_on(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
@@ -369,7 +369,7 @@ pub fn switch_orchestrator_on(
 #[spacetimedb::reducer]
 pub fn change_orchestrator_settings(
     ctx: &ReducerContext,
-    epic_id: i64,
+    epic_id: u128,
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
@@ -379,7 +379,7 @@ pub fn change_orchestrator_settings(
 }
 
 #[spacetimedb::reducer]
-pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
+pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: u128) -> Result<(), String> {
     let row = check_switch_orchestrator_off(ctx, epic_id)?;
     write_switch(ctx, SwitchWrite::Delete(row));
     Ok(())
@@ -388,7 +388,7 @@ pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64) -> Result<(),
 #[spacetimedb::reducer]
 pub fn mark_task_ready(
     ctx: &ReducerContext,
-    task_id: i64,
+    task_id: u128,
     marked_by: String,
     agent_name: String,
 ) -> Result<(), String> {
@@ -408,7 +408,7 @@ pub fn mark_task_ready(
 }
 
 #[spacetimedb::reducer]
-pub fn clear_ready_mark(ctx: &ReducerContext, task_id: i64, actor: String) -> Result<(), String> {
+pub fn clear_ready_mark(ctx: &ReducerContext, task_id: u128, actor: String) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     check_clear_ready_mark(ctx, task_id)?;
     if ctx.db.ready_marks().task_id().find(task_id).is_some() {
@@ -418,7 +418,7 @@ pub fn clear_ready_mark(ctx: &ReducerContext, task_id: i64, actor: String) -> Re
     Ok(())
 }
 
-pub(crate) fn delete_ready_mark(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn delete_ready_mark(ctx: &ReducerContext, task_id: u128) {
     ctx.db.ready_marks().task_id().delete(task_id);
 }
 
@@ -435,7 +435,7 @@ pub(crate) fn delete_orchestration(ctx: &ReducerContext, switch: &HostOrchestrat
 }
 
 /// `DeleteEpic`'s switch-off: every switch row of the epic.
-pub(crate) fn delete_orchestrations_of_epic(ctx: &ReducerContext, epic_id: i64) {
+pub(crate) fn delete_orchestrations_of_epic(ctx: &ReducerContext, epic_id: u128) {
     if let Some(switch) = ctx.orchestration_of(epic_id) {
         delete_orchestration(ctx, &switch);
     }
@@ -451,8 +451,8 @@ pub(crate) fn drop_ready_mark_on_leaving_backlog(ctx: &ReducerContext, prior: &T
 /// Called after an epic's parent changed.
 pub(crate) fn switch_off_on_reparent(
     ctx: &ReducerContext,
-    epic_id: i64,
-    new_parent: i64,
+    epic_id: u128,
+    new_parent: u128,
 ) -> Result<(), String> {
     for switch in switches_off_on_reparent(ctx, epic_id, new_parent)? {
         delete_orchestration(ctx, &switch);

@@ -13,7 +13,7 @@ use spacetimedb::Table;
 
 const HOST: &str = "host-a";
 
-fn orchestrated(store: &Store) -> i64 {
+fn orchestrated(store: &Store) -> u128 {
     let epic = store.create_epic("alice", "E");
     store
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
@@ -21,15 +21,15 @@ fn orchestrated(store: &Store) -> i64 {
     epic
 }
 
-fn ensure(store: &Store, epic: i64) -> Result<(), String> {
+fn ensure(store: &Store, epic: u128) -> Result<(), String> {
     store.call("alice", |ctx| ensure_orchestrator(ctx, epic))
 }
 
-fn rows(store: &Store, epic: i64) -> Vec<Orchestrator> {
+fn rows(store: &Store, epic: u128) -> Vec<Orchestrator> {
     store.db().orchestrators().epic_id().filter(epic).collect()
 }
 
-fn row_on(store: &Store, epic: i64) -> Orchestrator {
+fn row_on(store: &Store, epic: u128) -> Orchestrator {
     rows(store, epic)
         .into_iter()
         .next()
@@ -302,7 +302,7 @@ fn a_reparent_under_an_orchestrated_epic_removes_the_moved_epics_orchestrators()
     assert!(!switch_on(&store, epic, HOST), "top covers it now");
 }
 
-fn switch_on(store: &Store, epic: i64, host: &str) -> bool {
+fn switch_on(store: &Store, epic: u128, host: &str) -> bool {
     store
         .db()
         .host_orchestrations()

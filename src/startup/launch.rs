@@ -323,7 +323,7 @@ impl StartupAbort {
                 "This dispatch build's database module cannot replace the one the local store \
                  runs without deleting data, and dispatch never deletes your data to make a \
                  launch go through: {reason}. Run the dispatch build that matches the store, \
-                 or migrate or clear the `dispatch` database yourself, then run `dispatch \
+                 or migrate offline (numeric IDs require scripts/uuid_cutover.py), then run `dispatch \
                  tui` again."
             ),
             Self::ModulePublishFailed { reason } => format!(

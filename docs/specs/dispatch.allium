@@ -455,7 +455,8 @@ contract WorktreeProvisioner {
         -- is_id_scoped_worktree(path, repo_path, id) holds when the path's
         -- parent is lexically <repo_path>/.worktrees (both as stored, which is
         -- tilde-expanded; nothing canonicalised) and its last component starts with
-        -- "<id>-". The dash is part of the test, so task 4 never claims
+        -- "<id>-". A migrated task also accepts the exact old directory
+        -- recorded at cutover under the same repo root. The dash is part of the test, so task 4 never claims
         -- 42-<slug>. Any other stored path is refused before anything on disk
         -- or in tmux is touched, and the failure names the stored path. That
         -- happens when the repo path was edited while the task held a
@@ -1262,8 +1263,7 @@ rule ResumeNeedsASessionOfTheModelsHarness {
         --
         -- A board told no location for Claude Code's configuration (a
         -- launch with no claude.json) cannot look, and launches without the
-        -- check, as AgentCarriesItsOwnCallerIdentity launches without the
-        -- configuration it could not write.
+        -- check. Such isolated runners have no MCP configuration.
 }
 
 -- == Retry ==
@@ -1774,7 +1774,7 @@ surface AgentLaunchCommand {
         --                                    repository's trust
         --   -c hooks={...}                   CodexHookTrust
         --   -c mcp_servers.dispatch.url="<url>"
-        --   -c mcp_servers.dispatch.http_headers={"X-Caller-Task-Id"="<id>"}
+        --   -c mcp_servers.dispatch.http_headers={"X-Caller-Session-Id"="<session.uuid>"}
         --                                    the dispatch MCP server with the
         --                                    task's caller identity
         --
@@ -1787,10 +1787,9 @@ surface AgentLaunchCommand {
         -- The MCP url is the url of the operator's own dispatch entry, the
         -- one AgentCarriesItsOwnCallerIdentity derives Claude's per-task
         -- configuration from, and the header is the same fixed
-        -- `X-Caller-Task-Id: <task.id>`. So a Codex agent calls the dispatch
-        -- tools as its own task, as a Claude agent does. Best-effort the same
-        -- way: with no dispatch entry to read, the launch goes ahead without
-        -- the two mcp_servers overrides, and the failure is warn-logged.
+        -- `X-Caller-Session-Id: <session.uuid>`. So a Codex agent calls the dispatch
+        -- tools as its own task. A configured board refuses to launch if it
+        -- cannot read the dispatch entry.
         -- Launch and resume explicitly select embedded mode with
         -- `--no-daemon`. The per-task -c settings require that mode, so
         -- Codex need not warn about falling back from the shared server.
@@ -1826,29 +1825,13 @@ surface AgentLaunchCommand {
     @guarantee AgentCarriesItsOwnCallerIdentity
         -- Every agent launch hands Claude Code a per-task MCP configuration
         -- that declares the dispatch server with a FIXED
-        -- `X-Caller-Task-Id: <task.id>` header. The agent's identity travels
+        -- `X-Caller-Session-Id: <session.uuid>` header. The agent's identity travels
         -- with the launch, decided by the launcher that already knows which
         -- task it is starting.
         --
-        -- It cannot be derived at the agent's end. The
-        -- `dispatch caller-headers` headersHelper that the startup
-        -- configuration check (startup.allium) installs in Claude Code's
-        -- user-global config reads its own working
-        -- directory to recognise a `.worktrees/<id>-<slug>` path — and Claude
-        -- Code runs a helper declared there from ITS OWN config directory, not
-        -- from the session's. The helper therefore answers "session" for every
-        -- dispatched agent, correctly for the directory it was handed and
-        -- uselessly for the question being asked. Nothing in the environment it
-        -- receives names the session's workspace, so no amount of repair to the
-        -- helper can recover the answer.
-        --
-        -- Where that entry lives is HANDED to the launch, not looked up by it,
-        -- on the same terms and for the same reason as
-        -- startup.allium: SettingsLocationIsAnExplicitStartupInput: startup resolves the
-        -- operator's locations once and passes them down, so a run that is not
-        -- the operator's own session is handed locations of its own and cannot
-        -- reach theirs. A launch told about no such location writes no
-        -- configuration, which is the best-effort arm below.
+        -- The standalone helper knows no task identity. The board supplies
+        -- the configuration location at launch. Isolated runners given no
+        -- MCP configuration location have no dispatch tools to configure.
         --
         -- The per-task configuration is DERIVED FROM the user's own `dispatch`
         -- entry rather than composed from scratch: the entry is copied, its
@@ -1870,12 +1853,9 @@ surface AgentLaunchCommand {
         -- CallerIdentityConfigGoesWithTheWorktree in tasks.allium. Nothing
         -- else deletes it and nothing needs to.
         --
-        -- BEST-EFFORT, and it degrades in one direction only: if the
-        -- configuration cannot be written the agent is launched WITHOUT it,
-        -- never with a path that does not exist. The failure is warn-logged and
-        -- costs the caller-identity surfaces (see
-        -- CallerIdentityDependsOnTheLaunch in mcp-task-tools.allium) — exactly
-        -- which is not worth trading a launched agent for.
+        -- A configured board refuses a launch if the entry cannot be read,
+        -- the worktree lacks its admin directory or writing the config fails.
+        -- Never let a dispatched caller inherit standalone authority.
         --
         -- Owed by every launch, not only by provisioning: resuming into an
         -- existing worktree (ResumeTask) launches an agent and therefore owes
@@ -1910,7 +1890,7 @@ surface AgentLaunchCommand {
         -- invocation with nothing further to wire up.
         --
         -- BEST-EFFORT in one direction only, unlike
-        -- AgentCarriesItsOwnCallerIdentity's best-effort config write: the
+        -- AgentCarriesItsOwnCallerIdentity's required config write: the
         -- var is set only when `sccache` resolves on PATH, checked once per
         -- board run.
         -- Absent, the launch proceeds without it,

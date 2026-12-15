@@ -9,7 +9,7 @@ use super::epic_patch_type::EpicPatch;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct UpdateEpicArgs {
-    pub id: i64,
+    pub id: u128,
     pub patch: EpicPatch,
 }
 
@@ -37,7 +37,7 @@ pub trait update_epic {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`update_epic:update_epic_then`] to run a callback after the reducer completes.
-    fn update_epic(&self, id: i64, patch: EpicPatch) -> __sdk::Result<()> {
+    fn update_epic(&self, id: u128, patch: EpicPatch) -> __sdk::Result<()> {
         self.update_epic_then(id, patch, |_, _| {})
     }
 
@@ -49,7 +49,7 @@ pub trait update_epic {
     ///  and its status can be observed with the `callback`.
     fn update_epic_then(
         &self,
-        id: i64,
+        id: u128,
         patch: EpicPatch,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -61,7 +61,7 @@ pub trait update_epic {
 impl update_epic for super::RemoteReducers {
     fn update_epic_then(
         &self,
-        id: i64,
+        id: u128,
         patch: EpicPatch,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

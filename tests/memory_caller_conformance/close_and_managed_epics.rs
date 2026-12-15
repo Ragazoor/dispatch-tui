@@ -98,7 +98,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             let (rows_real, rows_mem) = (&rows_real, &rows_mem);
             async move { create_task_both(real, mem, rows_real, rows_mem, row).await }
         };
-        let in_epic = |epic_id: i64| bindings::Task {
+        let in_epic = |epic_id: u128| bindings::Task {
             created_by: identity.clone(),
             owner: if epic_id == 0 {
                 identity.clone()

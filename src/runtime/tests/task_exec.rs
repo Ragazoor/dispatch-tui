@@ -135,7 +135,6 @@ async fn finish_task_creation_emits_save_repo_path_and_save_base_branch() {
 async fn exec_quick_dispatch_does_not_record_base_branch_history() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-quick-task"));
 
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -171,6 +170,7 @@ async fn exec_quick_dispatch_does_not_record_base_branch_history() {
 
     // Serve the request and drain the Dispatched message so the sender isn't
     // left dangling.
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
     let _ = tokio::time::timeout(TEST_TIMEOUT, rx.recv()).await;
 }
@@ -181,7 +181,6 @@ async fn exec_quick_dispatch_does_not_record_base_branch_history() {
 async fn exec_quick_dispatch_links_the_task_to_the_drafts_package() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-quick-task"));
 
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -227,6 +226,7 @@ async fn exec_quick_dispatch_links_the_task_to_the_drafts_package() {
         }]
     );
 
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
     let _ = tokio::time::timeout(TEST_TIMEOUT, rx.recv()).await;
 }
@@ -355,7 +355,6 @@ async fn exec_dispatch_sends_dispatched_message() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
     // Create .worktrees/ and fake worktree directory so file writes succeed
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-test-task"));
 
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -385,6 +384,7 @@ async fn exec_dispatch_sends_dispatched_message() {
         "the claim seeds the activity stamp"
     );
 
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
@@ -411,7 +411,6 @@ async fn exec_dispatch_sends_dispatched_message() {
 async fn exec_dispatch_agent_routes_research_mode_to_the_research_agent() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-test-task"));
 
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -430,6 +429,7 @@ async fn exec_dispatch_agent_routes_research_mode_to_the_research_agent() {
     .unwrap();
     rt.exec_dispatch_agent(task.id, Some(models::DispatchMode::Research))
         .await;
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
@@ -444,8 +444,11 @@ async fn exec_dispatch_agent_routes_research_mode_to_the_research_agent() {
         "Expected Dispatched, got: {msg:?}"
     );
 
-    let prompt = std::fs::read_to_string(format!("{repo}/.worktrees/1-test-task/.claude-prompt"))
-        .expect("dispatch should write the prompt file");
+    let prompt = std::fs::read_to_string(format!(
+        "{repo}/.worktrees/{}-test-task/.claude-prompt",
+        task.id
+    ))
+    .expect("dispatch should write the prompt file");
     assert!(
         prompt.contains(crate::dispatch::RESEARCH_AGENT_INTRO),
         "research mode must reach build_research_prompt: {prompt}"
@@ -557,6 +560,7 @@ async fn exec_dispatch_failure_fails_the_request_and_releases_the_claim() {
     .unwrap();
     rt.exec_dispatch_agent(task.id, Some(models::DispatchMode::Dispatch))
         .await;
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
 
     let row = db
@@ -1213,7 +1217,7 @@ async fn exec_check_pr_status_posts_merged_and_the_module_moves_the_task_to_done
             assert_eq!(got, id);
             assert_eq!(
                 window.as_ref().map(|w| w.as_str()),
-                Some(format!("task-{}", id.0).as_str())
+                Some(format!("task-{id}").as_str())
             );
         }
         other => panic!("expected Merged, got {other:?}"),
@@ -1367,7 +1371,6 @@ async fn exec_quick_dispatch_creates_task_and_dispatches() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
     // Pre-create worktree directory so provision_worktree skips git worktree add
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-my-task"));
 
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -1400,6 +1403,7 @@ async fn exec_quick_dispatch_creates_task_and_dispatches() {
 
     // The request is served by this host's reactor, and the Dispatched message
     // arrives asynchronously.
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
@@ -1421,7 +1425,6 @@ async fn exec_quick_dispatch_creates_task_and_dispatches() {
 async fn exec_quick_dispatch_sets_base_branch_to_repo_default() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-quick-task"));
 
     let db = test_db().await;
     let (tx, _rx) = mpsc::unbounded_channel();
@@ -1458,7 +1461,6 @@ async fn exec_quick_dispatch_sets_base_branch_to_repo_default() {
 async fn exec_quick_dispatch_with_epic_dispatches_successfully() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_str().unwrap();
-    crate::dispatch::tests::create_worktree_dir(format!("{repo}/.worktrees/1-epic-task"));
 
     let db = test_db().await;
     let epic = db.create_epic("My Epic", "epic desc", None).await.unwrap();
@@ -1485,6 +1487,7 @@ async fn exec_quick_dispatch_with_epic_dispatches_successfully() {
     // Task was created with epic linkage
     assert_eq!(app.tasks().len(), 1);
     assert_eq!(app.tasks()[0].epic_id, Some(epic.id));
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
@@ -1529,6 +1532,7 @@ async fn exec_quick_dispatch_failure_leaves_the_created_task_in_backlog() {
     .await;
     // The task was created synchronously, and requested as a quick row.
     let created_id = app.tasks()[0].id;
+    prepare_test_worktree(&rt).await;
     serve(&rt).await;
 
     let row = db

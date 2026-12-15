@@ -12,7 +12,19 @@ fn a_board_connecting_to_an_upgraded_store_passes_the_version_gate() {
     let previous = committed_module(scratch.path());
     let first = instance.publish(&previous, Some(&scratch_target_dir()));
     assert!(first.status.success(), "{}", describe(&first));
+    let numeric = numeric_store(&instance);
     let migrated = instance.publish(&module_path(), None);
+    if numeric {
+        assert!(
+            !migrated.status.success(),
+            "numeric stores need an offline conversion"
+        );
+        assert!(
+            numeric_store(&instance),
+            "the old store survives the failed publish"
+        );
+        return;
+    }
     assert!(migrated.status.success(), "{}", describe(&migrated));
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");

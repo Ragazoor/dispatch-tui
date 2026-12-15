@@ -15,7 +15,9 @@ fn pr_merged_kills_the_window_and_notifies_without_writing_the_task() {
 
     let cmds = app.update(Message::Pr(PrMessage::Merged {
         id: TaskId(1),
-        window: Some(test_tmux_window("task-1")),
+        window: Some(test_tmux_window(
+            "task-00000000-0000-0000-0000-000000000001",
+        )),
     }));
 
     assert!(cmds
@@ -42,7 +44,9 @@ fn pr_merged_still_acts_when_the_store_row_arrived_first() {
 
     let cmds = app.update(Message::Pr(PrMessage::Merged {
         id: TaskId(1),
-        window: Some(test_tmux_window("task-1")),
+        window: Some(test_tmux_window(
+            "task-00000000-0000-0000-0000-000000000001",
+        )),
     }));
 
     assert!(cmds
@@ -71,7 +75,9 @@ fn pr_merged_kills_the_window_when_the_board_copy_is_stale() {
 
     let cmds = app.update(Message::Pr(PrMessage::Merged {
         id: TaskId(1),
-        window: Some(test_tmux_window("task-1")),
+        window: Some(test_tmux_window(
+            "task-00000000-0000-0000-0000-000000000001",
+        )),
     }));
 
     assert!(cmds
@@ -91,7 +97,9 @@ fn pr_merged_kills_the_window_of_a_task_not_on_the_board() {
 
     let cmds = app.update(Message::Pr(PrMessage::Merged {
         id: TaskId(1),
-        window: Some(test_tmux_window("task-1")),
+        window: Some(test_tmux_window(
+            "task-00000000-0000-0000-0000-000000000001",
+        )),
     }));
 
     assert!(cmds
@@ -139,7 +147,7 @@ fn pr_closed_notifies_and_leaves_the_task_to_the_module() {
     );
     assert_eq!(
         task.tmux_window.as_ref().map(|w| w.as_str()),
-        Some("task-1"),
+        Some("task-00000000-0000-0000-0000-000000000001"),
         "tmux window should not be torn down — the task isn't finishing"
     );
     assert!(task.worktree.is_some(), "worktree should be preserved");
@@ -317,7 +325,7 @@ fn pr_review_state_writes_nothing_and_retires_failures() {
 // --- PR poll give-up and backoff (pr-workflow.allium: PollPrStatus) ---
 
 /// Build a review task carrying a pr-typed url, the shape `tick_pr_poll` polls.
-fn review_task_with_pr(id: i64) -> crate::models::Task {
+fn review_task_with_pr(id: u128) -> crate::models::Task {
     let mut task = make_task(id, TaskStatus::Review);
     task.url = Some(crate::models::TaskUrl::new(
         "https://github.com/org/repo/pull/42",

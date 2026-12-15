@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct MarkAgentCrashedArgs {
-    pub id: i64,
+    pub id: u128,
     pub window_seen: String,
     pub launch_seen: i64,
     pub actor: String,
@@ -41,7 +41,7 @@ pub trait mark_agent_crashed {
     /// /// Use [`mark_agent_crashed:mark_agent_crashed_then`] to run a callback after the reducer completes.
     fn mark_agent_crashed(
         &self,
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,
@@ -57,7 +57,7 @@ pub trait mark_agent_crashed {
     ///  and its status can be observed with the `callback`.
     fn mark_agent_crashed_then(
         &self,
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,
@@ -71,7 +71,7 @@ pub trait mark_agent_crashed {
 impl mark_agent_crashed for super::RemoteReducers {
     fn mark_agent_crashed_then(
         &self,
-        id: i64,
+        id: u128,
         window_seen: String,
         launch_seen: i64,
         actor: String,

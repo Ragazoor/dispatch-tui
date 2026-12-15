@@ -9,7 +9,7 @@ use crate::tui::types::{FoldedHeader, SectionRef};
 use crossterm::event::KeyCode;
 
 /// A Running task in `sub_status`, with no epic.
-fn running(id: i64, sub_status: SubStatus) -> crate::models::Task {
+fn running(id: u128, sub_status: SubStatus) -> crate::models::Task {
     let mut t = make_task(id, TaskStatus::Running);
     t.sub_status = sub_status;
     t
@@ -47,7 +47,7 @@ fn hidden_counts(app: &App, status: TaskStatus) -> Vec<(ColumnSection, usize)> {
 }
 
 /// The task ids a column renders, in order.
-fn task_ids(app: &App, status: TaskStatus) -> Vec<i64> {
+fn task_ids(app: &App, status: TaskStatus) -> Vec<u128> {
     app.view()
         .column_items_for_status_with_placements(status, None)
         .into_iter()

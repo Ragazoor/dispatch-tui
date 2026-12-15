@@ -181,7 +181,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `delete_orchestrations_of_epic`.
-    pub(super) fn delete_orchestrations_of_epic(&self, tables: &mut Tables, epic_id: i64) {
+    pub(super) fn delete_orchestrations_of_epic(&self, tables: &mut Tables, epic_id: u128) {
         let switch = {
             use module::StoreReads;
             tables.orchestration_of(epic_id)
@@ -191,7 +191,7 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn delete_ready_mark(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn delete_ready_mark(&self, tables: &mut Tables, task_id: u128) {
         if tables.ready_marks.remove(&task_id).is_some() {
             self.rows.remove_ready_mark(TaskId(task_id));
         }
@@ -213,8 +213,8 @@ impl MemoryReducerCaller {
     pub(super) fn switch_off_on_reparent(
         &self,
         tables: &mut Tables,
-        epic_id: i64,
-        new_parent: i64,
+        epic_id: u128,
+        new_parent: u128,
     ) -> Result<(), String> {
         for switch in module::switches_off_on_reparent(&*tables, epic_id, new_parent)? {
             self.delete_orchestration(tables, &switch);

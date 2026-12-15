@@ -37,7 +37,10 @@ async fn a_covered_task_names_this_machines_orchestrator_of_the_covering_epic() 
 
     let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
 
-    assert_eq!(ctx.orchestrator.as_deref(), Some(name.as_str()));
+    assert_eq!(
+        ctx.orchestrator.as_deref(),
+        Some(format!("{name} (no active session UUID)").as_str())
+    );
 }
 
 #[tokio::test]

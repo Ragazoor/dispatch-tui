@@ -56,7 +56,7 @@ fn a_codex_agent_goes_stale_without_activity() {
         .any(|c| matches!(c, Command::Task(TaskCommand::BatchPatchSubStatus { .. }))));
 }
 
-fn gone(id: i64) -> Message {
+fn gone(id: u128) -> Message {
     Message::Task(TaskMessage::WindowGone(TaskId(id), seen()))
 }
 

@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use super::{ColumnSection, Task, TaskId, TaskStatus};
-use crate::define_id_newtype;
+use crate::define_uuid_id;
 
-define_id_newtype!(EpicId, epic_id_tests);
+define_uuid_id!(EpicId);
 
 // ---------------------------------------------------------------------------
 // Epic
@@ -64,7 +64,7 @@ impl Epic {
 
     /// The card's generic ordering key — the twin of [`crate::models::Task::sort_key`].
     pub fn sort_key(&self) -> i64 {
-        self.sort_order.unwrap_or(self.id.0)
+        self.sort_order.unwrap_or(i64::MAX)
     }
 
     /// True when this epic participates in MANUAL repo-grouping: it has

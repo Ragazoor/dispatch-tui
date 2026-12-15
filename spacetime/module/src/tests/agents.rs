@@ -10,13 +10,13 @@ struct Rows {
     next_id: i64,
     seed: u64,
     /// `(task_id, agent_row)` of every SubagentEntry.
-    entries: Vec<(i64, i64)>,
+    entries: Vec<(u128, i64)>,
     /// Task ids whose Task row was blanked of session facts.
-    blanked: Vec<i64>,
+    blanked: Vec<u128>,
 }
 
 impl AgentStore for Rows {
-    fn agents_of_task(&self, task_id: i64) -> Vec<Agent> {
+    fn agents_of_task(&self, task_id: u128) -> Vec<Agent> {
         self.agents
             .iter()
             .filter(|a| a.task_id == task_id)
@@ -40,10 +40,10 @@ impl AgentStore for Rows {
     fn delete_agent(&mut self, id: i64) {
         self.agents.retain(|a| a.id != id);
     }
-    fn delete_subagent_entries_of(&mut self, task_id: i64) {
+    fn delete_subagent_entries_of(&mut self, task_id: u128) {
         self.entries.retain(|(t, _)| *t != task_id);
     }
-    fn adopt_subagent_entries(&mut self, task_id: i64, agent_id: i64) {
+    fn adopt_subagent_entries(&mut self, task_id: u128, agent_id: i64) {
         for e in self
             .entries
             .iter_mut()
@@ -52,7 +52,7 @@ impl AgentStore for Rows {
             e.1 = agent_id;
         }
     }
-    fn blank_task_session_facts(&mut self, task_id: i64) {
+    fn blank_task_session_facts(&mut self, task_id: u128) {
         self.blanked.push(task_id);
     }
     fn now(&self) -> String {
@@ -63,11 +63,11 @@ impl AgentStore for Rows {
     }
 }
 
-fn task(id: i64) -> Task {
+fn task(id: u128) -> Task {
     Task { id, ..blank_task() }
 }
 
-fn with_worktree(id: i64, window: &str) -> Task {
+fn with_worktree(id: u128, window: &str) -> Task {
     Task {
         worktree: format!("/repo/.worktrees/{id}-x"),
         host: "host-a".into(),
@@ -78,7 +78,7 @@ fn with_worktree(id: i64, window: &str) -> Task {
 
 /// A task as a store published before A4 left it: a live session's facts on
 /// the Task row.
-fn pre_a4_live(id: i64) -> Task {
+fn pre_a4_live(id: u128) -> Task {
     Task {
         last_pre_tool_use_at: "2026-10-16 11:00:00".into(),
         last_notification_at: "2026-10-16 11:30:00".into(),
@@ -89,7 +89,7 @@ fn pre_a4_live(id: i64) -> Task {
     }
 }
 
-fn current(rows: &Rows, task_id: i64) -> Vec<&Agent> {
+fn current(rows: &Rows, task_id: u128) -> Vec<&Agent> {
     rows.agents
         .iter()
         .filter(|a| a.task_id == task_id && a.state == AGENT_CURRENT)
@@ -149,7 +149,7 @@ fn a_picked_name_is_never_only_digits() {
 #[test]
 fn a_fresh_launch_of_a_task_with_no_agent_starts_a_current_agent() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "research");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "research", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     let agent = &rows.agents[0];
     assert_eq!(agent.task_id, 1);
     assert_eq!(agent.state, AGENT_CURRENT);
@@ -186,7 +186,7 @@ fn the_first_launch_runs_the_assigned_agent_under_its_name() {
     let mut rows = Rows::default();
     assign_agent_on_task_created(&mut rows, 1);
     let name = rows.agents[0].name.clone();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "quick");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "quick", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     assert_eq!(rows.agents.len(), 1, "no second agent");
     let agent = &rows.agents[0];
     assert_eq!(agent.name, name);
@@ -203,8 +203,8 @@ fn a_later_fresh_launch_starts_a_new_agent_as_before() {
     // A2 is unchanged after the first launch.
     let mut rows = Rows::default();
     assign_agent_on_task_created(&mut rows, 1);
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch");
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     assert_eq!(rows.agents.len(), 2);
     assert_eq!(rows.agents[0].state, AGENT_ENDED);
     assert_eq!(rows.agents[0].end_reason, AGENT_END_REPLACED);
@@ -216,7 +216,7 @@ fn a_later_fresh_launch_starts_a_new_agent_as_before() {
 fn a_failed_first_launch_ends_the_assigned_agent() {
     let mut rows = Rows::default();
     assign_agent_on_task_created(&mut rows, 1);
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     end_current_agent(&mut rows, 1, AGENT_END_LAUNCH_FAILED);
     assert_eq!(rows.agents[0].state, AGENT_ENDED);
     assert_eq!(rows.agents[0].end_reason, AGENT_END_LAUNCH_FAILED);
@@ -239,8 +239,8 @@ fn ending_or_session_writes_leave_an_assigned_agent_alone() {
 #[test]
 fn a_second_fresh_launch_ends_the_first_agent_as_replaced() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "dispatch");
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     assert_eq!(current(&rows, 1).len(), 1, "OneCurrentAgentPerTask");
     let old = &rows.agents[0];
     assert_eq!(old.state, AGENT_ENDED);
@@ -256,11 +256,11 @@ fn a_second_fresh_launch_ends_the_first_agent_as_replaced() {
 #[test]
 fn a_fresh_launch_continues_the_tasks_window_launches() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     update_current_agent(&mut rows, 1, |a| with_window(a, "task-1"));
     assert_eq!(rows.agents[0].window_launch, 1);
 
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     update_current_agent(&mut rows, 1, |a| with_window(a, "task-1"));
 
     assert_eq!(rows.agents[1].window_launch, 2);
@@ -271,7 +271,7 @@ fn the_new_agent_starts_without_a_window_and_stamped_at_the_claim() {
     // StartAgentOnFreshLaunch: no window until the host reports one; the
     // activity stamp is the claim's, so the watchdog measures from it.
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     let agent = &rows.agents[0];
     assert_eq!(agent.tmux_window, "");
     assert_eq!(agent.last_pre_tool_use_at, NOW);
@@ -284,7 +284,7 @@ fn the_new_agent_starts_without_a_window_and_stamped_at_the_claim() {
 fn a_replaced_agent_takes_its_subagent_entries_and_pending_stop_with_it() {
     // EndedAgentHoldsNothing, A16.
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     update_current_agent(&mut rows, 1, |a| Agent {
         tmux_window: "task-1".into(),
         live_subagents: 2,
@@ -294,7 +294,7 @@ fn a_replaced_agent_takes_its_subagent_entries_and_pending_stop_with_it() {
     rows.entries.push((1, 1));
     rows.entries.push((1, 1));
     rows.entries.push((2, 9));
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     let old = &rows.agents[0];
     assert_eq!(old.state, AGENT_ENDED);
     assert_eq!(old.live_subagents, 0);
@@ -325,7 +325,7 @@ fn a_name_held_by_an_ended_agent_is_not_picked() {
     let mut rows = Rows::default();
     assign_agent_on_task_created(&mut rows, 1);
     let held = rows.agents[0].name.clone();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     end_current_agent(&mut rows, 1, AGENT_END_WORKTREE_GONE);
     assign_agent_on_task_created(&mut rows, 1);
     assert_ne!(rows.agents[1].name, held);
@@ -336,7 +336,7 @@ fn a_name_held_by_an_ended_agent_is_not_picked() {
 #[test]
 fn a_session_fact_is_written_on_the_current_agent_only() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     assert!(update_current_agent(&mut rows, 1, |a| Agent {
         tmux_window: "task-1".into(),
         ..a
@@ -368,7 +368,7 @@ fn a_session_fact_for_a_task_without_an_agent_writes_nothing() {
 #[test]
 fn a_close_clears_the_window_and_the_pending_stop() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     update_current_agent(&mut rows, 1, |a| Agent {
         tmux_window: "task-1".into(),
         stop_pending: true,
@@ -434,7 +434,7 @@ fn a_patch_that_sets_a_fact_needs_an_agent_but_one_that_clears_does_not() {
 fn clearing_the_worktree_ends_the_agent_as_worktree_gone() {
     let mut rows = Rows::default();
     let live = with_worktree(1, "task-1");
-    start_agent_on_fresh_launch(&mut rows, &live, "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &live, "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     update_current_agent(&mut rows, 1, |a| Agent {
         tmux_window: "task-1".into(),
         ..a
@@ -467,7 +467,7 @@ fn a_write_that_moves_nothing_an_agent_follows_changes_nothing() {
 #[test]
 fn a_failed_launch_ends_the_agent_as_launch_failed() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     end_current_agent(&mut rows, 1, AGENT_END_LAUNCH_FAILED);
     assert_eq!(rows.agents[0].state, AGENT_ENDED);
     assert_eq!(rows.agents[0].end_reason, AGENT_END_LAUNCH_FAILED);
@@ -479,9 +479,9 @@ fn a_failed_launch_ends_the_agent_as_launch_failed() {
 #[test]
 fn deleting_a_task_removes_every_agent_it_had() {
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
-    start_agent_on_fresh_launch(&mut rows, &task(2), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    start_agent_on_fresh_launch(&mut rows, &task(2), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     assign_agent_on_task_created(&mut rows, 3);
     delete_agents_of(&mut rows, 1);
     delete_agents_of(&mut rows, 3);
@@ -494,7 +494,7 @@ fn deleting_a_task_removes_every_agent_it_had() {
 fn the_backfill_names_every_task_with_a_worktree_and_no_current_agent() {
     let mut rows = Rows::default();
     let has_agent = with_worktree(3, "task-3");
-    start_agent_on_fresh_launch(&mut rows, &has_agent, "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &has_agent, "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     let tasks = vec![
         with_worktree(1, "task-1"),
         task(2),
@@ -525,7 +525,7 @@ fn the_backfill_names_every_task_with_a_worktree_and_no_current_agent() {
 fn the_backfill_assigns_nothing_to_a_task_whose_agent_has_ended() {
     // A18: the ended agent's name is the display name; no new name is used.
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     end_current_agent(&mut rows, 1, AGENT_END_WORKTREE_GONE);
     backfill_agents_into(&mut rows, vec![task(1)]);
     assert_eq!(rows.agents.len(), 1);
@@ -537,7 +537,7 @@ fn the_backfill_moves_a_pre_a4_tasks_session_facts_onto_its_agent() {
     // BackfillCurrentAgents, A4: the facts, the entries, then the blanking.
     let mut rows = Rows::default();
     let live = pre_a4_live(1);
-    start_agent_on_fresh_launch(&mut rows, &live, "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &live, "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     rows.entries.extend([(1, 0), (1, 0)]);
     backfill_agents_into(&mut rows, vec![live]);
     let agent = current(&rows, 1)[0];
@@ -556,7 +556,7 @@ fn the_backfill_moves_a_pre_a4_tasks_session_facts_onto_its_agent() {
 fn a_second_backfill_cannot_overwrite_a_newer_agent_fact() {
     // The Task facts are blank after the first pass, so a rerun copies nothing.
     let mut rows = Rows::default();
-    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch");
+    start_agent_on_fresh_launch(&mut rows, &task(1), "dispatch", 0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
     update_current_agent(&mut rows, 1, |a| Agent {
         live_subagents: 4,
         ..a

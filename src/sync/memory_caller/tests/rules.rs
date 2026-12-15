@@ -505,7 +505,7 @@ async fn flatten_re_scopes_the_deleted_sub_epics_learnings_to_the_root() {
     let learning = caller
         .create_learning(bindings::Learning {
             scope: "epic".into(),
-            scope_ref: Some(sub.0.to_string()),
+            scope_ref: Some(sub.to_string()),
             ..super::learnings::blank_learning()
         })
         .await
@@ -522,7 +522,7 @@ async fn flatten_re_scopes_the_deleted_sub_epics_learnings_to_the_root() {
         .unwrap();
     caller.flatten_epic(root).await.unwrap();
     let kept = rows.learning(learning).expect("the learning survives");
-    assert_eq!(kept.scope_ref.as_deref(), Some(root.0.to_string().as_str()));
+    assert_eq!(kept.scope_ref.as_deref(), Some(root.to_string().as_str()));
 }
 
 /// A grouped root, its repo-group sub-epic holding one done task, and a
@@ -548,7 +548,7 @@ async fn grouped_with_learning(
     let learning = caller
         .create_learning(bindings::Learning {
             scope: "epic".into(),
-            scope_ref: Some(sub.0.to_string()),
+            scope_ref: Some(sub.to_string()),
             ..super::learnings::blank_learning()
         })
         .await
@@ -565,7 +565,7 @@ async fn deleting_a_repo_group_sub_epic_by_hand_re_scopes_its_learnings() {
     assert!(rows.epic(sub).is_none());
     assert_eq!(
         rows.learning(learning).unwrap().scope_ref,
-        Some(root.0.to_string())
+        Some(root.to_string())
     );
 }
 
@@ -576,7 +576,7 @@ async fn batch_deleting_a_repo_group_sub_epic_re_scopes_or_archives_with_its_roo
     assert!(caller.batch_delete(vec![], vec![sub]).await.unwrap().won());
     assert_eq!(
         rows.learning(learning).unwrap().scope_ref,
-        Some(root.0.to_string())
+        Some(root.to_string())
     );
 
     let (root, sub, learning) = grouped_with_learning(&caller, &rows).await;
@@ -586,7 +586,7 @@ async fn batch_deleting_a_repo_group_sub_epic_re_scopes_or_archives_with_its_roo
         .unwrap()
         .won());
     let kept = rows.learning(learning).unwrap();
-    assert_eq!(kept.scope_ref, Some(sub.0.to_string()));
+    assert_eq!(kept.scope_ref, Some(sub.to_string()));
     assert_eq!(kept.status, crate::models::LearningStatus::Archived);
 }
 
@@ -612,14 +612,14 @@ async fn deleting_a_hand_made_epic_moves_its_learnings_up_or_archives_them_at_a_
         .unwrap();
     let scoped = |epic: EpicId| bindings::Learning {
         scope: "epic".into(),
-        scope_ref: Some(epic.0.to_string()),
+        scope_ref: Some(epic.to_string()),
         ..super::learnings::blank_learning()
     };
     let on_sub = caller.create_learning(scoped(sub)).await.unwrap();
     assert!(caller.delete_epic(sub).await.unwrap().won());
     assert_eq!(
         rows.learning(on_sub).unwrap().scope_ref,
-        Some(top.0.to_string())
+        Some(top.to_string())
     );
     assert!(caller.delete_epic(top).await.unwrap().won());
     assert_eq!(

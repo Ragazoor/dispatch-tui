@@ -61,17 +61,17 @@ pub fn check_origin_patch(current: &str, new: &str) -> Result<(), String> {
 }
 
 /// The epic `id`, or the refusal naming it missing.
-pub fn require_epic(ctx: &ReducerContext, id: i64) -> Result<Epic, String> {
+pub fn require_epic(ctx: &ReducerContext, id: u128) -> Result<Epic, String> {
     ctx.db
         .epics()
         .id()
         .find(id)
-        .ok_or_else(|| format!("epic {id} does not exist"))
+        .ok_or_else(|| format!("epic {} does not exist", spacetimedb::Uuid::from_u128(id)))
 }
 
 /// Refuse a placement into an epic that does not exist, the refusal prefixed
 /// with `label`. `0` (no epic) needs no check.
-pub fn check_epic_exists(ctx: &ReducerContext, label: &str, epic_id: i64) -> Result<(), String> {
+pub fn check_epic_exists(ctx: &ReducerContext, label: &str, epic_id: u128) -> Result<(), String> {
     if epic_id == 0 {
         return Ok(());
     }

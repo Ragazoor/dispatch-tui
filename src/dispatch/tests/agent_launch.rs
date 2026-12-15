@@ -4,7 +4,8 @@ use super::*;
 
 #[test]
 fn dispatch_agent_includes_plugin_dir() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -32,7 +33,10 @@ fn resume_agent_includes_plugin_dir() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -64,7 +68,10 @@ fn resume_agent_with_message_continues_and_passes_the_message_as_the_prompt() {
     let mock = script.runner();
 
     resume_agent_with_message(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -107,7 +114,10 @@ fn resume_agent_kills_the_window_it_created_when_a_later_step_fails() {
     let mock = MockProcessRunner::new_with_delays(responses);
 
     let result = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -132,7 +142,10 @@ fn resume_agent_without_message_writes_no_prompt_file() {
     let mock = script.runner();
 
     resume_agent_with_message(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -149,7 +162,8 @@ fn resume_agent_without_message_writes_no_prompt_file() {
 
 #[test]
 fn dispatch_agent_sets_code_mode_env() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -172,7 +186,8 @@ fn dispatch_agent_sets_code_mode_env() {
 
 #[test]
 fn dispatch_agent_sets_rustc_wrapper_when_sccache_available() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner().with_sccache_available(true);
@@ -192,7 +207,8 @@ fn dispatch_agent_sets_rustc_wrapper_when_sccache_available() {
 
 #[test]
 fn dispatch_agent_omits_rustc_wrapper_when_sccache_unavailable() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner(); // sccache_available defaults to false
@@ -231,7 +247,10 @@ fn dispatch_with(mock: &MockProcessRunner, repo_path: &str) {
 
 fn resume_with(mock: &MockProcessRunner, worktree_path: &str, message: Option<&str>) {
     resume_agent_with_message(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -246,7 +265,8 @@ fn resume_with(mock: &MockProcessRunner, worktree_path: &str, message: Option<&s
 
 #[test]
 fn dispatch_agent_sets_default_cargo_build_jobs() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
 
@@ -263,7 +283,8 @@ fn dispatch_agent_sets_default_cargo_build_jobs() {
 
 #[test]
 fn dispatch_agent_passes_the_boards_own_cargo_build_jobs() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner().with_board_cargo_build_jobs("3");
 
@@ -280,7 +301,8 @@ fn dispatch_agent_passes_the_boards_own_cargo_build_jobs() {
 
 #[test]
 fn dispatch_agent_leaves_cargo_build_jobs_to_a_cargo_config_that_sets_it() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner().with_cargo_config_jobs();
 
@@ -293,7 +315,8 @@ fn dispatch_agent_leaves_cargo_build_jobs_to_a_cargo_config_that_sets_it() {
 
 #[test]
 fn the_boards_own_cargo_build_jobs_wins_over_a_cargo_config() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script
         .runner()
@@ -312,7 +335,8 @@ fn the_boards_own_cargo_build_jobs_wins_over_a_cargo_config() {
 
 #[test]
 fn dispatch_agent_never_asks_for_more_jobs_than_the_machine_has_cores() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner().with_cores(4);
 
@@ -347,7 +371,8 @@ fn resume_agent_sets_default_cargo_build_jobs() {
 
 #[test]
 fn dispatch_agent_starts_the_sccache_server_when_sccache_available() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner().with_sccache_available(true);
 
@@ -379,7 +404,8 @@ fn scoped(mock: MockProcessRunner) -> MockProcessRunner {
 
 #[test]
 fn dispatch_agent_runs_claude_inside_the_agent_scope() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = scoped(script.runner());
 
@@ -425,7 +451,8 @@ fn resume_agent_with_message_runs_claude_inside_the_agent_scope() {
 
 #[test]
 fn dispatch_agent_without_an_agent_scope_launches_unwrapped() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
 
@@ -444,7 +471,10 @@ fn resume_agent_sets_rustc_wrapper_when_sccache_available() {
     let mock = script.runner().with_sccache_available(true);
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -468,7 +498,8 @@ fn resume_agent_sets_rustc_wrapper_when_sccache_available() {
 
 #[test]
 fn dispatch_agent_launches_a_task_without_a_model_on_opus() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -487,7 +518,8 @@ fn dispatch_agent_launches_a_task_without_a_model_on_opus() {
 
 #[test]
 fn dispatch_agent_launches_on_the_tasks_model() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -519,7 +551,10 @@ fn resume_agent_launches_on_the_model_it_is_given() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::Fable,
@@ -542,7 +577,8 @@ fn resume_agent_launches_on_the_model_it_is_given() {
 
 #[test]
 fn dispatch_agent_names_the_session_after_the_agent() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
@@ -570,7 +606,10 @@ fn resume_agent_names_the_session_after_the_agent() {
     let mock = script.runner();
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -617,7 +656,8 @@ fn dispatch_mock() -> MockProcessRunner {
 
 #[test]
 fn dispatch_agent_launches_the_runners_claude_binary() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = dispatch_mock().with_agent_binaries(AgentBinaries::stub());
 
     let task = make_task(&repo_path);
@@ -638,7 +678,8 @@ fn dispatch_agent_launches_the_runners_claude_binary() {
 
 #[test]
 fn dispatch_agent_launches_the_runners_dispatch_binary_in_the_companion_pane() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = dispatch_mock().with_agent_binaries(AgentBinaries::stub());
 
     let task = make_task(&repo_path);
@@ -660,7 +701,10 @@ fn resume_agent_launches_the_runners_claude_binary() {
     let mock = script.runner().with_agent_binaries(AgentBinaries::stub());
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -686,7 +730,8 @@ fn resume_agent_launches_the_runners_claude_binary() {
 /// unquoted names — the guarantee that this seam changed no production behaviour.
 #[test]
 fn agent_launchers_default_to_bare_binary_names() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = dispatch_mock();
 
     let task = make_task(&repo_path);
@@ -818,7 +863,8 @@ fn provision_worktree_refused_for_a_duplicate_name_does_not_kill_the_live_window
 #[test]
 fn provision_worktree_refuses_while_a_window_of_the_task_is_open() {
     let (_dir, repo_path) = make_test_repo();
-    let mock = MockProcessRunner::new(vec![]).with_live_owners(&["task:42"]);
+    let mock = MockProcessRunner::new(vec![])
+        .with_live_owners(&["task:0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
     let task = make_task(&repo_path);
     let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT)
         .expect_err("a live window of the task must refuse a second one");
@@ -860,14 +906,15 @@ fn provision_worktree_names_the_window_after_the_agent_and_tags_its_pane() {
         calls
             .iter()
             .any(|(_, a)| a.contains(&"@dispatch_owner".to_string())
-                && a.contains(&"task:42".to_string())),
+                && a.contains(&"task:0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string())),
         "the agent pane must carry its task: {calls:?}"
     );
 }
 
 #[test]
 fn provision_worktree_does_not_remove_a_reused_worktree_on_failure() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     // Reuse path: `git worktree add` is skipped entirely, so the only calls
     // before the failure are `new_window`'s duplicate-name query and the
     // `new-window` itself. The rollback issues nothing — the worktree is
@@ -899,8 +946,10 @@ fn cleanup_skips_kill_when_window_not_found() {
 
     teardown_task(
         "/repo",
-        Some("/repo/.worktrees/42-fix-bug"),
-        Some(&test_tmux_window("task-42")),
+        Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        Some(&test_tmux_window(
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
+        )),
         &mock,
     )
     .unwrap();
@@ -978,12 +1027,20 @@ fn finish_task_no_tmux_window_skips_tmux_entirely() {
 #[test]
 fn teardown_task_kills_window_when_there_is_no_worktree() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"task-42\n"), // has_window → true
-        MockProcessRunner::ok(),                         // show-options: no awaiting tag
-        MockProcessRunner::ok(),                         // tmux kill-window
+        MockProcessRunner::ok_with_stdout(b"task-0194ed5b-f38a-71a7-93fe-7d246f201bae\n"), // has_window → true
+        MockProcessRunner::ok(), // show-options: no awaiting tag
+        MockProcessRunner::ok(), // tmux kill-window
     ]);
 
-    teardown_task("/repo", None, Some(&test_tmux_window("task-42")), &mock).unwrap();
+    teardown_task(
+        "/repo",
+        None,
+        Some(&test_tmux_window(
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
+        )),
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert!(
@@ -1027,7 +1084,13 @@ fn teardown_task_no_tmux_window_arg_skips_tmux() {
         MockProcessRunner::ok(), // git branch -D (best-effort)
     ]);
 
-    teardown_task("/repo", Some("/repo/.worktrees/42-fix-bug"), None, &mock).unwrap();
+    teardown_task(
+        "/repo",
+        Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        None,
+        &mock,
+    )
+    .unwrap();
 
     let calls = mock.recorded_calls();
     assert!(
@@ -1042,7 +1105,7 @@ fn teardown_task_other_remove_failure_propagates_when_the_directory_survives() {
     // git worktree remove fails for a reason that is neither the
     // already-unregistered case nor a lock, AND the directory is still there
     // afterwards → step 2 failed, and teardown_task surfaces it.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     // The delete cannot succeed either: unlink permission lives on the parent.
     let parent = worktree.parent().unwrap().to_path_buf();
     let Some(_perm) = deny_access_or_skip(&parent, 0o555, &worktree) else {
@@ -1066,7 +1129,7 @@ fn teardown_succeeds_when_git_fails_but_nothing_is_left_on_disk() {
     // GitsExitCodeDoesNotDecideStepTwo: git's failure is the case most in need
     // of the delete, not a reason to skip it. Once the path is absent the
     // worktree is released, whatever git's exit code said.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("fatal: some unexpected git failure"),
         MockProcessRunner::ok(), // git worktree prune
@@ -1088,7 +1151,7 @@ fn teardown_deletes_the_directory_when_git_cannot_be_run_at_all() {
     // GitsExitCodeDoesNotDecideStepTwo covers EVERY outcome of 2a, including
     // the one where there is no exit code: git missing from PATH, or a spawn
     // failure. The worktree is no less on disk for it.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![
         Err(anyhow::anyhow!("No such file or directory (os error 2)")),
         MockProcessRunner::ok(), // git worktree prune
@@ -1106,7 +1169,7 @@ fn a_git_failure_prunes_the_admin_record_before_deleting_the_branch() {
     // record makes the next dispatch of this task fail at `git worktree add`.
     // Order is load-bearing: `git branch -D` fails while the record still
     // claims the branch.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("fatal: validation failed, cannot remove working tree"),
         MockProcessRunner::ok(), // git worktree prune
@@ -1134,7 +1197,7 @@ fn a_git_failure_prunes_the_admin_record_before_deleting_the_branch() {
 fn a_successful_git_removal_does_not_prune() {
     // Git cleaned up its own record on the success path. A prune there would
     // be a repo-wide operation this step has no reason to run.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
 
     teardown_task(&repo, Some(worktree.to_str().unwrap()), None, &mock).unwrap();
@@ -1151,7 +1214,7 @@ fn an_unreadable_worktree_path_is_not_reported_as_released() {
     // "Absent" must mean NotFound. A directory that exists but cannot be
     // stat'd read as absent would let the gate clear a pointer to something
     // still on disk — the orphan WorktreeReleaseIsGated (c) prevents.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let parent = worktree.parent().unwrap().to_path_buf();
     // No execute bit on the parent: stat of the child fails with EACCES.
     let Some(_perm) = deny_access_or_skip(&parent, 0o644, &worktree) else {
@@ -1174,7 +1237,7 @@ fn an_unreadable_worktree_path_is_not_reported_as_released() {
 fn teardown_obeys_a_lock_and_deletes_nothing() {
     // OneRefusalIsObeyed. `git worktree lock` is the operator protecting this
     // directory; dispatch neither passes `-f -f` nor deletes around it.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![MockProcessRunner::fail(
         "fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first",
     )]);
@@ -1196,15 +1259,17 @@ fn teardown_task_kill_window_failure_propagates() {
     // tmux kill-window fails → teardown_task returns an error and does NOT
     // attempt the worktree remove.
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"task-42\n"), // has_window → true
-        MockProcessRunner::ok(),                         // show-options: no awaiting tag
-        MockProcessRunner::fail("can't find window"),    // kill-window fails
+        MockProcessRunner::ok_with_stdout(b"task-0194ed5b-f38a-71a7-93fe-7d246f201bae\n"), // has_window → true
+        MockProcessRunner::ok(), // show-options: no awaiting tag
+        MockProcessRunner::fail("can't find window"), // kill-window fails
     ]);
 
     let err = teardown_task(
         "/repo",
-        Some("/repo/.worktrees/42-fix-bug"),
-        Some(&test_tmux_window("task-42")),
+        Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        Some(&test_tmux_window(
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
+        )),
         &mock,
     )
     .unwrap_err();
@@ -1230,16 +1295,16 @@ fn teardown_task_kill_window_failure_propagates() {
 #[test]
 fn branch_from_worktree_returns_last_path_component() {
     assert_eq!(
-        branch_from_worktree("/repo/.worktrees/42-fix-bug"),
-        Some("42-fix-bug".to_string())
+        branch_from_worktree("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug".to_string())
     );
 }
 
 #[test]
 fn branch_from_worktree_strips_trailing_slash() {
     assert_eq!(
-        branch_from_worktree("/repo/.worktrees/42-fix-bug/"),
-        Some("42-fix-bug".to_string())
+        branch_from_worktree("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug/"),
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug".to_string())
     );
 }
 
@@ -1353,7 +1418,8 @@ fn assert_worktree_confinement(prompt: &str) {
 
 #[test]
 fn dispatch_agent_prompt_includes_worktree_confinement() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -1366,7 +1432,8 @@ fn dispatch_agent_prompt_includes_worktree_confinement() {
 /// check reads the parent repo, so the worktree's own contents are irrelevant.
 #[test]
 fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let task = make_task(&repo_path);
 
     // A bare repo with no docs/specs: agree the design with the user, and no allium line.
@@ -1410,7 +1477,8 @@ fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
 /// design step.
 #[test]
 fn quick_dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -1426,7 +1494,8 @@ fn quick_dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
 
 #[test]
 fn research_agent_prompt_is_correct() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -1459,11 +1528,13 @@ fn no_mode_prompt_carries_a_knowledge_block() {
         DispatchMode::Research,
         DispatchMode::Quick,
     ] {
-        let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+        let (_dir, repo_path, worktree_dir) =
+            make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
         let script = DispatchScript::dispatch();
         let mock = script.runner();
         let task = make_task(&repo_path);
         let inputs = crate::dispatch::DispatchInputs {
+            session: task.dispatch_session_id.unwrap(),
             epic_ctx: None,
             agent_name: "atlas".into(),
             review_command: String::new(),
@@ -1480,7 +1551,8 @@ fn no_mode_prompt_carries_a_knowledge_block() {
 
 #[test]
 fn quick_dispatch_agent_prompt_includes_worktree_confinement() {
-    let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -1500,7 +1572,8 @@ fn quick_dispatch_agent_prompt_includes_worktree_confinement() {
 
 #[test]
 fn dispatch_agent_opens_tmux_window_in_worktree_not_parent_repo() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -1520,7 +1593,8 @@ fn dispatch_agent_opens_tmux_window_in_worktree_not_parent_repo() {
     // Pinning the exact worktree path both proves the window opens *inside* the
     // worktree and (transitively) that it is not the bare parent repo — the
     // worktree-escape guarantee this test exists to lock down.
-    let expected_worktree = format!("{repo_path}/.worktrees/42-fix-bug");
+    let expected_worktree =
+        format!("{repo_path}/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     assert_eq!(
         cwd, &expected_worktree,
         "agent tmux window must open inside the task worktree (never the bare parent repo {repo_path}), got cwd: {cwd}"
@@ -1537,7 +1611,8 @@ fn dispatch_agent_opens_tmux_window_in_worktree_not_parent_repo() {
 
 #[test]
 fn dispatch_agent_propagates_tmux_new_window_failure() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch().fails_at(Step::NewWindow);
     // The script's own queue ends at the NewWindow failure; the rollback that
     // failure now triggers still checks (and would kill) the window it just
@@ -1567,7 +1642,8 @@ fn dispatch_agent_propagates_tmux_new_window_failure() {
 /// dispatch.allium: AgentWindowsStayOffTheStatusBar — hiding is cosmetic.
 #[test]
 fn dispatch_agent_survives_a_failed_status_bar_hide() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mut responses = script.responses();
     responses[script.index_of(Step::HideFromStatusBar)] =
@@ -1582,7 +1658,8 @@ fn dispatch_agent_survives_a_failed_status_bar_hide() {
 
 #[test]
 fn dispatch_agent_propagates_send_keys_failure() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch().fails_at(Step::SendKeysLiteral);
     // See dispatch_agent_propagates_tmux_new_window_failure: the rollback the
     // send-keys failure now triggers checks the (already-open) tmux window,
@@ -1650,11 +1727,14 @@ fn resume_agent_propagates_new_window_failure() {
     ]);
 
     let result = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
-        "/repo/.worktrees/42-fix-bug",
+        "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
 
@@ -1676,11 +1756,14 @@ fn resume_agent_propagates_new_window_failure() {
 fn resume_result_says_whether_it_reattached_to_a_live_window() {
     let alive = DispatchScript::resume().window_already_alive();
     let reattached = resume_agent_with_message(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
-        "/repo/.worktrees/42-fix-bug",
+        "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         Some("rebase on main"),
         &alive.runner(),
     )
@@ -1689,7 +1772,10 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
 
     let (_dir, worktree_path) = make_test_repo();
     let launched = resume_agent_with_message(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -1707,18 +1793,24 @@ fn resume_agent_reattaches_to_live_window_without_creating_duplicate() {
     let mock = script.runner();
 
     let result = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
-        "/repo/.worktrees/42-fix-bug",
+        "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
     assert!(
         result.is_ok(),
         "resume_agent should succeed by reattaching, not erroring: {result:?}"
     );
-    assert_eq!(result.unwrap().tmux_window, test_tmux_window("task-42"));
+    assert_eq!(
+        result.unwrap().tmux_window,
+        test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae")
+    );
 
     script.assert_matches(&mock.recorded_calls());
 }
@@ -1731,11 +1823,14 @@ fn resume_agent_has_window_runner_error_aborts_resume() {
     let mock = MockProcessRunner::new(vec![Err(anyhow::anyhow!("tmux not installed"))]);
 
     let result = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
-        "/repo/.worktrees/42-fix-bug",
+        "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
     assert!(
@@ -1764,7 +1859,11 @@ fn toggle_agent_tree_pane_hides_when_companion_pane_present() {
         MockProcessRunner::ok_with_stdout(b"%3 \n%77 agent_tree\n"), // list-panes
         MockProcessRunner::ok(),                                     // kill-pane
     ]);
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[1].1, vec!["kill-pane", "-t", "%77"]);
@@ -1778,7 +1877,11 @@ fn toggle_agent_tree_pane_shows_when_no_companion_pane() {
         MockProcessRunner::ok_with_stdout(COMPANION_PANE_ID), // split-window
         MockProcessRunner::ok(),                     // set-option: the role marker
     ]);
-    toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap();
+    toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap();
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 4);
     assert_eq!(calls[2].0, "tmux");
@@ -1793,7 +1896,7 @@ fn toggle_agent_tree_pane_shows_when_no_companion_pane() {
         vec![
             "dispatch".to_string(),
             "agent-tree".to_string(),
-            "42".to_string(),
+            "0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string(),
         ],
         "companion pane should run `dispatch agent-tree <task_id>`, got: {:?}",
         calls[2].1
@@ -1817,9 +1920,13 @@ fn toggle_propagates_a_failed_kill_of_the_tree_pane() {
         MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
         MockProcessRunner::fail("no such pane"),
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    let err = toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap_err();
+    let err = toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap_err();
 
     assert!(format!("{err:#}").contains("no such pane"), "got {err:#}");
 }
@@ -1835,9 +1942,13 @@ fn toggle_survives_a_failed_kill_of_the_diff_pane() {
         MockProcessRunner::ok_with_stdout(b"/wt\n"),     // show-options
         MockProcessRunner::ok(),                         // the tree
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    assert!(toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).is_ok());
+    assert!(toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock
+    )
+    .is_ok());
 }
 
 /// The orphan resync used to leave behind. After `swap-pane` rewrites a
@@ -1857,9 +1968,12 @@ fn resync_retires_the_diff_pane_along_with_the_stale_tree() {
         MockProcessRunner::ok_with_stdout(b"%9\n"),      // split-window
         MockProcessRunner::ok(),                         // set-option
     ])
-    .with_windows(&["task-42"]);
+    .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    resync_agent_tree_pane(&test_tmux_window("task-42"), &mock);
+    resync_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    );
 
     let calls = mock.recorded_calls();
     let killed: Vec<&str> = calls
@@ -1879,9 +1993,12 @@ fn resync_retires_the_diff_pane_along_with_the_stale_tree() {
 #[test]
 fn resync_is_a_noop_for_a_window_with_no_tree_pane() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"%1 \n")])
-        .with_windows(&["task-42"]);
+        .with_windows(&["task-0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
-    resync_agent_tree_pane(&test_tmux_window("task-42"), &mock);
+    resync_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    );
 
     assert_eq!(mock.recorded_calls().len(), 1, "lookup only");
 }
@@ -1889,7 +2006,11 @@ fn resync_is_a_noop_for_a_window_with_no_tree_pane() {
 #[test]
 fn toggle_agent_tree_pane_propagates_list_panes_query_failure() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("no such window")]);
-    let err = toggle_agent_tree_pane(&test_tmux_window("task-42"), &mock).unwrap_err();
+    let err = toggle_agent_tree_pane(
+        &test_tmux_window("task-0194ed5b-f38a-71a7-93fe-7d246f201bae"),
+        &mock,
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("list-panes failed"), "got: {err}");
 }
 
@@ -1925,7 +2046,8 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
     // resume_agent.
 
     // 1. dispatch_agent -> dispatch_with_prompt
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     // Scripted: this vector previously omitted the `rev-list` that
     // `select_start_point` issues on the reuse path, so every later response was
     // consumed one step early and the split-window call ran off the end.
@@ -1947,7 +2069,10 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
     let resume_script = DispatchScript::resume();
     let mock = resume_script.runner();
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -1991,7 +2116,10 @@ fn resume_of_a_review_task_launches_with_its_tags_settings_file() {
         let script = DispatchScript::resume();
         let mock = script.runner();
         resume_agent(
-            TaskId(42),
+            (
+                TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+                crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+            ),
             tag,
             "atlas",
             crate::models::TaskModel::DEFAULT,
@@ -2055,8 +2183,10 @@ fn spawn_constant_contains_no_whitespace_hazard() {
 
 #[test]
 fn dispatch_launches_claude_with_the_per_task_mcp_config() {
-    let (dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
-    let (_worktree, admin) = make_linked_worktree(dir.path(), "42-fix-bug");
+    let (dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
+    let (_worktree, admin) =
+        make_linked_worktree(dir.path(), "0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script
         .runner()
@@ -2088,7 +2218,8 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
     // Resume is the one launch path that never provisions, so it writes the
     // config itself rather than inheriting one.
     let dir = tempfile::TempDir::new().unwrap();
-    let (worktree_path, admin) = make_linked_worktree(dir.path(), "42-fix-bug");
+    let (worktree_path, admin) =
+        make_linked_worktree(dir.path(), "0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::resume();
     let mock = script
         .runner()
@@ -2096,7 +2227,10 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
     claude_conversation_in(dir.path(), &worktree_path);
 
     resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
@@ -2117,10 +2251,10 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
 }
 
 #[test]
-fn a_dispatch_that_cannot_write_the_config_launches_without_the_flag() {
-    // Degrading to the old behaviour (no caller identity) is acceptable.
+fn an_isolated_runner_with_no_mcp_location_launches_without_the_flag() {
     // Naming a file that does not exist is not — it breaks the launch itself.
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -2162,7 +2296,7 @@ fn the_prompt_reaches_claude_as_an_operand_not_as_a_flag_value() {
     let cmd = prompt_launch_command(
         &crate::process::shell_quote(&stub.to_string_lossy()),
         &LaunchFlags {
-            base: "--name task-42".to_string(),
+            base: "--name task-0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string(),
             mcp_config: Some("/tmp/dispatch-mcp.json".to_string()),
         },
     );
@@ -2184,7 +2318,7 @@ fn the_prompt_reaches_claude_as_an_operand_not_as_a_flag_value() {
         argv,
         vec![
             "--name",
-            "task-42",
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
             "--mcp-config",
             "/tmp/dispatch-mcp.json",
             "--",
@@ -2199,7 +2333,8 @@ fn the_prompt_reaches_claude_as_an_operand_not_as_a_flag_value() {
 /// would be dropped.
 #[test]
 fn the_dispatch_launch_command_separates_the_prompt_from_the_flags() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
@@ -2293,7 +2428,7 @@ fn deny_access_or_skip(
 fn teardown_deletes_the_directory_git_left_behind() {
     // git reports success but the directory is still there (the observed
     // outcome when its own recursive delete does not get everything).
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
 
     teardown_task(&repo, Some(worktree.to_str().unwrap()), None, &mock).unwrap();
@@ -2309,9 +2444,9 @@ fn teardown_deletes_the_directory_when_git_says_it_is_not_a_working_tree() {
     // The silent leak: git's admin record is gone, so git removes NOTHING and
     // fails with "is not a working tree". That is a released REGISTRATION, not
     // a released directory — teardown still owes the delete.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::fail("fatal: '.worktrees/42-fix-bug' is not a working tree"),
+        MockProcessRunner::fail("fatal: '.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug' is not a working tree"),
         MockProcessRunner::ok(), // git worktree prune
         MockProcessRunner::ok(), // git branch -D, best-effort
     ]);
@@ -2331,7 +2466,10 @@ fn teardown_of_an_absent_directory_is_success() {
     // in this file — which names paths that do not exist — passing.
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().to_string_lossy().into_owned();
-    let worktree = dir.path().join(".worktrees").join("42-fix-bug");
+    let worktree = dir
+        .path()
+        .join(".worktrees")
+        .join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
 
     teardown_task(&repo, Some(worktree.to_str().unwrap()), None, &mock).unwrap();
@@ -2343,7 +2481,7 @@ fn teardown_of_an_absent_directory_is_success() {
 fn teardown_unlinks_symlinks_inside_the_worktree_without_touching_their_targets() {
     // SymlinksAreUnlinkedNeverFollowed: a worktree may link out into the
     // operator's wider filesystem, and none of those targets belong to the task.
-    let (dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let outside_dir = dir.path().join("outside");
     std::fs::create_dir_all(&outside_dir).unwrap();
     let outside_file = outside_dir.join("precious.txt");
@@ -2371,7 +2509,10 @@ fn teardown_unlinks_a_symlinked_worktree_path_without_deleting_its_target() {
     std::fs::create_dir_all(&target).unwrap();
     std::fs::write(target.join("precious.txt"), b"keep me").unwrap();
     std::fs::create_dir_all(dir.path().join(".worktrees")).unwrap();
-    let worktree = dir.path().join(".worktrees").join("42-fix-bug");
+    let worktree = dir
+        .path()
+        .join(".worktrees")
+        .join("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     std::os::unix::fs::symlink(&target, &worktree).unwrap();
 
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
@@ -2454,7 +2595,7 @@ fn teardown_refuses_a_traversal_out_of_the_worktrees_directory() {
 fn a_failed_delete_fails_teardown_and_reports_the_path() {
     // A failed 2b fails step 2 exactly as a failed 2a does, so
     // WorktreeReleaseIsGated's (a), (b) and (c) apply unchanged.
-    let (_dir, repo, worktree) = leftover_worktree("42-fix-bug");
+    let (_dir, repo, worktree) = leftover_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let parent = worktree.parent().unwrap().to_path_buf();
     // Unlink permission lives on the PARENT directory, so this makes the
     // recursive delete of `worktree` fail without making it unreadable.
@@ -2586,7 +2727,7 @@ fn an_mcp_config_path_with_shell_metacharacters_reaches_claude_verbatim() {
         let cmd = prompt_launch_command(
             &crate::process::shell_quote(&stub.to_string_lossy()),
             &LaunchFlags {
-                base: "--name task-42".to_string(),
+                base: "--name task-0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string(),
                 mcp_config: Some(awkward.to_string()),
             },
         );
@@ -2608,7 +2749,7 @@ fn an_mcp_config_path_with_shell_metacharacters_reaches_claude_verbatim() {
             argv,
             vec![
                 "--name",
-                "task-42",
+                "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
                 "--mcp-config",
                 awkward,
                 "--",
@@ -2624,7 +2765,7 @@ fn a_launch_without_a_config_passes_no_positional_path() {
     let cmd = prompt_launch_command(
         "claude",
         &LaunchFlags {
-            base: "--name task-42".to_string(),
+            base: "--name task-0194ed5b-f38a-71a7-93fe-7d246f201bae".to_string(),
             mcp_config: None,
         },
     );
@@ -2642,11 +2783,14 @@ fn resume_agent_errors_when_the_liveness_check_fails() {
         "error connecting to /tmp/tmux-1000/default (Operation not permitted)",
     )]);
     let result = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "agent",
         crate::models::TaskModel::DEFAULT,
-        "/repo/.worktrees/42-fix-bug",
+        "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
         &mock,
     );
     assert!(result.is_err(), "a failed liveness check must abort resume");
@@ -2663,7 +2807,8 @@ fn resume_agent_errors_when_the_liveness_check_fails() {
 
 #[test]
 fn dispatch_agent_names_the_launch_task_in_the_window_env() {
-    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let script = DispatchScript::dispatch();
     let mock = script.runner();
 
@@ -2673,7 +2818,7 @@ fn dispatch_agent_names_the_launch_task_in_the_window_env() {
     let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
     assert_eq!(
         window_env(new_window_args, "DISPATCH_TASK_ID").as_deref(),
-        Some("42"),
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
         "got: {new_window_args:?}"
     );
 }
@@ -2690,7 +2835,7 @@ fn resume_agent_names_the_launch_task_in_the_window_env() {
     let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
     assert_eq!(
         window_env(new_window_args, "DISPATCH_TASK_ID").as_deref(),
-        Some("42"),
+        Some("0194ed5b-f38a-71a7-93fe-7d246f201bae"),
         "got: {new_window_args:?}"
     );
 }
@@ -2699,11 +2844,19 @@ fn resume_agent_names_the_launch_task_in_the_window_env() {
 async fn teardown_says_nothing_when_the_branch_to_delete_is_already_gone() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // git worktree remove
-        MockProcessRunner::fail("error: branch '42-fix-bug' not found"),
+        MockProcessRunner::fail(
+            "error: branch '0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug' not found",
+        ),
         MockProcessRunner::fail_with_code(1, ""), // git show-ref: no such branch
     ]);
     let log = crate::test_log::logged_during(|| async {
-        teardown_task("/repo", Some("/repo/.worktrees/42-fix-bug"), None, &mock).unwrap();
+        teardown_task(
+            "/repo",
+            Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+            None,
+            &mock,
+        )
+        .unwrap();
     })
     .await;
     assert!(!log.contains("WARN"), "{log}");
@@ -2714,11 +2867,19 @@ async fn teardown_says_nothing_when_the_branch_to_delete_is_already_gone() {
 async fn teardown_warns_when_the_branch_survives_its_delete() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // git worktree remove
-        MockProcessRunner::fail("error: cannot lock ref 'refs/heads/42-fix-bug'"),
+        MockProcessRunner::fail(
+            "error: cannot lock ref 'refs/heads/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug'",
+        ),
         MockProcessRunner::ok(), // git show-ref: the branch is still there
     ]);
     let log = crate::test_log::logged_during(|| async {
-        teardown_task("/repo", Some("/repo/.worktrees/42-fix-bug"), None, &mock).unwrap();
+        teardown_task(
+            "/repo",
+            Some("/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug"),
+            None,
+            &mock,
+        )
+        .unwrap();
     })
     .await;
     assert!(log.contains("WARN"), "{log}");

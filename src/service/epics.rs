@@ -189,7 +189,7 @@ impl EpicService {
             if let Err(e) = super::read_epic(&*self.db, parent_id).await {
                 return Err(match e {
                     ServiceError::NotFound(_) => {
-                        ServiceError::NotFound(format!("Parent epic {} not found", parent_id.0))
+                        ServiceError::NotFound(format!("Parent epic {} not found", parent_id))
                     }
                     unreadable => unreadable,
                 });

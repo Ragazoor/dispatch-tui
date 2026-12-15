@@ -197,9 +197,12 @@ mod load_init_helpers {
     #[tokio::test]
     async fn load_board_filter_restores_both_hide_lists() {
         let db = Store::open_in_memory().unwrap();
-        db.set_setting_string("hidden_epics", "[3,5]")
-            .await
-            .unwrap();
+        db.set_setting_string(
+            "hidden_epics",
+            r#"["0194ed5b-f38a-71a7-93fe-7d246f200003","0194ed5b-f38a-71a7-93fe-7d246f200005"]"#,
+        )
+        .await
+        .unwrap();
         db.set_setting_string("hidden_packages", "[7]")
             .await
             .unwrap();
@@ -209,7 +212,10 @@ mod load_init_helpers {
 
         assert_eq!(
             app.hidden_epics(),
-            &std::collections::HashSet::from([crate::models::EpicId(3), crate::models::EpicId(5)])
+            &std::collections::HashSet::from([
+                crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200003),
+                crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200005)
+            ])
         );
         assert_eq!(
             app.hidden_packages(),
@@ -638,7 +644,7 @@ mod off_board_dispatch {
         )
         .await
         .unwrap();
-        let slug = format!("{}-{}", task.id.0, models::slugify(&task.title));
+        let slug = format!("{}-{}", task.id, models::slugify(&task.title));
         let (_repo, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
         rt.db_write()
             .patch_task(
@@ -1540,7 +1546,7 @@ mod reparent_switches {
         assert!(
             said.contains(&format!(
                 "Switched off the orchestrator of epic {} (Moved): epic {} above it has one.",
-                moved.id.0, above.id.0
+                moved.id, above.id
             )),
             "{said}"
         );

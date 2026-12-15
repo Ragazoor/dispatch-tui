@@ -48,7 +48,19 @@ fn the_committed_module_automigrates_into_the_working_tree_module() {
     let before = schema_version_row(&instance);
     assert_eq!(before[0], 1, "init stamps exactly one schema_version row");
 
+    let numeric = numeric_store(&instance);
     let migrated = instance.publish(&module_path(), None);
+    if numeric {
+        assert!(
+            !migrated.status.success(),
+            "numeric stores need an offline conversion"
+        );
+        assert!(
+            numeric_store(&instance),
+            "the old store survives the failed publish"
+        );
+        return;
+    }
     assert!(
         migrated.status.success(),
         "the working tree's module must automigrate over the committed one, \

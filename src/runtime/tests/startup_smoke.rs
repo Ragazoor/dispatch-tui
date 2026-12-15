@@ -276,13 +276,13 @@ async fn own_module_store() -> Option<std::path::PathBuf> {
 /// The ids *user* sees, in `expected.json`.
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct ExpectedRows {
-    tasks: Vec<i64>,
-    epics: Vec<i64>,
+    tasks: Vec<u128>,
+    epics: Vec<u128>,
 }
 
 /// What `b`'s board shows, ids ascending.
 async fn visible_rows(b: &Bootstrap) -> ExpectedRows {
-    let mut tasks: Vec<i64> = b
+    let mut tasks: Vec<u128> = b
         .runtime
         .board_reads
         .list_all()
@@ -290,7 +290,7 @@ async fn visible_rows(b: &Bootstrap) -> ExpectedRows {
         .iter()
         .map(|t| t.id.0)
         .collect();
-    let mut epics: Vec<i64> = b
+    let mut epics: Vec<u128> = b
         .runtime
         .board_reads
         .list_epics()
@@ -565,8 +565,24 @@ async fn an_upgrade_from_the_previous_store_keeps_every_task_and_epic() {
         &paths,
         managed_target(store.address(), &store_data, dir.path(), &cli_config, &keys),
     )
-    .await
-    .unwrap_or_else(|e| panic!("upgrade smoke: bootstrap aborted: {e}"));
+    .await;
+    if expected
+        .tasks
+        .iter()
+        .chain(&expected.epics)
+        .any(|id| *id <= i64::MAX as u128)
+    {
+        let Err(error) = b else {
+            panic!("numeric store must require offline conversion")
+        };
+        assert!(error.to_string().contains("uuid_cutover.py"), "{error}");
+        assert_ne!(
+            record.recorded_module_hash().unwrap(),
+            Some(embedded_module_hash())
+        );
+        return;
+    }
+    let b = b.unwrap_or_else(|e| panic!("upgrade smoke: bootstrap aborted: {e}"));
     // The record was removed above, so only a publish brings it back: this
     // is what proves the owner's publish ran, not just that startup finished.
     assert_eq!(

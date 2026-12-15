@@ -9,7 +9,7 @@ use super::archived_task_type::ArchivedTask;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 struct ListArchivedTasksArgs {
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub repo_paths: Vec<String>,
 }
 
@@ -22,13 +22,13 @@ impl __sdk::InModule for ListArchivedTasksArgs {
 ///
 /// Implemented for [`super::RemoteProcedures`].
 pub trait list_archived_tasks {
-    fn list_archived_tasks(&self, epic_id: i64, repo_paths: Vec<String>) {
+    fn list_archived_tasks(&self, epic_id: u128, repo_paths: Vec<String>) {
         self.list_archived_tasks_then(epic_id, repo_paths, |_, _| {});
     }
 
     fn list_archived_tasks_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         repo_paths: Vec<String>,
 
         __callback: impl FnOnce(&super::ProcedureEventContext, Result<Vec<ArchivedTask>, __sdk::InternalError>)
@@ -40,7 +40,7 @@ pub trait list_archived_tasks {
 impl list_archived_tasks for super::RemoteProcedures {
     fn list_archived_tasks_then(
         &self,
-        epic_id: i64,
+        epic_id: u128,
         repo_paths: Vec<String>,
 
         __callback: impl FnOnce(&super::ProcedureEventContext, Result<Vec<ArchivedTask>, __sdk::InternalError>)

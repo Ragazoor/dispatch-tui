@@ -65,7 +65,7 @@ fn a_restored_task_learning_of_an_epic_task_takes_its_repo() {
             seed_epics(
                 ctx,
                 vec![Epic {
-                    id: 5,
+                    id: crate::common::fixture_uuid(5),
                     title: "e".into(),
                     ..blank_epic()
                 }],
@@ -77,10 +77,10 @@ fn a_restored_task_learning_of_an_epic_task_takes_its_repo() {
             seed_tasks(
                 ctx,
                 vec![Task {
-                    id: 9,
+                    id: crate::common::fixture_uuid(9),
                     title: "t".into(),
                     repo_path: "/repo".into(),
-                    epic_id: 5,
+                    epic_id: crate::common::fixture_uuid(5),
                     owner: String::new(),
                     ..blank_task()
                 }],
@@ -88,7 +88,7 @@ fn a_restored_task_learning_of_an_epic_task_takes_its_repo() {
         })
         .expect("seed_tasks");
     store
-        .call_as_scheduler(|ctx| seed_learnings(ctx, vec![learning(1, "task", Some("9"), "alice")]))
+        .call_as_scheduler(|ctx| seed_learnings(ctx, vec![learning(1, "task", Some("0194ed5b-f38a-71a7-93fe-7d246f200009"), "alice")]))
         .expect("seed_learnings");
     let row = store.db().learnings().id().find(1).expect("row");
     assert_eq!(row.author, "alice");
@@ -116,7 +116,7 @@ fn a_restored_task_with_an_unfit_sub_status_is_reset() {
             seed_tasks(
                 ctx,
                 vec![Task {
-                    id: 3,
+                    id: crate::common::fixture_uuid(3),
                     title: "t".into(),
                     repo_path: "/repo".into(),
                     status: "backlog".into(),
@@ -127,7 +127,7 @@ fn a_restored_task_with_an_unfit_sub_status_is_reset() {
             )
         })
         .expect("an unfit pair is reset, not refused");
-    let row = store.db().tasks().id().find(3).expect("row");
+    let row = store.db().tasks().id().find(crate::common::fixture_uuid(3)).expect("row");
     assert_eq!(row.sub_status, default_sub_status("backlog"));
 }
 

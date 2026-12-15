@@ -679,16 +679,16 @@ mod property_tests {
 
     #[derive(Debug, Clone)]
     enum DispatchOp {
-        Mark(i64),
-        Done(i64),
-        Failed(i64),
+        Mark(u128),
+        Done(u128),
+        Failed(u128),
     }
 
     fn op_strategy() -> impl Strategy<Value = DispatchOp> {
         prop_oneof![
-            (1i64..=4).prop_map(DispatchOp::Mark),
-            (1i64..=4).prop_map(DispatchOp::Done),
-            (1i64..=4).prop_map(DispatchOp::Failed),
+            (1u128..=4).prop_map(DispatchOp::Mark),
+            (1u128..=4).prop_map(DispatchOp::Done),
+            (1u128..=4).prop_map(DispatchOp::Failed),
         ]
     }
 

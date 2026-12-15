@@ -87,7 +87,7 @@ async fn get_epic_found() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -104,7 +104,7 @@ async fn get_epic_not_found() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": 9999 }
+            "arguments": { "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
@@ -154,7 +154,7 @@ async fn get_epic_shows_subtask_summary() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -179,7 +179,7 @@ async fn get_epic_accepts_string_id() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0.to_string() }
+            "arguments": { "epic_id": epic.id.to_string() }
         })),
     )
     .await;
@@ -295,7 +295,7 @@ async fn update_epic_title() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "title": "New Title" }
+            "arguments": { "epic_id": epic.id, "title": "New Title" }
         })),
     )
     .await;
@@ -321,7 +321,7 @@ async fn update_epic_mark_done() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "status": "done" }
+            "arguments": { "epic_id": epic.id, "status": "done" }
         })),
     )
     .await;
@@ -350,7 +350,7 @@ async fn update_epic_multiple_fields() {
         Some(json!({
             "name": "epic_update",
             "arguments": {
-                "epic_id": epic.id.0,
+                "epic_id": epic.id,
                 "title": "New",
                 "description": "new desc"
             }
@@ -378,7 +378,7 @@ async fn update_epic_accepts_string_id() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0.to_string(), "title": "Updated" }
+            "arguments": { "epic_id": epic.id.to_string(), "title": "Updated" }
         })),
     )
     .await;
@@ -403,7 +403,7 @@ async fn update_epic_plan() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "plan_path": "docs/plans/epic-plan.md" }
+            "arguments": { "epic_id": epic.id, "plan_path": "docs/plans/epic-plan.md" }
         })),
     )
     .await;
@@ -433,7 +433,7 @@ async fn update_epic_no_fields_errors() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -454,7 +454,7 @@ async fn update_epic_feed_command_set() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_command": "echo []" }
+            "arguments": { "epic_id": epic.id, "feed_command": "echo []" }
         })),
     )
     .await;
@@ -486,7 +486,7 @@ async fn update_epic_feed_command_clear() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_command": null }
+            "arguments": { "epic_id": epic.id, "feed_command": null }
         })),
     )
     .await;
@@ -521,7 +521,7 @@ async fn update_epic_feed_command_absent_preserves_existing() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "title": "Updated Title" }
+            "arguments": { "epic_id": epic.id, "title": "Updated Title" }
         })),
     )
     .await;
@@ -545,7 +545,7 @@ async fn update_epic_feed_interval_secs_set() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_interval_secs": 60 }
+            "arguments": { "epic_id": epic.id, "feed_interval_secs": 60 }
         })),
     )
     .await;
@@ -577,7 +577,7 @@ async fn update_epic_feed_interval_secs_clear() {
         "tools/call",
         Some(json!({
             "name": "epic_update",
-            "arguments": { "epic_id": epic.id.0, "feed_interval_secs": null }
+            "arguments": { "epic_id": epic.id, "feed_interval_secs": null }
         })),
     )
     .await;
@@ -614,7 +614,7 @@ async fn get_epic_shows_feed_command() {
         "tools/call",
         Some(json!({
             "name": "epic_search",
-            "arguments": { "epic_id": epic.id.0 }
+            "arguments": { "epic_id": epic.id }
         })),
     )
     .await;
@@ -653,7 +653,7 @@ async fn mcp_create_sub_epic() {
             "arguments": {
                 "title": "Sub Epic",
                 "description": "child",
-                "parent_epic_id": parent.id.0
+                "parent_epic_id": parent.id
             }
         })),
     )
@@ -759,7 +759,7 @@ async fn record_learning_creates_proposed_entry() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Always use cargo fmt before committing",
                 "scope": "repo",
@@ -797,7 +797,7 @@ async fn record_learning_derives_scope_ref_for_repo() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "Watch out for integer overflow",
                 "scope": "repo"
@@ -838,7 +838,7 @@ async fn record_learning_derives_scope_ref_for_epic() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Epic-level outcome",
                 "scope": "epic"
@@ -856,7 +856,7 @@ async fn record_learning_derives_scope_ref_for_epic() {
     assert_eq!(learnings.len(), 1);
     assert_eq!(
         learnings[0].scope_ref.as_deref(),
-        Some(epic.id.0.to_string().as_str())
+        Some(epic.id.to_string().as_str())
     );
 }
 
@@ -871,7 +871,7 @@ async fn record_learning_epic_scope_no_epic_fails() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Epic outcome but no epic",
                 "scope": "epic"
@@ -893,7 +893,7 @@ async fn record_learning_user_scope_no_scope_ref() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "preference",
                 "summary": "I prefer verbose variable names",
                 "scope": "user"
@@ -923,7 +923,7 @@ async fn record_learning_empty_summary_fails() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "   ",
                 "scope": "user"
@@ -944,7 +944,7 @@ async fn record_learning_unknown_task_fails() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": 9999,
+                "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f",
                 "kind": "pitfall",
                 "summary": "Some learning",
                 "scope": "user"
@@ -952,7 +952,7 @@ async fn record_learning_unknown_task_fails() {
         })),
     )
     .await;
-    assert_error(&resp, "9999");
+    assert_error(&resp, "0194ed5b-f38a-71a7-93fe-7d246f20270f");
 }
 
 // --- query_learnings ---------------------------------------------------------
@@ -975,7 +975,7 @@ async fn query_learnings_returns_approved_for_task() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -1016,7 +1016,7 @@ async fn query_learnings_tag_filter_narrows_results() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0, "tag_filter": ["rust"] }
+            "arguments": { "task_id": task_id, "tag_filter": ["rust"] }
         })),
     )
     .await;
@@ -1050,7 +1050,7 @@ async fn query_learnings_respects_limit() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0, "limit": 2 }
+            "arguments": { "task_id": task_id, "limit": 2 }
         })),
     )
     .await;
@@ -1070,11 +1070,11 @@ async fn query_learnings_unknown_task_fails() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": 9999 }
+            "arguments": { "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
-    assert_error(&resp, "9999");
+    assert_error(&resp, "0194ed5b-f38a-71a7-93fe-7d246f20270f");
 }
 
 // rate_learning handler behaviour is covered in

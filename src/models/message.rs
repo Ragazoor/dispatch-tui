@@ -8,7 +8,87 @@ use std::path::PathBuf;
 pub enum MessageDestination {
     /// A Claude Code session, by the name it registered under in `sessions`
     /// (`<claude dir>/sessions`).
-    ClaudeSession { sessions: PathBuf, name: String },
-    /// The newest Codex session that ran in a task's worktree.
-    CodexWorktree { worktree: PathBuf },
+    ClaudeSession {
+        sessions: PathBuf,
+        name: String,
+        conversation: String,
+    },
+    /// The bound Codex session that ran in a task's worktree.
+    CodexWorktree {
+        worktree: PathBuf,
+        conversation: String,
+    },
+}
+
+#[test]
+fn unknown_binding_stops_delivery() {
+    let home = tempfile::tempdir().unwrap();
+    let id = crate::models::DispatchSessionId(uuid::Uuid::now_v7().as_u128());
+    assert!(binding(home.path(), id)
+        .unwrap_err()
+        .contains("unknown session binding"));
+}
+
+/// SessionStart publishes a write-once binding under the launching user's home.
+pub(crate) fn binding(
+    home: &std::path::Path,
+    id: super::DispatchSessionId,
+) -> Result<String, String> {
+    let path = home
+        .join(".local/state/dispatch/bindings")
+        .join(id.to_string());
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("unknown session binding for {id}: {e}"))?;
+    let token = raw.trim_end_matches('\n');
+    if token.is_empty()
+        || token.starts_with('-')
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(format!("invalid session binding for {id}"));
+    }
+    Ok(token.to_owned())
+}
+
+#[test]
+fn first_resume_includes_notice_until_session_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let session = crate::models::DispatchSessionId(uuid::Uuid::now_v7().as_u128());
+    let dir = tmp.path().join(".local/state/dispatch/first-resume");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(session.to_string()), "Migration instructions").unwrap();
+    assert_eq!(
+        resume_prompt(tmp.path(), session, Some("question"))
+            .unwrap()
+            .unwrap(),
+        "Migration instructions\n\nquestion"
+    );
+    std::fs::remove_file(dir.join(session.to_string())).unwrap();
+    assert_eq!(
+        resume_prompt(tmp.path(), session, Some("next"))
+            .unwrap()
+            .as_deref(),
+        Some("next")
+    );
+}
+
+/// Only SessionStart acknowledges delivery. A failed launch leaves the
+/// pending notice in place for the next attempt.
+pub(crate) fn resume_prompt(
+    home: &std::path::Path,
+    session: super::DispatchSessionId,
+    message: Option<&str>,
+) -> std::io::Result<Option<String>> {
+    let path = home
+        .join(".local/state/dispatch/first-resume")
+        .join(session.to_string());
+    match std::fs::read_to_string(path) {
+        Ok(notice) => Ok(Some(match message {
+            Some(m) => format!("{notice}\n\n{m}"),
+            None => notice,
+        })),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(message.map(str::to_owned)),
+        Err(e) => Err(e),
+    }
 }

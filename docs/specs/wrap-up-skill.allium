@@ -79,8 +79,8 @@ enum ExitOutcome { closed | no_active_session | not_taken_effect | token_refused
 
 -- One run of the skill, for one task, in that task's worktree.
 entity WrapUp {
-    -- The leading integer of the branch name {id}-{slug}.
-    task_id: Integer
+    -- The full UUIDv7 from DISPATCH_TASK_ID.
+    task_id: String
     -- From task_search's "Base branch" line; main when the line is absent.
     base_branch: String
     -- The path given as the skill's argument; any other argument is ignored.
@@ -159,8 +159,8 @@ entity WrapUp {
 config {
     -- What the skill says first.
     announcement: String = "I'm using the wrap-up skill to complete this task."
-    -- What the skill says when the branch has no task ID.
-    unnamed_branch_message: String = "This branch doesn't follow the dispatch naming convention ({id}-{slug}). Cannot determine task ID."
+    -- What the skill says when the launch task UUID is missing or invalid.
+    invalid_task_message: String = "Missing or invalid DISPATCH_TASK_ID UUIDv7. Cannot determine task ID."
     -- The base branch when task_search prints none.
     default_base_branch: String = "main"
     -- At or above this many changed source lines the skill reviews the diff.
@@ -177,7 +177,7 @@ rule StartWrapUp {
     when: WrapUpRequested(argument?)
 
     ensures: WrapUp.created(
-        task_id: task_id_from_branch(current_branch()),
+        task_id: launch_task_id(),
         base_branch: config.default_base_branch,
         argument: argument,
         preset_mode: null,
@@ -199,19 +199,18 @@ rule StartWrapUp {
     ensures: WrapUpAnnounced(text: config.announcement)
 
     @guidance
-        -- The task ID is the leading integer of the branch name
-        -- `{id}-{slug}` (`42-fix-login-bug` is task 42), read from
-        -- `git rev-parse --abbrev-ref HEAD`. The argument is `rebase`, `pr`
+        -- Use DISPATCH_TASK_ID even in a migrated numeric worktree.
+        -- The argument is `rebase`, `pr`
         -- or `done` and is the chosen path; any other argument is ignored
         -- (PathIsTheOperatorsChoice).
 }
 
-rule RefuseUnnamedBranch {
+rule RefuseInvalidLaunchTask {
     when: run: WrapUp.created
 
-    requires: not follows_naming_convention(current_branch())
+    requires: not canonical_uuid_v7(run.task_id)
 
-    ensures: BranchNameRefused(text: config.unnamed_branch_message)
+    ensures: LaunchTaskRefused(text: config.invalid_task_message)
     ensures: run.stage = stopped
 
     @guidance
@@ -223,7 +222,7 @@ rule RefuseUnnamedBranch {
 rule ReadTask {
     when: run: WrapUp.created
 
-    requires: follows_naming_convention(current_branch())
+    requires: canonical_uuid_v7(run.task_id)
 
     let task = task_search(task_id: run.task_id)
 
@@ -782,11 +781,9 @@ surface WrapUpSession {
         -- The skill says "I'm using the wrap-up skill to complete this task."
         -- at the start (StartWrapUp).
 
-    @guarantee TaskIdComesFromTheBranch
-        -- The task ID is the leading integer of the branch name `{id}-{slug}`.
-        -- A branch that does not follow the convention stops the skill with a
-        -- message saying the task ID cannot be determined (StartWrapUp,
-        -- RefuseUnnamedBranch).
+    @guarantee TaskIdComesFromTheLaunch
+        -- Require a full UUIDv7 in DISPATCH_TASK_ID (StartWrapUp,
+        -- RefuseInvalidLaunchTask). Never infer it from the branch or path.
 
     @guarantee PathIsTheOperatorsChoice
         -- One of rebase, pr and done is settled before the retro, the commit

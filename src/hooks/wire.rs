@@ -487,8 +487,10 @@ mod pane_epic_tests {
 
     #[test]
     fn a_pane_epic_without_ancestors_reads_as_top_level() {
-        let epic: PaneEpic =
-            serde_json::from_str(r#"{"id":3,"breadcrumb":["Three"]}"#).expect("parse");
+        let epic: PaneEpic = serde_json::from_str(
+            r#"{"id":"0194ed5b-f38a-71a7-93fe-7d246f200003","breadcrumb":["Three"]}"#,
+        )
+        .expect("parse");
         assert!(epic.ancestors.is_empty());
     }
 }

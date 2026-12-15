@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 const HERE: &str = "here";
 
-fn item(id: i64, epic: Option<i64>, minute: u32) -> WaitingItem {
+fn item(id: i64, epic: Option<u128>, minute: u32) -> WaitingItem {
     WaitingItem {
         id,
         epic_id: epic.map(EpicId),
@@ -419,6 +419,7 @@ fn the_segment_opens_with_the_board_orchestrators_name_and_state() {
         &mut app,
         OrchestrationBoard {
             board_orchestrator: Some(crate::models::BoardOrchestrator {
+                dispatch_session_id: None,
                 id: 1,
                 host: HERE.to_string(),
                 name: "ines".into(),
@@ -506,7 +507,10 @@ fn the_inbox_follows_a_reload_that_names_the_agent() {
     let mut task_item = item(1, Some(10), 0);
     task_item.task_id = Some(TaskId(7));
     let mut app = inbox_app(vec![task_item.clone()]);
-    assert_eq!(app.inbox.section.items()[0].who, "#7");
+    assert_eq!(
+        app.inbox.section.items()[0].who,
+        "#00000000-0000-0000-0000-000000000007"
+    );
     let mut task = epic_task(7, 10, TaskStatus::Running);
     task.agent_name = Some("ada".into());
     app.board.tasks = vec![task];
@@ -544,6 +548,7 @@ fn the_board_orchestrators_answers_are_listed_last_with_their_rule() {
                 item(2, Some(10), 5),
             ],
             board_orchestrator: Some(crate::models::BoardOrchestrator {
+                dispatch_session_id: None,
                 id: 1,
                 host: HERE.into(),
                 name: "ines".into(),

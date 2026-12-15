@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct ReportPrStatusArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub state: String,
     pub review_decision: String,
     pub activity: String,
@@ -41,7 +41,7 @@ pub trait report_pr_status {
     /// /// Use [`report_pr_status:report_pr_status_then`] to run a callback after the reducer completes.
     fn report_pr_status(
         &self,
-        task_id: i64,
+        task_id: u128,
         state: String,
         review_decision: String,
         activity: String,
@@ -57,7 +57,7 @@ pub trait report_pr_status {
     ///  and its status can be observed with the `callback`.
     fn report_pr_status_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         state: String,
         review_decision: String,
         activity: String,
@@ -71,7 +71,7 @@ pub trait report_pr_status {
 impl report_pr_status for super::RemoteReducers {
     fn report_pr_status_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         state: String,
         review_decision: String,
         activity: String,

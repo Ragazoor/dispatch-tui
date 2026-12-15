@@ -23,7 +23,8 @@ fn dispatch_codex(mock: &MockProcessRunner, repo_path: &str) -> String {
 
 #[test]
 fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() {
-    let (dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let (dir, repo_path, _worktree) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = DispatchScript::dispatch()
         .runner()
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
@@ -40,7 +41,7 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
     ));
     assert!(launch.contains(&trust), "missing {trust}: {launch}");
     let headers = crate::process::shell_quote(
-        r#"mcp_servers.dispatch.http_headers={"X-Caller-Task-Id"="42"}"#,
+        r#"mcp_servers.dispatch.http_headers={"X-Caller-Session-Id"="0194ed5b-f38a-71a7-93fe-7d246f201baf"}"#,
     );
     assert!(launch.contains(&headers), "missing {headers}: {launch}");
     assert!(
@@ -51,7 +52,8 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
 
 #[test]
 fn a_codex_launch_carries_none_of_claude_codes_flags() {
-    let (dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let (dir, repo_path, _worktree) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = DispatchScript::dispatch()
         .runner()
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
@@ -71,7 +73,8 @@ fn a_codex_launch_carries_none_of_claude_codes_flags() {
 
 #[test]
 fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
-    let (_dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = DispatchScript::dispatch().runner();
 
     let launch = dispatch_codex(&mock, &repo_path);
@@ -86,7 +89,8 @@ fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
 
 #[test]
 fn a_codex_task_launches_the_runners_codex_binary() {
-    let (_dir, repo_path, _worktree) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo_path, _worktree) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let mock = DispatchScript::dispatch()
         .runner()
         .with_agent_binaries(AgentBinaries::stub());
@@ -125,7 +129,10 @@ fn resume_codex(
     message: Option<&str>,
 ) -> anyhow::Result<crate::models::ResumeResult> {
     resume_agent_with_message(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         TaskModel::Gpt63Astra,
@@ -162,7 +169,8 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
 #[test]
 fn a_codex_resume_from_a_linked_worktree_trusts_the_main_repository() {
     let dir = tempfile::tempdir().unwrap();
-    let (worktree_path, _admin) = make_linked_worktree(dir.path(), "42-fix-bug");
+    let (worktree_path, _admin) =
+        make_linked_worktree(dir.path(), "0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let codex_home = codex_home_with_a_session_in(&worktree_path);
     let script = DispatchScript::resume();
     let mock = script.runner().with_codex_home(codex_home.path());
@@ -231,7 +239,10 @@ fn a_claude_resume_with_no_claude_conversation_in_the_worktree_is_refused() {
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
     let why = resume_agent(
-        TaskId(42),
+        (
+            TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
         None,
         "atlas",
         TaskModel::DEFAULT,
@@ -256,7 +267,8 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
         orchestrator: Some("atlas2".into()),
     };
     for launch in [dispatch_agent, quick_dispatch_agent, research_agent] {
-        let (_dir, repo, worktree) = make_test_repo_with_worktree("42-fix-bug");
+        let (_dir, repo, worktree) =
+            make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
         let mock = DispatchScript::dispatch().runner();
         launch(&codex_task(&repo), "atlas", &mock, &mock, Some(&epic)).unwrap();
         let prompt = std::fs::read_to_string(worktree.join(".claude-prompt")).unwrap();
@@ -304,7 +316,8 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
 
 #[test]
 fn codex_trusts_only_the_six_launch_hooks() {
-    let (_dir, repo, _) = make_test_repo_with_worktree("42-fix-bug");
+    let (_dir, repo, _) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let launch = dispatch_codex(&DispatchScript::dispatch().runner(), &repo);
     for event in [
         "SessionStart",
@@ -328,7 +341,8 @@ fn codex_trusts_only_the_six_launch_hooks() {
 #[test]
 fn codex_resume_uses_only_a_recorded_session_of_this_worktree() {
     let dir = tempfile::tempdir().unwrap();
-    let (path, admin) = make_linked_worktree(dir.path(), "42-fix-bug");
+    let (path, admin) =
+        make_linked_worktree(dir.path(), "0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let home = codex_home_with_a_session_in(&path);
     let record = admin.join("dispatch-codex-session");
     let other = home.path().join("sessions/rollout-other.jsonl");

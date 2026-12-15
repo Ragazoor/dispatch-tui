@@ -625,7 +625,7 @@ async fn an_exit_session_without_a_token_or_a_window_is_refused() {
         .await
         .unwrap();
     let why = refusal(exit(&caller, task, token, "done", "").await);
-    assert_eq!(why, format!("task #{} has no active session", task.0));
+    assert_eq!(why, format!("task #{} has no active session", task));
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Running);
 }
 

@@ -165,7 +165,10 @@ async fn an_undelivered_message_hint_fails_when_its_target_cannot_be_read() {
 async fn a_task_reference_names_a_failed_read() {
     let state = unreachable_state(Arc::new(Store::open_in_memory().unwrap()));
     let reference = crate::mcp::handlers::types::task_ref(&state, TaskId(5)).await;
-    assert!(reference.starts_with("Task 5 "), "{reference}");
+    assert!(
+        reference.starts_with("Task 00000000-0000-0000-0000-000000000005 "),
+        "{reference}"
+    );
     assert!(reference.contains(UNREACHABLE), "{reference}");
 }
 
@@ -191,7 +194,10 @@ async fn an_epic_reference_names_a_failed_read() {
     state.epic_svc = Arc::new(UnreachableEpicService);
     let state = Arc::new(state);
     let reference = crate::mcp::handlers::types::epic_ref(&state, crate::models::EpicId(9)).await;
-    assert!(reference.starts_with("Epic 9 "), "{reference}");
+    assert!(
+        reference.starts_with("Epic 00000000-0000-0000-0000-000000000009 "),
+        "{reference}"
+    );
     assert!(reference.contains(UNREACHABLE), "{reference}");
 }
 
@@ -199,14 +205,14 @@ async fn an_epic_reference_names_a_failed_read() {
 async fn a_missing_epic_is_referenced_by_its_bare_id() {
     let state = test_state().await;
     let reference = crate::mcp::handlers::types::epic_ref(&state, crate::models::EpicId(9)).await;
-    assert_eq!(reference, "Epic 9");
+    assert_eq!(reference, "Epic 00000000-0000-0000-0000-000000000009");
 }
 
 #[tokio::test]
 async fn a_missing_task_is_referenced_by_its_bare_id() {
     let state = test_state().await;
     let reference = crate::mcp::handlers::types::task_ref(&state, TaskId(5)).await;
-    assert_eq!(reference, "Task 5");
+    assert_eq!(reference, "Task 00000000-0000-0000-0000-000000000005");
 }
 
 #[tokio::test]
@@ -224,7 +230,7 @@ async fn work_package_search_fails_when_an_item_task_cannot_be_read() {
     let created = call(
         &seeding,
         "tools/call",
-        Some(json!({"name": "work-package_create", "arguments": {"title": "W", "link_task_ids": [task.0]}})),
+        Some(json!({"name": "work-package_create", "arguments": {"title": "W", "link_task_ids": [task]}})),
     )
     .await;
     assert!(created.error.is_none(), "{:?}", created.error);
@@ -253,7 +259,7 @@ async fn an_unreadable_archive_fails_the_write_instead_of_reading_as_not_found()
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({"name": "task_resume", "arguments": {"task_id": 999}})),
+        Some(json!({"name": "task_resume", "arguments": {"task_id": "0194ed5b-f38a-71a7-93fe-7d246f2003e7"}})),
     )
     .await;
     assert_error(&resp, "injected");
@@ -302,7 +308,7 @@ async fn a_failed_similar_lookup_is_an_error_naming_the_recorded_learning() {
         &state,
         "tools/call",
         Some(json!({"name": "learning_record", "arguments": {
-            "task_id": task.0, "kind": "pitfall", "summary": "s", "scope": "repo"
+            "task_id": task, "kind": "pitfall", "summary": "s", "scope": "repo"
         }})),
     )
     .await;

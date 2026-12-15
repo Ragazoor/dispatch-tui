@@ -9,8 +9,8 @@ use super::delete_check_type::DeleteCheck;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 struct CheckDeletableArgs {
-    pub task_ids: Vec<i64>,
-    pub epic_ids: Vec<i64>,
+    pub task_ids: Vec<u128>,
+    pub epic_ids: Vec<u128>,
 }
 
 impl __sdk::InModule for CheckDeletableArgs {
@@ -22,14 +22,14 @@ impl __sdk::InModule for CheckDeletableArgs {
 ///
 /// Implemented for [`super::RemoteProcedures`].
 pub trait check_deletable {
-    fn check_deletable(&self, task_ids: Vec<i64>, epic_ids: Vec<i64>) {
+    fn check_deletable(&self, task_ids: Vec<u128>, epic_ids: Vec<u128>) {
         self.check_deletable_then(task_ids, epic_ids, |_, _| {});
     }
 
     fn check_deletable_then(
         &self,
-        task_ids: Vec<i64>,
-        epic_ids: Vec<i64>,
+        task_ids: Vec<u128>,
+        epic_ids: Vec<u128>,
 
         __callback: impl FnOnce(&super::ProcedureEventContext, Result<DeleteCheck, __sdk::InternalError>)
             + Send
@@ -40,8 +40,8 @@ pub trait check_deletable {
 impl check_deletable for super::RemoteProcedures {
     fn check_deletable_then(
         &self,
-        task_ids: Vec<i64>,
-        epic_ids: Vec<i64>,
+        task_ids: Vec<u128>,
+        epic_ids: Vec<u128>,
 
         __callback: impl FnOnce(&super::ProcedureEventContext, Result<DeleteCheck, __sdk::InternalError>)
             + Send

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 /// A dispatch request row for task `task` on this (unnamed) host.
 fn request_row(
     id: i64,
-    task: i64,
+    task: u128,
     state: crate::models::DispatchRequestState,
 ) -> crate::models::DispatchRequest {
     use crate::models::DispatchRequestState as S;

@@ -47,13 +47,13 @@ fn the_flat_active_lens_hides_tasks_without_a_session() {
     assert_eq!(ids, vec![TaskId(2)]);
 }
 
-fn live_done(id: i64) -> Task {
+fn live_done(id: u128) -> Task {
     let mut t = make_task(id, TaskStatus::Done);
     t.tmux_window = Some(crate::models::test_tmux_window(&format!("task-{id}")));
     t
 }
 
-fn idle_done(id: i64) -> Task {
+fn idle_done(id: u128) -> Task {
     let mut t = make_task(id, TaskStatus::Done);
     t.tmux_window = None;
     t
@@ -68,7 +68,7 @@ fn press(app: &mut App, c: char) {
     app.handle_key(KeyEvent::new(KeyCode::Char(c), mods));
 }
 
-fn select(app: &mut App, id: i64) {
+fn select(app: &mut App, id: u128) {
     app.update(Message::Task(
         crate::tui::messages::TaskMessage::ToggleSelect(TaskId(id)),
     ));

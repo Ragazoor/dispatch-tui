@@ -12,6 +12,7 @@ pub fn blank_task() -> Task {
         repo_path: String::new(),
         status: BACKLOG.into(),
         worktree: String::new(),
+        migrated_worktree: String::new(),
         tmux_window: String::new(),
         plan_path: String::new(),
         epic_id: 0,
@@ -269,6 +270,7 @@ pub fn blank_session_request() -> SessionRequest {
 /// row reference).
 pub fn blank_agent() -> Agent {
     Agent {
+        dispatch_session_id: None,
         id: 0,
         task_id: 0,
         name: String::new(),

@@ -115,7 +115,7 @@ impl CompactTree {
 mod tests {
     use super::*;
 
-    fn ids(path: &[i64]) -> Vec<EpicId> {
+    fn ids(path: &[u128]) -> Vec<EpicId> {
         path.iter().copied().map(EpicId).collect()
     }
 

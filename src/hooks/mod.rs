@@ -472,7 +472,7 @@ mod tests {
     #[test]
     fn a_notification_subtype_survives_the_wire() {
         let request = HookRequest::Observe(ObservedEvent::Event {
-            task_id: TaskId(7),
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Notification(Some(NotificationKind::AuthSuccess)),
             background: crate::models::BackgroundWork::default(),
             counts_unknown: false,
@@ -492,7 +492,7 @@ mod tests {
     #[test]
     fn a_stops_background_work_is_on_the_wire_only_when_there_is_some() {
         let with = HookRequest::Observe(ObservedEvent::Event {
-            task_id: TaskId(7),
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork {
                 shells: 2,
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), with);
 
         let without = HookRequest::Observe(ObservedEvent::Event {
-            task_id: TaskId(7),
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),
             counts_unknown: false,
@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn a_stops_counts_unknown_mark_is_on_the_wire_only_when_set() {
         let marked = HookRequest::Observe(ObservedEvent::Event {
-            task_id: TaskId(7),
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),
             counts_unknown: true,
@@ -528,7 +528,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), marked);
 
         let plain = HookRequest::Observe(ObservedEvent::Event {
-            task_id: TaskId(7),
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),
             counts_unknown: false,
@@ -576,14 +576,18 @@ mod tests {
     /// not be the build the board runs, so the JSON shape must not change
     /// with the Rust type that carries the id.
     #[test]
-    fn a_task_id_is_a_bare_number_on_the_wire() {
-        let observed = HookRequest::Observe(ObservedEvent::SubagentClear { task_id: TaskId(7) });
-        let json = r#"{"hook":"observe","event":"subagent_clear","task_id":7}"#;
+    fn a_task_id_is_a_uuid_string_on_the_wire() {
+        let observed = HookRequest::Observe(ObservedEvent::SubagentClear {
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
+        });
+        let json = r#"{"hook":"observe","event":"subagent_clear","task_id":"0194ed5b-f38a-71a7-93fe-7d246f200007"}"#;
         assert_eq!(serde_json::to_string(&observed).unwrap(), json);
         assert_eq!(serde_json::from_str::<HookRequest>(json).unwrap(), observed);
 
-        let pane = wire::PaneViewRequest { task_id: TaskId(9) };
-        let json = r#"{"task_id":9}"#;
+        let pane = wire::PaneViewRequest {
+            task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200009),
+        };
+        let json = r#"{"task_id":"0194ed5b-f38a-71a7-93fe-7d246f200009"}"#;
         assert_eq!(serde_json::to_string(&pane).unwrap(), json);
         assert_eq!(
             serde_json::from_str::<wire::PaneViewRequest>(json).unwrap(),

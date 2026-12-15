@@ -27,8 +27,8 @@ impl MemoryReducerCaller {
     pub(super) fn mark_task_unseen_for_everyone(
         &self,
         tables: &mut Tables,
-        task_id: i64,
-        epic_id: i64,
+        task_id: u128,
+        epic_id: u128,
     ) {
         if epic_id == 0 {
             return;
@@ -51,7 +51,7 @@ impl MemoryReducerCaller {
     }
 
     /// End every person's mark on `task_id`.
-    pub(super) fn clear_unseen_for_task(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn clear_unseen_for_task(&self, tables: &mut Tables, task_id: u128) {
         let gone: Vec<String> = tables
             .unseen_tasks
             .values()

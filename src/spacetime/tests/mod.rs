@@ -1,6 +1,6 @@
 //! Tests for the snapshot escape hatch (`docs/specs/spacetime-seed.allium`).
 //!
-//! The load-bearing one is [`sequence_burn::a_task_created_after_a_restore_cannot_collide`].
+//! The load-bearing one is [`sequence_burn::a_package_created_after_a_restore_cannot_collide`].
 //! Read that module's header before changing anything here — what it proves,
 //! and what it deliberately does not, is the whole reason this subsystem
 //! exists.
@@ -47,7 +47,22 @@ fn module_row(table: SharedTable, set: &[(&str, serde_json::Value)]) -> Row {
         );
         row.insert((*name).to_string(), value.clone());
     }
+    for (field, value) in &mut row {
+        if super::cli_store::uuid_column(table, field) {
+            if let Some(n) = value.as_i64() {
+                *value = if n == 0 {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::json!(fixture_id(n))
+                };
+            }
+        }
+    }
     row
+}
+
+fn fixture_id(n: i64) -> crate::models::TaskId {
+    crate::models::TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200000 + u128::try_from(n).unwrap())
 }
 
 /// The extract for `table`: every module column, in the module's order, with

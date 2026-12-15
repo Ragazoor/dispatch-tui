@@ -15,7 +15,7 @@ const RULE: &str = "board.md:3 \"Answer wrap-up questions with rebase\"";
 
 /// An orchestrated epic with one task, its orchestrator, and this machine's
 /// board orchestrator, live when `live`: (epic, task, orchestrator name).
-fn setup(store: &Store, live: bool) -> (i64, i64, String) {
+fn setup(store: &Store, live: bool) -> (u128, u128, String) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
@@ -61,7 +61,7 @@ fn options() -> Vec<WaitingItemOption> {
 }
 
 /// Raises an item of the epic and returns it.
-fn raise(store: &Store, name: &str, task: i64) -> WaitingItem {
+fn raise(store: &Store, name: &str, task: u128) -> WaitingItem {
     store
         .call("alice", |ctx| {
             raise_waiting_item(

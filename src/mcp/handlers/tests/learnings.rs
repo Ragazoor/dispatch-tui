@@ -93,7 +93,7 @@ async fn record_learning_creates_proposed_entry() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Always use cargo fmt before committing",
                 "scope": "repo",
@@ -147,7 +147,7 @@ async fn record_learning_refuses_a_blank_repo_ref_and_an_epic_ref_naming_no_epic
             Some(json!(1)),
             &crate::mcp::identity::CallerIdentity::Session,
             json!({
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "A learning with a bad scope_ref",
                 "scope": scope,
@@ -181,7 +181,7 @@ async fn record_learning_derives_scope_ref_for_repo() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "Watch out for integer overflow",
                 "scope": "repo"
@@ -211,7 +211,7 @@ async fn record_learning_stores_an_explicit_repo_scope_ref_without_a_trailing_sl
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "Watch out for integer overflow",
                 "scope": "repo",
@@ -252,7 +252,7 @@ async fn record_learning_derives_scope_ref_for_epic() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Epic-level outcome",
                 "scope": "epic"
@@ -270,7 +270,7 @@ async fn record_learning_derives_scope_ref_for_epic() {
     assert_eq!(learnings.len(), 1);
     assert_eq!(
         learnings[0].scope_ref.as_deref(),
-        Some(epic.id.0.to_string().as_str())
+        Some(epic.id.to_string().as_str())
     );
 }
 
@@ -285,7 +285,7 @@ async fn record_learning_epic_scope_no_epic_fails() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Epic outcome but no epic",
                 "scope": "epic"
@@ -307,7 +307,7 @@ async fn record_learning_user_scope_no_scope_ref() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "preference",
                 "summary": "I prefer verbose variable names",
                 "scope": "user"
@@ -337,7 +337,7 @@ async fn record_learning_empty_summary_fails() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "   ",
                 "scope": "user"
@@ -358,7 +358,7 @@ async fn record_learning_unknown_task_fails() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": 9999,
+                "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f",
                 "kind": "pitfall",
                 "summary": "Some learning",
                 "scope": "user"
@@ -366,7 +366,7 @@ async fn record_learning_unknown_task_fails() {
         })),
     )
     .await;
-    assert_error(&resp, "9999");
+    assert_error(&resp, "0194ed5b-f38a-71a7-93fe-7d246f20270f");
 }
 
 // --- record_learning: internal-code citation rejection -----------------------
@@ -382,7 +382,7 @@ async fn record_learning_rejects_code_citation_in_summary() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "A step goes in src/feed/cycle.rs::run_feed_cycle.",
                 "scope": "user"
@@ -414,7 +414,7 @@ async fn record_learning_allows_mcp_tool_name_reference() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "procedural",
                 "summary": "Call `query_learnings` before guessing, not after.",
                 "scope": "user"
@@ -448,7 +448,7 @@ async fn record_learning_echoes_similar_approved_entries() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Prefer rustfmt over manual formatting",
                 "scope": "repo"
@@ -460,9 +460,9 @@ async fn record_learning_echoes_similar_approved_entries() {
 
     let text = extract_response_text(&resp);
     assert!(
-        text.contains(&existing_id.0.to_string()),
+        text.contains(&existing_id.to_string()),
         "expected existing learning id {} in response: {text}",
-        existing_id.0
+        existing_id
     );
     // The dedup response echoes similar entries but must NOT suggest a rate call:
     // rate_learning requires a prior retrieval, which dedup matches are not.
@@ -493,7 +493,7 @@ async fn record_learning_no_echo_when_different_kind() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "pitfall",
                 "summary": "Use checked_add to avoid overflow",
                 "scope": "repo"
@@ -530,7 +530,7 @@ async fn record_learning_still_creates_when_similar_exists() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "New entry despite similar existing",
                 "scope": "repo"
@@ -569,7 +569,7 @@ async fn record_learning_does_not_echo_itself() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "A brand new learning with no prior similar entries",
                 "scope": "repo"
@@ -606,7 +606,7 @@ async fn query_learnings_returns_approved_for_task() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -644,7 +644,7 @@ async fn query_learnings_tag_filter_narrows_results() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0, "tag_filter": ["rust"] }
+            "arguments": { "task_id": task_id, "tag_filter": ["rust"] }
         })),
     )
     .await;
@@ -676,7 +676,7 @@ async fn query_learnings_respects_limit() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0, "limit": 2 }
+            "arguments": { "task_id": task_id, "limit": 2 }
         })),
     )
     .await;
@@ -713,7 +713,7 @@ async fn query_learnings_records_a_retrieval_per_returned_id() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -740,11 +740,11 @@ async fn query_learnings_unknown_task_fails() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": 9999 }
+            "arguments": { "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
-    assert_error(&resp, "9999");
+    assert_error(&resp, "0194ed5b-f38a-71a7-93fe-7d246f20270f");
 }
 
 // --- rate_learning ----------------------------------------------------------
@@ -760,7 +760,7 @@ async fn rate_learning_helped_increments_count() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
+            "arguments": { "task_id": task_id, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
         })),
     )
     .await;
@@ -782,7 +782,7 @@ async fn rate_learning_wrong_decrements_upvote_count() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [{ "learning_id": learning_id, "verdict": "wrong" }] }
+            "arguments": { "task_id": task_id, "ratings": [{ "learning_id": learning_id, "verdict": "wrong" }] }
         })),
     )
     .await;
@@ -806,7 +806,7 @@ async fn rate_learning_not_applicable_leaves_the_score_alone() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [{ "learning_id": learning_id, "verdict": "not_applicable" }] }
+            "arguments": { "task_id": task_id, "ratings": [{ "learning_id": learning_id, "verdict": "not_applicable" }] }
         })),
     )
     .await;
@@ -864,7 +864,7 @@ async fn rate_learning_without_retrieval_is_rejected() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
+            "arguments": { "task_id": task_id, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
         })),
     )
     .await;
@@ -882,7 +882,7 @@ async fn rate_learning_of_a_missing_learning_answers_not_found() {
     let task_id = create_task_in_repo(&state, "/repo").await;
     // The handler's own answer: `tools/call` re-wraps any error as an
     // `isError` result and drops the code.
-    let rate = |task_id: i64, learning_id: i64| {
+    let rate = |task_id: crate::models::TaskId, learning_id: i64| {
         crate::mcp::handlers::learnings::handle_rate_learning(
             &state,
             Some(json!(1)),
@@ -890,7 +890,7 @@ async fn rate_learning_of_a_missing_learning_answers_not_found() {
             json!({ "task_id": task_id, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }),
         )
     };
-    let resp = rate(task_id.0, 9999).await;
+    let resp = rate(task_id, 9999).await;
     assert_error(&resp, "learning 9999 not found");
     assert_eq!(resp.error.as_ref().map(|e| e.code), Some(-32001));
 
@@ -898,11 +898,12 @@ async fn rate_learning_of_a_missing_learning_answers_not_found() {
         create_approved_learning(&state, "Tip", crate::models::LearningScope::User, None, &[])
             .await;
     // An unknown task answers not found too, as an unknown agent name does.
-    let resp = rate(99_999, learning_id.0).await;
-    assert_error(&resp, "task 99999 not found");
+    let missing = crate::models::TaskId(uuid::Uuid::now_v7().as_u128());
+    let resp = rate(missing, learning_id.0).await;
+    assert_error(&resp, &format!("task {missing} not found"));
     assert_eq!(resp.error.as_ref().map(|e| e.code), Some(-32001));
 
-    let resp = rate(task_id.0, learning_id.0).await;
+    let resp = rate(task_id, learning_id.0).await;
     assert_error(&resp, "retriev");
     assert_eq!(resp.error.as_ref().map(|e| e.code), Some(-32602));
 }
@@ -920,7 +921,7 @@ async fn rate_learning_unknown_verdict_rejected() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [{ "learning_id": learning_id, "verdict": "bogus" }] }
+            "arguments": { "task_id": task_id, "ratings": [{ "learning_id": learning_id, "verdict": "bogus" }] }
         })),
     )
     .await;
@@ -943,7 +944,7 @@ async fn learning_rate_applies_every_pair_in_one_call() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [
+            "arguments": { "task_id": task_id, "ratings": [
                 { "learning_id": a, "verdict": "helped" },
                 { "learning_id": b, "verdict": "wrong" }
             ] }
@@ -996,7 +997,7 @@ async fn learning_rate_refused_pair_writes_nothing() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [
+            "arguments": { "task_id": task_id, "ratings": [
                 { "learning_id": seen, "verdict": "helped" },
                 { "learning_id": unseen, "verdict": "helped" }
             ] }
@@ -1026,7 +1027,7 @@ async fn learning_rate_empty_ratings_is_invalid_params() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [] }
+            "arguments": { "task_id": task_id, "ratings": [] }
         })),
     )
     .await;
@@ -1043,7 +1044,7 @@ async fn learning_rate_same_learning_twice_is_invalid_params() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": task_id.0, "ratings": [
+            "arguments": { "task_id": task_id, "ratings": [
                 { "learning_id": a, "verdict": "helped" },
                 { "learning_id": a, "verdict": "wrong" }
             ] }
@@ -1081,7 +1082,7 @@ async fn learning_search_returns_ten_entries_by_default() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "learning_search", "arguments": { "task_id": task_id.0 } })),
+        Some(json!({ "name": "learning_search", "arguments": { "task_id": task_id } })),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -1090,7 +1091,9 @@ async fn learning_search_returns_ten_entries_by_default() {
     let resp = call(
         &state,
         "tools/call",
-        Some(json!({ "name": "learning_search", "arguments": { "task_id": task_id.0, "limit": 50 } })),
+        Some(
+            json!({ "name": "learning_search", "arguments": { "task_id": task_id, "limit": 50 } }),
+        ),
     )
     .await;
     let text = extract_response_text(&resp);
@@ -1172,7 +1175,7 @@ async fn query_learnings_uses_query_param_when_provided() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0, "query": "how to handle errors" }
+            "arguments": { "task_id": task_id, "query": "how to handle errors" }
         })),
     )
     .await;
@@ -1203,7 +1206,7 @@ async fn query_learnings_falls_back_to_task_context_when_no_query() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -1242,7 +1245,7 @@ async fn query_learnings_soft_tag_boost_does_not_hard_filter() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": task_id.0, "tag_filter": ["rust"] }
+            "arguments": { "task_id": task_id, "tag_filter": ["rust"] }
         })),
     )
     .await;
@@ -1309,7 +1312,7 @@ async fn record_learning_refuses_the_removed_task_scope() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": task_id.0,
+                "task_id": task_id,
                 "kind": "convention",
                 "summary": "Only this task cares",
                 "scope": "task"
@@ -1349,7 +1352,7 @@ async fn record_learning_as_another_task_is_refused() {
         Some(json!({
             "name": "learning_record",
             "arguments": {
-                "task_id": other.0,
+                "task_id": other,
                 "kind": "convention",
                 "summary": "Always use cargo fmt before committing",
                 "scope": "repo",
@@ -1360,7 +1363,7 @@ async fn record_learning_as_another_task_is_refused() {
     )
     .await;
 
-    assert_error(&resp, &format!("task_id must be your own task {}", own.0));
+    assert_error(&resp, &format!("task_id must be your own task {}", own));
     let all = state
         .db
         .list_learnings(crate::store::LearningFilter::default())
@@ -1377,14 +1380,14 @@ async fn search_learnings_as_another_task_or_name_is_refused() {
 
     for (arg, identity, wanted) in [
         (
-            json!(other.0),
+            json!(other),
             CallerIdentity::Task(own),
-            format!("task_id must be your own task {}", own.0),
+            format!("task_id must be your own task {}", own),
         ),
         (
-            json!(own.0),
+            json!(own),
             CallerIdentity::Orchestrator("zlata".into()),
-            "task_id must be your own name zlata".to_string(),
+            "unknown orchestrator zlata".to_string(),
         ),
     ] {
         let resp = call_as(
@@ -1405,7 +1408,7 @@ async fn search_learnings_as_another_task_or_name_is_refused() {
         "tools/call",
         Some(json!({
             "name": "learning_search",
-            "arguments": { "task_id": own.0, "query": "fmt" }
+            "arguments": { "task_id": own, "query": "fmt" }
         })),
         CallerIdentity::Task(own),
     )
@@ -1425,13 +1428,13 @@ async fn rate_learning_as_another_task_is_refused() {
         "tools/call",
         Some(json!({
             "name": "learning_rate",
-            "arguments": { "task_id": other.0, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
+            "arguments": { "task_id": other, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
         })),
         CallerIdentity::Task(own),
     )
     .await;
 
-    assert_error(&resp, &format!("task_id must be your own task {}", own.0));
+    assert_error(&resp, &format!("task_id must be your own task {}", own));
     let learning = state.db.get_learning(learning_id).await.unwrap().unwrap();
     assert_eq!(learning.upvote_count, 0);
 }

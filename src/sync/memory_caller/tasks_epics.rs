@@ -47,7 +47,17 @@ impl MemoryReducerCaller {
             Some(prior) => module::review_entries(&*tables, prior, &row)?,
             None => Vec::new(),
         };
-        let id = Self::assign_id(row.id, &mut tables.next_task_id);
+        let id = if created {
+            row.sort_order = tables.creation_rank(row.sort_order)?;
+            let id = tables
+                .next_task_id
+                .take()
+                .unwrap_or_else(|| uuid::Uuid::now_v7().as_u128());
+            tables.last_task_id = id;
+            id
+        } else {
+            row.id
+        };
         row.id = id;
         let prior = tables.tasks.insert(id, row.clone());
         // Mirrors the module's `store_task`.
@@ -97,7 +107,7 @@ impl MemoryReducerCaller {
         Ok(())
     }
 
-    pub(super) fn delete_task_row(&self, tables: &mut Tables, id: i64) {
+    pub(super) fn delete_task_row(&self, tables: &mut Tables, id: u128) {
         if tables.tasks.remove(&id).is_some() {
             self.rows.remove_task(TaskId(id));
             // A board receives retrievals only for tasks it holds
@@ -114,15 +124,27 @@ impl MemoryReducerCaller {
         }
     }
 
-    pub(super) fn write_epic(&self, tables: &mut Tables, mut row: module::Epic) -> i64 {
-        let id = Self::assign_id(row.id, &mut tables.next_epic_id);
+    pub(super) fn write_epic(
+        &self,
+        tables: &mut Tables,
+        mut row: module::Epic,
+    ) -> Result<u128, String> {
+        let id = if row.id == 0 {
+            row.sort_order = tables.creation_rank(row.sort_order)?;
+            tables
+                .next_epic_id
+                .take()
+                .unwrap_or_else(|| uuid::Uuid::now_v7().as_u128())
+        } else {
+            row.id
+        };
         row.id = id;
         tables.epics.insert(id, row.clone());
         self.rows.upsert_epic(&row.mirror());
-        id
+        Ok(id)
     }
 
-    pub(super) fn delete_epic_row(&self, tables: &mut Tables, id: i64) {
+    pub(super) fn delete_epic_row(&self, tables: &mut Tables, id: u128) {
         if tables.epics.remove(&id).is_some() {
             self.rows.remove_epic(crate::models::EpicId(id));
         }
@@ -131,7 +153,7 @@ impl MemoryReducerCaller {
     /// Mirrors the module's `recalculate_epic_chain`: walk from `epic_id` up
     /// through parents, recalculating each one from its own children, until
     /// the root or [`MAX_EPIC_DEPTH`].
-    pub(super) fn recalculate_epic_chain(&self, tables: &mut Tables, epic_id: i64) {
+    pub(super) fn recalculate_epic_chain(&self, tables: &mut Tables, epic_id: u128) {
         let mut next = epic_id;
         for _ in 0..MAX_EPIC_DEPTH {
             if next == 0 {
@@ -181,7 +203,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `settle_next_step_of`.
-    pub(super) fn settle_next_step_of(&self, tables: &mut Tables, id: i64) {
+    pub(super) fn settle_next_step_of(&self, tables: &mut Tables, id: u128) {
         let Some(epic) = tables.epics.get(&id).cloned() else {
             return;
         };
@@ -206,7 +228,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `child_statuses`.
-    fn child_statuses(tables: &Tables, id: i64) -> Vec<String> {
+    fn child_statuses(tables: &Tables, id: u128) -> Vec<String> {
         tables
             .tasks
             .values()
@@ -226,8 +248,8 @@ impl MemoryReducerCaller {
     /// `root`'s subtree, itself included.
     pub(super) fn collect_epic_subtree_ids(
         tables: &Tables,
-        root: i64,
-    ) -> std::collections::HashSet<i64> {
+        root: u128,
+    ) -> std::collections::HashSet<u128> {
         let mut doomed = std::collections::HashSet::new();
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
@@ -243,7 +265,7 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `validate_epic_deletable` depth check: a subtree
     /// nested deeper than [`MAX_EPIC_DEPTH`] is refused, not half-deleted.
-    pub(super) fn subtree_too_deep(tables: &Tables, id: i64) -> Option<String> {
+    pub(super) fn subtree_too_deep(tables: &Tables, id: u128) -> Option<String> {
         module::subtree_exceeds_depth(
             id,
             |epic| {
@@ -268,7 +290,7 @@ impl MemoryReducerCaller {
     fn delete_epic_subtree(
         &self,
         tables: &mut Tables,
-        id: i64,
+        id: u128,
         depth: usize,
     ) -> Result<(), String> {
         if depth > MAX_EPIC_DEPTH {
@@ -276,7 +298,7 @@ impl MemoryReducerCaller {
                 "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
             ));
         }
-        let children: Vec<i64> = tables
+        let children: Vec<u128> = tables
             .epics
             .values()
             .filter(|e| e.parent_epic_id == id)
@@ -285,7 +307,7 @@ impl MemoryReducerCaller {
         for child in children {
             self.delete_epic_subtree(tables, child, depth + 1)?;
         }
-        let tasks: Vec<i64> = tables
+        let tasks: Vec<u128> = tables
             .tasks
             .values()
             .filter(|t| t.epic_id == id)
@@ -307,7 +329,7 @@ impl MemoryReducerCaller {
     /// ArchiveDeletedTask`): the record is built by the module's own
     /// `archive_record`, so the two cannot disagree about its fields. Called
     /// before the row and its agents go.
-    pub(super) fn archive_task_row(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn archive_task_row(&self, tables: &mut Tables, task_id: u128) {
         if tables.archived_tasks.contains_key(&task_id) {
             return;
         }
@@ -322,8 +344,8 @@ impl MemoryReducerCaller {
     pub(super) fn delete_epic_subtree_with_feed_cleanup(
         &self,
         tables: &mut Tables,
-        id: i64,
-        doomed: &std::collections::HashSet<i64>,
+        id: u128,
+        doomed: &std::collections::HashSet<u128>,
     ) -> Result<(), String> {
         if let Some(why) = Self::subtree_too_deep(tables, id) {
             return Err(why);
@@ -359,7 +381,9 @@ impl MemoryReducerCaller {
         // Before routing, which can create a repo sub-epic: the module rolls
         // that back with a refused write, and this double has no rollback.
         Self::validate_task_write(&tables, &row, &self.now()).map_err(StoreRefusal)?;
-        let epic_id = self.route_to_repo_group(&mut tables, row.epic_id, &row.repo_path);
+        let epic_id = self
+            .route_to_repo_group(&mut tables, row.epic_id, &row.repo_path)
+            .map_err(StoreRefusal)?;
         self.write_task(&mut tables, module::Task { epic_id, ..row }, &actor)
             // Same wording `SdkReducerCaller::create_task`'s `generated_id` uses
             // for a real refusal, so a caller cannot tell the two backends apart
@@ -369,7 +393,7 @@ impl MemoryReducerCaller {
         // than threaded out of `write_task`, since every other caller of it
         // (patch/claim/release) already knows its own id and does not need one
         // back.
-        let id = tables.next_task_id - 1;
+        let id = tables.last_task_id;
         self.recalculate_epic_chain(&mut tables, epic_id);
         Ok(TaskId(id))
     }
@@ -411,7 +435,7 @@ impl MemoryReducerCaller {
         actor: &str,
     ) -> Result<ReducerOutcome> {
         let Some(mut row) = tables.tasks.get(&id.0).cloned() else {
-            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id)));
         };
         if let Err(why) = module::check_task_patch(&row, &patch) {
             return Ok(ReducerOutcome::Refused(why));
@@ -539,7 +563,7 @@ impl MemoryReducerCaller {
     pub(super) fn apply_update_task(
         &self,
         id: TaskId,
-        epic_id: Option<i64>,
+        epic_id: Option<u128>,
         owner: String,
         patch: bindings::TaskPatch,
         subscriber: String,
@@ -552,10 +576,10 @@ impl MemoryReducerCaller {
         {
             let mut tables = self.lock();
             let Some(row) = tables.tasks.get(&id.0).cloned() else {
-                return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+                return Ok(ReducerOutcome::Refused(format!("task {} not found", id)));
             };
             if let Some(epic_id) = epic_id {
-                if let Err(why) = tables.check_epic_exists(&format!("task {}", id.0), epic_id) {
+                if let Err(why) = tables.check_epic_exists(&format!("task {}", id), epic_id) {
                     return Ok(ReducerOutcome::Refused(why));
                 }
             }
@@ -668,13 +692,15 @@ impl MemoryReducerCaller {
         let scope = self.scope();
         let mut tables = self.lock();
         let Some(task) = tables.tasks.get(&id.0).cloned() else {
-            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id)));
         };
-        if let Err(why) = tables.check_epic_exists(&format!("task {}", id.0), epic_id) {
+        if let Err(why) = tables.check_epic_exists(&format!("task {}", id), epic_id) {
             return Ok(ReducerOutcome::Refused(why));
         }
         // Routed first, then compared, as the module does.
-        let epic_id = self.route_to_repo_group(&mut tables, epic_id, &task.repo_path);
+        let epic_id = self
+            .route_to_repo_group(&mut tables, epic_id, &task.repo_path)
+            .map_err(StoreRefusal)?;
         let was_in = task.epic_id;
         if was_in == epic_id {
             return Ok(ReducerOutcome::Applied(vec![]));
@@ -719,7 +745,7 @@ impl MemoryReducerCaller {
         let parent = row.parent_epic_id;
         let row = module::Epic { id: 0, ..row };
         Self::check_epic_unique(&tables, &row).map_err(StoreRefusal)?;
-        let id = self.write_epic(&mut tables, row);
+        let id = self.write_epic(&mut tables, row).map_err(StoreRefusal)?;
         self.recalculate_epic_chain(&mut tables, parent);
         Ok(EpicId(id))
     }
@@ -806,7 +832,7 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Applied(vec![]));
         }
         let child_of = row.parent_epic_id;
-        self.write_epic(&mut tables, row);
+        self.write_epic(&mut tables, row).map_err(StoreRefusal)?;
         if was_child_of != child_of {
             if let Err(why) = self.switch_off_on_reparent(&mut tables, id, child_of) {
                 return Ok(ReducerOutcome::Refused(why));
@@ -851,8 +877,8 @@ impl MemoryReducerCaller {
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
     ) -> bindings::DeleteCheck {
-        let task_ids: Vec<i64> = task_ids.into_iter().map(|id| id.0).collect();
-        let epic_ids: Vec<i64> = epic_ids.into_iter().map(|id| id.0).collect();
+        let task_ids: Vec<u128> = task_ids.into_iter().map(|id| id.0).collect();
+        let epic_ids: Vec<u128> = epic_ids.into_iter().map(|id| id.0).collect();
         let tables = self.lock();
         let check = module::delete_check_for(&*tables, &task_ids, &epic_ids);
         bindings::DeleteCheck {
@@ -900,11 +926,11 @@ impl MemoryReducerCaller {
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
     ) -> Result<ReducerOutcome> {
-        let task_ids: Vec<i64> = task_ids.into_iter().map(|id| id.0).collect();
-        let epic_ids: Vec<i64> = epic_ids.into_iter().map(|id| id.0).collect();
+        let task_ids: Vec<u128> = task_ids.into_iter().map(|id| id.0).collect();
+        let epic_ids: Vec<u128> = epic_ids.into_iter().map(|id| id.0).collect();
         let mut tables = self.lock();
 
-        let mut epic_doomed: Vec<(i64, std::collections::HashSet<i64>)> = Vec::new();
+        let mut epic_doomed: Vec<(u128, std::collections::HashSet<u128>)> = Vec::new();
         for &id in &epic_ids {
             if !tables.epics.contains_key(&id) {
                 continue;
@@ -918,7 +944,7 @@ impl MemoryReducerCaller {
         // The module's `batch_delete`: a task inside a doomed subtree goes with
         // its epic, whatever its status, and learnings move past an epic above
         // that this batch deletes too.
-        let batch_doomed: std::collections::HashSet<i64> = epic_doomed
+        let batch_doomed: std::collections::HashSet<u128> = epic_doomed
             .iter()
             .flat_map(|(_, doomed)| doomed.iter().copied())
             .collect();
@@ -933,7 +959,7 @@ impl MemoryReducerCaller {
         }
 
         Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
-            let mut recalc: std::collections::HashSet<i64> = std::collections::HashSet::new();
+            let mut recalc: std::collections::HashSet<u128> = std::collections::HashSet::new();
             for (id, doomed) in &epic_doomed {
                 let Some(row) = tables.epics.get(id).cloned() else {
                     // A nested selection: an earlier epic in this same batch
@@ -962,5 +988,21 @@ impl MemoryReducerCaller {
             }
             Ok(())
         }))
+    }
+}
+
+impl Tables {
+    pub(super) fn creation_rank(&self, given: Option<i64>) -> Result<Option<i64>, String> {
+        if given.is_some() {
+            return Ok(given);
+        }
+        module::card_rank::next_rank(
+            self.tasks
+                .values()
+                .filter_map(|row| row.sort_order)
+                .chain(self.epics.values().filter_map(|row| row.sort_order))
+                .chain(self.work_packages.values().filter_map(|row| row.sort_order)),
+        )
+        .map(Some)
     }
 }

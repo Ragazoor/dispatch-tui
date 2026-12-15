@@ -82,6 +82,7 @@ mirror!(
         repo_path,
         status,
         worktree,
+        migrated_worktree,
         tmux_window,
         plan_path,
         epic_id,
@@ -274,6 +275,8 @@ mirror!(
 mirror!(
     module::Orchestrator,
     bindings::Orchestrator {
+        migrated_directory,
+        dispatch_session_id,
         id,
         epic_id,
         host,
@@ -290,6 +293,7 @@ mirror!(
 mirror!(
     module::BoardOrchestrator,
     bindings::BoardOrchestrator {
+        dispatch_session_id,
         id,
         host,
         name,
@@ -720,6 +724,7 @@ mirror!(
 mirror!(
     module::Agent,
     bindings::Agent {
+        dispatch_session_id,
         id,
         task_id,
         name,

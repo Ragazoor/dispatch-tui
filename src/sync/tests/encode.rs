@@ -203,6 +203,7 @@ fn a_tmux_window_encodes_the_way_the_decoder_reads_it() {
     // The window is the current agent's since agents A4, so it is the agent
     // row's decoder that reads it back.
     let row = crate::spacetime::bindings::Agent {
+        dispatch_session_id: None,
         id: 1,
         task_id: 1,
         name: "ada".into(),

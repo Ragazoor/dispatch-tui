@@ -475,7 +475,7 @@ pub(crate) fn orchestrator_row(orchestrator: crate::hooks::wire::PaneOrchestrato
 
 /// A listed agent for tests: `#<id> task <id>`, window `task-<id>`.
 #[cfg(test)]
-pub(crate) fn test_row(id: i64, own: bool) -> AgentRow {
+pub(crate) fn test_row(id: u128, own: bool) -> AgentRow {
     AgentRow {
         id: AgentRowId::Task(TaskId(id)),
         title: format!("task {id}"),
@@ -488,7 +488,7 @@ pub(crate) fn test_row(id: i64, own: bool) -> AgentRow {
 
 /// A detached agent for tests: `#<id> task <id>`, no window.
 #[cfg(test)]
-pub(crate) fn test_detached_row(id: i64) -> AgentRow {
+pub(crate) fn test_detached_row(id: u128) -> AgentRow {
     AgentRow {
         window: RowWindow::Absent,
         ..test_row(id, false)
@@ -497,7 +497,7 @@ pub(crate) fn test_detached_row(id: i64) -> AgentRow {
 
 /// A [`PaneEpic`] for tests, from its id and breadcrumb.
 #[cfg(test)]
-pub(crate) fn test_pane_epic(id: i64, breadcrumb: &[&str]) -> PaneEpic {
+pub(crate) fn test_pane_epic(id: u128, breadcrumb: &[&str]) -> PaneEpic {
     PaneEpic {
         id: crate::models::EpicId(id),
         breadcrumb: breadcrumb.iter().map(|s| s.to_string()).collect(),
@@ -646,7 +646,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
 
-    fn row(id: i64, own: bool) -> AgentRow {
+    fn row(id: u128, own: bool) -> AgentRow {
         test_row(id, own)
     }
 
@@ -681,7 +681,7 @@ mod tests {
         section
     }
 
-    fn in_epic(id: i64, epic: i64, breadcrumb: &[&str]) -> AgentRow {
+    fn in_epic(id: u128, epic: u128, breadcrumb: &[&str]) -> AgentRow {
         AgentRow {
             epic: Some(test_pane_epic(epic, breadcrumb)),
             ..row(id, false)
@@ -866,7 +866,7 @@ mod tests {
 
     /// An agent in `epic` (own title `title`) whose ancestors, root first,
     /// are `ancestors`.
-    fn nested(id: i64, epic: i64, title: &str, ancestors: &[(i64, &str)]) -> AgentRow {
+    fn nested(id: u128, epic: u128, title: &str, ancestors: &[(u128, &str)]) -> AgentRow {
         let mut pane_epic = test_pane_epic(epic, &[title]);
         pane_epic.ancestors = ancestors
             .iter()
@@ -1090,7 +1090,7 @@ mod tests {
 
     // ---- OrchestratorLeadsItsEpicGroup / JumpToOrchestratorWindow --------
 
-    fn orchestrator_in(epic: i64, breadcrumb: &[&str]) -> AgentRow {
+    fn orchestrator_in(epic: u128, breadcrumb: &[&str]) -> AgentRow {
         orchestrator_row(crate::hooks::wire::PaneOrchestrator {
             name: "maple".into(),
             tmux_window: format!("epic-{epic}"),
@@ -1352,7 +1352,7 @@ mod tests {
         section.set_rows(vec![row(1, true), test_detached_row(2), row(3, false)]);
         section.cycle_filter();
         assert_eq!(section.filter(), AgentFilter::Running);
-        let shown: Vec<i64> = section
+        let shown: Vec<u128> = section
             .rows()
             .iter()
             .filter_map(|r| r.id.task())

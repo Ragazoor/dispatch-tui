@@ -134,14 +134,14 @@ fn a_seeded_task_is_not_judged() {
             seed_tasks(
                 ctx,
                 vec![Task {
-                    id: 40,
+                    id: crate::common::fixture_uuid(40),
                     model: UNKNOWN.into(),
                     ..epic_task("t", epic, "backlog")
                 }],
             )
         })
         .expect("seed_tasks");
-    assert_eq!(store.task(40).model, UNKNOWN);
+    assert_eq!(store.task(crate::common::fixture_uuid(40)).model, UNKNOWN);
 }
 
 #[test]
@@ -205,7 +205,7 @@ fn an_epic_patch_to_an_unknown_orchestrator_model_is_refused() {
         orchestrator_model: Some(UNKNOWN.into()),
         ..EpicPatch::default()
     };
-    type EpicWrite = fn(&spacetimedb::ReducerContext, i64, EpicPatch) -> Result<(), String>;
+    type EpicWrite = fn(&spacetimedb::ReducerContext, u128, EpicPatch) -> Result<(), String>;
     for write in [update_epic as EpicWrite, patch_epic] {
         let why = refusal(&store, |ctx| write(ctx, epic, unknown.clone()));
         assert!(why.contains("unknown orchestrator_model"), "{why}");

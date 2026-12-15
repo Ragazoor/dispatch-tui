@@ -127,7 +127,7 @@ pub(crate) fn notification_mode(write: crate::models::NotificationWrite) -> Opti
 }
 
 /// The module's spelling of "no epic": zero.
-pub(crate) fn epic_ref(epic: Option<crate::models::EpicId>) -> i64 {
+pub(crate) fn epic_ref(epic: Option<crate::models::EpicId>) -> u128 {
     epic.map_or(0, |e| e.0)
 }
 
@@ -165,6 +165,7 @@ pub fn create_task_row(
         repo_path: req.repo_path.to_string(),
         status: req.status.as_str().to_string(),
         worktree: String::new(),
+        migrated_worktree: String::new(),
         tmux_window: String::new(),
         plan_path: req.plan.unwrap_or_default().to_string(),
         epic_id: req.epic_id.map(|e| e.0).unwrap_or(0),

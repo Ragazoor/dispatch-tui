@@ -14,7 +14,7 @@ pub struct TaskPatch {
     pub worktree: Option<String>,
     pub tmux_window: Option<String>,
     pub plan_path: Option<String>,
-    pub epic_id: Option<i64>,
+    pub epic_id: Option<u128>,
     pub sub_status: Option<String>,
     pub tag: Option<String>,
     pub sort_order: Option<Option<i64>>,

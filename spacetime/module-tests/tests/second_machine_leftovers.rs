@@ -9,7 +9,7 @@ use spacetimedb::Table;
 
 const A: &str = "host-a";
 const B: &str = "host-b";
-const MISSING_EPIC: i64 = 12318;
+const MISSING_EPIC: u128 = 12318;
 
 fn connect(store: &Store, who: &str) {
     store
@@ -29,7 +29,7 @@ fn clean_up_again(store: &Store) {
         .expect("clean up");
 }
 
-fn task_on(store: &Store, who: &str, host: &str) -> i64 {
+fn task_on(store: &Store, who: &str, host: &str) -> u128 {
     store.create(
         who,
         Task {
@@ -39,7 +39,7 @@ fn task_on(store: &Store, who: &str, host: &str) -> i64 {
     )
 }
 
-fn note(store: &Store, epic: i64, host: &str, text: &str) {
+fn note(store: &Store, epic: u128, host: &str, text: &str) {
     store.db().epic_notes().insert(EpicNote {
         id: 0,
         epic_id: epic,
@@ -50,7 +50,7 @@ fn note(store: &Store, epic: i64, host: &str, text: &str) {
     });
 }
 
-fn switch_on(store: &Store, epic: i64, host: &str, rule: &str, max: i64) {
+fn switch_on(store: &Store, epic: u128, host: &str, rule: &str, max: i64) {
     store.db().host_orchestrations().insert(HostOrchestration {
         id: 0,
         epic_id: epic,
@@ -61,8 +61,9 @@ fn switch_on(store: &Store, epic: i64, host: &str, rule: &str, max: i64) {
     });
 }
 
-fn orchestrator(store: &Store, epic: i64, host: &str, name: &str) {
+fn orchestrator(store: &Store, epic: u128, host: &str, name: &str) {
     store.db().orchestrators().insert(Orchestrator {
+        dispatch_session_id: None, migrated_directory: String::new(),
         id: 0,
         epic_id: epic,
         host: host.into(),
@@ -78,6 +79,7 @@ fn orchestrator(store: &Store, epic: i64, host: &str, name: &str) {
 
 fn board(store: &Store, host: &str, name: &str) {
     store.db().board_orchestrators().insert(BoardOrchestrator {
+        dispatch_session_id: None,
         id: 0,
         host: host.into(),
         name: name.into(),
@@ -90,7 +92,7 @@ fn board(store: &Store, host: &str, name: &str) {
     });
 }
 
-fn claim(store: &Store, scope: &str, scope_id: i64, host: &str) {
+fn claim(store: &Store, scope: &str, scope_id: u128, host: &str) {
     store.db().poll_owners().insert(PollOwner {
         id: 0,
         scope: scope.into(),
@@ -100,7 +102,7 @@ fn claim(store: &Store, scope: &str, scope_id: i64, host: &str) {
     });
 }
 
-fn mark_unseen(store: &Store, who: &str, task: i64) {
+fn mark_unseen(store: &Store, who: &str, task: u128) {
     let subscriber = identity_of(who);
     store.db().unseen_tasks().insert(UnseenTask {
         id: unseen_id(&subscriber, task),
@@ -109,7 +111,7 @@ fn mark_unseen(store: &Store, who: &str, task: i64) {
     });
 }
 
-fn item(store: &Store, epic: i64, host: &str, resolved_at: &str) {
+fn item(store: &Store, epic: u128, host: &str, resolved_at: &str) {
     store.db().waiting_items().insert(WaitingItem {
         id: 0,
         epic_id: epic,
@@ -156,13 +158,13 @@ fn unseen_subscribers(store: &Store) -> Vec<String> {
     sorted(store.db().unseen_tasks().iter().map(|u| u.subscriber))
 }
 
-fn claims(store: &Store) -> Vec<(String, i64, String)> {
+fn claims(store: &Store) -> Vec<(String, u128, String)> {
     sorted(store.db().poll_owners().iter().map(|c| (c.scope, c.scope_id, c.host)))
 }
 
 /// The live store on 2026-12-13: a second machine of a second identity
 /// left copied notes, a claim on a deleted epic and marks of other people.
-fn second_machine_store() -> (Store, i64, i64) {
+fn second_machine_store() -> (Store, u128, u128) {
     let store = Store::new();
     store.seed_host(A, "alice");
     store.seed_host(B, "bob");

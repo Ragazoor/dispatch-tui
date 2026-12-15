@@ -71,7 +71,7 @@ fn log(store: &Store) -> Vec<BoardLogEntry> {
 }
 
 fn own_items(store: &Store) -> Vec<WaitingItem> {
-    store.db().waiting_items().epic_id().filter(0i64).collect()
+    store.db().waiting_items().epic_id().filter(0u128).collect()
 }
 
 /// Two deaths in a row: started, died, restarted once, died again.
@@ -103,6 +103,7 @@ fn ensuring_creates_one_row_whatever_the_host() {
 fn a_row_under_an_old_host_id_is_the_board_orchestrator_for_every_call() {
     let store = registered();
     let old = store.db().board_orchestrators().insert(BoardOrchestrator {
+        dispatch_session_id: None,
         id: 0,
         host: "old-id".into(),
         name: "ines".into(),

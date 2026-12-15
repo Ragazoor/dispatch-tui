@@ -11,17 +11,17 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-fn on(store: &Store, epic: i64, rule: Option<&str>, max: Option<i64>) -> Result<(), String> {
+fn on(store: &Store, epic: u128, rule: Option<&str>, max: Option<i64>) -> Result<(), String> {
     store.call("alice", |ctx| {
         switch_orchestrator_on(ctx, epic, rule.map(str::to_string), max)
     })
 }
 
-fn off(store: &Store, epic: i64) -> Result<(), String> {
+fn off(store: &Store, epic: u128) -> Result<(), String> {
     store.call("alice", |ctx| switch_orchestrator_off(ctx, epic))
 }
 
-fn orchestration(store: &Store, epic: i64) -> Option<HostOrchestration> {
+fn orchestration(store: &Store, epic: u128) -> Option<HostOrchestration> {
     store
         .db()
         .host_orchestrations()
@@ -30,17 +30,17 @@ fn orchestration(store: &Store, epic: i64) -> Option<HostOrchestration> {
         .next()
 }
 
-fn mark(store: &Store, task: i64, by: &str, agent: &str) -> Result<(), String> {
+fn mark(store: &Store, task: u128, by: &str, agent: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         mark_task_ready(ctx, task, by.to_string(), agent.to_string())
     })
 }
 
-fn ready(store: &Store, task: i64) -> Option<ReadyMark> {
+fn ready(store: &Store, task: u128) -> Option<ReadyMark> {
     store.db().ready_marks().task_id().find(task)
 }
 
-fn reparent(store: &Store, epic: i64, to: i64) {
+fn reparent(store: &Store, epic: u128, to: u128) {
     store
         .call("alice", |ctx| {
             patch_epic(
@@ -102,7 +102,7 @@ fn one_switch_per_epic() {
 
     assert_eq!(
         on(&store, epic, Some("everything"), None).unwrap_err(),
-        format!("epic {epic} already has an orchestrator")
+        format!("epic {} already has an orchestrator", spacetimedb::Uuid::from_u128(epic))
     );
     assert_eq!(
         orchestration(&store, epic).unwrap().start_rule,
@@ -120,11 +120,11 @@ fn one_orchestrator_on_a_path() {
 
     assert_eq!(
         on(&store, leaf, None, None).unwrap_err(),
-        format!("epic {mid} (sub of {root}) above this one has an orchestrator")
+        format!("epic {} (sub of {root}) above this one has an orchestrator", spacetimedb::Uuid::from_u128(mid))
     );
     assert_eq!(
         on(&store, root, None, None).unwrap_err(),
-        format!("epic {mid} (sub of {root}) below this one has an orchestrator")
+        format!("epic {} (sub of {root}) below this one has an orchestrator", spacetimedb::Uuid::from_u128(mid))
     );
     assert!(orchestration(&store, root).is_none());
     assert!(orchestration(&store, leaf).is_none());
@@ -194,11 +194,11 @@ fn changing_or_switching_off_an_unorchestrated_epic_is_refused() {
                 Some(2)
             ))
             .unwrap_err(),
-        format!("epic {epic} has no orchestrator")
+        format!("epic {} has no orchestrator", spacetimedb::Uuid::from_u128(epic))
     );
     assert_eq!(
         off(&store, epic).unwrap_err(),
-        format!("epic {epic} has no orchestrator")
+        format!("epic {} has no orchestrator", spacetimedb::Uuid::from_u128(epic))
     );
 }
 
@@ -329,7 +329,7 @@ fn only_a_backlog_task_can_be_marked_ready() {
     );
     assert_eq!(
         mark(&store, 9_999, "operator", "").unwrap_err(),
-        "task 9999 not found"
+        "task 00000000-0000-0000-0000-00000000270f not found"
     );
     assert!(ready(&store, task).is_none());
 }

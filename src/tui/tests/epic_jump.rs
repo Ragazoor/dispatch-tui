@@ -24,7 +24,7 @@ fn enter(app: &mut App) {
 }
 
 /// Epic 10 > 20 > 30, plus any extra epics the test adds by `(id, parent)`.
-fn tree(extra: &[(i64, i64)]) -> Vec<crate::models::Epic> {
+fn tree(extra: &[(u128, u128)]) -> Vec<crate::models::Epic> {
     let mut epics = vec![make_epic(10)];
     for &(id, parent) in &[(20, 10), (30, 20)]
         .iter()
@@ -39,7 +39,7 @@ fn tree(extra: &[(i64, i64)]) -> Vec<crate::models::Epic> {
     epics
 }
 
-fn running_in(id: i64, epic: Option<i64>) -> Task {
+fn running_in(id: u128, epic: Option<u128>) -> Task {
     let mut t = make_task(id, TaskStatus::Running);
     t.epic_id = epic.map(EpicId);
     t
@@ -47,7 +47,7 @@ fn running_in(id: i64, epic: Option<i64>) -> Task {
 
 /// An unfinished epic's card sits in Backlog (`board-layout.allium`, "Epic
 /// Card Placement"), so the epic-card jumps start from a backlog task's work.
-fn backlog_in(id: i64, epic: Option<i64>) -> Task {
+fn backlog_in(id: u128, epic: Option<u128>) -> Task {
     let mut t = make_task(id, TaskStatus::Backlog);
     t.epic_id = epic.map(EpicId);
     t

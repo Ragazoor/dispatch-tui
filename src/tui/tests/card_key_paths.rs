@@ -14,7 +14,7 @@ fn epic_board(statuses: &[TaskStatus]) -> App {
     let tasks = statuses
         .iter()
         .enumerate()
-        .map(|(i, s)| epic_task(i as i64 + 1, 10, *s))
+        .map(|(i, s)| epic_task(i as u128 + 1, 10, *s))
         .collect();
     let mut app = App::new(tasks);
     app.board.epics = vec![make_epic(10)];
@@ -26,7 +26,7 @@ fn package_board(statuses: &[TaskStatus]) -> App {
     let tasks: Vec<_> = statuses
         .iter()
         .enumerate()
-        .map(|(i, s)| make_task(i as i64 + 1, *s))
+        .map(|(i, s)| make_task(i as u128 + 1, *s))
         .collect();
     let links = tasks
         .iter()

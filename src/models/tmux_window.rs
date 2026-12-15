@@ -41,7 +41,7 @@ impl WindowOwner {
     pub fn tag(&self) -> String {
         match self {
             Self::Task(id) => format!("{}{id}", Self::TASK_TAG),
-            Self::Epic(id) => format!("{}{}", Self::EPIC_TAG, id.0),
+            Self::Epic(id) => format!("{}{id}", Self::EPIC_TAG),
             Self::BoardOrchestrator => Self::BOARD_ORCHESTRATOR_TAG.to_string(),
         }
     }
@@ -207,7 +207,7 @@ impl TmuxWindow {
     pub fn legacy_for_orchestrator(epic_id: super::EpicId) -> Self {
         Self(Cow::Owned(format!(
             "{ORCHESTRATOR_WINDOW_PREFIX}{}",
-            epic_id.0
+            epic_id
         )))
     }
 
@@ -350,19 +350,38 @@ mod tests {
     #[test]
     fn an_owner_tag_round_trips() {
         for owner in [
-            WindowOwner::Task(TaskId(42)),
-            WindowOwner::Epic(crate::models::EpicId(7)),
+            WindowOwner::Task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)),
+            WindowOwner::Epic(crate::models::EpicId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200007,
+            )),
             WindowOwner::BoardOrchestrator,
         ] {
             assert_eq!(WindowOwner::parse_tag(&owner.tag()), Some(owner));
         }
-        assert_eq!(WindowOwner::Task(TaskId(42)).tag(), "task:42");
-        assert_eq!(WindowOwner::Epic(crate::models::EpicId(7)).tag(), "epic:7");
+        assert_eq!(
+            WindowOwner::Task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)).tag(),
+            "task:0194ed5b-f38a-71a7-93fe-7d246f201bae"
+        );
+        assert_eq!(
+            WindowOwner::Epic(crate::models::EpicId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200007
+            ))
+            .tag(),
+            "epic:0194ed5b-f38a-71a7-93fe-7d246f200007"
+        );
     }
 
     #[test]
     fn a_foreign_or_empty_tag_is_no_owner() {
-        for tag in ["", "task:", "task:x", "epic:", "42", "ada", "task-42"] {
+        for tag in [
+            "",
+            "task:",
+            "task:x",
+            "epic:",
+            "42",
+            "ada",
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
+        ] {
             assert_eq!(WindowOwner::parse_tag(tag), None, "{tag:?}");
         }
     }
@@ -370,10 +389,17 @@ mod tests {
     #[test]
     fn an_older_name_implies_its_owner_and_an_agent_name_none() {
         let owner = |name: &str| TmuxWindow::parse(name).and_then(|w| w.legacy_owner());
-        assert_eq!(owner("task-4"), Some(WindowOwner::Task(TaskId(4))));
         assert_eq!(
-            owner("epic-7"),
-            Some(WindowOwner::Epic(crate::models::EpicId(7)))
+            owner("task-0194ed5b-f38a-71a7-93fe-7d246f200004"),
+            Some(WindowOwner::Task(TaskId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200004
+            )))
+        );
+        assert_eq!(
+            owner("epic-0194ed5b-f38a-71a7-93fe-7d246f200007"),
+            Some(WindowOwner::Epic(crate::models::EpicId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200007
+            )))
         );
         assert_eq!(owner("ada"), None);
         assert_eq!(owner("TUI"), None);
@@ -381,29 +407,45 @@ mod tests {
 
     #[test]
     fn for_task_uses_task_prefix() {
-        assert_eq!(TmuxWindow::legacy_for_task(TaskId(42)).as_str(), "task-42");
+        assert_eq!(
+            TmuxWindow::legacy_for_task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)).as_str(),
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae"
+        );
     }
 
     #[test]
     fn task_id_roundtrips_with_for_task() {
-        let window = TmuxWindow::legacy_for_task(TaskId(42));
-        assert_eq!(window.legacy_task_id(), Some(TaskId(42)));
+        let window = TmuxWindow::legacy_for_task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae));
+        assert_eq!(
+            window.legacy_task_id(),
+            Some(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae))
+        );
     }
 
     #[test]
     fn an_orchestrator_window_is_named_after_its_epic() {
-        let window = TmuxWindow::legacy_for_orchestrator(crate::models::EpicId(7));
-        assert_eq!(window.as_str(), "epic-7");
+        let window = TmuxWindow::legacy_for_orchestrator(crate::models::EpicId(
+            0x0194ed5b_f38a_71a7_93fe_7d246f200007,
+        ));
+        assert_eq!(window.as_str(), "epic-0194ed5b-f38a-71a7-93fe-7d246f200007");
         assert_eq!(
             window.legacy_orchestrated_epic(),
-            Some(crate::models::EpicId(7))
+            Some(crate::models::EpicId(
+                0x0194ed5b_f38a_71a7_93fe_7d246f200007
+            ))
         );
         assert_eq!(window.legacy_task_id(), None);
     }
 
     #[test]
     fn orchestrated_epic_is_none_for_other_windows() {
-        for name in ["TUI", "task-7", "orch-7", "epic-", "epic-abc"] {
+        for name in [
+            "TUI",
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200007",
+            "orch-0194ed5b-f38a-71a7-93fe-7d246f200007",
+            "epic-",
+            "epic-abc",
+        ] {
             let window = TmuxWindow::parse(name).expect("valid window name");
             assert_eq!(window.legacy_orchestrated_epic(), None, "{name}");
         }
@@ -411,7 +453,11 @@ mod tests {
 
     #[test]
     fn agent_windows_are_task_and_orchestrator_windows() {
-        for name in ["task-7", "epic-7", "orch-7"] {
+        for name in [
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200007",
+            "epic-0194ed5b-f38a-71a7-93fe-7d246f200007",
+            "orch-0194ed5b-f38a-71a7-93fe-7d246f200007",
+        ] {
             let window = TmuxWindow::parse(name).expect("valid window name");
             assert!(window.has_legacy_agent_name(), "{name}");
         }
@@ -438,7 +484,13 @@ mod tests {
 
     #[test]
     fn parse_accepts_ordinary_window_names() {
-        for name in ["task-42", "TUI", "edit-window", "%foo", "edit-1"] {
+        for name in [
+            "task-0194ed5b-f38a-71a7-93fe-7d246f201bae",
+            "TUI",
+            "edit-window",
+            "%foo",
+            "edit-1",
+        ] {
             assert_eq!(
                 TmuxWindow::parse(name).map(|w| w.as_str().to_string()),
                 Some(name.to_string()),
@@ -468,16 +520,18 @@ mod tests {
         );
         assert_eq!(TmuxWindow::from_owned(String::new()), Err(String::new()));
         assert_eq!(
-            TmuxWindow::from_owned("task-9".to_string()).map(|w| w.into_string()),
-            Ok("task-9".to_string())
+            TmuxWindow::from_owned("task-0194ed5b-f38a-71a7-93fe-7d246f200009".to_string())
+                .map(|w| w.into_string()),
+            Ok("task-0194ed5b-f38a-71a7-93fe-7d246f200009".to_string())
         );
     }
 
     #[test]
     fn into_string_returns_the_bare_name() {
         assert_eq!(
-            TmuxWindow::legacy_for_task(TaskId(9)).into_string(),
-            "task-9"
+            TmuxWindow::legacy_for_task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200009))
+                .into_string(),
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200009"
         );
         assert_eq!(TmuxWindow::from_static("TUI").into_string(), "TUI");
     }
@@ -488,7 +542,7 @@ mod tests {
         assert!(is_pane_id("%12"));
         assert!(!is_pane_id("%"));
         assert!(!is_pane_id("%foo"));
-        assert!(!is_pane_id("task-4"));
+        assert!(!is_pane_id("task-0194ed5b-f38a-71a7-93fe-7d246f200004"));
         assert!(!is_pane_id(""));
     }
 
@@ -504,7 +558,15 @@ mod tests {
 
     #[test]
     fn pane_id_parse_rejects_empty_and_window_names() {
-        for s in ["", "%", "%foo", "task-4", "TUI", " %1", "%1\n"] {
+        for s in [
+            "",
+            "%",
+            "%foo",
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200004",
+            "TUI",
+            " %1",
+            "%1\n",
+        ] {
             assert_eq!(PaneId::parse(s), None, "{s:?}");
         }
     }
@@ -512,8 +574,8 @@ mod tests {
     #[test]
     fn pane_id_from_owned_hands_a_rejected_string_back() {
         assert_eq!(
-            PaneId::from_owned("task-1".to_string()),
-            Err("task-1".to_string())
+            PaneId::from_owned("task-0194ed5b-f38a-71a7-93fe-7d246f200001".to_string()),
+            Err("task-0194ed5b-f38a-71a7-93fe-7d246f200001".to_string())
         );
         assert_eq!(
             PaneId::from_owned("%7".to_string()).map(|p| p.to_string()),
@@ -544,16 +606,19 @@ mod tests {
 
     #[test]
     fn compares_equal_to_its_own_name() {
-        let window = TmuxWindow::legacy_for_task(TaskId(42));
-        assert!(window == *"task-42");
-        assert!(window != *"task-4");
+        let window = TmuxWindow::legacy_for_task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae));
+        assert!(window == *"task-0194ed5b-f38a-71a7-93fe-7d246f201bae");
+        assert!(window != *"task-0194ed5b-f38a-71a7-93fe-7d246f200004");
     }
 
     #[test]
     fn display_renders_the_bare_name() {
         assert_eq!(
-            format!("{}", TmuxWindow::legacy_for_task(TaskId(7))),
-            "task-7"
+            format!(
+                "{}",
+                TmuxWindow::legacy_for_task(TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007))
+            ),
+            "task-0194ed5b-f38a-71a7-93fe-7d246f200007"
         );
     }
 }

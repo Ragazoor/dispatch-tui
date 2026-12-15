@@ -10,8 +10,6 @@ scripts/fetch-cve.sh	done < <(gh auth status --json hosts 2>/dev/null \	no accou
 scripts/fetch-cve.sh	if out=$(GH_TOKEN="$token" "$@" 2>/dev/null); then	each token is tried in turn; with_any_token fails when every one fails
 scripts/fetch-reviews.sh	if ! ME="$(gh api user -q .login 2>/dev/null)"; then	the if reports the failed login lookup
 scripts/fetch-reviews.sh	mapfile -t ids < <(printf '%s' "$items" | jq -r '.[]._pr_id // empty' || true)	an items array with no _pr_id (nothing emitted) is not an error
-plugin/hooks/scripts/pr-gate-hook	ID=$(git -C "${CWD:-.}" branch --show-current 2>/dev/null | grep -oE '^[0-9]+' || true)	a cwd outside git or a branch with no id falls through to the cwd walk, then to the no-task-id line
-plugin/hooks/scripts/task-status-hook	ID=$(git -C "${CWD:-.}" branch --show-current 2>/dev/null | grep -oE '^[0-9]+' || true)	a cwd outside git or a branch with no id falls through to the cwd walk, then to the no-task-id line
 scripts/verify-slot.sh	if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then	the if reports the unwritable slot directory and exits 2
 scripts/readme-demo/run.sh	"$@" >/dev/null 2>&1 && return 0	a poll: a failed try is retried, and running out of tries is reported and fails
 scripts/readme-demo/run.sh	sql() { spacetime sql -s "$STORE" dispatch "$1" 2>/dev/null; }	drops the CLI's UNSTABLE warning from query output; a failed query still fails its caller under pipefail
@@ -20,3 +18,4 @@ scripts/readme-demo/run.sh	tm kill-server 2>/dev/null || true	the demo's private
 scripts/readme-demo/run.sh	--window-size=1900,1300 --screenshot="$OUT/$1.raw.png" "file://$OUT/$1.html" 2>/dev/null	headless chrome's stderr is noise; a failed screenshot still stops the script under set -e
 plugin/hooks/scripts/task-status-hook	|| echo "task-status-hook: board call failed (pre_tool_use)" >&2	reported on stderr; a slow or down board must not abort the steps after it, and a non-zero exit would block the tool call
 plugin/hooks/scripts/task-status-hook	|| echo "task-status-hook: board call failed (notification)" >&2	reported on stderr; a slow or down board must not abort the steps after it, and a non-zero exit would block the tool call
+plugin/hooks/scripts/hook-common.sh	if ! ln "$temp" "$dir/$key" 2>/dev/null && ! cmp -s "$temp" "$dir/$key"; then	A resume can bind the same conversation again. Any other binding or read failure exits with an error.

@@ -7,8 +7,8 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SetTaskEpicArgs {
-    pub id: i64,
-    pub epic_id: i64,
+    pub id: u128,
+    pub epic_id: u128,
     pub owner: String,
     pub actor: String,
 }
@@ -41,8 +41,8 @@ pub trait set_task_epic {
     /// /// Use [`set_task_epic:set_task_epic_then`] to run a callback after the reducer completes.
     fn set_task_epic(
         &self,
-        id: i64,
-        epic_id: i64,
+        id: u128,
+        epic_id: u128,
         owner: String,
         actor: String,
     ) -> __sdk::Result<()> {
@@ -57,8 +57,8 @@ pub trait set_task_epic {
     ///  and its status can be observed with the `callback`.
     fn set_task_epic_then(
         &self,
-        id: i64,
-        epic_id: i64,
+        id: u128,
+        epic_id: u128,
         owner: String,
         actor: String,
 
@@ -71,8 +71,8 @@ pub trait set_task_epic {
 impl set_task_epic for super::RemoteReducers {
     fn set_task_epic_then(
         &self,
-        id: i64,
-        epic_id: i64,
+        id: u128,
+        epic_id: u128,
         owner: String,
         actor: String,
 

@@ -1,13 +1,12 @@
 ---
 source: src/tui/tests/snapshots.rs
-assertion_line: 562
 expression: rendered
 ---
                                                                                                                   🔕  [N]
         ▸ BACKLOG 1 [ ]                ◦ RUNNING 0                   ◦ REVIEW 0                      ◦ DONE 0
 ──────────────────────────────│───────────────────────────│──────────────────────────────│──────────────────────────────
  ╭──────────────────────────╮ │                           │                              │
- │  ▎ My Feature            │ │                           │                              │
+ │  ▎ My Feature #0000000a  │ │                           │                              │
  │    ●1 unplanned          │ │                           │                              │
  ╰──────────────────────────╯ │                           │                              │
                               │                           │                              │

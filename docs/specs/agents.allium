@@ -8,8 +8,7 @@
 -- Includes: The Agent lifecycle, from assignment at task creation; the agent
 --           name, how it is picked and its uniqueness; the task's display
 --           name; the one-current-agent rule; the session name an agent
---           is launched under; agent-name resolution wherever a task id is
---           taken.
+--           is launched under; UUID addressing.
 -- Excludes: The Agent and SubagentEntry entities themselves (core.allium);
 --           what a host does to provision a claimed dispatch request — the
 --           worktree, the tmux window, the launch (dispatch.allium:
@@ -54,11 +53,11 @@
 --     its window — wrap-up, session_exit, a move back to backlog, a crash —
 --     only PAUSES it. A later resume brings back the same agent, under the
 --     same name.
---   - A8, addressing. Wherever a tool takes a task id, it also takes an agent
---     name, and the name resolves to that agent's task.
+--   - A8, only the permanent UUIDv7 addresses a task or epic.
+--     Agent and orchestrator names are labels (identifiers.allium).
 --   - A9, the session name. An agent is launched with its own name as the
 --     Claude Code session name (`--name ada`), and message_send
---     addresses it by name (mcp-task-tools.allium: SendAgentMessageViaMcp). The tmux WINDOW carries the same name
+--     addresses it by session UUID (mcp-task-tools.allium: SendAgentMessageViaMcp). The tmux WINDOW carries the same name
 --     (dispatch.allium: AgentWindowIsNamedAfterItsAgent), so the operator
 --     reads one name for an agent everywhere: on the card, in ListAgents and
 --     in the tmux window list. A window opened under the older `task-<id>`
@@ -381,95 +380,15 @@ rule AgentSessionIsNamedAfterTheAgent {
     ensures: LaunchedWithSessionName(task: task, session_name: agent.name)
 }
 
--- An agent name resolves to its task wherever a tool takes a task id.
---
--- The argument is read as an id when it is all digits. Anything else is looked
--- up as an agent name, assigned, current or ended, and resolves to that
--- agent's task. A name that names no agent is the same "not found" an
--- unknown id is.
-rule AgentNameResolvesToTask {
+-- A8. The task UUID selects exactly one task. Labels never select rows.
+rule RequireTaskIdentity {
     when: McpToolCalled(task_ref)
-
-    requires: not is_all_digits(task_ref)
-
-    let agent = core/Agent{name: task_ref}
 
     ensures:
-        if exists agent:
-            -- observable output; no rule listens
-            ResolvedTo(task: agent.task)
+        if canonical_task_uuid_with_one_match(task_ref):
+            ResolvedTo(task: task_by_uuid(task_ref))
         else:
-            -- observable output; no rule listens
-            NotFound(reference: task_ref)
-}
-
--- An orchestrator's name is no task's (orchestrators.allium:
--- OrchestratorIdentity). Where a tool takes a task id or an agent name, an
--- orchestrator's name is answered as what it is, not as "not found".
-rule OrchestratorNameIsNotATask {
-    when: McpToolCalled(task_ref)
-
-    requires: not is_all_digits(task_ref)
-    requires: not exists core/Agent{name: task_ref}
-
-    let orchestrator = core/Orchestrator{name: task_ref}
-
-    requires: exists orchestrator
-
-    -- observable output; no rule listens
-    ensures: NamesAnOrchestrator(reference: task_ref, epic: orchestrator.epic)
-
-    @guidance
-        -- The refusal reads "'<name>' is the orchestrator of epic <id>
-        -- (<title>), not a task". Resolved where agent names are, once,
-        -- before any tool runs (src/mcp/handlers/task_refs.rs).
-        -- learning_search and learning_record are the exception: their task
-        -- argument takes an orchestrator's name as the caller, standing for
-        -- its epic (learnings.allium: LearningCaller).
-}
-
--- A board orchestrator's name is no task's and no epic's either
--- (board-orchestrator.allium: NoEpicNoTask). Where a tool takes a task id,
--- an agent name or an epic id, its name is refused as what it is: "'<name>'
--- is the board orchestrator; it has no task or epic". The picker
--- skips its names as it skips an epic orchestrator's (core:
--- OrchestratorNamesAreUnique).
-rule BoardOrchestratorNameIsNoTaskOrEpic {
-    when: McpToolCalled(task_ref)
-
-    requires: not is_all_digits(task_ref)
-    requires: not exists core/Agent{name: task_ref}
-    requires: not exists core/Orchestrator{name: task_ref}
-
-    let board = core/BoardOrchestrator{name: task_ref}
-
-    requires: exists board
-
-    -- observable output; no rule listens
-    ensures: NamesTheBoardOrchestrator(reference: task_ref)
-}
-
--- Where a tool takes an epic id, an orchestrator's name stands for its epic
--- (orchestrators.allium: TheNameResolvesToItsEpic).
-rule OrchestratorNameResolvesToItsEpic {
-    when: McpEpicRefGiven(epic_ref)
-
-    requires: not is_all_digits(epic_ref)
-
-    let orchestrator = core/Orchestrator{name: epic_ref}
-
-    ensures:
-        if exists orchestrator:
-            -- observable output; no rule listens
-            ResolvedToEpic(epic: orchestrator.epic)
-        else:
-            -- observable output; no rule listens
-            NotFound(reference: epic_ref)
-
-    @guidance
-        -- The argument is epic_id, in every tool that takes one. A word that
-        -- is no orchestrator's name is refused as "No epic has the
-        -- orchestrator name '<word>'".
+            InvalidTaskReference(reference: task_ref, reason: address_error(task_ref))
 }
 
 ------------------------------------------------------------
@@ -589,7 +508,7 @@ surface AgentIdentity {
 
     provides:
         -- Every MCP tool that takes a task id (mcp-task-tools.allium:
-        -- McpTaskTools, TaskRefAcceptsAgentName).
+        -- McpTaskTools, TaskRefRequiresUuid).
         McpToolCalled(task_ref)
 
     @guarantee ResumeKeepsTheAgent
@@ -659,8 +578,8 @@ surface NamesForPeople {
 
     @guarantee AgentsNameTasksByTheirAgentName
         -- What a dispatched agent or an orchestrator writes for the operator
-        -- names a task by its agent name first, then its id:
-        -- "<agent name> (#<id>)". Their prompts say so
+        -- names a task by its agent name first, then its collision-checked UUID suffix:
+        -- "<agent name> (#<suffix>)". Their prompts say so
         -- (dispatch-prompt.allium: TasksAreNamedByTheirAgentName).
 }
 

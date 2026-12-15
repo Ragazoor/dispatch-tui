@@ -4,14 +4,14 @@ use super::*;
 
 /// The derived key of an unseen row. `pub` so `MemoryReducerCaller` calls it
 /// instead of carrying a second copy.
-pub fn unseen_id(subscriber: &str, task_id: i64) -> String {
+pub fn unseen_id(subscriber: &str, task_id: u128) -> String {
     format!("{subscriber}/{task_id}")
 }
 
 /// `mcp-task-tools.allium: SignalMarksTheTaskForEveryone`: one row for every
 /// known person (every `UserProfile`) when the task is in an epic. A
 /// subscription plays no part, and a person registered later is not marked.
-pub(crate) fn mark_task_unseen_for_everyone(ctx: &ReducerContext, task_id: i64, epic_id: i64) {
+pub(crate) fn mark_task_unseen_for_everyone(ctx: &ReducerContext, task_id: u128, epic_id: u128) {
     if epic_id == 0 {
         return;
     }
@@ -31,7 +31,7 @@ pub(crate) fn mark_task_unseen_for_everyone(ctx: &ReducerContext, task_id: i64, 
 /// End every person's mark on a task: it left its epic, finished or was
 /// deleted (`tasks.allium: UnseenMarkEndsWithTheTaskLeavingItsEpic`,
 /// `UnseenMarkEndsWithTheTaskFinishing`).
-pub(crate) fn clear_unseen_for_task(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn clear_unseen_for_task(ctx: &ReducerContext, task_id: u128) {
     ctx.db.unseen_tasks().task_id().delete(task_id);
 }
 
@@ -43,7 +43,7 @@ pub(crate) fn clear_unseen_for_task(ctx: &ReducerContext, task_id: i64) {
 pub fn mark_task_seen(
     ctx: &ReducerContext,
     subscriber: String,
-    task_id: i64,
+    task_id: u128,
 ) -> Result<(), String> {
     if subscriber.trim().is_empty() {
         return Err("cannot mark seen without an identity".into());

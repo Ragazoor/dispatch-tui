@@ -97,7 +97,7 @@ fn every_indicator() -> Vec<(CardIndicator, Option<Color>, &'static str)> {
 // respawn" in every column. In backlog that is what a phoenix task IS; in
 // done it means the copy did not land.
 
-fn phoenix_task(id: i64, status: TaskStatus) -> Task {
+fn phoenix_task(id: u128, status: TaskStatus) -> Task {
     let mut t = make_task(id, status);
     t.phoenix = true;
     t

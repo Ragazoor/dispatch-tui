@@ -152,7 +152,7 @@ pub fn inbox_group_header(
             epics
                 .iter()
                 .find(|e| e.id == epic)
-                .map_or_else(|| format!("epic #{}", epic.0), |e| e.title.clone()),
+                .map_or_else(|| format!("epic #{}", epic), |e| e.title.clone()),
         ),
         InboxGroupKind::AnsweredByBoard => Some(format!(
             "Answered by {}",
@@ -275,7 +275,7 @@ mod tests {
         Utc.with_ymd_and_hms(2026, 12, 11, 10, minute, 0).unwrap()
     }
 
-    fn item(id: i64, epic: Option<i64>, minute: u32) -> WaitingItem {
+    fn item(id: i64, epic: Option<u128>, minute: u32) -> WaitingItem {
         WaitingItem {
             id,
             epic_id: epic.map(EpicId),
@@ -399,7 +399,7 @@ mod tests {
         assert_eq!(ids, vec![2, 3]);
     }
 
-    fn switch(epic: i64, host: &str) -> EpicOrchestration {
+    fn switch(epic: u128, host: &str) -> EpicOrchestration {
         EpicOrchestration {
             epic_id: EpicId(epic),
             host: host.into(),
@@ -409,9 +409,11 @@ mod tests {
         }
     }
 
-    fn orchestrator(epic: i64, live: bool) -> Orchestrator {
+    fn orchestrator(epic: u128, live: bool) -> Orchestrator {
         Orchestrator {
-            id: epic,
+            dispatch_session_id: None,
+            migrated_directory: String::new(),
+            id: i64::try_from(epic).unwrap(),
             epic_id: EpicId(epic),
             host: HERE.into(),
             name: format!("o{epic}"),
@@ -434,7 +436,7 @@ mod tests {
         );
         assert_eq!(
             header(InboxGroupKind::Epic(EpicId(9)), None).as_deref(),
-            Some("epic #9")
+            Some("epic #00000000-0000-0000-0000-000000000009")
         );
         assert_eq!(
             header(InboxGroupKind::AnsweredByBoard, Some("bo")).as_deref(),
@@ -462,7 +464,7 @@ mod tests {
         let mut running = running;
         running.tmux_window = Some(crate::models::test_tmux_window("dispatch:t1"));
         running.host = Some(HERE.into());
-        let open = |id: i64, epic: i64| {
+        let open = |id: u128, epic: u128| {
             TaskBuilder::new(id)
                 .epic(Some(epic))
                 .status(TaskStatus::Backlog)
@@ -489,7 +491,7 @@ mod tests {
             ..OrchestrationBoard::default()
         };
         let hidden = |e: EpicId| e == EpicId(5);
-        let rows: Vec<(i64, String, &str, usize)> = board_pane_rows(
+        let rows: Vec<(u128, String, &str, usize)> = board_pane_rows(
             &board,
             &epics,
             &tasks,
@@ -499,7 +501,7 @@ mod tests {
         .into_iter()
         .map(|r| (r.orchestrator.epic_id.0, r.epic_title, r.state, r.waiting))
         .collect();
-        let rows: Vec<(i64, &str, &str, usize)> = rows
+        let rows: Vec<(u128, &str, &str, usize)> = rows
             .iter()
             .map(|(e, t, s, w)| (*e, t.as_str(), *s, *w))
             .collect();
@@ -520,7 +522,7 @@ mod tests {
     #[test]
     fn slots_count_live_and_wanted_switches_and_down_counts_the_dead() {
         let epics: Vec<Epic> = (1..=6).map(|e| EpicBuilder::new(e).build()).collect();
-        let open = |id: i64, epic: i64| {
+        let open = |id: u128, epic: u128| {
             TaskBuilder::new(id)
                 .epic(Some(epic))
                 .status(TaskStatus::Backlog)

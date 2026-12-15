@@ -335,7 +335,7 @@ impl LearningService {
             return Ok(());
         }
         let not_found = |why: &str| {
-            why.ends_with(&format!("task {} not found", task_id.0))
+            why.ends_with(&format!("task {} not found", task_id))
                 || verdicts
                     .iter()
                     .any(|(id, _)| why.ends_with(&format!("learning {} not found", id.0)))
@@ -614,7 +614,7 @@ fn learning_epics<'a>(
         reason = "a scope_ref that is not an epic id names no epic"
     )]
     let scoped = (l.scope == LearningScope::Epic)
-        .then(|| l.scope_ref.as_deref()?.parse().ok().map(EpicId))
+        .then(|| l.scope_ref.as_deref()?.parse::<EpicId>().ok())
         .flatten();
     let recorded = l
         .source_task_id

@@ -17,13 +17,13 @@ fn setup() -> Store {
     store
 }
 
-fn switch_on(store: &Store, epic: i64, reason: &str, limit_full: bool) -> Result<(), String> {
+fn switch_on(store: &Store, epic: u128, reason: &str, limit_full: bool) -> Result<(), String> {
     switch_on_as(store, epic, reason, limit_full)
 }
 
 fn switch_on_as(
     store: &Store,
-    epic: i64,
+    epic: u128,
     reason: &str,
     limit_full: bool,
 ) -> Result<(), String> {
@@ -32,17 +32,17 @@ fn switch_on_as(
     })
 }
 
-fn switch_off(store: &Store, epic: i64, restructure: bool) -> Result<(), String> {
+fn switch_off(store: &Store, epic: u128, restructure: bool) -> Result<(), String> {
     switch_off_as(store, epic, restructure)
 }
 
-fn switch_off_as(store: &Store, epic: i64, restructure: bool) -> Result<(), String> {
+fn switch_off_as(store: &Store, epic: u128, restructure: bool) -> Result<(), String> {
     store.call("alice", |ctx| {
         board_switch_orchestrator_off(ctx, epic, restructure, "tidy up".into())
     })
 }
 
-fn switched(store: &Store, epic: i64) -> bool {
+fn switched(store: &Store, epic: u128) -> bool {
     store
         .db()
         .host_orchestrations()
@@ -57,10 +57,10 @@ fn board_log(store: &Store) -> Vec<BoardLogEntry> {
 }
 
 fn own_items(store: &Store) -> Vec<WaitingItem> {
-    store.db().waiting_items().epic_id().filter(0i64).collect()
+    store.db().waiting_items().epic_id().filter(0u128).collect()
 }
 
-fn orchestrator(store: &Store, epic: i64) -> Orchestrator {
+fn orchestrator(store: &Store, epic: u128) -> Orchestrator {
     store
         .db()
         .orchestrators()
@@ -71,7 +71,7 @@ fn orchestrator(store: &Store, epic: i64) -> Orchestrator {
 }
 
 /// An epic switched on here with its orchestrator row.
-fn orchestrated(store: &Store, title: &str) -> (i64, Orchestrator) {
+fn orchestrated(store: &Store, title: &str) -> (u128, Orchestrator) {
     let epic = store.create_epic("alice", title);
     switch_on(store, epic, "ready work", false).expect("switch on");
     store
@@ -92,7 +92,7 @@ fn turn(store: &Store, name: &str) -> Result<(), String> {
     store.call("alice", |ctx| orchestrator_turn_completed(ctx, name.into()))
 }
 
-fn finish(store: &Store, epic: i64) {
+fn finish(store: &Store, epic: u128) {
     store
         .call("alice", |ctx| patch_epic(ctx, epic, epic_status_patch("done")))
         .expect("done");
@@ -114,7 +114,7 @@ fn resolve_down(store: &Store, item: i64) -> Result<(), String> {
     store.call("alice", |ctx| board_resolve_down_item(ctx, item))
 }
 
-fn down_item(store: &Store, epic: i64, id: i64) -> WaitingItem {
+fn down_item(store: &Store, epic: u128, id: i64) -> WaitingItem {
     store
         .call("alice", |ctx| raise_orchestrator_down_item(ctx, id))
         .expect("raise");
@@ -170,7 +170,7 @@ fn a_full_limit_raises_one_limit_full_item_per_epic_naming_it() {
     let item = &items[0];
     assert_eq!(
         item.about,
-        format!("limit full: no slot to switch on the orchestrator of epic #{epic} (Payments)")
+        format!("limit full: no slot to switch on the orchestrator of epic #{} (Payments)", spacetimedb::Uuid::from_u128(epic))
     );
     assert_eq!(item.tried, "task 4 is ready");
     assert!(!item.notified_at.is_empty());
@@ -251,7 +251,7 @@ fn a_finished_epic_with_no_summary_goes_to_the_operator() {
     assert_eq!(items.len(), 1, "{items:?}");
     assert_eq!(
         items[0].about,
-        format!("epic #{epic} (E) is finished with no closing summary; switch its orchestrator off without one?")
+        format!("epic #{} (E) is finished with no closing summary; switch its orchestrator off without one?", spacetimedb::Uuid::from_u128(epic))
     );
     let options = items[0].options.clone().expect("options");
     assert!(options[0].recommended && options[0].label == "Leave it on");

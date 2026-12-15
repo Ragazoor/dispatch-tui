@@ -70,11 +70,15 @@ fn every_advertised_update_task_field_is_accepted_by_the_parser() {
             None => match nominal_type(&spec["type"]) {
                 Some("integer") => json!(1),
                 Some("boolean") => json!(true),
+                Some("string") if name.ends_with("_id") => {
+                    json!("0194ed5b-f38a-71a7-93fe-7d246f200001")
+                }
                 Some("string") => json!("x"),
                 other => panic!("field {name} has unhandled schema type {other:?}"),
             },
         };
-        let args = json!({ "task_id": 1, (name.as_str()): value });
+        let args =
+            json!({ "task_id": "0194ed5b-f38a-71a7-93fe-7d246f200001", (name.as_str()): value });
         let parsed = serde_json::from_value::<crate::mcp::handlers::tasks::UpdateTaskArgs>(args);
         assert!(
             parsed.is_ok(),
@@ -123,7 +127,7 @@ async fn update_task_maps_every_advertised_field_to_params() {
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "status": "running",
                 "plan_path": "/plans/p.md",
                 "title": "new title",
@@ -134,7 +138,7 @@ async fn update_task_maps_every_advertised_field_to_params() {
                 "url_type": "pr",
                 "tag": "bug",
                 "sub_status": "active",
-                "epic_id": epic.id.0,
+                "epic_id": epic.id,
                 "base_branch": "develop",
                 "wrap_up_mode": "pr",
                 "model": "opus",
@@ -186,7 +190,7 @@ async fn update_task_valid() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "running" }
+            "arguments": { "task_ids": [task_id], "status": "running" }
         })),
     )
     .await;
@@ -207,7 +211,7 @@ async fn update_task_invalid_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "bogus" }
+            "arguments": { "task_ids": [task_id], "status": "bogus" }
         })),
     )
     .await;
@@ -228,7 +232,7 @@ async fn update_task_rejects_archived_as_an_unknown_status() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "archived" }
+            "arguments": { "task_ids": [task_id], "status": "archived" }
         })),
     )
     .await;
@@ -256,7 +260,7 @@ async fn update_task_done_marks_task_done_for_session_caller() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done" }
+            "arguments": { "task_ids": [task_id], "status": "done" }
         })),
     )
     .await;
@@ -296,7 +300,7 @@ async fn update_task_done_reclose_keeps_existing_completed_at() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done" }
+            "arguments": { "task_ids": [task_id], "status": "done" }
         })),
     )
     .await;
@@ -313,7 +317,7 @@ async fn update_task_done_reclose_keeps_existing_completed_at() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done" }
+            "arguments": { "task_ids": [task_id], "status": "done" }
         })),
     )
     .await;
@@ -345,7 +349,7 @@ async fn update_task_done_rejects_when_combined_with_other_fields() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done", "title": "new title" }
+            "arguments": { "task_ids": [task_id], "status": "done", "title": "new title" }
         })),
     )
     .await;
@@ -375,7 +379,7 @@ async fn update_task_done_rejects_when_combined_with_bare_url_type() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done", "url_type": "pr" }
+            "arguments": { "task_ids": [task_id], "status": "done", "url_type": "pr" }
         })),
     )
     .await;
@@ -402,7 +406,7 @@ async fn update_task_done_combined_with_url_reports_the_close_only_error_first()
         Some(json!({
             "name": "task_update",
             "arguments": {
-                "task_ids": [task_id.0],
+                "task_ids": [task_id],
                 "status": "done",
                 "url": "https://github.com/acme/repo/pull/1"
             }
@@ -426,7 +430,7 @@ async fn update_task_done_rejects_dispatched_agent_closing_its_own_task() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done" }
+            "arguments": { "task_ids": [task_id], "status": "done" }
         })),
         CallerIdentity::Task(task_id),
     )
@@ -448,7 +452,7 @@ async fn update_task_done_allows_dispatched_agent_closing_a_different_task() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [other_task.0], "status": "done" }
+            "arguments": { "task_ids": [other_task], "status": "done" }
         })),
         CallerIdentity::Task(caller_task),
     )
@@ -472,11 +476,11 @@ async fn update_task_done_unknown_task_errors() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [9999], "status": "done" }
+            "arguments": { "task_ids": ["0194ed5b-f38a-71a7-93fe-7d246f20270f"], "status": "done" }
         })),
     )
     .await;
-    assert_error(&resp, "Task 9999 not found");
+    assert_error(&resp, "Task 0194ed5b-f38a-71a7-93fe-7d246f20270f not found");
 }
 
 /// UpdateTaskViaMcp: a bookmark-only call on an unknown task gets the same
@@ -490,11 +494,11 @@ async fn update_task_bookmark_only_unknown_task_is_not_found() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [9999], "bookmarked": true }
+            "arguments": { "task_ids": ["0194ed5b-f38a-71a7-93fe-7d246f20270f"], "bookmarked": true }
         })),
     )
     .await;
-    assert_error(&resp, "Task 9999 not found");
+    assert_error(&resp, "Task 0194ed5b-f38a-71a7-93fe-7d246f20270f not found");
 }
 
 #[tokio::test]
@@ -513,7 +517,7 @@ async fn update_task_done_reachable_from_backlog_with_no_window_or_epic() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0], "status": "done" }
+            "arguments": { "task_ids": [task_id], "status": "done" }
         })),
     )
     .await;
@@ -539,7 +543,7 @@ async fn update_task_still_allows_other_statuses() {
             "tools/call",
             Some(json!({
                 "name": "task_update",
-                "arguments": { "task_ids": [task_id.0], "status": status }
+                "arguments": { "task_ids": [task_id], "status": status }
             })),
         )
         .await;
@@ -585,7 +589,7 @@ async fn update_task_done_rejection_does_not_block_leaving_done() {
             "tools/call",
             Some(json!({
                 "name": "task_update",
-                "arguments": { "task_ids": [task_id.0], "status": status }
+                "arguments": { "task_ids": [task_id], "status": status }
             })),
         )
         .await;
@@ -637,7 +641,7 @@ async fn get_task_found() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": task_id.0 }
+            "arguments": { "task_id": task_id }
         })),
     )
     .await;
@@ -654,7 +658,7 @@ async fn get_task_not_found() {
         "tools/call",
         Some(json!({
             "name": "task_search",
-            "arguments": { "task_id": 9999 }
+            "arguments": { "task_id": "0194ed5b-f38a-71a7-93fe-7d246f20270f" }
         })),
     )
     .await;
@@ -791,7 +795,7 @@ async fn signal_fixture() -> (Arc<McpState>, Arc<Store>, crate::models::EpicId) 
 }
 
 async fn create_in_epic(state: &Arc<McpState>, epic: crate::models::EpicId, extra: Value) {
-    let mut arguments = json!({ "title": "T", "repo_path": "/repo", "epic_id": epic.0 });
+    let mut arguments = json!({ "title": "T", "repo_path": "/repo", "epic_id": epic });
     arguments
         .as_object_mut()
         .unwrap()
@@ -905,7 +909,7 @@ async fn update_task_accepts_string_task_id() {
         "tools/call",
         Some(json!({
             "name": "task_update",
-            "arguments": { "task_ids": [task_id.0.to_string()], "status": "running" }
+            "arguments": { "task_ids": [task_id.to_string()], "status": "running" }
         })),
     )
     .await;
@@ -928,7 +932,7 @@ pub(super) fn extract_created_task_id(resp: &JsonRpcResponse) -> crate::models::
         .and_then(|s| s.strip_suffix(" created"))
         .and_then(|s| s.split(' ').next())
         .expect("expected 'Task <id> (...) created'");
-    crate::models::TaskId(id_str.parse().expect("numeric id"))
+    id_str.parse().expect("task UUID")
 }
 
 mod agent_state;
@@ -979,7 +983,7 @@ async fn update_tasks_bookmarked_sets_and_clears_this_persons_bookmark() {
     let set = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "bookmarked": true }),
+        json!({ "task_ids": [task], "bookmarked": true }),
     )
     .await;
     assert!(text_of(&set).contains("bookmarked"), "{}", text_of(&set));
@@ -987,7 +991,7 @@ async fn update_tasks_bookmarked_sets_and_clears_this_persons_bookmark() {
         crate::store::TaskRead::bookmarked_task_ids(&*store).await,
         vec![task]
     );
-    let detail = text_of(&tool_call(&state, "task_search", json!({ "task_id": task.0 })).await);
+    let detail = text_of(&tool_call(&state, "task_search", json!({ "task_id": task })).await);
     assert!(detail.contains("\nBookmarked: yes"), "{detail}");
     let rows = text_of(&tool_call(&state, "task_search", json!({})).await);
     assert!(rows.contains(" bookmarked"), "{rows}");
@@ -995,13 +999,13 @@ async fn update_tasks_bookmarked_sets_and_clears_this_persons_bookmark() {
     tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "bookmarked": false }),
+        json!({ "task_ids": [task], "bookmarked": false }),
     )
     .await;
     assert!(crate::store::TaskRead::bookmarked_task_ids(&*store)
         .await
         .is_empty());
-    let detail = text_of(&tool_call(&state, "task_search", json!({ "task_id": task.0 })).await);
+    let detail = text_of(&tool_call(&state, "task_search", json!({ "task_id": task })).await);
     assert!(!detail.contains("Bookmarked"), "{detail}");
 }
 
@@ -1021,7 +1025,7 @@ async fn list_tasks_bookmarked_filter_keeps_only_this_persons_bookmarks() {
     tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [marked.0], "bookmarked": true }),
+        json!({ "task_ids": [marked], "bookmarked": true }),
     )
     .await;
 
@@ -1042,7 +1046,7 @@ async fn bookmarking_a_done_task_is_refused() {
     let done = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done" }),
+        json!({ "task_ids": [task], "status": "done" }),
     )
     .await;
     assert!(!is_error(&done), "{}", error_message(&done));
@@ -1050,7 +1054,7 @@ async fn bookmarking_a_done_task_is_refused() {
     let resp = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "bookmarked": true }),
+        json!({ "task_ids": [task], "bookmarked": true }),
     )
     .await;
 
@@ -1074,7 +1078,7 @@ async fn bookmarked_cannot_travel_with_status_done() {
     let resp = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done", "bookmarked": true }),
+        json!({ "task_ids": [task], "status": "done", "bookmarked": true }),
     )
     .await;
 
@@ -1097,7 +1101,7 @@ async fn update_tasks_with_only_url_type_is_still_refused() {
     let resp = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "url_type": "pr" }),
+        json!({ "task_ids": [task], "url_type": "pr" }),
     )
     .await;
 
@@ -1115,7 +1119,7 @@ async fn update_tasks_url_type_with_bookmarked_but_no_url_is_refused() {
     let resp = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "url_type": "pr", "bookmarked": true }),
+        json!({ "task_ids": [task], "url_type": "pr", "bookmarked": true }),
     )
     .await;
 
@@ -1140,7 +1144,7 @@ async fn update_tasks_refused_bookmark_leaves_the_fields_unwritten() {
     let done = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "status": "done" }),
+        json!({ "task_ids": [task], "status": "done" }),
     )
     .await;
     assert!(!is_error(&done), "{}", error_message(&done));
@@ -1148,7 +1152,7 @@ async fn update_tasks_refused_bookmark_leaves_the_fields_unwritten() {
     let resp = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [task.0], "title": "after", "bookmarked": true }),
+        json!({ "task_ids": [task], "title": "after", "bookmarked": true }),
     )
     .await;
 
@@ -1183,7 +1187,7 @@ async fn one_done_one_open() -> (Arc<McpState>, crate::models::TaskId, crate::mo
     let resp = tool_call(
         &state,
         "task_update",
-        json!({ "task_ids": [done.0], "status": "done" }),
+        json!({ "task_ids": [done], "status": "done" }),
     )
     .await;
     assert!(!is_error(&resp), "{}", error_message(&resp));

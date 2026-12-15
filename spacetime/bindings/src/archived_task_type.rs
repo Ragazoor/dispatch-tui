@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct ArchivedTask {
-    pub id: i64,
+    pub id: u128,
     pub title: String,
     pub description: String,
     pub repo_path: String,
@@ -22,7 +22,7 @@ pub struct ArchivedTask {
     pub owner: String,
     pub created_at: String,
     pub completed_at: String,
-    pub epic_id: i64,
+    pub epic_id: u128,
     pub epic_title: String,
     pub agent_name: String,
     pub workspace_id: i64,
@@ -40,7 +40,7 @@ impl __sdk::InModule for ArchivedTask {
 ///
 /// Provides typed access to columns for query building.
 pub struct ArchivedTaskCols {
-    pub id: __sdk::__query_builder::Col<ArchivedTask, i64>,
+    pub id: __sdk::__query_builder::Col<ArchivedTask, u128>,
     pub title: __sdk::__query_builder::Col<ArchivedTask, String>,
     pub description: __sdk::__query_builder::Col<ArchivedTask, String>,
     pub repo_path: __sdk::__query_builder::Col<ArchivedTask, String>,
@@ -55,7 +55,7 @@ pub struct ArchivedTaskCols {
     pub owner: __sdk::__query_builder::Col<ArchivedTask, String>,
     pub created_at: __sdk::__query_builder::Col<ArchivedTask, String>,
     pub completed_at: __sdk::__query_builder::Col<ArchivedTask, String>,
-    pub epic_id: __sdk::__query_builder::Col<ArchivedTask, i64>,
+    pub epic_id: __sdk::__query_builder::Col<ArchivedTask, u128>,
     pub epic_title: __sdk::__query_builder::Col<ArchivedTask, String>,
     pub agent_name: __sdk::__query_builder::Col<ArchivedTask, String>,
     pub workspace_id: __sdk::__query_builder::Col<ArchivedTask, i64>,
@@ -100,7 +100,7 @@ impl __sdk::__query_builder::HasCols for ArchivedTask {
 ///
 /// Provides typed access to indexed columns for query building.
 pub struct ArchivedTaskIxCols {
-    pub id: __sdk::__query_builder::IxCol<ArchivedTask, i64>,
+    pub id: __sdk::__query_builder::IxCol<ArchivedTask, u128>,
     pub owner: __sdk::__query_builder::IxCol<ArchivedTask, String>,
     pub workspace_id: __sdk::__query_builder::IxCol<ArchivedTask, i64>,
 }

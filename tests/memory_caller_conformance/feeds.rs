@@ -239,8 +239,14 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
             .ingest_feed(role, vec![], false, identity.clone())
             .await
             .unwrap();
+        let twin_role = rows_mem
+            .epics()
+            .into_iter()
+            .find(|e| e.feed_role == dispatch_tui::models::FeedRole::Bots)
+            .expect("the twin Bots sub-epic exists")
+            .id;
         let on_role_mem = mem
-            .ingest_feed(role, vec![], false, identity.clone())
+            .ingest_feed(twin_role, vec![], false, identity.clone())
             .await
             .unwrap();
         match (on_role, on_role_mem) {

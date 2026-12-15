@@ -20,7 +20,7 @@ async fn get_task_text(state: &Arc<McpState>, id: TaskId) -> String {
         &call(
             state,
             "tools/call",
-            Some(json!({ "name": "task_search", "arguments": { "task_id": id.0 } })),
+            Some(json!({ "name": "task_search", "arguments": { "task_id": id } })),
         )
         .await,
     )
@@ -69,14 +69,14 @@ async fn update_tasks_sets_and_clears_the_model() {
     let state = test_state().await;
     let id = extract_created_task_id(&create(&state, json!({})).await);
 
-    let resp = update(&state, json!({ "task_ids": [id.0], "model": "haiku" })).await;
+    let resp = update(&state, json!({ "task_ids": [id], "model": "haiku" })).await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
     assert_eq!(
         state.db.get_task(id).await.unwrap().unwrap().model,
         Some(TaskModel::Haiku)
     );
 
-    let resp = update(&state, json!({ "task_ids": [id.0], "model": null })).await;
+    let resp = update(&state, json!({ "task_ids": [id], "model": null })).await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
     assert_eq!(state.db.get_task(id).await.unwrap().unwrap().model, None);
 }

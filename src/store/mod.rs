@@ -767,7 +767,7 @@ pub fn switched_off_lines(off: &[SwitchedOff]) -> Vec<String> {
         .map(|(above, id, title)| {
             format!(
                 "Switched off the orchestrator of epic {} ({title}): epic {} above it has one.",
-                id.0, above.0
+                id, above
             )
         })
         .collect()
@@ -990,7 +990,7 @@ pub trait EpicRead: Send + Sync {
         };
         crate::models::epics::epic_path(id, &self.list_epics().await)
             .into_iter()
-            .map(|e| e.0.to_string())
+            .map(|e| e.to_string())
             .collect()
     }
     async fn list_epics(&self) -> Vec<Epic>;
@@ -1683,14 +1683,14 @@ impl Store {
     /// Plant task `id` as a row this board cannot decode (a status a newer
     /// binary wrote), as the subscription would deliver it.
     #[cfg(test)]
-    pub(crate) fn plant_undecodable_task(&self, id: i64) {
+    pub(crate) fn plant_undecodable_task(&self, id: u128) {
         self.plant_undecodable_task_in_epic(id, 0);
     }
 
     /// Plant epic `id` as a row this board cannot decode (a status a newer
     /// binary wrote), as the subscription would deliver it.
     #[cfg(test)]
-    pub(crate) fn plant_undecodable_epic(&self, id: i64) {
+    pub(crate) fn plant_undecodable_epic(&self, id: u128) {
         let mut row = crate::sync::encode::create_epic_row(
             "From the future",
             "",
@@ -1764,7 +1764,7 @@ impl Store {
     /// store refuses to create one, so a test about the missing parent plants
     /// it.
     #[cfg(test)]
-    pub(crate) fn plant_orphan_epic(&self, id: i64, title: &str, parent: i64) {
+    pub(crate) fn plant_orphan_epic(&self, id: u128, title: &str, parent: u128) {
         let mut row = crate::sync::encode::create_epic_row(
             title,
             "",
@@ -1779,7 +1779,7 @@ impl Store {
     /// Plant a waiting item and a log entry of `epic_id`, and a task change,
     /// as rows this board cannot decode (a timestamp a newer binary wrote).
     #[cfg(test)]
-    pub(crate) fn plant_undecodable_wake_rows(&self, epic_id: i64) {
+    pub(crate) fn plant_undecodable_wake_rows(&self, epic_id: u128) {
         let bad = "not a timestamp".to_string();
         self.rows
             .upsert_waiting_item(&crate::spacetime::bindings::WaitingItem {
@@ -1829,7 +1829,7 @@ impl Store {
     /// copy of a subtree task it cannot decode, while the store still holds
     /// the readable row.
     #[cfg(test)]
-    pub(crate) fn plant_undecodable_task_in_epic(&self, id: i64, epic_id: i64) {
+    pub(crate) fn plant_undecodable_task_in_epic(&self, id: u128, epic_id: u128) {
         let mut row = crate::sync::encode::create_task_row(
             &CreateTaskRequest::fixture("From the future", "/repo"),
             "",

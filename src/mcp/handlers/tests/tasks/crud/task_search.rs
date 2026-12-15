@@ -163,7 +163,7 @@ fn list_tasks_hint_says_epic_id_is_now_explicit() {
 async fn task_id_form_returns_the_detail_view_of_a_live_task() {
     let state = test_state().await;
     let id = make(&state, "Detail me", "body text", None).await;
-    let text = search_text(&state, json!({ "task_id": id.0 })).await;
+    let text = search_text(&state, json!({ "task_id": id })).await;
     assert!(text.contains(&format!("Task {id}: Detail me")), "{text}");
     assert!(text.contains("Description: body text"), "{text}");
     assert!(text.contains("Base branch:"), "{text}");
@@ -176,7 +176,7 @@ async fn task_id_form_accepts_the_callers_own_task() {
     let resp = call_as(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "task_id": id.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "task_id": id } })),
         CallerIdentity::Task(id),
     )
     .await;
@@ -188,7 +188,7 @@ async fn task_id_form_reads_an_archived_task() {
     let state = test_state().await;
     let id = make(&state, "Old work", "what it did", None).await;
     archive(&state, id).await;
-    let text = search_text(&state, json!({ "task_id": id.0 })).await;
+    let text = search_text(&state, json!({ "task_id": id })).await;
     assert!(text.contains("Status: archived"), "{text}");
 }
 
@@ -202,7 +202,7 @@ async fn task_id_form_shows_the_verify_command_line() {
         .set_verify_command("/repo", Some("cargo test"))
         .await
         .unwrap();
-    let text = search_text(&state, json!({ "task_id": id.0 })).await;
+    let text = search_text(&state, json!({ "task_id": id })).await;
     assert!(text.contains("Verify command: cargo test"), "{text}");
 }
 
@@ -211,7 +211,7 @@ async fn task_id_with_any_other_argument_is_refused_naming_it() {
     let state = test_state().await;
     let id = make(&state, "T", "", None).await;
     for (name, value) in [
-        ("epic_id", json!(1)),
+        ("epic_id", json!("0194ed5b-f38a-71a7-93fe-7d246f200001")),
         ("status", json!("backlog")),
         ("query", json!("x")),
         ("limit", json!(5)),
@@ -223,7 +223,7 @@ async fn task_id_with_any_other_argument_is_refused_naming_it() {
         ("updated_after", json!("2026-01-01T00:00:00Z")),
         ("completed_before", json!("2026-01-01T00:00:00Z")),
     ] {
-        let resp = search(&state, json!({ "task_id": id.0, name: value })).await;
+        let resp = search(&state, json!({ "task_id": id, name: value })).await;
         assert!(is_error(&resp), "{name} must be refused");
         let msg = error_message(&resp);
         assert!(msg.contains(name), "{name}: {msg}");
@@ -236,7 +236,7 @@ async fn task_id_with_recursive_or_archived_false_is_not_a_conflict() {
     let id = make(&state, "T", "", None).await;
     let text = search_text(
         &state,
-        json!({ "task_id": id.0, "recursive": false, "archived": false }),
+        json!({ "task_id": id, "recursive": false, "archived": false }),
     )
     .await;
     assert!(text.contains("Task "), "{text}");
@@ -246,7 +246,7 @@ async fn task_id_with_recursive_or_archived_false_is_not_a_conflict() {
 async fn task_id_accepts_an_id_given_as_a_string() {
     let state = test_state().await;
     let id = make(&state, "T", "", None).await;
-    let text = search_text(&state, json!({ "task_id": id.0.to_string() })).await;
+    let text = search_text(&state, json!({ "task_id": id.to_string() })).await;
     assert!(text.contains(&format!("Task {id}:")), "{text}");
 }
 
@@ -284,7 +284,7 @@ async fn an_explicit_epic_id_scopes_for_a_dispatched_caller_and_keeps_its_own_ta
     let resp = call_as(
         &state,
         "tools/call",
-        Some(json!({ "name": "task_search", "arguments": { "epic_id": mine.0 } })),
+        Some(json!({ "name": "task_search", "arguments": { "epic_id": mine } })),
         CallerIdentity::Task(me),
     )
     .await;
@@ -439,7 +439,7 @@ fn ids(text: &str) -> Vec<TaskId> {
         .iter()
         .map(|r| {
             let id = r.trim_start_matches("- [").split(']').next().unwrap();
-            TaskId(id.parse().unwrap())
+            id.parse::<TaskId>().unwrap()
         })
         .collect()
 }
@@ -485,8 +485,15 @@ async fn an_archived_row_is_one_line_with_a_cut_goal() {
 #[tokio::test]
 async fn an_empty_result_names_the_filters_it_applied() {
     let state = test_state().await;
-    let text = search_text(&state, json!({ "epic_id": 319, "status": ["backlog"] })).await;
-    assert_eq!(text, "No tasks match epic_id=319, status=[backlog]");
+    let text = search_text(
+        &state,
+        json!({ "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f20013f", "status": ["backlog"] }),
+    )
+    .await;
+    assert_eq!(
+        text,
+        "No tasks match epic_id=0194ed5b-f38a-71a7-93fe-7d246f20013f, status=[backlog]"
+    );
 }
 
 #[tokio::test]
@@ -520,8 +527,15 @@ async fn an_empty_result_names_query_repo_paths_and_time_filters() {
 #[tokio::test]
 async fn an_empty_archived_result_names_the_filters_too() {
     let state = test_state().await;
-    let text = search_text(&state, json!({ "archived": true, "epic_id": 7 })).await;
-    assert_eq!(text, "No archived tasks match epic_id=7");
+    let text = search_text(
+        &state,
+        json!({ "archived": true, "epic_id": "0194ed5b-f38a-71a7-93fe-7d246f200007" }),
+    )
+    .await;
+    assert_eq!(
+        text,
+        "No archived tasks match epic_id=0194ed5b-f38a-71a7-93fe-7d246f200007"
+    );
     let text = search_text(&state, json!({ "archived": true })).await;
     assert_eq!(text, "No archived tasks match (no filters)");
 }

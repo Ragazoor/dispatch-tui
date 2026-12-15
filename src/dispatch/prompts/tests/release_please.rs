@@ -18,7 +18,7 @@ fn release_please_prompt(pr_url: Option<&str>, plan: Option<&str>) -> String {
         ..PromptContext::default()
     };
     build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "chore(master): release 8.21.10",
         ":robot: I have created a release *beep* *boop*",
         plan,
@@ -154,7 +154,7 @@ fn the_release_runbook_never_authors_the_pr() {
 fn the_release_runbook_stop_terminals_set_needs_input() {
     let text = release_please_prompt(Some(RELEASE_PR_URL), None);
     assert!(
-        text.contains("task_update(task_ids=[42], sub_status=\"needs_input\")"),
+        text.contains("task_update(task_ids=[0194ed5b-f38a-71a7-93fe-7d246f201bae], sub_status=\"needs_input\")"),
         "a stop terminal must flag the card as waiting on the user, got: {text}"
     );
 }
@@ -233,7 +233,7 @@ pub(super) fn release_please_prompt_with(pr_url: Option<&str>, bots: &BotLogins)
         ..PromptContext::default()
     };
     build_prompt(
-        TaskId(42),
+        TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
         "chore(master): release 8.21.10",
         ":robot: I have created a release *beep* *boop*",
         None,

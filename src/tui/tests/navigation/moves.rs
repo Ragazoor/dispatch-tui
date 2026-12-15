@@ -243,7 +243,9 @@ fn delete_task_with_worktree_gates_the_row_delete_on_cleanup() {
     let mut app = make_app();
     let task = app.find_task_mut(TaskId(4)).unwrap();
     task.worktree = Some("/repo/.worktrees/4-task".to_string());
-    task.tmux_window = Some(test_tmux_window("task-4"));
+    task.tmux_window = Some(test_tmux_window(
+        "task-00000000-0000-0000-0000-000000000004",
+    ));
 
     let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Delete(
         TaskId(4),
@@ -318,7 +320,7 @@ fn move_backward_from_running_detaches_but_keeps_worktree() {
     // Should emit KillTmuxWindow then PersistTask (no Cleanup)
     assert_eq!(cmds.len(), 2);
     assert!(
-        matches!(&cmds[0], Command::Task(crate::tui::commands::TaskCommand::KillTmuxWindow { window }) if window == "task-4")
+        matches!(&cmds[0], Command::Task(crate::tui::commands::TaskCommand::KillTmuxWindow { window }) if window == "task-00000000-0000-0000-0000-000000000004")
     );
     assert!(matches!(
         &cmds[1],
@@ -419,7 +421,7 @@ fn space_key_with_live_window_jumps() {
     app.selection_mut().set_column(2); // Running = nav col 2
     let cmds = app.handle_key(make_key(KeyCode::Char(' ')));
     assert!(
-        cmds.iter().any(|c| matches!(c, Command::Task(crate::tui::commands::TaskCommand::JumpToTmux { window }) if window == "task-4"))
+        cmds.iter().any(|c| matches!(c, Command::Task(crate::tui::commands::TaskCommand::JumpToTmux { window }) if window == "task-00000000-0000-0000-0000-000000000004"))
     );
 }
 

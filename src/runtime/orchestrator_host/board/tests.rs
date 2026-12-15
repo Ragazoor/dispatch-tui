@@ -6,6 +6,7 @@ use crate::store::{EpicCrud, OrchestratorStore, TaskCrud};
 
 fn board() -> BoardOrchestrator {
     BoardOrchestrator {
+        dispatch_session_id: None,
         id: 1,
         host: "laptop".into(),
         name: "ines".into(),
@@ -167,7 +168,7 @@ fn a_lost_window_restarts_only_for_work() {
 #[test]
 fn the_triage_wait_is_due_for_untriaged_items_of_epics() {
     let at = |s: &str| s.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
-    let item = |id: i64, epic: Option<i64>, raised: &str| crate::models::WaitingItem {
+    let item = |id: i64, epic: Option<u128>, raised: &str| crate::models::WaitingItem {
         id,
         epic_id: epic.map(EpicId),
         host: "laptop".into(),
@@ -300,7 +301,7 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
         crate::dispatch::board_orchestrator_dir(&tmp.path().join("data")).join("dispatch-mcp.json"),
     )
     .unwrap();
-    assert!(config.contains("X-Caller-Board-Orchestrator"), "{config}");
+    assert!(config.contains("X-Caller-Session-Id"), "{config}");
     let log = db.board_log().await;
     assert!(log.iter().any(|e| e.text == "session started"), "{log:?}");
 }
@@ -379,6 +380,14 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
         .unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let sessions = tmp.path().join("sessions");
+    let session = db
+        .board_orchestrator()
+        .await
+        .unwrap()
+        .unwrap()
+        .dispatch_session_id
+        .unwrap();
+    fake::bind(tmp.path(), session, &name);
     let inbox = fake::session(&sessions, &name);
     let listed = format!("{name}\n");
     let runner = Arc::new(MockProcessRunner::new(vec![
@@ -459,6 +468,8 @@ fn work_is_an_open_item_a_wanted_orchestrator_or_a_candidate() {
 
     let mut with_live = inputs();
     with_live.orchestrators = vec![crate::models::Orchestrator {
+        dispatch_session_id: None,
+        migrated_directory: String::new(),
         id: 1,
         epic_id: EpicId(4),
         host: "laptop".into(),

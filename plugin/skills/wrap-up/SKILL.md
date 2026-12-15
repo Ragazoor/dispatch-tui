@@ -21,9 +21,9 @@ If the task was re-dispatched and the operator deleted the earlier session's del
 
 If invoked with an argument (`/wrap-up rebase`, `pr` or `done`), that is the chosen action: skip Step 4. Ignore any other argument.
 
-## Step 1: Get the task ID from the current branch
+## Step 1: Get the task ID from the launch environment
 
-Run `git rev-parse --abbrev-ref HEAD` and take the leading integer of the `{id}-{slug}` branch name (`42-fix-login-bug` → `42`). If the branch does not match, stop and tell the user: "This branch doesn't follow the dispatch naming convention (`{id}-{slug}`). Cannot determine task ID."
+Read the full UUIDv7 from `DISPATCH_TASK_ID` with `printenv DISPATCH_TASK_ID`. Require a lowercase, hyphenated UUIDv7. If it is absent or invalid, stop and say "Missing or invalid DISPATCH_TASK_ID UUIDv7. Cannot determine task ID." Never infer the ID from a branch or worktree path. Migrated worktrees keep their old names.
 
 ## Step 2: Get task details
 

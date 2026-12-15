@@ -125,18 +125,18 @@ fn fingerprint(row: &dyn std::fmt::Debug) -> u64 {
 
 #[derive(Default)]
 struct Rows {
-    tasks: BTreeMap<i64, Task>,
+    tasks: BTreeMap<u128, Task>,
     /// The raw row behind each entry of `tasks`. `retire_task` compares against
     /// it, not against the decoded task: two rows that differ only in a column
     /// the decoder ignores decode equal, and the delete half of such an update
     /// would erase the row (`sync.allium: AViewUpdateNeverErasesTheRow`).
-    raw_tasks: BTreeMap<i64, bindings::Task>,
-    raw_epics: BTreeMap<i64, bindings::Epic>,
+    raw_tasks: BTreeMap<u128, bindings::Task>,
+    raw_epics: BTreeMap<u128, bindings::Epic>,
     /// Every other row decoded on arrival that did not decode, by kind and
     /// key, with why and the raw row it was (observability.allium:
     /// `BulkReadSkipsUndecodableRow`).
     unreadable: BTreeMap<(&'static str, String), Unreadable>,
-    epics: BTreeMap<i64, Epic>,
+    epics: BTreeMap<u128, Epic>,
     repo_paths: BTreeMap<i64, RepoPathRow>,
     /// The raw rows of saved paths listed as unreadable, so a read of a
     /// path's verify command does not answer "none" for one.
@@ -169,7 +169,7 @@ struct Rows {
     epic_orchestrations: BTreeMap<i64, bindings::HostOrchestration>,
     /// `core.allium: ReadyMark`, keyed by task. Arrive scoped to the tasks
     /// this person holds by the `visible_ready_marks` view.
-    ready_marks: BTreeMap<i64, bindings::ReadyMark>,
+    ready_marks: BTreeMap<u128, bindings::ReadyMark>,
     /// `core.allium: Orchestrator`, keyed by id. Arrive scoped to the
     /// epics this person holds by the `visible_orchestrators` view.
     orchestrators: BTreeMap<i64, bindings::Orchestrator>,
@@ -211,7 +211,7 @@ struct Rows {
     raw_dispatch_requests: BTreeMap<i64, bindings::DispatchRequest>,
     /// `request id -> task id` of each dispatch request listed as unreadable,
     /// so a task's latest request is not answered by an older readable one.
-    unreadable_dispatch_tasks: BTreeMap<i64, i64>,
+    unreadable_dispatch_tasks: BTreeMap<i64, u128>,
     /// `store-split.allium: SessionRequest`. Arrive whatever host they name
     /// (`sync.allium: SubscribeToSessionRequests`), in every state, so
     /// nothing here filters by host or state.
@@ -233,11 +233,11 @@ struct Rows {
     /// every insert and remove. Every task read lays the current agent's
     /// session facts over the task (`models::with_session_of`), so the lookup
     /// must not scan.
-    current_agent_by_task: BTreeMap<i64, i64>,
+    current_agent_by_task: BTreeMap<u128, i64>,
     /// `task id -> ids of every agent it has`, kept in step with `agents`
     /// like the index above. The display name (agents A18) is chosen among
     /// them; a task has only a handful, so the choice is a short walk.
-    agents_by_task: BTreeMap<i64, std::collections::BTreeSet<i64>>,
+    agents_by_task: BTreeMap<u128, std::collections::BTreeSet<i64>>,
     /// The current connection's subscription is applied and its initial rows
     /// are in. Reset with everything else by [`SharedRows::clear`].
     seeded: bool,
@@ -272,17 +272,21 @@ impl Rows {
 
     /// The row `key` of `map`, or the error naming it when it is listed as
     /// unreadable (observability.allium: `ReadByIdReportsAnUnreadableRequestRow`).
-    fn by_id<T: Clone>(
+    fn by_id<T: Clone, K: Ord + Copy + std::fmt::Display>(
         &self,
         kind: &'static str,
-        key: i64,
-        map: &BTreeMap<i64, T>,
+        key: K,
+        map: &BTreeMap<K, T>,
     ) -> anyhow::Result<Option<T>> {
         self.unreadable_error(kind, key)?;
         Ok(map.get(&key).cloned())
     }
 
-    fn unreadable_error(&self, kind: &'static str, key: i64) -> anyhow::Result<()> {
+    fn unreadable_error(
+        &self,
+        kind: &'static str,
+        key: impl std::fmt::Display,
+    ) -> anyhow::Result<()> {
         match self.unreadable.get(&(kind, key.to_string())) {
             Some(u) => Err(anyhow::anyhow!(crate::models::cannot_decode(
                 format!("{kind} {key}"),
@@ -390,7 +394,10 @@ impl Rows {
         out.into_iter().map(|t| self.view(t)).collect()
     }
 
-    fn task_changes_of(&self, tasks: &std::collections::HashSet<i64>) -> Vec<bindings::TaskChange> {
+    fn task_changes_of(
+        &self,
+        tasks: &std::collections::HashSet<u128>,
+    ) -> Vec<bindings::TaskChange> {
         self.task_changes
             .values()
             .filter(|c| tasks.contains(&c.task_id))
@@ -546,13 +553,13 @@ impl SharedRows {
 
     /// Take a row kept raw and decoded on read, listing it while it does not
     /// decode (observability.allium: `BulkReadSkipsUndecodableRow`).
-    fn upsert_raw<R: Clone + std::fmt::Debug, D>(
+    fn upsert_raw<R: Clone + std::fmt::Debug, D, K: Ord + Copy + std::fmt::Display>(
         &self,
         kind: &'static str,
-        key: i64,
+        key: K,
         row: &R,
         decoded: Result<D, decode::DecodeError>,
-        table: fn(&mut Rows) -> &mut BTreeMap<i64, R>,
+        table: fn(&mut Rows) -> &mut BTreeMap<K, R>,
     ) {
         self.write(|rows| {
             match &decoded {
@@ -973,7 +980,7 @@ impl SharedRows {
     /// The changes of `tasks` this subscription holds, oldest first.
     pub fn task_changes_of(
         &self,
-        tasks: &std::collections::HashSet<i64>,
+        tasks: &std::collections::HashSet<u128>,
     ) -> Vec<bindings::TaskChange> {
         self.read(|rows| rows.task_changes_of(tasks))
     }
@@ -1642,7 +1649,7 @@ impl SharedRows {
             };
             if orchestrated {
                 tick.tasks_with_epic = rows.tasks_with_epic();
-                let ids: std::collections::HashSet<i64> =
+                let ids: std::collections::HashSet<u128> =
                     tick.tasks_with_epic.iter().map(|t| t.id.0).collect();
                 tick.task_changes = rows.task_changes_of(&ids);
                 tick.waiting_items = rows.waiting_items.values().cloned().collect();
@@ -2090,9 +2097,9 @@ fn is_approved(l: &Learning) -> bool {
 /// memmoves hundreds of bytes per swap, `O(n log n)` times, having already deep
 /// cloned every row. `repo_paths` and `base_branches` below already do it this
 /// way; this is the generic helper catching up.
-fn sorted_by_key<'a, T: Clone + 'a>(
+fn sorted_by_key<'a, T: Clone + 'a, K: Ord>(
     values: impl Iterator<Item = &'a T>,
-    key: impl Fn(&T) -> i64,
+    key: impl Fn(&T) -> K,
 ) -> Vec<T> {
     let mut out: Vec<&T> = values.collect();
     out.sort_by_key(|value| key(value));

@@ -9,8 +9,8 @@ use super::task_patch_type::TaskPatch;
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct UpdateTaskArgs {
-    pub id: i64,
-    pub epic_id: Option<i64>,
+    pub id: u128,
+    pub epic_id: Option<u128>,
     pub owner: String,
     pub patch: TaskPatch,
     pub subscriber: String,
@@ -49,8 +49,8 @@ pub trait update_task {
     /// /// Use [`update_task:update_task_then`] to run a callback after the reducer completes.
     fn update_task(
         &self,
-        id: i64,
-        epic_id: Option<i64>,
+        id: u128,
+        epic_id: Option<u128>,
         owner: String,
         patch: TaskPatch,
         subscriber: String,
@@ -77,8 +77,8 @@ pub trait update_task {
     ///  and its status can be observed with the `callback`.
     fn update_task_then(
         &self,
-        id: i64,
-        epic_id: Option<i64>,
+        id: u128,
+        epic_id: Option<u128>,
         owner: String,
         patch: TaskPatch,
         subscriber: String,
@@ -94,8 +94,8 @@ pub trait update_task {
 impl update_task for super::RemoteReducers {
     fn update_task_then(
         &self,
-        id: i64,
-        epic_id: Option<i64>,
+        id: u128,
+        epic_id: Option<u128>,
         owner: String,
         patch: TaskPatch,
         subscriber: String,

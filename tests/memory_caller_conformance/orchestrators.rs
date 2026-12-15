@@ -78,7 +78,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             }};
         }
 
-        let epic = |title: &str, parent: i64| bindings::Epic {
+        let epic = |title: &str, parent: u128| bindings::Epic {
             title: title.into(),
             parent_epic_id: parent,
             created_by: identity.clone(),
@@ -242,7 +242,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         // Switch off.
         assert_eq!(both!(switch_orchestrator_off(sub)), None);
         let off_again = both!(switch_orchestrator_off(sub)).expect("nothing to switch off");
-        assert_eq!(off_again, format!("epic {} has no orchestrator", sub.0));
+        assert_eq!(off_again, format!("epic {} has no orchestrator", sub));
         assert_eq!(switch_of(&rows_mem, sub), None);
         wait_for!(switch_of(&rows_real, sub).is_none());
 
@@ -361,7 +361,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         wait_for!(rows_real.epic(epic).is_some());
 
         let refused = both!(ensure_orchestrator(epic)).expect("no switch");
-        assert_eq!(refused, format!("epic {} has no orchestrator", epic.0));
+        assert_eq!(refused, format!("epic {} has no orchestrator", epic));
 
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
@@ -555,10 +555,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
             both!(request_dispatch(first, mcp, derive, operator_actor)).expect("the first start");
         let refused = both!(request_dispatch(second, mcp, derive, operator_actor))
             .expect_err("the epic is at its limit");
-        assert_eq!(
-            refused,
-            format!("epic {} already runs 1 of 1 tasks", epic.0)
-        );
+        assert_eq!(refused, format!("epic {} already runs 1 of 1 tasks", epic));
 
         // Another machine has its own slots; but the first claim on a task
         // wins, so host b cannot start the task host a holds.
@@ -569,10 +566,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         let none_max: Option<i64> = None;
         let again = both!(switch_orchestrator_on(epic, none_rule, none_max))
             .expect_err("the epic already has a switch");
-        assert_eq!(
-            again,
-            format!("epic {} already has an orchestrator", epic.0)
-        );
+        assert_eq!(again, format!("epic {} already has an orchestrator", epic));
         assert!(rows_mem.epic_orchestration(epic).is_some());
         assert!(rows_real.epic_orchestration(epic).is_some());
 
@@ -608,10 +602,10 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
 /// What both sides keep of an epic's memory: the log as (kind, task, question,
 /// text), the notes as (text, done) and the items as (task, about, open).
 type Memory = (
-    Vec<(String, i64, String, String)>,
+    Vec<(String, u128, String, String)>,
     Vec<(String, bool)>,
     Vec<(
-        i64,
+        u128,
         String,
         bool,
         Vec<String>,
@@ -771,7 +765,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
 
         // The session's start and end write their entries; a second death in
         // a row raises one epic-wide item, however often it is asked.
-        both!(start_orchestrator_session(id, true)).expect("start");
+        both!(start_orchestrator_session(id, false)).expect("start");
         both!(end_orchestrator_session(id, false)).expect("end");
         both!(raise_orchestrator_down_item(id)).expect("not down: nothing");
         for _ in 0..2 {
@@ -802,7 +796,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             },
         )
         .await;
-        let wanted = format!("task {} is not in epic {}", outside.0, epic.0);
+        let wanted = format!("task {} is not in epic {}", outside, epic);
         for (caller, name) in [
             (&real as &dyn ReducerCaller, o_real.name.clone()),
             (&mem as &dyn ReducerCaller, o_mem.name.clone()),
@@ -875,10 +869,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         assert_eq!(r, m);
         match r {
             ReducerOutcome::Refused(why) => {
-                assert!(
-                    why.contains(&format!("task {} has a PR", with_pr.0)),
-                    "{why}"
-                )
+                assert!(why.contains(&format!("task {} has a PR", with_pr)), "{why}")
             }
             other => panic!("a close of a task with a PR must be refused: {other:?}"),
         }
@@ -1068,11 +1059,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             each!(raise_waiting_item(second.0, about, tried, rec)).expect("raise");
         assert_eq!(r_item, m_item, "item ids are assigned alike");
         let (wide, _) =
-            each!(raise_waiting_item(0_i64, about, tried, rec)).expect("raise an epic-wide item");
+            each!(raise_waiting_item(0_u128, about, tried, rec)).expect("raise an epic-wide item");
         let wide = wide[0];
         let no_choice = vec![option("only", "x", true)];
         let refused =
-            each!(raise_waiting_item(0_i64, about, tried, no_choice)).expect_err("one option");
+            each!(raise_waiting_item(0_u128, about, tried, no_choice)).expect_err("one option");
         assert_eq!(refused, "a waiting item needs 2 to 4 options, not 1");
         let (blank, out_of_range) = (" ".to_string(), String::new());
         let (operator, board, no_rule) = (

@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct DeleteEpicArgs {
-    pub id: i64,
+    pub id: u128,
 }
 
 impl From<DeleteEpicArgs> for super::Reducer {
@@ -31,7 +31,7 @@ pub trait delete_epic {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`delete_epic:delete_epic_then`] to run a callback after the reducer completes.
-    fn delete_epic(&self, id: i64) -> __sdk::Result<()> {
+    fn delete_epic(&self, id: u128) -> __sdk::Result<()> {
         self.delete_epic_then(id, |_, _| {})
     }
 
@@ -43,7 +43,7 @@ pub trait delete_epic {
     ///  and its status can be observed with the `callback`.
     fn delete_epic_then(
         &self,
-        id: i64,
+        id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -54,7 +54,7 @@ pub trait delete_epic {
 impl delete_epic for super::RemoteReducers {
     fn delete_epic_then(
         &self,
-        id: i64,
+        id: u128,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send

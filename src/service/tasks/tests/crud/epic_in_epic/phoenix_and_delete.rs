@@ -144,10 +144,7 @@ async fn the_successor_inherits_the_operators_settings_and_none_of_the_run() {
     assert!(s.tmux_window.is_none());
     assert!(s.url.is_none());
     assert!(s.external_id.is_none());
-    assert!(
-        s.sort_order.is_none(),
-        "the copy sorts by its own id, at the bottom of backlog"
-    );
+    assert!(s.sort_order.is_some(), "the copy has an explicit rank");
 }
 
 /// Labels land as part of the successor's own creation, not a follow-up patch

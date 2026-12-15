@@ -17,11 +17,13 @@ fn an_unreadable_config_is_an_error_when_deriving_a_caller_identity() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(".claude.json");
     fs::write(&path, "not json").unwrap();
-    assert!(crate::setup::dispatch_entry_identifying_orchestrator(&path, "zlata").is_err());
-    assert!(crate::setup::dispatch_entry_identifying(&path, crate::models::TaskId(1)).is_err());
+    assert!(
+        crate::setup::dispatch_entry_identifying(&path, crate::models::DispatchSessionId(1))
+            .is_err()
+    );
     assert!(crate::setup::dispatch_entry_identifying(
         &dir.path().join("none.json"),
-        crate::models::TaskId(1)
+        crate::models::DispatchSessionId(1)
     )
     .unwrap()
     .is_none());

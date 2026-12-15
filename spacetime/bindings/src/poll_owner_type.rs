@@ -9,7 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub struct PollOwner {
     pub id: i64,
     pub scope: String,
-    pub scope_id: i64,
+    pub scope_id: u128,
     pub host: String,
     pub claimed_at: String,
 }
@@ -24,7 +24,7 @@ impl __sdk::InModule for PollOwner {
 pub struct PollOwnerCols {
     pub id: __sdk::__query_builder::Col<PollOwner, i64>,
     pub scope: __sdk::__query_builder::Col<PollOwner, String>,
-    pub scope_id: __sdk::__query_builder::Col<PollOwner, i64>,
+    pub scope_id: __sdk::__query_builder::Col<PollOwner, u128>,
     pub host: __sdk::__query_builder::Col<PollOwner, String>,
     pub claimed_at: __sdk::__query_builder::Col<PollOwner, String>,
 }
@@ -47,7 +47,7 @@ impl __sdk::__query_builder::HasCols for PollOwner {
 /// Provides typed access to indexed columns for query building.
 pub struct PollOwnerIxCols {
     pub id: __sdk::__query_builder::IxCol<PollOwner, i64>,
-    pub scope_id: __sdk::__query_builder::IxCol<PollOwner, i64>,
+    pub scope_id: __sdk::__query_builder::IxCol<PollOwner, u128>,
 }
 
 impl __sdk::__query_builder::HasIxCols for PollOwner {

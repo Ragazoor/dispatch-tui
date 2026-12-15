@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct MarkPrLearningsGateShownArgs {
-    pub id: i64,
+    pub id: u128,
     pub at: String,
 }
 
@@ -35,7 +35,7 @@ pub trait mark_pr_learnings_gate_shown {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`mark_pr_learnings_gate_shown:mark_pr_learnings_gate_shown_then`] to run a callback after the reducer completes.
-    fn mark_pr_learnings_gate_shown(&self, id: i64, at: String) -> __sdk::Result<()> {
+    fn mark_pr_learnings_gate_shown(&self, id: u128, at: String) -> __sdk::Result<()> {
         self.mark_pr_learnings_gate_shown_then(id, at, |_, _| {})
     }
 
@@ -47,7 +47,7 @@ pub trait mark_pr_learnings_gate_shown {
     ///  and its status can be observed with the `callback`.
     fn mark_pr_learnings_gate_shown_then(
         &self,
-        id: i64,
+        id: u128,
         at: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -59,7 +59,7 @@ pub trait mark_pr_learnings_gate_shown {
 impl mark_pr_learnings_gate_shown for super::RemoteReducers {
     fn mark_pr_learnings_gate_shown_then(
         &self,
-        id: i64,
+        id: u128,
         at: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)

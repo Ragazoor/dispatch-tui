@@ -193,7 +193,7 @@ enum Commands {
     /// Runs as its own process in a tmux pane, like `agent-tree`.
     EpicPane {
         /// Epic ID whose open work to render
-        epic_id: i64,
+        epic_id: dispatch_tui::models::EpicId,
         #[command(flatten)]
         board: dispatch_tui::hooks::BoardAddress,
     },
@@ -568,14 +568,13 @@ fn init_renderer_log(data_dir: &std::path::Path) {
 
 /// The side pane in an orchestrator's window. Same alternate-screen
 /// constraint as [`cmd_agent_tree`], so the same best-effort log redirection.
-async fn cmd_epic_pane(data_dir: &std::path::Path, board_port: u16, epic_id: i64) -> Result<()> {
+async fn cmd_epic_pane(
+    data_dir: &std::path::Path,
+    board_port: u16,
+    epic_id: dispatch_tui::models::EpicId,
+) -> Result<()> {
     init_renderer_log(data_dir);
-    dispatch_tui::agent_tree::epic_pane::run(
-        data_dir,
-        board_port,
-        dispatch_tui::models::EpicId(epic_id),
-    )
-    .await
+    dispatch_tui::agent_tree::epic_pane::run(data_dir, board_port, epic_id).await
 }
 
 async fn cmd_board_pane(data_dir: &std::path::Path, board_port: u16) -> Result<()> {
@@ -1237,7 +1236,7 @@ mod tests {
     fn hook_stop_takes_background_counts() {
         match parse(&[
             "hook",
-            "1",
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
             "stop",
             "--shells",
             "2",
@@ -1268,18 +1267,25 @@ mod tests {
     /// The hook script's Stop on a list it could not read parses its mark.
     #[test]
     fn hook_stop_takes_counts_unknown() {
-        match parse(&["hook", "1", "stop", "--counts-unknown"]).command {
+        match parse(&[
+            "hook",
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
+            "stop",
+            "--counts-unknown",
+        ])
+        .command
+        {
             Commands::Hook { counts_unknown, .. } => assert!(counts_unknown),
             _ => panic!("expected the hook command"),
         }
-        match parse(&["hook", "1", "stop"]).command {
+        match parse(&["hook", "0194ed5b-f38a-71a7-93fe-7d246f200001", "stop"]).command {
             Commands::Hook { counts_unknown, .. } => assert!(!counts_unknown),
             _ => panic!("expected the hook command"),
         }
         let both = [
             "dispatch",
             "hook",
-            "1",
+            "0194ed5b-f38a-71a7-93fe-7d246f200001",
             "stop",
             "--counts-unknown",
             "--shells",
@@ -1301,12 +1307,21 @@ mod tests {
 
     #[test]
     fn the_four_hook_subcommands_take_the_light_runtime() {
-        assert!(is_hook(&parse(&["hook", "1", "stop"]).command));
-        assert!(is_hook(&parse(&["hook-subagent", "1", "clear"]).command));
+        assert!(is_hook(
+            &parse(&["hook", "0194ed5b-f38a-71a7-93fe-7d246f200001", "stop"]).command
+        ));
+        assert!(is_hook(
+            &parse(&[
+                "hook-subagent",
+                "0194ed5b-f38a-71a7-93fe-7d246f200001",
+                "clear"
+            ])
+            .command
+        ));
         assert!(is_hook(
             &parse(&[
                 "hook-peer-message",
-                "1",
+                "0194ed5b-f38a-71a7-93fe-7d246f200001",
                 "--target",
                 "task-2",
                 "--body",
@@ -1314,7 +1329,9 @@ mod tests {
             ])
             .command
         ));
-        assert!(is_hook(&parse(&["pr-gate", "1"]).command));
+        assert!(is_hook(
+            &parse(&["pr-gate", "0194ed5b-f38a-71a7-93fe-7d246f200001"]).command
+        ));
     }
 
     #[test]
@@ -1395,8 +1412,12 @@ mod tests {
 
     #[test]
     fn epic_pane_takes_its_epic_id() {
-        let cli = Cli::try_parse_from(["dispatch", "epic-pane", "7"]).unwrap();
-        assert!(matches!(cli.command, Commands::EpicPane { epic_id: 7, .. }));
+        let key = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
+        assert!(Cli::try_parse_from(["dispatch", "epic-pane", "7"]).is_err());
+        let cli = Cli::try_parse_from(["dispatch", "epic-pane", key]).unwrap();
+        assert!(
+            matches!(cli.command, Commands::EpicPane { epic_id, .. } if epic_id.to_string() == key)
+        );
         let cli = Cli::try_parse_from(["dispatch", "board-pane"]).unwrap();
         assert!(matches!(cli.command, Commands::BoardPane { .. }));
     }
@@ -1428,10 +1449,19 @@ mod tests {
     #[test]
     fn only_a_typed_data_dir_counts_as_given_on_the_command_line() {
         use clap::CommandFactory;
-        let typed =
-            Cli::command().get_matches_from(["dispatch", "agent-tree", "3", "--data-dir", "/x"]);
+        let typed = Cli::command().get_matches_from([
+            "dispatch",
+            "agent-tree",
+            "0194ed5b-f38a-71a7-93fe-7d246f200003",
+            "--data-dir",
+            "/x",
+        ]);
         assert!(data_dir_given_on_command_line(&typed));
-        let bare = Cli::command().get_matches_from(["dispatch", "agent-tree", "3"]);
+        let bare = Cli::command().get_matches_from([
+            "dispatch",
+            "agent-tree",
+            "0194ed5b-f38a-71a7-93fe-7d246f200003",
+        ]);
         assert!(!data_dir_given_on_command_line(&bare));
     }
 

@@ -7,7 +7,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct SubagentStartArgs {
-    pub task_id: i64,
+    pub task_id: u128,
     pub agent_id: String,
     pub session_id: String,
     pub started_at: String,
@@ -41,7 +41,7 @@ pub trait subagent_start {
     /// /// Use [`subagent_start:subagent_start_then`] to run a callback after the reducer completes.
     fn subagent_start(
         &self,
-        task_id: i64,
+        task_id: u128,
         agent_id: String,
         session_id: String,
         started_at: String,
@@ -57,7 +57,7 @@ pub trait subagent_start {
     ///  and its status can be observed with the `callback`.
     fn subagent_start_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         agent_id: String,
         session_id: String,
         started_at: String,
@@ -71,7 +71,7 @@ pub trait subagent_start {
 impl subagent_start for super::RemoteReducers {
     fn subagent_start_then(
         &self,
-        task_id: i64,
+        task_id: u128,
         agent_id: String,
         session_id: String,
         started_at: String,

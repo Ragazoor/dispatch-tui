@@ -196,7 +196,7 @@ fn snapshot_card_badges_baseline() {
     use crate::models::{SubStatus, TaskStatus, TaskTag};
 
     let mut tasks = Vec::new();
-    let mk = |id: i64, status: TaskStatus, title: &str| {
+    let mk = |id: u128, status: TaskStatus, title: &str| {
         let mut t = make_task(id, status);
         t.title = title.to_string();
         t
@@ -345,7 +345,7 @@ fn snapshot_input_epic_title_form() {
     insta::assert_snapshot!(rendered);
 }
 
-fn make_feed_epic(id: i64, title: &str, sort_order: i64) -> crate::models::Epic {
+fn make_feed_epic(id: u128, title: &str, sort_order: i64) -> crate::models::Epic {
     crate::models::EpicBuilder::new(id)
         .title(title)
         .sort_order(Some(sort_order))
@@ -686,7 +686,7 @@ fn move_task_to_epic_overlay_renders() {
 
 #[test]
 fn snapshot_board_with_active_search() {
-    let mk = |id: i64, title: &str| {
+    let mk = |id: u128, title: &str| {
         let mut t = make_task(id, TaskStatus::Backlog);
         t.title = title.to_string();
         t
@@ -704,7 +704,7 @@ fn snapshot_board_with_active_search() {
 #[test]
 fn snapshot_board_in_search_input_mode() {
     use crate::tui::InputMode;
-    let mk = |id: i64, title: &str| {
+    let mk = |id: u128, title: &str| {
         let mut t = make_task(id, TaskStatus::Backlog);
         t.title = title.to_string();
         t
@@ -822,7 +822,7 @@ fn snapshot_board_filter_epics_tab() {
 
     let mut app = make_app();
     let epic =
-        |id: i64, parent: Option<i64>, title: &str, status: TaskStatus| crate::models::Epic {
+        |id: u128, parent: Option<u128>, title: &str, status: TaskStatus| crate::models::Epic {
             parent_epic_id: parent.map(EpicId),
             title: title.to_string(),
             status,
@@ -967,7 +967,7 @@ fn snapshot_board_search_narrows_epic_cards() {
 #[test]
 fn snapshot_searching_backlog_draws_the_epic_tree() {
     use crate::models::EpicId;
-    let task = |id: i64, title: &str, epic: Option<i64>| {
+    let task = |id: u128, title: &str, epic: Option<u128>| {
         let mut t = make_task(id, TaskStatus::Backlog);
         t.title = title.to_string();
         t.epic_id = epic.map(EpicId);
