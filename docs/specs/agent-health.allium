@@ -1417,10 +1417,17 @@ surface HookDelivery {
         -- UserPromptSubmit reports a prompt, then busy. PreToolUse and
         -- PostToolUse stamp activity except for dispatch MCP management.
         -- PermissionRequest raises a permission_prompt notification. The
-        -- next activity stamp supersedes it. Stop reports idle then applies
-        -- HookStop with no background work. A child cannot replace the
-        -- session id or end the parent's turn. Observer failures never
-        -- block the agent. A Bash PreToolUse also runs PrLearningsGate
+        -- next activity stamp supersedes it. PermissionRequest also fires
+        -- during Codex's automatic approval review: the hook runs before
+        -- routing and carries no reviewer field, so needs_input can be
+        -- true while no human prompt is shown, for up to the review's
+        -- default 90 s budget (at most three attempts). Suppressing the
+        -- hook would hide real prompts, since managed rules can still
+        -- require a human. The operator accepts this as a known limit
+        -- until Codex gives a routing signal. Stop reports idle then
+        -- applies HookStop with no background work. A child cannot
+        -- replace the session id or end the parent's turn. Observer
+        -- failures never block the agent. A Bash PreToolUse also runs PrLearningsGate
         -- (pr-workflow.allium).
 
     @guarantee DispatchMcpToolsAreTransparent
