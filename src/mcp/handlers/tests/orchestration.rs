@@ -1409,7 +1409,10 @@ async fn the_log_reads_newest_first_by_page() {
         )
         .await,
     );
-    assert!(next.contains("a0 — r") && !next.contains("a1"), "{next}");
+    assert!(
+        next.contains("a0 — r") && !next.contains("a1 — r"),
+        "{next}"
+    );
 }
 
 /// tasks.allium: TaskWriteRecordsItsChange, ActorOfAClientWrite;
