@@ -44,20 +44,22 @@ pub(super) fn codex_flags(
     repo_path: &str,
     config: Option<&Path>,
 ) -> anyhow::Result<CodexFlags> {
+    let trust = format!(
+        "projects={{{}={{trust_level=\"trusted\"}}}}",
+        toml_string(repo_path)
+    );
     let window = [
         "-m",
         model.as_str(),
         "-c",
         "notice.hide_rate_limit_model_nudge=true",
+        "-c",
+        &trust,
     ]
     .map(str::to_owned)
     .to_vec();
     let mut server: Vec<String> = APPROVAL_LEVEL.iter().map(|f| f.to_string()).collect();
-    server.push("-c".to_string());
-    server.push(format!(
-        "projects={{{}={{trust_level=\"trusted\"}}}}",
-        toml_string(repo_path)
-    ));
+    server.extend(["-c".to_owned(), trust]);
     server.extend(["-c".to_owned(), hook_config()]);
     if let Some(json) = config {
         let url = crate::setup::dispatch_entry_url(json)?

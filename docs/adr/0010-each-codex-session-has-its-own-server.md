@@ -26,7 +26,9 @@ settings go to that server. The board adds each message with
 `thread/queue/add` and then starts the queue.
 
 Checked on Codex CLI 0.177.4: the approval level, hooks, hook trust, MCP server
-and caller header all apply when the server gets them.
+and caller header all apply when the server gets them, on a fresh launch and a
+resume. The window needs the repository's trust too, or its turns run
+read-only. `tests/codex_queue.py` checks this against the real CLI.
 
 ## Rejected
 
@@ -48,4 +50,6 @@ and caller header all apply when the server gets them.
   commands outside the sandbox. That is not new: the approval level turns
   network access on, which also opens the operator's tmux socket, with the same
   result (checked on 0.177.4). Closing it means a tighter approval level.
+- A `sandbox_mode` in the operator's own `~/.codex/config.toml` now beats the
+  approval level's sandbox.
 - A message starts an agent the operator interrupted, as it would any idle one.

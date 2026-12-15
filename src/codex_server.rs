@@ -113,22 +113,22 @@ fn outcome(
     }
 }
 
-/// Start the session's queue after an interrupted turn paused it. A busy
-/// session or an empty queue needs no start.
-pub(crate) fn start_queue(session: &CodexSession) -> Result<()> {
+/// Start the session's queue after an interrupted turn paused it. `false`
+/// means an idle session whose queue is empty.
+pub(crate) fn start_queue(session: &CodexSession) -> Result<bool> {
     let mut server = Server::connect(session)?;
     let Err(why) = server.start(session)? else {
-        return Ok(());
+        return Ok(true);
     };
     if server.is_active(session)? {
-        return Ok(());
+        return Ok(true);
     }
     let queue = server.call(
         "thread/queue/list",
         json!({"threadId": session.thread, "limit": 1}),
     )?;
     match queue["data"].as_array() {
-        Some(items) if items.is_empty() => Ok(()),
+        Some(items) if items.is_empty() => Ok(false),
         _ => Err(why.into()),
     }
 }
@@ -160,7 +160,7 @@ impl Server {
         let stream = UnixStream::connect(&session.socket).with_context(|| {
             format!(
                 "the session's Codex server does not answer on {path}. A session from before \
-dispatch gave each one a server has none: close its window and resume it"
+dispatch gave each one a server has none, until the operator closes its window and resumes it"
             )
         })?;
         stream.set_read_timeout(Some(TIMEOUT))?;
@@ -454,7 +454,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let why = send(&session(&dir), "ping").unwrap_err();
         assert!(
-            format!("{why:#}").contains("close its window and resume it"),
+            format!("{why:#}").contains("closes its window and resumes it"),
             "{why:#}"
         );
     }
@@ -465,15 +465,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let session = session(&dir);
         let server = serve(&session.socket, Turn::Interrupted, &["a", "b"]);
-        start_queue(&session).unwrap();
+        assert!(start_queue(&session).unwrap());
         assert_eq!(server.lock().unwrap().started, ["a"]);
-        start_queue(&session).unwrap();
+        assert!(start_queue(&session).unwrap(), "busy");
         {
             let mut state = server.lock().unwrap();
             state.turn = Turn::Interrupted;
             state.queue.clear();
         }
-        start_queue(&session).unwrap();
+        assert!(!start_queue(&session).unwrap(), "empty");
         let mut state = server.lock().unwrap();
         assert_eq!(state.started, ["a"]);
         state.queue.push(("z".into(), "z".into()));

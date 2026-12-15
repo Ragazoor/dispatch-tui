@@ -7,10 +7,12 @@ no case depends on timing.
 """
 
 import base64
+import hashlib
 import json
 import os
 import socket
 import struct
+import subprocess
 import tempfile
 import threading
 import time
@@ -24,6 +26,7 @@ SESSION = "0194ed5b-f38a-71a7-93fe-7d246f201bae"
 FIRST = "waiting for plan confirmation"
 WAITING = "[message from orchestrator atlas] go ahead"
 AFTER_INTERRUPT = "[message from orchestrator atlas] still there?"
+RESUMED = "carry on"
 
 
 class Model(BaseHTTPRequestHandler):
@@ -144,15 +147,32 @@ name="localtest"
 base_url="http://127.0.0.1:{server.server_port}/v1"
 wire_api="responses"
 ''')
-        trust = f'projects={{{json.dumps(os.getcwd())}={{trust_level="trusted"}}}}'
-        flags = ["--approve-for-me", "-c", trust]
-        cli = pexpect.spawn(
-            str(SCRIPT),
-            ["codex", str(len(flags)), *flags, "-m", "gpt-5", "--no-alt-screen", "--", FIRST],
-            env=env, dimensions=(42, 140))
-        try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                check=True, capture_output=True, text=True).stdout.strip()
+        repo = json.dumps(os.path.dirname(common))
+        trust = f'projects={{{repo}={{trust_level="trusted"}}}}'
+        hook = Path(home, "hook.sh")
+        hook.write_text(f"#!/bin/sh\ncat >> {home}/hooks; echo >> {home}/hooks\n")
+        hook.chmod(0o755)
+        handler = {"async": False, "command": str(hook), "timeout": 600, "type": "command"}
+        digest = hashlib.sha256(json.dumps(
+            {"event_name": "session_start", "hooks": [handler]},
+            separators=(",", ":"), sort_keys=True).encode()).hexdigest()
+        hooks = (f'hooks={{SessionStart=[{{hooks=[{{type="command",command="{hook}"}}]}}],'
+                 f'state={{"/<session-flags>/config.toml:session_start:0:0"='
+                 f'{{trusted_hash="sha256:{digest}"}}}}}}')
+        flags = ["--approve-for-me", "-c", "sandbox_workspace_write.network_access=true",
+                 "-c", trust, "-c", hooks]
+
+        def window(*args):
+            cli = pexpect.spawn(str(SCRIPT), ["codex", str(len(flags)), *flags, *args],
+                                env=env, dimensions=(42, 140))
             cli.send(b"\x1b[1;1R")  # Terminal cursor position report.
             threading.Thread(target=pump, args=(cli,), daemon=True).start()
+            return cli
+
+        cli = window("-m", "gpt-5", "-c", trust, "--no-alt-screen", "--", FIRST)
+        try:
             wait_for("the first turn", lambda: FIRST in server.seen)
             rollout, = Path(home).glob("sessions/**/rollout-*.jsonl")
             with rollout.open() as stream:
@@ -174,6 +194,22 @@ wire_api="responses"
             assert "result" in board.send(thread, AFTER_INTERRUPT)
             wait_for("the message after the interrupt", lambda: AFTER_INTERRUPT in server.seen)
             assert board.call("thread/queue/list", threadId=thread)["result"]["data"] == []
+
+            cli.close(force=True)
+            cli = window("resume", thread, "-m", "gpt-5", "-c", trust, "--no-alt-screen", "--", RESUMED)
+            wait_for("the resumed turn", lambda: RESUMED in server.seen)
+            with rollout.open() as stream:
+                contexts = [e["payload"] for e in map(json.loads, stream)
+                            if e["type"] == "turn_context"]
+            for context in contexts[0], contexts[-1]:
+                assert context["approval_policy"] == "on-request", context
+                assert context["approvals_reviewer"] == "auto_review", context
+                assert context["sandbox_policy"]["type"] == "workspace-write", context
+                assert context["sandbox_policy"]["network_access"] is True, context
+            starts = [json.loads(line) for line in Path(home, "hooks").read_text().splitlines()
+                      if line.strip()]
+            assert [s["source"] for s in starts] == ["startup", "resume"], starts
+            assert {s["session_id"] for s in starts} == {thread}, starts
         finally:
             server.release.set()
             cli.close(force=True)

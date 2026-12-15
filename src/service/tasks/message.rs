@@ -37,6 +37,7 @@ impl WaitingMessage {
         // A write can split a line, even in the middle of a UTF-8 character.
         let mut record = Vec::new();
         let mut interrupted = false;
+        let mut was_empty = false;
         loop {
             while reader.read_until(b'\n', &mut record).await? != 0 {
                 if !record.ends_with(b"\n") {
@@ -66,7 +67,13 @@ impl WaitingMessage {
             anyhow::ensure!(live().await, "agent exited");
             if interrupted {
                 let session = self.session.clone();
-                tokio::task::spawn_blocking(move || codex_server::start_queue(&session)).await??;
+                let empty =
+                    !tokio::task::spawn_blocking(move || codex_server::start_queue(&session))
+                        .await??;
+                // A message just started leaves the queue before its turn
+                // shows in the rollout, so one empty check is not enough.
+                anyhow::ensure!(!(empty && was_empty), "it left the queue without a turn");
+                was_empty = empty;
             }
             tokio::time::sleep(CHECK_INTERVAL).await;
         }

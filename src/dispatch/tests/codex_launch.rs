@@ -35,14 +35,18 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
 
     assert!(launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 11 --approve-for-me -c sandbox_workspace_write.network_access=true -c ")), "got: {launch}");
     assert!(
-        launch.ends_with(" -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true"),
+        launch.contains(" -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true -c "),
         "got: {launch}"
     );
     assert!(!launch.contains("daemon"), "got: {launch}");
     let trust = crate::process::shell_quote(&format!(
         "projects={{\"{repo_path}\"={{trust_level=\"trusted\"}}}}"
     ));
-    assert!(launch.contains(&trust), "missing {trust}: {launch}");
+    assert_eq!(
+        launch.matches(&trust).count(),
+        2,
+        "the server and the window each need {trust}: {launch}"
+    );
     let headers = crate::process::shell_quote(
         r#"mcp_servers.dispatch.http_headers={"X-Caller-Session-Id"="0194ed5b-f38a-71a7-93fe-7d246f201baf"}"#,
     );
@@ -163,8 +167,8 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
         "got: {launch}"
     );
     assert!(
-        launch.ends_with(
-            " resume 0199aaaa-bbbb -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true"
+        launch.contains(
+            " resume 0199aaaa-bbbb -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true -c "
         ),
         "got: {launch}"
     );

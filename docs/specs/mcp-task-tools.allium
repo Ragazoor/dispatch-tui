@@ -243,7 +243,8 @@ rule WaitingMessageSurvivesAnInterrupt {
         -- runs it watches the rollout of a busy recipient for that line. After a turn_aborted it starts the
         -- queue, and tries again each second until a turn starts, since
         -- Codex may still be closing the interrupted one. If the agent stops running
-        -- before the line appears, or the watch or a start fails, a board
+        -- before the line appears, the line leaves the queue without a turn,
+        -- or the watch or a start fails, a board
         -- error names the recipient, and an agent message's sender, and says
         -- delivery is unconfirmed.
         -- Never resend. A board restart ends the watch; the next

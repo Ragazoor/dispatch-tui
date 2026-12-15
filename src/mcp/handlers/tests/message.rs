@@ -426,7 +426,7 @@ async fn a_codex_agent_with_no_server_is_an_error_not_a_fallback() {
 
     assert!(is_error(&resp));
     assert!(
-        error_message(&resp).contains("close its window and resume it"),
+        error_message(&resp).contains("closes its window and resumes it"),
         "{}",
         error_message(&resp)
     );
@@ -606,6 +606,26 @@ async fn a_waiting_message_starts_when_the_turn_is_interrupted() {
     })
     .await
     .expect("the waiting message starts a turn");
+}
+
+#[tokio::test]
+async fn a_waiting_message_removed_from_the_queue_is_a_board_error() {
+    let (server, mut rx, name, _dirs) = interrupted_while_a_message_waits(Some("held")).await;
+    {
+        let mut server = server.lock().unwrap();
+        server.queue.clear();
+    }
+    let event = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let crate::board_event::BoardEvent::MessageUnconfirmed(error) = event else {
+        panic!("unexpected board event {event:?}");
+    };
+    assert!(
+        error.contains(&name) && error.contains("left the queue"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

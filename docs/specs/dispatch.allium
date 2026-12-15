@@ -1768,6 +1768,11 @@ surface AgentLaunchCommand {
         --                                    opt out of the model-switch
         --                                    reminder on launch and resume
         --                                    without changing user settings
+        --   -c projects=...                  the server's trust entry below:
+        --                                    the window picks the sandbox a
+        --                                    turn gets, and takes read-only
+        --                                    for a repository it does not
+        --                                    trust
         --
         -- The session's server takes the rest, in order:
         --
@@ -1841,6 +1846,10 @@ surface AgentLaunchCommand {
         -- in (EveryTaskAgentLaunchesInAutoMode): unattended, with a model
         -- judging risky steps. Every Codex launch takes these flags from one
         -- place.
+        --
+        -- A sandbox_mode in the operator's own Codex config beats the level's
+        -- sandbox: the window sends it, and Codex takes no sandbox override
+        -- from the window when it resumes a session.
         --
         -- The workspace-write sandbox keeps a linked worktree's git
         -- directory read-only, so every git write (a commit, a rebase) asks

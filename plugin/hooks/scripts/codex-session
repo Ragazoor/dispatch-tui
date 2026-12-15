@@ -13,8 +13,6 @@ dispatch_uuid "${DISPATCH_SESSION_ID:-}" || {
     exit 1
 }
 dir="$HOME/.local/state/dispatch/codex"
-# The board finds the session by its link. Each run has a socket of its own, so
-# an old run that is still ending cannot take a resumed session's away.
 link="$dir/$DISPATCH_SESSION_ID.sock"
 sock="$dir/$DISPATCH_SESSION_ID.$$.sock"
 log="$dir/$DISPATCH_SESSION_ID.$$.log"
