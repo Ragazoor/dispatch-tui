@@ -12,6 +12,15 @@ in the git history and the current state of the repo.
 
 ## Your Task This Run
 
+On Codex, each time you need Allium, read `~/.claude/plugins/installed_plugins.json`.
+Require exactly one entry in `plugins["allium@juxt-plugins"]` and use its `installPath`
+as the plugin root. For `/propagate`, follow `skills/propagate/SKILL.md`. For each
+`allium:tend` or `allium:weed` call, give a fresh subagent this paragraph and the task.
+Have it follow both `agents/<name>.md` and `skills/<name>/SKILL.md` under that root.
+Resolve references relative to the referring file. If lookup fails, entries are ambiguous
+or a required file cannot be read, stop and report the exact problem and remedy
+(install allium@juxt-plugins or repair it to leave one working entry). Never guess a version.
+
 ### 1. Rebase
 
 ```bash

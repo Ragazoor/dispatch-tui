@@ -6,6 +6,30 @@ fn flat(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+#[test]
+fn codex_loop_loads_allium_in_fresh_agents() {
+    let prompt = flat(skill_file("allium-loop", "prompt.md"));
+    let results = flat(skill_file("allium-loop", "references/handling-results.md"));
+    for guidance in [&prompt, &results] {
+        for required in [
+            "Codex",
+            "fresh subagent",
+            "~/.claude/plugins/installed_plugins.json",
+            "installPath",
+            "exactly one entry",
+            "stop and report",
+            "install allium@juxt-plugins",
+        ] {
+            assert!(guidance.contains(required), "missing {required}");
+        }
+    }
+    assert!(prompt.contains("agents/<name>.md"));
+    assert!(prompt.contains("skills/<name>/SKILL.md"));
+    assert!(prompt.contains("skills/propagate/SKILL.md"));
+    assert!(results.contains("agents/witness.md"));
+    assert!(results.contains("skills/witness/SKILL.md"));
+}
+
 /// /allium-loop is driven by a session and run by fresh iteration agents.
 /// Each guarantee of `AlliumLoopSession` in `docs/specs/allium-loop-skill.allium`
 /// that the skill text can hold is pinned here by the words that hold it:

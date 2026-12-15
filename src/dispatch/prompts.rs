@@ -324,7 +324,16 @@ fn codex_guidance() -> String {
          and wait for confirmation when required. For delegation use a fresh subagent \
          with the specified instructions. For polling use a timed wait between checks \
          at the stated interval. For other workflows, follow available local skill files \
-         or ask the operator if instructions are missing.",
+         or ask the operator if instructions are missing.\n\n\
+         Each time you need allium:<name>, read ~/.claude/plugins/installed_plugins.json. \
+         Require exactly one entry in plugins[\"allium@juxt-plugins\"]. Use its installPath \
+         as the plugin root and follow skills/<name>/SKILL.md there. Resolve references \
+         relative to the referring file. For an Allium agent, give a fresh subagent these \
+         lookup instructions and have it follow agents/<name>.md as well as the skill. \
+         If lookup fails, entries are ambiguous or a required file cannot be read, \
+         stop and report the exact problem and remedy \
+         (install allium@juxt-plugins or repair it to leave one working entry). Never guess \
+         a version or substitute another workflow.",
         names.join(", ")
     )
 }

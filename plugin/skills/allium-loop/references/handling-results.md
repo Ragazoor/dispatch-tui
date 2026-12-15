@@ -2,6 +2,14 @@
 
 Detail for step 3 of "Each Iteration": what to do when the subagent's result arrives.
 
+On Codex, give each fresh subagent for `allium:witness` these instructions. Read
+`~/.claude/plugins/installed_plugins.json` each time and require exactly one entry in
+`plugins["allium@juxt-plugins"]`. Follow `agents/witness.md` and `skills/witness/SKILL.md`
+under its `installPath`, resolving references relative to the referring file.
+If any Allium lookup fails, entries are ambiguous or a required file cannot be read,
+stop and report the exact problem and remedy (install allium@juxt-plugins or repair it
+to leave one working entry). This stops the loop without retry or substitution.
+
 3. When that call's result arrives (a task-notification, per the Agent tool's async dispatch
    model — this may land in a different turn than the one that dispatched it):
 

@@ -796,8 +796,19 @@ surface AgentPrompt {
         -- In shared instructions Codex asks in chat and waits for confirmation,
         -- uses fresh subagents for delegated work and timed waits for polling.
         -- The PR editor and loop prompt are available as skill references
-        -- with the same contents as the original plugin files. Other named skills
-        -- are workflows to follow from available instructions. Supplied task
+        -- with the same contents as the original plugin files.
+        -- Each time Codex needs an Allium skill, it reads the sole
+        -- allium@juxt-plugins entry's installPath from
+        -- ~/.claude/plugins/installed_plugins.json and loads
+        -- skills/<name>/SKILL.md there. References resolve relative to the
+        -- referring file. For a named Allium agent the fresh subagent also
+        -- follows agents/<name>.md. The loop gives fresh iterations these
+        -- instructions for tend, propagate and weed and applies them to witness.
+        -- If the registry is unreadable, the entry is absent or ambiguous,
+        -- or a required file cannot be read, Codex stops, names the problem
+        -- and explains how to restore a single installation of allium@juxt-plugins.
+        -- It never guesses a version or substitutes another workflow.
+        -- Other named skills follow available instructions. Supplied task
         -- content and configured commands remain verbatim.
 
     @guarantee ARefusedCallIsReportedNotWorkedAround
