@@ -2076,13 +2076,7 @@ async fn state_with_rules() -> (Arc<McpState>, tempfile::TempDir) {
             .unwrap()
             .with_runner(Arc::new(crate::process::RealProcessRunner::default())),
     );
-    let (mut state, _db) = state_over(
-        db,
-        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch()),
-        None,
-        None,
-        None,
-    );
+    let mut state = test_state_over_db(db);
     let rules = tempfile::tempdir().unwrap();
     Arc::get_mut(&mut state)
         .expect("the fixture's state is not shared yet")

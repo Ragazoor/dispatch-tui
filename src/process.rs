@@ -198,15 +198,19 @@ fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
     std::mem::take(&mut *buf.lock_unpoisoned())
 }
 
+/// `pgid` as a group `killpg` may address. POSIX leaves 0 and 1 undefined:
+/// 0 is the board's own group, and glibc sends 1 to every process the user
+/// owns.
+fn signalable_group(pgid: u32) -> Option<libc::pid_t> {
+    libc::pid_t::try_from(pgid).ok().filter(|group| *group > 1)
+}
+
 /// Whether no process is left in the group `pgid`. A zombie still counts as
 /// one.
 fn process_group_is_empty(pgid: u32) -> bool {
-    let Ok(group) = libc::pid_t::try_from(pgid) else {
+    let Some(group) = signalable_group(pgid) else {
         return false;
     };
-    if group <= 1 {
-        return false;
-    }
     // SAFETY: signal 0 sends nothing; `killpg` only checks the group exists.
     let found = unsafe { libc::killpg(group, 0) } == 0;
     !found && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
@@ -216,11 +220,9 @@ fn process_group_is_empty(pgid: u32) -> bool {
 /// children a group leader spawned too (`git` → `ssh`). A group already gone
 /// is done; any other failure is logged, since it leaves the group running.
 pub(crate) fn kill_process_group(pgid: u32, signal: libc::c_int) {
-    // POSIX leaves 0 and 1 undefined: 0 is the board's own group, and glibc
-    // sends 1 to every process the user owns.
-    let group = match libc::pid_t::try_from(pgid) {
-        Ok(group) if group > 1 => group,
-        _ => {
+    let group = match signalable_group(pgid) {
+        Some(group) => group,
+        None => {
             tracing::warn!(
                 pgid,
                 "refusing to signal process group 0 or 1, or one out of range"

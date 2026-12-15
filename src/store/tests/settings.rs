@@ -255,24 +255,17 @@ async fn record_base_branch_inserts_new_row() {
 /// pass finds nothing left to stamp.
 #[tokio::test]
 async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
-    let db = in_memory_db().await.with_runner(std::sync::Arc::new(
-        crate::process::RealProcessRunner::default(),
-    ));
+    let db = in_memory_db_with_real_git().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap().to_string();
-    let git = |args: &[&str]| {
-        let status = std::process::Command::new("git")
-            .args(args)
-            .current_dir(dir.path())
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
-    };
-    git(&["init", "-q"]);
+    crate::test_git::git(dir.path(), &["init", "-q"]);
     db.save_repo_path(&path).await.unwrap();
     assert_eq!(db.stamp_github_paths().await, 0, "no origin yet");
 
-    git(&["remote", "add", "origin", "git@github.com:org/api.git"]);
+    crate::test_git::git(
+        dir.path(),
+        &["remote", "add", "origin", "git@github.com:org/api.git"],
+    );
     assert_eq!(db.stamp_github_paths().await, 1);
     assert_eq!(db.stamp_github_paths().await, 0, "once");
 }
@@ -281,22 +274,10 @@ async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
 /// names, and keeps that host on it.
 #[tokio::test]
 async fn startup_resave_stamps_a_row_another_host_saved() {
-    let db = in_memory_db().await.with_runner(std::sync::Arc::new(
-        crate::process::RealProcessRunner::default(),
-    ));
+    let db = in_memory_db_with_real_git().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap().to_string();
-    for args in [
-        &["init", "-q"][..],
-        &["remote", "add", "origin", "git@github.com:org/api.git"][..],
-    ] {
-        let status = std::process::Command::new("git")
-            .args(args)
-            .current_dir(dir.path())
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
-    }
+    clone_with_github_origin(dir.path());
     db.memory_caller
         .as_ref()
         .unwrap()
@@ -366,18 +347,24 @@ async fn in_memory_save_repo_path_reads_no_origin_from_disk() {
     let db = in_memory_db().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap().to_string();
-    for args in [
-        &["init", "-q"][..],
-        &["remote", "add", "origin", "git@github.com:org/api.git"][..],
-    ] {
-        let status = std::process::Command::new("git")
-            .args(args)
-            .current_dir(dir.path())
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
-    }
+    clone_with_github_origin(dir.path());
     db.save_repo_path(&path).await.unwrap();
     assert_eq!(db.list_repo_paths().await, vec![path.clone()]);
     assert_eq!(db.list_repo_github_paths().await.get(&path), None);
+}
+
+/// A handle that reads origins with real git, for a test about that read.
+async fn in_memory_db_with_real_git() -> Store {
+    in_memory_db().await.with_runner(std::sync::Arc::new(
+        crate::process::RealProcessRunner::default(),
+    ))
+}
+
+/// Make `dir` a git repository whose origin is `org/api` on GitHub.
+fn clone_with_github_origin(dir: &std::path::Path) {
+    crate::test_git::git(dir, &["init", "-q"]);
+    crate::test_git::git(
+        dir,
+        &["remote", "add", "origin", "git@github.com:org/api.git"],
+    );
 }

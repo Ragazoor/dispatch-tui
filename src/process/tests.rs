@@ -596,7 +596,7 @@ fn run_bounded_returns_promptly_with_stderr_when_a_detached_process_holds_the_pi
     std::thread::spawn(move || {
         let result = run_bounded(
             "sh",
-            &["-c", "echo oops >&2; setsid sleep 30 >/dev/null & exit 3"],
+            &["-c", "echo oops >&2; setsid sleep 5 >/dev/null & exit 3"],
             None,
             Duration::from_secs(60),
         );

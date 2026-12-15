@@ -54,6 +54,12 @@ async fn test_state_with_overrides(
     test_state_with_overrides_and_bg_done(runner, notify_tx, task_svc, None).await
 }
 
+/// [`test_state`] over `db`, for a test that needs a store set up its own way.
+fn test_state_over_db(db: Arc<dyn store::TaskStore>) -> Arc<McpState> {
+    let runner = Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch());
+    state_over(db, runner, None, None, None).0
+}
+
 /// Like [`test_state_with_overrides`], but also installs a completion signal
 /// for fire-and-forget background writes (usage, trajectory, the
 /// `exit_session` tmux teardown), so a test can await one deterministically
