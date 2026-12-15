@@ -153,7 +153,7 @@ def convert(source):
 
     for table, rows in target.items():
         def ref(kind, key, *, optional=False):
-            if optional and key == 0:
+            if key == 0 and (optional or table in HISTORY):
                 return 0
             mapping = {"task": tasks, "epic": epics}.get(kind, {})
             if key not in mapping and table in HISTORY and kind in ("task", "epic"):
@@ -476,13 +476,18 @@ def flag_value(argv, flag):
     return None
 
 
+AGENTS = {"claude", "codex"}
+
+
 def writers(data_dir, server_dir, procs):
     """Processes that can write to this installation's store, with the reason."""
     data_dir, server_dir = Path(data_dir).resolve(), Path(server_dir).resolve()
     found = []
     for pid, argv, env in procs:
         line = f"pid {pid}: {shown(argv)[:200]}"
-        if env.get("DISPATCH_BOARD_DATA_DIR") and Path(env["DISPATCH_BOARD_DATA_DIR"]).resolve() == data_dir:
+        names = {Path(a).name for a in argv[:2]}
+        if names & AGENTS and env.get("DISPATCH_BOARD_DATA_DIR") \
+                and Path(env["DISPATCH_BOARD_DATA_DIR"]).resolve() == data_dir:
             found.append(f"{line} (launched by the board)")
             continue
         if Path(argv[0]).name == "dispatch":
@@ -512,7 +517,7 @@ def size_of(path):
     return total
 
 
-def preflight(opts, procs=None):
+def preflight(opts):
     """Every reason the run must not start. Changes nothing."""
     problems = []
 
@@ -591,7 +596,7 @@ def preflight(opts, procs=None):
     if len({opts.source_port, opts.destination_port, opts.store_port, opts.board_port}) != 4:
         problems.append("the source, destination, store and board ports must all differ")
     problems += [f"writer still running: {w}" for w in
-                 writers(data_dir, server_dir, processes() if procs is None else procs)]
+                 writers(data_dir, server_dir, processes())]
     return problems
 
 

@@ -39,7 +39,7 @@ cd /home/ragge/Code/work/experiments/dispatch
 git status --short
 git log --oneline -3
 cargo build --release --locked
-mkdir -m 700 /home/ragge/.local/share/dispatch-rollback
+mkdir -p -m 700 /home/ragge/.local/share/dispatch-rollback
 cp /home/ragge/.cargo/bin/dispatch /home/ragge/.local/share/dispatch-rollback/dispatch-numeric
 git show 1a8abf7d:src/spacetime/module.wasm > /home/ragge/.local/share/dispatch-rollback/numeric-module.wasm
 uv run --no-project --python 3.14 python -B scripts/test_uuid_cutover.py
@@ -49,18 +49,25 @@ uv run --no-project --python 3.14 python -B scripts/rehearse_uuid_cutover.py --w
 - `git status --short` prints nothing, and `git log` shows the commit that fixed the cutover scripts.
 - `dispatch-numeric` is the build the board runs now. Rollback puts it back.
 - `numeric-module.wasm` is the numeric module (`src/spacetime/module.wasm` at commit `1a8abf7d`). Only the rehearsal uses it.
-- The tests end with `OK`. The rehearsal ends with `Rollback verified`. It runs its own throwaway store and touches nothing of yours.
+- The tests end with `OK`. The rehearsal ends with `Rollback verified`. It runs its own throwaway store and touches nothing of yours. It refuses a work directory that exists, so before running it a second time delete `/home/ragge/.local/share/dispatch-rollback/rehearsal`.
 
 ## 1. Stop every writer
 
 Stop dispatching new tasks and wait until no card shows a dispatch or wrap-up
-in progress. Then open a terminal that is **not** inside tmux, because the
-second command ends the `dispatch` tmux session and every shell in it.
+in progress. Open a terminal that is **not** inside tmux, because the last
+command ends the `dispatch` tmux session and every shell in it. While the
+board still runs, check that no dispatch or session request is unfinished.
+Both queries must print only their header:
 
 ```fish
+spacetime sql -s http://127.0.0.1:3000 dispatch "SELECT id, task_id, state FROM dispatch_requests WHERE state != 'dispatched' AND state != 'failed'"
+spacetime sql -s http://127.0.0.1:3000 dispatch "SELECT id, task_id, state FROM session_requests WHERE state != 'done' AND state != 'failed'"
 # In the board press q, then y. The board stops the store on 127.0.0.1:3000 as it exits.
 tmux kill-session -t dispatch
 ```
+
+If a query prints a row, wait a minute and run it again; the converter refuses
+unfinished requests.
 
 Killing the session closes every agent and orchestrator window. Their
 conversations stay in Claude Code's and Codex's own files and are resumed later.
@@ -85,6 +92,12 @@ same filesystem, that no first-resume notices are waiting, that the four ports
 are free, and that no process of this installation still runs: the board, its
 panes, its store, and every agent or orchestrator it launched. Fix what it
 names and run it again. Do not go on until it passes.
+
+Each running process it names comes with its pid. A leftover can outlive the
+tmux session: a store still on port 3000, or an agent that was started outside
+the `dispatch` session. Stop each one it names with `kill` and that pid, for
+example `kill 1541970`, then run the preflight again. It ignores processes
+that cannot write to the store, such as tool servers an agent left behind.
 
 ## 3. Cold backup
 

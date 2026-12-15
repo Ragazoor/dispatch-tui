@@ -71,6 +71,7 @@ class Cutover(unittest.TestCase):
             learnings=[dict(source_task_id=[0, 40], scope="epic", scope_ref=[0, "13"])],
             learning_retrievals=[dict(task_id=40), dict(task_id=40), dict(task_id=4)],
             orchestrator_log=[dict(epic_id=2, task_id=41)],
+            learning_verdicts=[dict(task_id=0)],
             task_changes=[dict(task_id=41, field="epic", from_value="13", to_value="2")],
         )
         rows = convert(old)
@@ -83,6 +84,7 @@ class Cutover(unittest.TestCase):
         self.assertEqual(rows["task_changes"][0]["from_value"], rows["learnings"][0]["scope_ref"][1])
         self.assertEqual(rows["task_changes"][0]["task_id"], rows["orchestrator_log"][0]["task_id"])
         self.assertEqual(uuid.UUID(int=deleted_task).version, 7)
+        self.assertEqual(rows["learning_verdicts"][0]["task_id"], 0)
 
     def test_refusals(self):
         for table, field, value in [
@@ -104,8 +106,6 @@ def no_processes(*args, **kwargs):
 
 
 class ModulePath(unittest.TestCase):
-    """The operator's first failure: the doc's placeholder path reached the server."""
-
     def test_missing_module_fails_before_any_process(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(subprocess, "run", no_processes), \
@@ -125,8 +125,6 @@ class ModulePath(unittest.TestCase):
 
 
 class LoaderBuild(unittest.TestCase):
-    """The loader once built under /tmp, which is RAM-backed on the operator's machine."""
-
     def test_a_ram_backed_directory_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(uuid_cutover, "mount_type", return_value="tmpfs"), \
@@ -154,8 +152,6 @@ class LoaderBuild(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
-    """A CLI call that cannot finish must end with an error naming the command."""
-
     def fake_spacetime(self, tmp, body):
         tool = Path(tmp) / "spacetime"
         tool.write_text("#!/bin/sh\n" + body + "\n")
@@ -178,8 +174,6 @@ class Cli(unittest.TestCase):
 
 
 class PublisherConfig(unittest.TestCase):
-    """The CLI rewrites the config it is given; only a private copy is handed to it."""
-
     def test_the_copy_is_private_and_the_original_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
             original = Path(tmp) / "cli.toml"
@@ -211,6 +205,8 @@ class Writers(unittest.TestCase):
         procs = [
             (1, ["/home/op/.local/bin/claude", "--chrome-native-host"], {"HOME": home}),
             (2, ["claude", "--name", "kojo"], {"DISPATCH_BOARD_DATA_DIR": data}),
+            (8, ["/usr/lib/jvm/java-25-openjdk/bin/java", "-jar", "x"], {"DISPATCH_BOARD_DATA_DIR": data}),
+            (9, ["codex", "resume", "abc"], {"DISPATCH_BOARD_DATA_DIR": data}),
             (3, ["/home/op/.cargo/bin/dispatch", "tui"], {"HOME": home}),
             (4, ["dispatch", "--data-dir", "/lab/data", "tui"], {"HOME": home}),
             (5, ["spacetimedb-standalone", "start", "--data-dir", "/x", f"--data-dir={server}"], {}),
@@ -218,7 +214,7 @@ class Writers(unittest.TestCase):
             (7, ["dispatch", "board-pane"], {"HOME": home, "DISPATCH_DATA_DIR": data}),
         ]
         found = uuid_cutover.writers(data, server, procs)
-        self.assertEqual([w.split(":")[0] for w in found], ["pid 2", "pid 3", "pid 5", "pid 7"])
+        self.assertEqual([w.split(":")[0] for w in found], ["pid 2", "pid 9", "pid 3", "pid 5", "pid 7"])
 
     def test_this_machine_today_is_read(self):
         with subprocess.Popen(["sleep", "30"], env={"DISPATCH_BOARD_DATA_DIR": "/x"}) as child:
@@ -253,7 +249,9 @@ class Preflight(unittest.TestCase):
             mock.patch.object(uuid_cutover, "run_tool", lambda argv, **kw: tools[argv[0]]),
             mock.patch.object(uuid_cutover, "numeric_module_bytes", lambda: self.numeric),
             mock.patch.object(uuid_cutover, "mount_type", return_value="btrfs"),
+            mock.patch.object(uuid_cutover, "processes", lambda: self.procs),
         ]
+        self.procs = []
         for patch in self.patches:
             patch.start()
 
@@ -263,7 +261,7 @@ class Preflight(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_ready_installation_passes(self):
-        self.assertEqual(uuid_cutover.preflight(self.opts, procs=[]), [])
+        self.assertEqual(uuid_cutover.preflight(self.opts), [])
 
     def test_each_problem_is_named(self):
         root = Path(self.tmp.name)
@@ -276,8 +274,8 @@ class Preflight(unittest.TestCase):
         with socket.socket() as busy:
             busy.bind(("127.0.0.1", self.opts.store_port))
             busy.listen()
-            problems = uuid_cutover.preflight(self.opts, procs=[
-                (9, ["dispatch", "tui"], {"DISPATCH_DATA_DIR": self.opts.data_dir})])
+            self.procs = [(9, ["dispatch", "tui"], {"DISPATCH_DATA_DIR": self.opts.data_dir})]
+            problems = uuid_cutover.preflight(self.opts)
         text = "\n".join(problems)
         for expected in ("already exists", "first-resume", "not the numeric module",
                          "no spacetimedb_token", f"port {self.opts.store_port}",
@@ -286,13 +284,13 @@ class Preflight(unittest.TestCase):
 
     def test_a_ram_backed_work_directory_is_refused(self):
         with mock.patch.object(uuid_cutover, "mount_type", return_value="tmpfs"):
-            self.assertIn("RAM-backed", "\n".join(uuid_cutover.preflight(self.opts, procs=[])))
+            self.assertIn("RAM-backed", "\n".join(uuid_cutover.preflight(self.opts)))
 
     def test_missing_tools_are_named(self):
         def missing(argv, **kw):
             raise CutoverError(f"{argv[0]} is not on PATH")
         with mock.patch.object(uuid_cutover, "run_tool", missing):
-            text = "\n".join(uuid_cutover.preflight(self.opts, procs=[]))
+            text = "\n".join(uuid_cutover.preflight(self.opts))
         self.assertIn("spacetime is not on PATH", text)
         self.assertIn("cargo is not on PATH", text)
 
