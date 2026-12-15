@@ -113,7 +113,10 @@ rule OpenInMemoryAttachesTheStore {
         -- writes call that caller, so both see the same rows. It settles as a
         -- fixed test user and a fixed test host id, and stamps with the
         -- system clock. Each handle gets its own store; two handles never
-        -- share rows.
+        -- share rows. It never runs git: a repo-path save reads every path's
+        -- origin as absent, so the save stores no GitHub path whatever is on
+        -- disk at that path. A test that needs a real origin read hands the
+        -- handle a real process runner.
 }
 
 rule TestBoardReadsShareTheHandlesRows {

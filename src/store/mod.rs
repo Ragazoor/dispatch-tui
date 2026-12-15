@@ -1670,6 +1670,11 @@ impl Store {
             .map_err(|abort| anyhow::anyhow!("creating the test host file: {abort:?}"))?;
         let mut db = Self::in_memory_with_host_file(host_dir.path());
         db._memory_host_dir = Some(host_dir);
+        db.runner = Arc::new(
+            crate::process::MockProcessRunner::new(vec![])
+                .with_queued_window_lookup()
+                .with_no_origin(),
+        );
         Ok(db)
     }
 

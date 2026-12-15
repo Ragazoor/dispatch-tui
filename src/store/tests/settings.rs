@@ -255,7 +255,9 @@ async fn record_base_branch_inserts_new_row() {
 /// pass finds nothing left to stamp.
 #[tokio::test]
 async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
-    let db = in_memory_db().await;
+    let db = in_memory_db().await.with_runner(std::sync::Arc::new(
+        crate::process::RealProcessRunner::default(),
+    ));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap().to_string();
     let git = |args: &[&str]| {
@@ -279,7 +281,9 @@ async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
 /// names, and keeps that host on it.
 #[tokio::test]
 async fn startup_resave_stamps_a_row_another_host_saved() {
-    let db = in_memory_db().await;
+    let db = in_memory_db().await.with_runner(std::sync::Arc::new(
+        crate::process::RealProcessRunner::default(),
+    ));
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap().to_string();
     for args in [
@@ -352,4 +356,28 @@ async fn startup_resave_skips_a_row_whose_origin_git_cannot_read() {
         .with_runner(std::sync::Arc::new(runner));
     db.save_repo_path("/home/me/repo").await.unwrap();
     assert_eq!(db.stamp_github_paths().await, 0);
+}
+
+/// `spacetime-memory-store.allium: OpenInMemoryAttachesTheStore`: the
+/// in-memory handle never runs git, so a clone with a GitHub origin on disk
+/// is saved with no GitHub path.
+#[tokio::test]
+async fn in_memory_save_repo_path_reads_no_origin_from_disk() {
+    let db = in_memory_db().await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_str().unwrap().to_string();
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "git@github.com:org/api.git"][..],
+    ] {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    db.save_repo_path(&path).await.unwrap();
+    assert_eq!(db.list_repo_paths().await, vec![path.clone()]);
+    assert_eq!(db.list_repo_github_paths().await.get(&path), None);
 }

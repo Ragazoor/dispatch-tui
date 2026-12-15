@@ -2071,7 +2071,18 @@ async fn the_pane_lists_the_epics_items_and_answers_them() {
 
 /// A state whose rules folder is a fresh temp dir.
 async fn state_with_rules() -> (Arc<McpState>, tempfile::TempDir) {
-    let mut state = test_state().await;
+    let db: Arc<dyn store::TaskStore> = Arc::new(
+        Store::open_in_memory()
+            .unwrap()
+            .with_runner(Arc::new(crate::process::RealProcessRunner::default())),
+    );
+    let (mut state, _db) = state_over(
+        db,
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch()),
+        None,
+        None,
+        None,
+    );
     let rules = tempfile::tempdir().unwrap();
     Arc::get_mut(&mut state)
         .expect("the fixture's state is not shared yet")
