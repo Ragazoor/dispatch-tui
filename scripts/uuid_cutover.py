@@ -184,8 +184,7 @@ def convert(source):
                 if field in row:
                     kind = "task" if "task" in field else "epic"
                     optional = (field == "parent_epic_id" or table in
-                                ("tasks", "todos", "archived_tasks", "feed_requests",
-                                 "orchestrator_log", "board_log", "waiting_items"))
+                                ("tasks", "todos", "feed_requests", "waiting_items"))
                     row[field] = ref(kind, row[field], optional=optional)
             if table == "work_package_links":
                 if row["work_package_id"] not in packages:
@@ -390,6 +389,7 @@ class Server:
 
     def __init__(self, config, data_dir, port, log, keys=None):
         self.port, self.log = port, Path(log)
+        self.pid_file = Path(data_dir) / "spacetime.pid"
         self.url = f"http://127.0.0.1:{port}"
         self.argv = ["spacetime", f"--config-path={config}", "start",
                      f"--listen-addr=127.0.0.1:{port}", f"--data-dir={data_dir}"]
@@ -402,6 +402,7 @@ class Server:
     def __enter__(self):
         if port_in_use(self.port):
             raise CutoverError(f"port {self.port} is already in use")
+        self.pid_file.unlink(missing_ok=True)
         out = self.log.open("a")
         try:
             self.process = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=out,
@@ -433,6 +434,13 @@ class Server:
 
     def __exit__(self, *exc):
         self.stop()
+        self.pid_file.unlink(missing_ok=True)
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 def port_in_use(port):
@@ -467,13 +475,14 @@ def processes():
     return found
 
 
-def flag_value(argv, flag):
+def flag_values(argv, flag):
+    values = []
     for i, arg in enumerate(argv):
         if arg.startswith(flag + "="):
-            return arg.split("=", 1)[1]
-        if arg == flag and i + 1 < len(argv):
-            return argv[i + 1]
-    return None
+            values.append(arg.split("=", 1)[1])
+        elif arg == flag and i + 1 < len(argv):
+            values.append(argv[i + 1])
+    return values
 
 
 AGENTS = {"claude", "codex"}
@@ -491,17 +500,14 @@ def writers(data_dir, server_dir, procs):
             found.append(f"{line} (launched by the board)")
             continue
         if Path(argv[0]).name == "dispatch":
-            own = flag_value(argv, "--data-dir") or env.get("DISPATCH_DATA_DIR")
+            own = next(iter(flag_values(argv, "--data-dir")), None) or env.get("DISPATCH_DATA_DIR")
             if not own:
                 base = env.get("XDG_DATA_HOME") or os.path.join(env.get("HOME", "~"), ".local/share")
                 own = os.path.join(base, "dispatch")
             if Path(own).expanduser().resolve() == data_dir:
                 found.append(f"{line} (a dispatch process on this data directory)")
                 continue
-        if any(Path(a.split("=", 1)[1]).resolve() == server_dir
-               for a in argv if a.startswith("--data-dir=")) or any(
-               argv[i] == "--data-dir" and Path(argv[i + 1]).resolve() == server_dir
-               for i in range(len(argv) - 1)):
+        if any(Path(d).resolve() == server_dir for d in flag_values(argv, "--data-dir")):
             found.append(f"{line} (a server on the server directory)")
     return found
 
@@ -538,25 +544,28 @@ def preflight(opts):
             raise CutoverError(f"spacetime CLI {SPACETIME_VERSION}x is required; found: {version.strip()}")
     check(tools)
 
+    channel = toolchain()
+
     def rust():
-        env = dict(os.environ, RUSTUP_TOOLCHAIN=toolchain())
+        env = dict(os.environ, RUSTUP_TOOLCHAIN=channel)
         run_tool(["cargo", "--version"], timeout=120, env=env)
         libdir = run_tool(["rustc", "--print", "target-libdir", "--target", "wasm32-unknown-unknown"],
                           timeout=120, env=env).strip()
         if not Path(libdir).is_dir():
             raise CutoverError(f"the wasm32-unknown-unknown target is not installed for "
-                               f"toolchain {toolchain()}: rustup target add wasm32-unknown-unknown "
-                               f"--toolchain {toolchain()}")
+                               f"toolchain {channel}: rustup target add wasm32-unknown-unknown "
+                               f"--toolchain {channel}")
     check(rust)
     check(lambda: require_module(PRODUCTION_WASM, "production module"))
     if not (MODULE / "Cargo.lock").is_file():
         problems.append(f"module source {MODULE} is missing")
     check(lambda: config_ok(opts.config))
 
+    parent = existing_parent(work)
     if work.exists():
         problems.append(f"work directory {work} already exists; use a new path")
-    elif not os.access(existing_parent(work), os.W_OK):
-        problems.append(f"cannot create work directory {work}: {existing_parent(work)} is not writable")
+    elif not os.access(parent, os.W_OK):
+        problems.append(f"cannot create work directory {work}: {parent} is not writable")
     check(lambda: require_on_disk(work, "work directory"))
     if ROOT in work.absolute().parents:
         problems.append(f"work directory {work} is inside the checkout {ROOT}; put it outside")
@@ -564,18 +573,19 @@ def preflight(opts):
     if not (server_dir / "control-db").is_dir():
         problems.append(f"{server_dir} is not a spacetime server directory (no control-db)")
     else:
-        recorded = (server_dir / "managed-module.sha256")
+        recorded = server_dir / "managed-module.sha256"
         expected = "sha256:" + hashlib.sha256(numeric_module_bytes()).hexdigest()
-        if not recorded.is_file():
+        found = recorded.read_text().strip() if recorded.is_file() else None
+        if found is None:
             problems.append(f"{recorded} is missing; cannot tell which module the store runs")
-        elif recorded.read_text().strip() != expected:
-            problems.append(f"{recorded} records {recorded.read_text().strip()}, not the numeric "
+        elif found != expected:
+            problems.append(f"{recorded} records {found}, not the numeric "
                             f"module of {NUMERIC_COMMIT} ({expected}); this store is not the expected numeric store")
-        if existing_parent(work).stat().st_dev == server_dir.stat().st_dev:
+        if parent.stat().st_dev == server_dir.stat().st_dev:
             need = size_of(server_dir) * 2 + 4 * 2**30
-            free = shutil.disk_usage(existing_parent(work)).free
+            free = shutil.disk_usage(parent).free
             if free < need:
-                problems.append(f"{existing_parent(work)} has {free >> 20} MiB free; need {need >> 20} MiB")
+                problems.append(f"{parent} has {free >> 20} MiB free; need {need >> 20} MiB")
         else:
             problems.append(f"work directory {work} must be on the same filesystem as {server_dir} "
                             "so the switch is a rename")
@@ -613,19 +623,22 @@ def config_ok(config):
                            "pass the config of the identity that published the store")
 
 
-def run(opts):
+def require_preflight(opts):
     problems = preflight(opts)
     if problems:
         raise CutoverError("preflight failed, nothing was changed:\n- " + "\n- ".join(problems))
+
+
+def run(opts):
+    require_preflight(opts)
     work = Path(opts.work_dir)
     work.mkdir(mode=0o700, parents=True)
     config = work / "cli.toml"
     try:
         private_config(opts.config, work)
+        loader = build_loader(work)
         source_dir, new_dir = work / "source-server", work / "new-server"
         run_tool(["cp", "-a", "--reflink=auto", str(opts.server_dir), str(source_dir)], timeout=3600)
-        (source_dir / "spacetime.pid").unlink(missing_ok=True)
-        loader = build_loader(work)
         identity = config_identity(config)
         with Server(config, source_dir, opts.source_port, work / "source-server.log") as old, \
              Server(config, new_dir, opts.destination_port, work / "new-server.log") as new:
@@ -637,7 +650,6 @@ def run(opts):
                                    f"store's owner is {owner}; pass the owner's config")
             cutover(source, Store(config, new.url, "dispatch"), work / "backup.json",
                     Path(opts.home), loader)
-        (new_dir / "spacetime.pid").unlink(missing_ok=True)
         print(f"Converted server directory: {new_dir}")
     finally:
         config.unlink(missing_ok=True)
@@ -655,9 +667,7 @@ def main(argv=None):
     os.umask(0o077)
     try:
         if opts.action == "preflight":
-            problems = preflight(opts)
-            if problems:
-                raise CutoverError("preflight failed:\n- " + "\n- ".join(problems))
+            require_preflight(opts)
             print("Preflight passed.")
         else:
             run(opts)

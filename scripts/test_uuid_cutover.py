@@ -14,7 +14,7 @@ import uuid
 
 import rehearse_uuid_cutover
 import uuid_cutover
-from uuid_cutover import CutoverError, Store, convert, verify
+from uuid_cutover import CutoverError, Store, convert, free_port, verify
 
 
 class Cutover(unittest.TestCase):
@@ -229,8 +229,8 @@ class Writers(unittest.TestCase):
 
 class Preflight(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        root = Path(self.tmp.name)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = root
         self.server = root / "data/spacetime"
         (self.server / "control-db").mkdir(parents=True)
         self.numeric = b"\0asm numeric"
@@ -245,26 +245,20 @@ class Preflight(unittest.TestCase):
             board_port=free_port())
         tools = {"spacetime": "spacetimedb tool version 2.12.0;", "cargo": "cargo 1",
                  "rustc": str(root)}
-        self.patches = [
+        self.procs = []
+        for patch in (
             mock.patch.object(uuid_cutover, "run_tool", lambda argv, **kw: tools[argv[0]]),
             mock.patch.object(uuid_cutover, "numeric_module_bytes", lambda: self.numeric),
             mock.patch.object(uuid_cutover, "mount_type", return_value="btrfs"),
             mock.patch.object(uuid_cutover, "processes", lambda: self.procs),
-        ]
-        self.procs = []
-        for patch in self.patches:
-            patch.start()
-
-    def tearDown(self):
-        for patch in self.patches:
-            patch.stop()
-        self.tmp.cleanup()
+        ):
+            self.enterContext(patch)
 
     def test_a_ready_installation_passes(self):
         self.assertEqual(uuid_cutover.preflight(self.opts), [])
 
     def test_each_problem_is_named(self):
-        root = Path(self.tmp.name)
+        root = self.root
         Path(self.opts.work_dir).mkdir()
         notices = root / "home/.local/state/dispatch/first-resume"
         notices.mkdir(parents=True)
@@ -293,12 +287,6 @@ class Preflight(unittest.TestCase):
             text = "\n".join(uuid_cutover.preflight(self.opts))
         self.assertIn("spacetime is not on PATH", text)
         self.assertIn("cargo is not on PATH", text)
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 if __name__ == "__main__":

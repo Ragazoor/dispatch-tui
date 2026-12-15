@@ -2,11 +2,10 @@
 import argparse
 import json
 from pathlib import Path
-import socket
 import sys
 
-from uuid_cutover import (CutoverError, Server, Store, build_loader, cutover, require_module,
-                          require_on_disk, verify)
+from uuid_cutover import (CutoverError, Server, Store, build_loader, cutover, free_port,
+                          require_module, require_on_disk, verify)
 
 
 def seed(source):
@@ -27,12 +26,6 @@ def seed(source):
     }
     for table, records in rows.items():
         source.cli("call", source.name, "seed_" + table, json.dumps(records))
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 def rehearse(folder, old_module):
