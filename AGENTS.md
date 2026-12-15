@@ -53,7 +53,7 @@ CI mirrors the pre-push hook and also runs the tests, a release build per shippe
 
 **Point dev runs at a throwaway data directory, store and port**: `cargo run -- --data-dir /tmp/scratch --spacetime-server http://127.0.0.1:3099 tui --port 8899` (stand up the store as "Running & Debugging Locally" in `docs/reference.md` describes). **A bare `cargo run -- tui` runs the *managed* store: it adopts whatever answers on `127.0.0.1:3000` (your real store) and stops it on exit.**
 
-**A throwaway `--data-dir` does not sandbox the run.** It redirects the data directory only; the board can still rewrite the operator's Claude Code configuration under `$HOME`, even when you work in Codex. Verify configuration behaviour through the tests, which use temp directories, not by running the TUI.
+**A throwaway `--data-dir` does not sandbox the run.** It redirects the data directory only; the board can still rewrite the operator's Claude Code configuration under `$HOME`, even when you work in Codex. A board on a copy of the real store also writes into the real task worktrees it resumes (`dispatch-mcp.json` in each one's git admin directory), so never resume or dispatch from such a board. Verify configuration behaviour through the tests, which use temp directories, not by running the TUI.
 
 Logs do not go to stderr — stderr belongs to the TUI. They append to `app.log` in the data directory; `tail -f ~/.local/share/dispatch/app.log`. Data directory, port, environment variables, the full CLI subcommand list, and troubleshooting are in [docs/reference.md](docs/reference.md); driving MCP by hand is in [docs/mcp.md](docs/mcp.md).
 
