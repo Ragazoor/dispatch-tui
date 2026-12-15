@@ -306,6 +306,7 @@ enum SubStatus {
 -- of its column. Sections from different columns never interleave, so the
 -- relative order of a running section and a review section is unobservable.
 enum ColumnSection {
+    approved                 -- "approved"; review
     conflict                 -- "conflict"; running and review alike
 
     pr_closed                -- "pr closed"; review
@@ -316,7 +317,6 @@ enum ColumnSection {
     changes_requested        -- "changes requested"; review
     commented                -- "commented"; review
     rerequested_from_me      -- "re-requested from me"; review, derived
-    approved                 -- "approved"; review
     review_rerequested       -- "review re-requested"; review
     active                   -- "active"; running
     awaiting_review          -- "awaiting review"; review

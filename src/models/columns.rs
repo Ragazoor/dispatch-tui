@@ -21,6 +21,7 @@ use crate::define_str_enum;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColumnSection {
+    Approved,
     Conflict,
     PrClosed,
     PrUnreachable,
@@ -30,7 +31,6 @@ pub enum ColumnSection {
     ChangesRequested,
     Commented,
     RerequestedFromMe,
-    Approved,
     ReviewRerequested,
     Active,
     AwaitingReview,
@@ -47,6 +47,7 @@ impl ColumnSection {
     /// [`Self::column_priority`], so a variant inserted in the wrong place
     /// fails rather than rendering under the neighbouring header.
     pub const ALL: &'static [ColumnSection] = &[
+        ColumnSection::Approved,
         ColumnSection::Conflict,
         ColumnSection::PrClosed,
         ColumnSection::PrUnreachable,
@@ -56,7 +57,6 @@ impl ColumnSection {
         ColumnSection::ChangesRequested,
         ColumnSection::Commented,
         ColumnSection::RerequestedFromMe,
-        ColumnSection::Approved,
         ColumnSection::ReviewRerequested,
         ColumnSection::Active,
         ColumnSection::AwaitingReview,
@@ -104,8 +104,12 @@ impl ColumnSection {
     /// delegate here rather than keeping parallel tables that can drift.
     const fn properties(self) -> ColumnSectionProperties {
         match self {
+            Self::Approved => ColumnSectionProperties {
+                priority: PRIORITY_APPROVED,
+                header_label: "approved",
+            },
             Self::Conflict => ColumnSectionProperties {
-                priority: PRIORITY_URGENT,
+                priority: PRIORITY_CONFLICT,
                 header_label: "conflict",
             },
             Self::PrClosed => ColumnSectionProperties {
@@ -143,12 +147,6 @@ impl ColumnSection {
                 priority: PRIORITY_RE_REQUESTED_FROM_ME,
                 header_label: "re-requested from me",
             },
-            // An approved PR is one keystroke from merging, so it outranks a PR
-            // that is merely awaiting a decision and needs nothing from anyone.
-            Self::Approved => ColumnSectionProperties {
-                priority: PRIORITY_APPROVED,
-                header_label: "approved",
-            },
             Self::ReviewRerequested => ColumnSectionProperties {
                 priority: PRIORITY_REVIEW_REREQUESTED,
                 header_label: "review re-requested",
@@ -181,6 +179,7 @@ impl ColumnSection {
 }
 
 define_str_enum!(ColumnSection, "column-section" {
+    Approved => "approved",
     Conflict => "conflict",
     PrClosed => "pr_closed",
     PrUnreachable => "pr_unreachable",
@@ -190,7 +189,6 @@ define_str_enum!(ColumnSection, "column-section" {
     ChangesRequested => "changes_requested",
     Commented => "commented",
     RerequestedFromMe => "rerequested_from_me",
-    Approved => "approved",
     ReviewRerequested => "review_rerequested",
     Active => "active",
     AwaitingReview => "awaiting_review",
@@ -208,7 +206,8 @@ struct ColumnSectionProperties {
 // Column-priority sort slots (lower = more urgent = top of column). Gaps are
 // intentional: they leave room to insert a new tier without renumbering the
 // slots around it and without colliding with a named slot here.
-const PRIORITY_URGENT: u8 = 0;
+const PRIORITY_APPROVED: u8 = 0;
+const PRIORITY_CONFLICT: u8 = 1;
 // PrClosed sorts right after Conflict (Review-only; never coexists with the
 // Running-only tiers below, but still gets its own number so it doesn't
 // silently share a header group with any of them).
@@ -221,7 +220,6 @@ const PRIORITY_NEEDS_INPUT: u8 = 30;
 const PRIORITY_CHANGES_REQUESTED: u8 = 40;
 const PRIORITY_COMMENTED: u8 = 42;
 const PRIORITY_RE_REQUESTED_FROM_ME: u8 = 43;
-const PRIORITY_APPROVED: u8 = 45;
 const PRIORITY_REVIEW_REREQUESTED: u8 = 48;
 const PRIORITY_ACTIVE_SLOT: u8 = 50;
 
@@ -332,13 +330,11 @@ mod column_section_tests {
         }
     }
 
-    /// Pinned so the consolidation cannot reorder the board. These are the
-    /// numbers `SubStatus::column_priority` and the derived sections returned
-    /// before `ColumnSection` owned the table.
     #[test]
     fn section_priorities_are_todays_numbers() {
         let expected = [
-            (ColumnSection::Conflict, 0u8),
+            (ColumnSection::Approved, 0u8),
+            (ColumnSection::Conflict, 1),
             (ColumnSection::PrClosed, 5),
             (ColumnSection::PrUnreachable, 7),
             (ColumnSection::Crashed, 10),
@@ -347,7 +343,6 @@ mod column_section_tests {
             (ColumnSection::ChangesRequested, 40),
             (ColumnSection::Commented, 42),
             (ColumnSection::RerequestedFromMe, 43),
-            (ColumnSection::Approved, 45),
             (ColumnSection::ReviewRerequested, 48),
             (ColumnSection::Active, 50),
             (ColumnSection::AwaitingReview, 50),

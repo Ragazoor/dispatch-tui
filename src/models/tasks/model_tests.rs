@@ -249,13 +249,13 @@ fn substatus_default_for() {
 #[test]
 fn substatus_column_priority_matches_urgency_ordering() {
     let chain = [
+        SubStatus::Approved,
         SubStatus::Conflict,
         SubStatus::PrClosed,
         SubStatus::Crashed,
         SubStatus::Stale,
         SubStatus::NeedsInput,
         SubStatus::ChangesRequested,
-        SubStatus::Approved,
         SubStatus::AwaitingReview,
     ];
     for pair in chain.windows(2) {

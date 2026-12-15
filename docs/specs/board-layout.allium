@@ -68,13 +68,13 @@ given {
 --
 --   # | Section                            | Means
 --   --+------------------------------------+------------------------------------
---   1 | conflict                           | rebase/merge conflict — blocked
---   2 | pr closed                          | closed without merging — decide
---   3 | pr unreachable                     | PR cannot be read — fix access or url
---   4 | changes requested                  | on the user's own PR — must fix
---   5 | commented                          | own PR, a reviewer commented — answer
---   6 | re-requested from me     (derived) | someone else's PR, asked to look again
---   7 | approved                           | own PR, ready to merge
+--   1 | approved                           | own PR, ready to merge
+--   2 | conflict                           | rebase/merge conflict — blocked
+--   3 | pr closed                          | closed without merging — decide
+--   4 | pr unreachable                     | PR cannot be read — fix access or url
+--   5 | changes requested                  | on the user's own PR — must fix
+--   6 | commented                          | own PR, a reviewer commented — answer
+--   7 | re-requested from me     (derived) | someone else's PR, asked to look again
 --   8 | review re-requested                | own PR, waiting on the reviewer again
 --   9 | awaiting review                    | nothing to do yet
 --  10 | parked                   (derived) | no PR, agent session ended
@@ -86,12 +86,10 @@ given {
 -- unfinished, it is unknown, and the board is quietly reporting a decision that
 -- may already have changed.
 --
--- "approved" deliberately sorts ABOVE "awaiting review": an approved PR is
--- actionable, an undecided one is not. "approved by me" sorts BELOW every other
--- section for the mirror-image reason: the user already gave the only decision
--- that was theirs to give, so the task needs them less than anything else in the
--- column.
---
+-- On the main board and in epic and package views, "approved" always comes
+-- first because the user's own PR is ready to merge. "approved by me" stays
+-- last because the user has already given their decision.
+
 -- Navigation column layout (h/l cursor, left to right):
 --
 --   nav# | Label     | kind        | sections in the column

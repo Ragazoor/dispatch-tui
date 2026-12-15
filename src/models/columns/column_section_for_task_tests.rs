@@ -215,10 +215,14 @@ fn review_tag_does_not_affect_other_sub_statuses() {
 #[test]
 fn review_section_order_is_urgent_first() {
     let sections = [
+        with_pr(SubStatus::Approved, None),
         with_pr(SubStatus::Conflict, None),
         with_pr(SubStatus::PrClosed, None),
+        with_pr(SubStatus::PrUnreachable, None),
         with_pr(SubStatus::ChangesRequested, None),
-        with_pr(SubStatus::Approved, None),
+        with_pr(SubStatus::Commented, None),
+        with_pr(SubStatus::ReviewRerequested, Some(TaskTag::PrReview)),
+        with_pr(SubStatus::ReviewRerequested, None),
         with_pr(SubStatus::AwaitingReview, None),
         detached_review_task(),
         with_pr(SubStatus::ChangesRequested, Some(TaskTag::PrReview)),
@@ -264,17 +268,22 @@ fn a_re_request_on_someone_elses_pr_is_rerequested_from_me() {
     assert_eq!(task_header_label(&t), "re-requested from me");
 }
 
-/// core.allium's ColumnSection order for the review column.
+/// board-layout.allium's section order for the review column.
 #[test]
 fn review_sections_sort_in_the_specs_order() {
     let order = [
+        ColumnSection::Approved,
+        ColumnSection::Conflict,
+        ColumnSection::PrClosed,
+        ColumnSection::PrUnreachable,
         ColumnSection::ChangesRequested,
         ColumnSection::Commented,
         ColumnSection::RerequestedFromMe,
-        ColumnSection::Approved,
         ColumnSection::ReviewRerequested,
         ColumnSection::AwaitingReview,
         ColumnSection::Parked,
+        ColumnSection::ChangesRequestedByMe,
+        ColumnSection::ApprovedByMe,
     ];
     for pair in order.windows(2) {
         assert!(

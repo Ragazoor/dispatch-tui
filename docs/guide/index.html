@@ -396,7 +396,7 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
     <p>You rarely set a status by hand. Hooks tell the board when an agent starts, stops or gets blocked. The Running and Review columns are split into sections, called sub-statuses, so the cards that need you sit at the top:</p>
     <ul>
       <li><b>Running</b>: conflict, crashed, stale (no activity for a while), needs input (the agent is waiting for you), active.</li>
-      <li><b>Review</b>: conflict, pr closed, pr unreachable, changes requested, commented, re-requested from me, approved, review re-requested, awaiting review, then parked, changes requested by me and approved by me.</li>
+      <li><b>Review</b>: approved, conflict, pr closed, pr unreachable, changes requested, commented, re-requested from me, review re-requested, awaiting review, then parked, changes requested by me and approved by me.</li>
     </ul>
     <p><kbd>z</kbd> folds a section away when you do not want to see it.</p>
 
@@ -574,7 +574,7 @@ function packageDone(p) {
 // ------------------------------------------------------------------ sections
 const SECTIONS = {
   running: ["conflict", "crashed", "stale", "needs_input", "active"],
-  review: ["conflict", "pr_closed", "pr_unreachable", "changes_requested", "commented", "rerequested_from_me", "approved", "review_rerequested", "awaiting_review", "parked", "changes_requested_by_me", "approved_by_me"],
+  review: ["approved", "conflict", "pr_closed", "pr_unreachable", "changes_requested", "commented", "rerequested_from_me", "review_rerequested", "awaiting_review", "parked", "changes_requested_by_me", "approved_by_me"],
 };
 const SECTION_TONE = {
   conflict: "bad", crashed: "bad", pr_closed: "bad", pr_unreachable: "bad",

@@ -1320,10 +1320,8 @@ rule FinishTaskConflict {
         task.updated_at = now
 
     @guidance
-        -- Conflict has the highest column-section priority (0, above
-        -- pr_closed and crashed). It renders as its own "conflict" section at
-        -- the top of whichever column the task is in -- see core.allium,
-        -- "Column Section Layout".
+        -- Conflict sorts first in Running and immediately after approved
+        -- in Review (board-layout.allium, Review-column section order).
         -- Conflict is valid for both running and review tasks: both hit
         -- it during WrapUpRebase, which accepts either status.
         -- Staleness detection skips conflict tasks (they are not

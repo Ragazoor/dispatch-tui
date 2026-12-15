@@ -375,7 +375,7 @@ fn review_decisions_i_made_render_as_their_own_sections_at_the_bottom() {
     };
 
     let tasks = vec![
-        // On my own PRs — I must fix, then I can merge.
+        // Put changes requested first in the input to exercise the sort.
         review_task(
             1,
             SubStatus::ChangesRequested,
@@ -412,8 +412,8 @@ fn review_decisions_i_made_render_as_their_own_sections_at_the_bottom() {
     assert_eq!(
         rendered,
         vec![
-            "changes requested",
             "approved",
+            "changes requested",
             "changes requested by me",
             "approved by me",
         ],
