@@ -261,12 +261,13 @@ fn open_session(
     .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
     let model = launch.model.unwrap_or(TaskModel::DEFAULT);
-    let mut codex_env = None;
-    let command = match model.harness() {
-        Harness::ClaudeCode => claude_command(launch, runner, &dir, &config)?,
+    let (command, harness_env) = match model.harness() {
+        Harness::ClaudeCode => (
+            claude_command(launch, runner, &dir, &config)?,
+            "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1".to_string(),
+        ),
         Harness::Codex => {
             let codex_home = super::codex::required_home(runner)?;
-            codex_env = Some(format!("CODEX_HOME={}", codex_home.display()));
             let flags = super::codex::codex_flags(
                 launch.session,
                 model,
@@ -275,7 +276,7 @@ fn open_session(
                 &codex_home,
             )?;
             let bin = runner.agent_binaries().codex_quoted();
-            if launch.resume {
+            let command = if launch.resume {
                 let home = launch.claude_json.parent().context("missing home")?;
                 let thread = crate::models::message::binding(home, launch.session)
                     .map_err(anyhow::Error::msg)?;
@@ -283,25 +284,32 @@ fn open_session(
                 super::codex::resume_command(&thread, &bin, &flags, true)
             } else {
                 super::codex::launch_command(&bin, &flags)
-            }
+            };
+            (
+                command,
+                format!(
+                    "{}={}",
+                    super::codex::CODEX_HOME_ENV_VAR,
+                    codex_home.display()
+                ),
+            )
         }
     };
     // Its hooks report its turns under this name (`agent-health.allium:
     // OrchestratorHooks`, `BoardOrchestratorHooks`).
     let session_env = format!("DISPATCH_SESSION_ID={}", launch.session);
     let orchestrator_env = format!("DISPATCH_ORCHESTRATOR={}", launch.name);
-    let mut argv = vec![
+    let argv = [
         "env",
         "-u",
         "DISPATCH_TASK_ID",
         orchestrator_env.as_str(),
         session_env.as_str(),
+        harness_env.as_str(),
+        "sh",
+        "-c",
+        command.as_str(),
     ];
-    argv.push(match &codex_env {
-        Some(codex_home) => codex_home,
-        None => "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1",
-    });
-    argv.extend(["sh", "-c", command.as_str()]);
     // A window left by this orchestrator's last session goes; one under the
     // same name that is not its own is left for new_window_running to refuse
     // (`AgentWindowIsNamedAfterItsAgent`).
