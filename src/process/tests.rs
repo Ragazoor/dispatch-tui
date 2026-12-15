@@ -588,8 +588,31 @@ fn run_bounded_returns_promptly_with_stderr_when_a_grandchild_holds_the_pipe() {
     assert_eq!(String::from_utf8_lossy(&out.stderr).trim(), "oops");
 }
 
-/// What decides whether `run_bounded` waits out the deadline for stderr's
-/// EOF or gives it only `STDERR_GRACE`.
+/// A process that left the child's group (its own `setsid`) and holds stderr
+/// must not stretch the call out to the whole deadline either.
+#[test]
+fn run_bounded_returns_promptly_with_stderr_when_a_detached_process_holds_the_pipe() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = run_bounded(
+            "sh",
+            &["-c", "echo oops >&2; setsid sleep 30 >/dev/null & exit 3"],
+            None,
+            Duration::from_secs(60),
+        );
+        let _ = tx.send(result);
+    });
+
+    let out = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("an exited child must not wait out the deadline for stderr")
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    assert_eq!(String::from_utf8_lossy(&out.stderr).trim(), "oops");
+}
+
+/// What decides whether `run_bounded` gives stderr's EOF
+/// `EXITED_GROUP_STDERR_WAIT` or only `STDERR_GRACE`.
 #[test]
 fn a_process_group_is_empty_only_once_its_last_process_is_gone() {
     let mut command = std::process::Command::new("sleep");

@@ -150,6 +150,12 @@ const EXIT_POLL_STEP: Duration = Duration::from_millis(5);
 /// child wrote before exiting is kept either way (see [`drain`]).
 const STDERR_GRACE: Duration = Duration::from_millis(100);
 
+/// How long stderr is waited on once the child has exited and its group is
+/// empty. Long enough for a drain thread a loaded host has not scheduled yet;
+/// short because a process that left the group (its own `setsid`) may still
+/// hold the pipe.
+const EXITED_GROUP_STDERR_WAIT: Duration = Duration::from_secs(2);
+
 /// Drain `pipe` on its own thread into a buffer the caller can [`take`] at any
 /// time, not only at EOF. The receiver fires once, at EOF: the signal that the
 /// child stopped writing to that stream.
@@ -512,18 +518,16 @@ fn run_bounded_capped(
         std::thread::sleep(EXIT_POLL_STEP.min(left));
     };
 
-    // The drain thread can still be behind on a loaded host, so an empty
-    // group waits for stderr's EOF on the deadline.
     let stderr_wait = if process_group_is_empty(child.id()) {
-        remaining()
+        EXITED_GROUP_STDERR_WAIT
     } else {
-        STDERR_GRACE.min(remaining())
+        STDERR_GRACE
     };
     #[expect(
         clippy::let_underscore_must_use,
         reason = "a timeout means another process holds the pipe; the output is kept either way"
     )]
-    let _ = stderr_eof.recv_timeout(stderr_wait);
+    let _ = stderr_eof.recv_timeout(stderr_wait.min(remaining()));
     let stderr = take(&stderr_buf);
     Ok(Output {
         status,

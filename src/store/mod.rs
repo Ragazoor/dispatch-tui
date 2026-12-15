@@ -1670,11 +1670,6 @@ impl Store {
             .map_err(|abort| anyhow::anyhow!("creating the test host file: {abort:?}"))?;
         let mut db = Self::in_memory_with_host_file(host_dir.path());
         db._memory_host_dir = Some(host_dir);
-        db.runner = Arc::new(
-            crate::process::MockProcessRunner::new(vec![])
-                .with_queued_window_lookup()
-                .with_no_origin(),
-        );
         Ok(db)
     }
 
@@ -1869,6 +1864,11 @@ impl Store {
         let identity = Arc::new(s::SettledIdentity::default());
         identity.settle(MEMORY_USER_ID);
         let mut db = Self::new(rows, caller, identity, clock, data_dir);
+        db.runner = Arc::new(
+            crate::process::MockProcessRunner::new(vec![])
+                .with_queued_window_lookup()
+                .with_no_origin(),
+        );
         // Every memory write lands in the rows at once: the subscription
         // is applied from the start.
         db.rows.mark_seeded();
