@@ -6,6 +6,7 @@ mod crud;
 mod dispatch;
 mod message;
 pub(crate) use message::push_message;
+pub use message::WaitingMessage;
 mod params;
 mod pr_status;
 mod session;

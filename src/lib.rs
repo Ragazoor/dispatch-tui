@@ -20,6 +20,7 @@ pub(crate) mod claude_inbox;
 pub(crate) mod claude_paths;
 pub mod cli;
 pub mod clock;
+pub(crate) mod codex_server;
 pub(crate) mod decisions;
 pub mod dispatch;
 pub mod editor;

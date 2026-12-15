@@ -30,8 +30,8 @@ Key types in the chain:
 
 Agent-to-agent messaging has no `BoardEvent` of its own. Agents send with the
 `message_send` tool, which pushes the message straight into the recipient's
-session: a Claude Code inbox socket or `codex queue` (`SendAgentMessageViaMcp`
-in `docs/specs/mcp-task-tools.allium`, ADR 0009). Native `SendMessage` between
+session: a Claude Code inbox socket or a Codex session's own server (`SendAgentMessageViaMcp`
+in `docs/specs/mcp-task-tools.allium`, ADR 0009, ADR 0010). Native `SendMessage` between
 Claude sessions still works and is still observed through the hook pipeline.
 A task-to-task send by either path stamps the same timestamps
 (`Task.last_peer_message_sent_at`/`last_peer_message_received_at`) ride the

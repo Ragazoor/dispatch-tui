@@ -1048,3 +1048,112 @@ fn session_start_records_the_launched_harness() {
         assert_eq!(std::fs::read_to_string(file).unwrap().trim(), harness);
     }
 }
+
+/// A `codex` for `codex-session`: as the server it runs `server`, as the
+/// window `window`. Both append their arguments to `calls` first.
+fn codex_session(dir: &Path, server: &str, window: &str) -> Command {
+    let codex = dir.join("codex");
+    let body = format!(
+        "#!/usr/bin/env bash\nprintf '<%s>' \"$@\" >> '{0}/calls'\necho >> '{0}/calls'\n\
+for a in \"$@\"; do if [[ $a == app-server ]]; then echo $$ > '{0}/server.pid'; {server}; fi; done\n{window}\n",
+        dir.display()
+    );
+    dispatch_tui::test_exec::write_executable(&codex, &body);
+    let path = std::env::var("PATH").unwrap();
+    let mut cmd = script_command::plugin_script_command(&script("codex-session"), &path);
+    cmd.arg(&codex)
+        .args(["2", "-c", "a=\"b c\"", "resume", "t1", "--", "it's on"])
+        .env("HOME", dir)
+        .env("DISPATCH_SESSION_ID", CODEX_SESSION)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    cmd
+}
+
+const CODEX_SESSION: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
+
+/// Binds the server's socket once the stub server runs, as Codex would.
+fn listen_once_started(dir: &Path) -> std::os::unix::net::UnixListener {
+    let pid = dir.join("server.pid");
+    wait_for(|| pid.exists());
+    let sock = dir
+        .join(".local/state/dispatch/codex")
+        .join(format!("{CODEX_SESSION}.sock"));
+    std::os::unix::net::UnixListener::bind(sock).unwrap()
+}
+
+fn wait_for(mut done: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done() {
+        assert!(std::time::Instant::now() < deadline, "timed out");
+        std::thread::yield_now();
+    }
+}
+
+fn server_is_gone(dir: &Path) -> bool {
+    let pid = std::fs::read_to_string(dir.join("server.pid")).unwrap();
+    !Path::new("/proc").join(pid.trim()).exists()
+}
+
+// obligation: CodexAgentLaunch.CodexSessionServer
+#[test]
+fn a_codex_window_runs_on_its_own_server_which_ends_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let child = codex_session(dir.path(), "exec sleep 600", "exit 7")
+        .spawn()
+        .unwrap();
+    let _listener = listen_once_started(dir.path());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(7));
+    let sock = dir
+        .path()
+        .join(".local/state/dispatch/codex")
+        .join(format!("{CODEX_SESSION}.sock"));
+    let url = format!("unix://{}", sock.display());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("calls")).unwrap(),
+        format!(
+            "<-c><a=\"b c\"><app-server><--listen><{url}>\n<--remote><{url}><resume><t1><--><it's on>\n"
+        )
+    );
+    assert!(!sock.exists());
+    wait_for(|| server_is_gone(dir.path()));
+}
+
+#[test]
+fn a_codex_server_that_does_not_start_fails_the_launch_with_its_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = codex_session(dir.path(), "echo bad config >&2; exit 3", "exit 0")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let why = String::from_utf8_lossy(&out.stderr);
+    assert!(why.contains("bad config"), "{why}");
+    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+    assert_eq!(calls.lines().count(), 1, "no window opens: {calls}");
+}
+
+#[test]
+fn a_killed_codex_window_takes_its_server_along() {
+    use std::os::unix::process::CommandExt;
+    let dir = tempfile::tempdir().unwrap();
+    let up = dir.path().join("window-up");
+    let mut child = codex_session(
+        dir.path(),
+        "trap '' HUP; exec sleep 600",
+        &format!("touch '{}'; exec sleep 600", up.display()),
+    )
+    .process_group(0)
+    .spawn()
+    .unwrap();
+    let _listener = listen_once_started(dir.path());
+    wait_for(|| up.exists());
+    let hangup = Command::new("kill")
+        .args(["-HUP", "--", &format!("-{}", child.id())])
+        .status()
+        .unwrap();
+    assert!(hangup.success());
+    child.wait().unwrap();
+    wait_for(|| server_is_gone(dir.path()));
+}

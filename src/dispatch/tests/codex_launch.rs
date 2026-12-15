@@ -5,6 +5,8 @@
 use super::*;
 use crate::models::TaskModel;
 
+const SESSION: &str = "~/.claude/plugins/local/dispatch/hooks/scripts/codex-session codex";
+
 fn codex_task(repo_path: &str) -> Task {
     let mut task = make_task(repo_path);
     task.model = Some(TaskModel::Gpt63Astra);
@@ -31,11 +33,12 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
 
     let launch = dispatch_codex(&mock, &repo_path);
 
-    assert!(launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex "), "got: {launch}");
+    assert!(launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 11 --approve-for-me -c sandbox_workspace_write.network_access=true -c ")), "got: {launch}");
     assert!(
-        launch.contains(" codex -m gpt-6.3-astra --no-daemon --approve-for-me -c sandbox_workspace_write.network_access=true -c "),
+        launch.ends_with(" -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true"),
         "got: {launch}"
     );
+    assert!(!launch.contains("daemon"), "got: {launch}");
     let trust = crate::process::shell_quote(&format!(
         "projects={{\"{repo_path}\"={{trust_level=\"trusted\"}}}}"
     ));
@@ -81,10 +84,9 @@ fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
 
     assert!(!launch.contains("mcp_servers"), "got: {launch}");
     assert!(
-        launch.contains(" -c notice.hide_rate_limit_model_nudge=true "),
+        launch.contains(" codex 7 --approve-for-me "),
         "got: {launch}"
     );
-    assert!(launch.contains(" --approve-for-me "), "got: {launch}");
 }
 
 #[test]
@@ -98,8 +100,8 @@ fn a_codex_task_launches_the_runners_codex_binary() {
     let launch = dispatch_codex(&mock, &repo_path);
 
     assert!(
-        launch.contains("' /stub/bin/codex-stub -m "),
-        "the binary rides as bash's $0, got: {launch}"
+        launch.contains("/codex-session /stub/bin/codex-stub 7 "),
+        "got: {launch}"
     );
 }
 
@@ -157,16 +159,16 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with(
-            "codex resume 0199aaaa-bbbb -m gpt-6.3-astra --no-daemon --approve-for-me "
+        launch.starts_with(&format!("{SESSION} 7 --approve-for-me ")),
+        "got: {launch}"
+    );
+    assert!(
+        launch.ends_with(
+            " resume 0199aaaa-bbbb -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true"
         ),
         "got: {launch}"
     );
     assert!(!launch.contains("--continue"), "got: {launch}");
-    assert!(
-        launch.contains(" -c notice.hide_rate_limit_model_nudge=true "),
-        "got: {launch}"
-    );
 }
 
 #[test]
@@ -201,7 +203,7 @@ fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' codex resume 0199aaaa-bbbb "),
+        launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 7 ")) && launch.contains(" resume 0199aaaa-bbbb "),
         "got: {launch}"
     );
     assert!(!launch.contains("rebase on main"), "got: {launch}");
@@ -387,6 +389,6 @@ fn codex_resume_uses_only_a_recorded_session_of_this_worktree() {
     resume_codex(&mock, &path, None).unwrap();
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
-    assert!(launch.starts_with("codex resume 0199aaaa-bbbb "));
+    assert!(launch.contains(" resume 0199aaaa-bbbb "));
     assert!(launch.contains("trusted_hash="));
 }

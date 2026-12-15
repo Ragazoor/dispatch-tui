@@ -1755,19 +1755,23 @@ surface AgentLaunchCommand {
     @guarantee CodexAgentLaunch
         -- A task whose model runs on Codex (core/ModelPicksTheHarness)
         -- launches `codex`, interactive, in the task's tmux window and
-        -- worktree, from the same seams a Claude launch uses: the launch
+        -- worktree, through the plugin's `codex-session` script
+        -- (CodexSessionServer), from the same seams a Claude launch uses: the launch
         -- environment, the prompt file and the window. DispatchTask,
         -- DispatchResearchTask, quick dispatch and RetryFresh launch it as
-        -- `codex <flags> -- "$prompt"`; ResumeTask and RetryResume as
-        -- `codex resume <session-id> <flags>`, with `-- "$message"` when the
-        -- resume carries a message. <flags> are, in order:
+        -- `codex <window flags> -- "$prompt"`; ResumeTask and RetryResume as
+        -- `codex resume <session-id> <window flags>`, with `-- "$message"`
+        -- when the resume carries a message. <window flags> are, in order:
         --
         --   -m <model>                       the task's model, always named
-        --   the approval level               CodexApprovalLevel
         --   -c notice.hide_rate_limit_model_nudge=true
         --                                    opt out of the model-switch
         --                                    reminder on launch and resume
         --                                    without changing user settings
+        --
+        -- The session's server takes the rest, in order:
+        --
+        --   the approval level               CodexApprovalLevel
         --   -c projects={"<repo>"={trust_level="trusted"}}
         --                                    the task's repository, so the
         --                                    agent never stops on Codex's
@@ -1792,9 +1796,6 @@ surface AgentLaunchCommand {
         -- `X-Caller-Session-Id: <session.uuid>`. So a Codex agent calls the dispatch
         -- tools as its own task. A configured board refuses to launch if it
         -- cannot read the dispatch entry.
-        -- Launch and resume explicitly select embedded mode with
-        -- `--no-daemon`. The per-task -c settings require that mode, so
-        -- Codex need not warn about falling back from the shared server.
         -- Codex splits a -c key on every '.', so no -c key ever holds a path
         -- or a url: those go in the TOML value, quoted as TOML strings.
         --
@@ -1802,6 +1803,21 @@ surface AgentLaunchCommand {
         -- in the window, as a missing `claude` is (CLAUDE.md, "External
         -- Dependencies"): a Codex task never falls back to Claude Code.
         --
+    @guarantee CodexSessionServer
+        -- Each Codex session, a task agent's or an epic orchestrator's, runs
+        -- against a Codex server of its own, so the board can reach it
+        -- (mcp-task-tools.allium:
+        -- MessageReachesACodexSessionThroughItsQueue) and no setting leaks
+        -- between agents. `codex-session` starts `codex app-server` with
+        -- the server's flags on the unix socket
+        -- `~/.local/state/dispatch/codex/<session.uuid>.sock`, in a
+        -- directory only the operator can open, waits for the socket, then
+        -- runs the window's `codex --remote` against it. The server ends
+        -- with the window, however the window ends, and its socket goes with
+        -- it. A server that does not come up is a failed launch that prints
+        -- the server's own log in the window. The shared Codex daemon is
+        -- never used.
+
     @guarantee CodexHookTrust
         -- Every launch and resume supplies SessionStart, UserPromptSubmit,
         -- PreToolUse, PermissionRequest, PostToolUse and Stop handlers and

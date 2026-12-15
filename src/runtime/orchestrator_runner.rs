@@ -723,9 +723,12 @@ impl OrchestratorRunner {
                 if let Some(worktree) = crate::dispatch::codex_orchestrator_dir(&data, &row)? {
                     let target = crate::models::MessageDestination::CodexWorktree {
                         worktree,
-                        conversation,
+                        session: crate::codex_server::CodexSession {
+                            socket: crate::codex_server::socket(home, id),
+                            thread: conversation,
+                        },
                     };
-                    crate::service::tasks::push_message(runner.as_ref(), &target, &line)?;
+                    crate::service::tasks::push_message(runner.as_ref(), target, &line)?;
                     return Ok(());
                 }
             }
@@ -744,7 +747,10 @@ impl OrchestratorRunner {
             Err(e) => {
                 tracing::error!(orchestrator = %o.name, "could not wake the orchestrator: {e:#}");
                 self.tell_error(format!("Could not wake orchestrator {}: {e:#}", o.name));
-                if crate::claude_inbox::may_still_arrive(&e) {
+                if crate::claude_inbox::may_still_arrive(&e)
+                    || e.downcast_ref::<crate::codex_server::OutcomeUnknown>()
+                        .is_some()
+                {
                     Sent::MayStillArrive
                 } else {
                     Sent::No
@@ -2874,18 +2880,17 @@ mod tests {
                 .to_string(),
         )
         .unwrap();
-        let runner = Arc::new(
-            MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(tmp.path()),
+        host.runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(tmp.path()));
+        let server = crate::codex_server::fake::serve(
+            &crate::codex_server::socket(tmp.path(), key),
+            crate::codex_server::fake::Turn::Interrupted,
+            &[],
         );
-        host.runner = runner.clone();
         host.start_send(&row, "summary".into())
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(
-            runner.recorded_calls()[0].1,
-            ["queue", "--thread", "thread", "--message", "summary"]
-        );
+        assert_eq!(server.lock().unwrap().started, ["summary"]);
         let astra = Some(crate::models::TaskModel::Gpt63Astra);
         assert!(
             crate::dispatch::resume_orchestrator(&host.claude_json, &dir, &row, astra).unwrap()

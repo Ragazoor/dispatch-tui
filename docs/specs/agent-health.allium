@@ -1851,7 +1851,8 @@ rule WakeGoesToTheInbox {
     @guidance
         -- HOST-SIDE. A Codex epic orchestrator receives wakes by the same
         -- bound thread queue as message_send (mcp-task-tools.allium:
-        -- MessageReachesACodexSessionThroughItsQueue). A failed queue
+        -- MessageReachesACodexSessionThroughItsQueue), so a wake also
+        -- reaches a session whose last turn was interrupted. A failed push
         -- reports a board error. Never try the Claude inbox for Codex.
         -- Claude Code registers each live session in
         -- `<claude dir>/sessions/<pid>.json`, with its name, its inbox socket

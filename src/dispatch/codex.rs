@@ -27,7 +27,14 @@ const APPROVAL_LEVEL: &[&str] = &[
     "sandbox_workspace_write.network_access=true",
 ];
 
-/// The flags of a Codex agent's `codex` command line, each one argument.
+/// A Codex session's flags, each one argument: the server's own, and the
+/// window's on it (`dispatch.allium: CodexSessionServer`).
+pub(super) struct CodexFlags {
+    server: Vec<String>,
+    window: Vec<String>,
+}
+
+/// The flags of a Codex session (`dispatch.allium: CodexAgentLaunch`).
 ///
 /// Codex splits a `-c` key on every '.', so a path or a url only ever sits
 /// in the TOML value.
@@ -36,35 +43,35 @@ pub(super) fn codex_flags(
     model: TaskModel,
     repo_path: &str,
     config: Option<&Path>,
-) -> anyhow::Result<Vec<String>> {
-    let mut flags = vec!["-m".to_string(), model.as_str().to_string()];
-    // Per-task -c overrides require embedded mode. Select it explicitly
-    // so Codex does not report a fallback from the shared server.
-    flags.push("--no-daemon".to_owned());
-    flags.extend(APPROVAL_LEVEL.iter().map(|f| f.to_string()));
-    flags.extend([
-        "-c".to_owned(),
-        "notice.hide_rate_limit_model_nudge=true".to_owned(),
-    ]);
-    flags.push("-c".to_string());
-    flags.push(format!(
+) -> anyhow::Result<CodexFlags> {
+    let window = [
+        "-m",
+        model.as_str(),
+        "-c",
+        "notice.hide_rate_limit_model_nudge=true",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let mut server: Vec<String> = APPROVAL_LEVEL.iter().map(|f| f.to_string()).collect();
+    server.push("-c".to_string());
+    server.push(format!(
         "projects={{{}={{trust_level=\"trusted\"}}}}",
         toml_string(repo_path)
     ));
-    flags.extend(["-c".to_owned(), hook_config()]);
+    server.extend(["-c".to_owned(), hook_config()]);
     if let Some(json) = config {
         let url = crate::setup::dispatch_entry_url(json)?
             .context("missing dispatch MCP URL for the session")?;
-        flags.push("-c".to_string());
-        flags.push(format!("mcp_servers.dispatch.url={}", toml_string(&url)));
-        flags.push("-c".to_string());
-        flags.push(format!(
+        server.push("-c".to_string());
+        server.push(format!("mcp_servers.dispatch.url={}", toml_string(&url)));
+        server.push("-c".to_string());
+        server.push(format!(
             "mcp_servers.dispatch.http_headers={{{}={}}}",
             toml_string(crate::mcp::identity::HEADER_SESSION_ID),
             toml_string(&session_id.to_string())
         ));
     }
-    Ok(flags)
+    Ok(CodexFlags { server, window })
 }
 
 /// Codex CLI 0.177.4 hashes each hook during discovery. Each
@@ -140,9 +147,27 @@ fn quoted(args: &[String]) -> String {
 const PROMPT_SCRIPT: &str =
     "bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"'";
 
-/// A prompt-carrying launch: `codex <flags> -- "$prompt"`.
-pub(super) fn launch_command(codex: &str, flags: &[String]) -> String {
-    format!("{PROMPT_SCRIPT} {codex} {}", quoted(flags))
+/// Starts the session's server and the window on it.
+const SESSION_SCRIPT: &str = concat!(
+    "~/",
+    crate::claude_paths::claude_dir_name!(),
+    "/",
+    crate::claude_paths::plugin_dir_rel!(),
+    "/hooks/scripts/codex-session"
+);
+
+fn session_command(codex: &str, flags: &CodexFlags, resume: &str) -> String {
+    format!(
+        "{SESSION_SCRIPT} {codex} {} {} {resume}{}",
+        flags.server.len(),
+        quoted(&flags.server),
+        quoted(&flags.window)
+    )
+}
+
+/// A prompt-carrying launch: `codex <window flags> -- "$prompt"`.
+pub(super) fn launch_command(codex: &str, flags: &CodexFlags) -> String {
+    format!("{PROMPT_SCRIPT} {}", session_command(codex, flags, ""))
 }
 
 /// A resume of the worktree's identified Codex session, with the message as its
@@ -150,10 +175,10 @@ pub(super) fn launch_command(codex: &str, flags: &[String]) -> String {
 pub(super) fn resume_command(
     thread: &str,
     codex: &str,
-    flags: &[String],
+    flags: &CodexFlags,
     with_message: bool,
 ) -> String {
-    let resume = format!("{codex} resume {} {}", shell_quote(thread), quoted(flags));
+    let resume = session_command(codex, flags, &format!("resume {} ", shell_quote(thread)));
     if with_message {
         format!("{PROMPT_SCRIPT} {resume}")
     } else {
@@ -352,7 +377,8 @@ mod tests {
             .find(|line| line.contains("new-window"))
             .unwrap();
         assert!(
-            command.contains("codex resume bound -m gpt-6.3-astra"),
+            command.contains("/codex-session codex 11 ")
+                && command.contains(" resume bound -m gpt-6.3-astra"),
             "{command}"
         );
         assert!(
@@ -400,16 +426,23 @@ mod tests {
     }
 
     /// Runs `cmd` through a real shell in a directory holding the prompt file,
-    /// with `codex` a stub that prints each argument on its own line.
+    /// with `codex-session` a stub that prints each argument on its own line.
     fn run_through_a_shell(cmd: impl Fn(&str) -> String) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
-        let codex = dir.path().join("co dex");
-        crate::test_exec::write_executable(&codex, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+        let scripts = dir
+            .path()
+            .join(".claude/plugins/local/dispatch/hooks/scripts");
+        std::fs::create_dir_all(&scripts).unwrap();
+        crate::test_exec::write_executable(
+            &scripts.join("codex-session"),
+            "#!/bin/sh\nprintf '%s\\n' \"$@\"\n",
+        );
         std::fs::write(dir.path().join(".claude-prompt"), "it's \"done\"\nnext").unwrap();
-        let line = cmd(&crate::process::shell_quote(&codex.to_string_lossy()));
+        let line = cmd(&crate::process::shell_quote("/co dex"));
         let out = std::process::Command::new("sh")
             .args(["-c", &line])
             .current_dir(dir.path())
+            .env("HOME", dir.path())
             .output()
             .unwrap();
         assert!(
@@ -427,22 +460,29 @@ mod tests {
             .collect()
     }
 
-    fn awkward_flags() -> Vec<String> {
-        vec![
-            "-c".to_string(),
-            r#"projects={"/a b/it's"={trust_level="trusted"}}"#.to_string(),
-        ]
+    const AWKWARD: &str = r#"projects={"/a b/it's"={trust_level="trusted"}}"#;
+
+    fn awkward_flags() -> CodexFlags {
+        CodexFlags {
+            server: vec!["-c".to_string(), AWKWARD.to_string()],
+            window: vec!["-m".to_string(), "it's".to_string()],
+        }
     }
 
     #[test]
     fn a_launch_reaches_codex_with_every_flag_whole_and_the_prompt_last() {
         let argv = run_through_a_shell(|codex| launch_command(codex, &awkward_flags()));
-        let mut want = awkward_flags();
-        want.extend([
-            "--".to_string(),
-            "it's \"done\"".to_string(),
-            "next".to_string(),
-        ]);
+        let want = [
+            "/co dex",
+            "2",
+            "-c",
+            AWKWARD,
+            "-m",
+            "it's",
+            "--",
+            "it's \"done\"",
+            "next",
+        ];
         assert_eq!(argv, want);
     }
 
@@ -450,13 +490,19 @@ mod tests {
     fn a_resume_with_a_message_reaches_codex_with_the_message_as_its_prompt() {
         let argv =
             run_through_a_shell(|codex| resume_command("abc-123", codex, &awkward_flags(), true));
-        let mut want = vec!["resume".to_string(), "abc-123".to_string()];
-        want.extend(awkward_flags());
-        want.extend([
-            "--".to_string(),
-            "it's \"done\"".to_string(),
-            "next".to_string(),
-        ]);
+        let want = [
+            "/co dex",
+            "2",
+            "-c",
+            AWKWARD,
+            "resume",
+            "abc-123",
+            "-m",
+            "it's",
+            "--",
+            "it's \"done\"",
+            "next",
+        ];
         assert_eq!(argv, want);
     }
 

@@ -4,28 +4,32 @@
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
-use std::time::Duration;
 
-use anyhow::{bail, Context};
+use anyhow::Context;
 
 use super::TaskService;
+use crate::codex_server::{self, CodexSession};
 use crate::models::MessageDestination;
 use crate::process::ProcessRunner;
 use crate::service::ServiceError;
 
-/// How long `codex queue` may run before the push counts as failed.
-const CODEX_QUEUE_TIMEOUT: Duration = Duration::from_secs(30);
+/// A message a busy Codex session has not taken yet.
+pub struct WaitingMessage {
+    /// The session's rollout, read from before the message was sent.
+    pub(crate) rollout: File,
+    pub(crate) session: CodexSession,
+}
 
 impl TaskService {
-    /// Push `line` into the session `to` names. The error says why it was
-    /// not delivered.
+    /// Push `line` into the session `to` names. `None` means delivered. The
+    /// error says why it was not.
     pub async fn deliver_message(
         &self,
         to: MessageDestination,
         line: String,
-    ) -> Result<Option<File>, ServiceError> {
+    ) -> Result<Option<WaitingMessage>, ServiceError> {
         let runner = self.runner.clone();
-        tokio::task::spawn_blocking(move || push_message(runner.as_ref(), &to, &line))
+        tokio::task::spawn_blocking(move || push_message(runner.as_ref(), to, &line))
             .await
             .map_err(|e| ServiceError::Internal(e.into()))?
             .map_err(ServiceError::Internal)
@@ -34,43 +38,30 @@ impl TaskService {
 
 pub(crate) fn push_message(
     runner: &dyn ProcessRunner,
-    to: &MessageDestination,
+    to: MessageDestination,
     line: &str,
-) -> anyhow::Result<Option<File>> {
+) -> anyhow::Result<Option<WaitingMessage>> {
     match to {
         MessageDestination::ClaudeSession {
             sessions,
             name,
             conversation,
         } => {
-            crate::claude_inbox::send_bound(sessions, name, conversation, line)?;
+            crate::claude_inbox::send_bound(&sessions, &name, &conversation, line)?;
             Ok(None)
         }
-        MessageDestination::CodexWorktree {
-            worktree,
-            conversation,
-        } => {
+        MessageDestination::CodexWorktree { worktree, session } => {
             let home = runner
                 .codex_home()
                 .context("Codex's home directory is unknown on this machine")?;
-            let (path, thread) =
-                crate::dispatch::bound_codex_thread(&home, worktree, conversation)?;
-            // Start before queueing so a fast idle handoff cannot race the reader.
+            let (path, _) = crate::dispatch::bound_codex_thread(&home, &worktree, &session.thread)?;
+            // Opened before the send, so the watch misses nothing after it.
             let mut rollout = File::open(path).context("cannot watch Codex rollout")?;
             rollout.seek(SeekFrom::End(0))?;
-            let codex = runner.agent_binaries().codex;
-            let out = runner.run_with_timeout(
-                &codex,
-                &["queue", "--thread", &thread, "--message", line],
-                CODEX_QUEUE_TIMEOUT,
-            )?;
-            if !out.status.success() {
-                bail!(
-                    "codex queue failed: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                );
-            }
-            Ok(Some(rollout))
+            Ok(match codex_server::send(&session, line)? {
+                codex_server::Sent::Delivered => None,
+                codex_server::Sent::Waiting => Some(WaitingMessage { rollout, session }),
+            })
         }
     }
 }

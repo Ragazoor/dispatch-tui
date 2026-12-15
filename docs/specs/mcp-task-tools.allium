@@ -135,10 +135,9 @@ rule SendAgentMessageViaMcp {
         -- orchestrator <name>" for the board orchestrator; a plain session
         -- reads "a session" and is not offered an answer address.
         --
-        -- The answer is "Delivered to <name>" for a Claude session, "Queued
-        -- for <name>" for a Codex one (codex queue accepts the message, and
-        -- the reply distinguishes acceptance from delivery and warns that
-        -- the current turn must complete), or an error
+        -- The answer says what happened to the message: "Delivered to <name>"
+        -- when the recipient's session took it, "Waiting for <name>'s
+        -- current turn" when a Codex session is busy, or an error
         -- naming why the push failed (MessageReachesAClaudeSessionThroughItsInbox,
         -- MessageReachesACodexSessionThroughItsQueue). There is no retry and
         -- no fallback to typing into the recipient's window: a failed push
@@ -182,37 +181,71 @@ rule MessageReachesAClaudeSessionThroughItsInbox {
         -- message from a non-child sender.
 }
 
--- A Codex recipient: the message goes to the session's queue with
--- `codex queue`. Codex starts a turn with it at once when the session is
--- idle, and right after the current turn when it is busy; a draft in the
--- session's prompt box stays as it is (probed on Codex CLI 0.177.4).
+-- A Codex recipient: the message joins the session's queue on the session's
+-- own Codex server (dispatch.allium: CodexAgentLaunch), and the board then
+-- starts the queue. An idle session takes it at once, also after an
+-- interrupted turn: Codex pauses its queue on an interrupt until something
+-- starts it. A busy session takes it after its current turn. A draft in the
+-- session's prompt box stays as it is.
 rule MessageReachesACodexSessionThroughItsQueue {
     when: AgentMessagePushed(recipient, line)
 
     requires: recipient.harness = codex
 
     let thread = codex_thread_of(recipient.session_id)
+    let server = codex_server_of(recipient.session_id)
 
     ensures:
-        if thread != null:
-            CodexQueueLineSent(thread: thread, text: line)
-        else:
+        if thread = null:
             AgentMessageNotPushed(recipient: recipient, reason: "unknown Codex session binding")
+        else if server = null:
+            AgentMessageNotPushed(recipient: recipient, reason: "the session's Codex server does not answer")
+        else:
+            CodexQueueLineSent(thread: thread, text: line)
+            CodexQueueStarted(thread: thread)
 
     @guidance
         -- SessionStart binds the Dispatch UUID to one user thread. A resume
         -- must report the same thread. Never select by rollout recency.
         -- A replacement in the same directory has a different UUID and
-        -- cannot receive a queued message for its predecessor. The push
-        -- runs `codex queue --thread <id> --message <line>` with a timeout;
-        -- a non-zero exit or the timeout is a failed push whose error carries
-        -- codex's own message. While the board runs it watches new user input
-        -- in that rollout for the queued line. If the turn aborts or the
-        -- agent stops running before that input appears, or observation fails,
-        -- show a board error naming sender and recipient and saying delivery
-        -- is unconfirmed. Never resend. Codex keeps a queued message for a session that
-        -- is not running and hands it over when the session resumes, so a
-        -- push only needs the agent to be live on the board.
+        -- cannot receive a queued message for its predecessor.
+        --
+        -- The push speaks JSON-RPC to the session's socket, with a timeout:
+        -- thread/queue/add, then thread/queue/start, which starts the OLDEST
+        -- waiting message, so messages keep their order. Codex runs the rest
+        -- after each completed turn.
+        --
+        -- The queue decides the answer. The line has left it: delivered. The
+        -- line is in it and the thread is active: waiting. The line is in it
+        -- and the thread is not active: the push failed, so the line is
+        -- taken out again and the error carries Codex's own message. A line
+        -- that cannot be taken out because it has just left counts as
+        -- delivered. A push that cannot learn the outcome says so, and the
+        -- message may still arrive.
+        --
+        -- A session launched before sessions had a server has no socket. The
+        -- error says to close its window and resume it. There is no fallback to
+        -- `codex queue`.
+}
+
+-- A message that waits on a running turn also arrives when that turn is
+-- interrupted.
+rule WaitingMessageSurvivesAnInterrupt {
+    when: CodexTurnAborted(thread)
+
+    requires: exists_waiting_message(thread)
+
+    ensures: CodexQueueStarted(thread: thread)
+
+    @guidance
+        -- HOST-SIDE. While the board runs it watches the rollout of a busy
+        -- recipient for the waiting line. After a turn_aborted it starts the
+        -- queue, and tries again each second until a turn starts, since
+        -- Codex may still be closing the interrupted one. If the agent stops running
+        -- before the line appears, or the watch or a start fails, a board
+        -- error names sender and recipient and says delivery is unconfirmed.
+        -- Never resend. A board restart ends the watch; the next
+        -- message to that session starts the queue.
 }
 
 rule ToolsAdvertiseAnnotations {

@@ -4,10 +4,11 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::codex_server::{self, CodexSession};
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
 use crate::models::{Harness, MessageDestination, TaskId};
-use crate::service::ServiceError;
+use crate::service::{ServiceError, WaitingMessage};
 
 /// A "[message from" in any case or spacing, the header a body could fake.
 static FAKE_HEADER: std::sync::LazyLock<regex::Regex> =
@@ -97,8 +98,8 @@ it to the epic's orchestrator instead."
         .deliver_message(recipient.destination, line.clone())
         .await
     {
-        Ok(rollout) => {
-            tracing::info!(to, queued = rollout.is_some(), "message_send accepted");
+        Ok(waiting) => {
+            tracing::info!(to, waiting = waiting.is_some(), "message_send accepted");
             if let (CallerIdentity::Task(from), Some(_)) = (identity, recipient.task) {
                 if let Err(e) = state
                     .task_svc
@@ -108,16 +109,16 @@ it to the epic's orchestrator instead."
                     tracing::warn!(to, "message_send: cannot stamp the message flash: {e}");
                 }
             }
-            let reached = if let Some(file) = rollout {
+            let reached = if let Some(waiting) = waiting {
                 watch_handoff(
                     state,
-                    file,
+                    waiting,
                     recipient.task,
                     to.to_owned(),
                     sender.label,
                     line,
                 );
-                format!("Queued for {to}. Codex must complete its current turn to receive it. Until then delivery is unconfirmed.")
+                format!("Waiting for {to}'s current turn. The message starts a turn of its own after it.")
             } else {
                 format!("Delivered to {to}.")
             };
@@ -195,7 +196,10 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
                     name: name.to_owned(),
                     destination: MessageDestination::CodexWorktree {
                         worktree: worktree.into(),
-                        conversation,
+                        session: CodexSession {
+                            socket: codex_server::socket(&state.home, key),
+                            thread: conversation,
+                        },
                     },
                     task: Some(task.id),
                 }),
@@ -216,7 +220,10 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
                 name: name.to_owned(),
                 destination: MessageDestination::CodexWorktree {
                     worktree,
-                    conversation,
+                    session: CodexSession {
+                        socket: codex_server::socket(&state.home, key),
+                        thread: conversation,
+                    },
                 },
                 task: None,
             });
@@ -283,7 +290,7 @@ fn message_line(sender: &Sender, text: &str) -> String {
 
 fn watch_handoff(
     state: &McpState,
-    file: std::fs::File,
+    waiting: WaitingMessage,
     task: Option<TaskId>,
     to: String,
     from: String,
@@ -292,7 +299,12 @@ fn watch_handoff(
     let db = state.db.clone();
     let tx = state.notify_tx.clone();
     tokio::spawn(async move {
-        if let Err(reason) = confirm_handoff(file, &line, || async {
+        let WaitingMessage { rollout, session } = waiting;
+        let start = || async {
+            let session = session.clone();
+            tokio::task::spawn_blocking(move || codex_server::start_queue(&session)).await?
+        };
+        let live = || async {
             let Some(task) = task else {
                 return db.list_orchestrators().await.iter().any(|o| {
                     o.is_live() && o.dispatch_session_id.is_some_and(|id| id.to_string() == to)
@@ -304,12 +316,11 @@ fn watch_handoff(
                         .dispatch_session_id
                         .is_some_and(|id| id.to_string() == to)
             })
-        })
-        .await
-        {
+        };
+        if let Err(reason) = confirm_handoff(rollout, &line, live, start).await {
             let label = task.map(|id| format!(" (#{id})")).unwrap_or_default();
             let error =
-                format!("Message from {from} to {to}{label}: delivery unconfirmed ({reason}).");
+                format!("Message from {from} to {to}{label}: delivery unconfirmed ({reason:#}).");
             tracing::warn!("message_send unconfirmed: {error}");
             if let Some(tx) = tx {
                 crate::notify::notify(
@@ -321,16 +332,25 @@ fn watch_handoff(
     });
 }
 
-async fn confirm_handoff<F: std::future::Future<Output = bool> + Send>(
+/// Watch the rollout until `line` starts a turn. An interrupted turn pauses
+/// the queue, so `start` then runs on every check until a turn starts
+/// (`mcp-task-tools.allium: WaitingMessageSurvivesAnInterrupt`).
+async fn confirm_handoff<L, S>(
     file: std::fs::File,
     line: &str,
-    live: impl Fn() -> F,
-) -> anyhow::Result<()> {
+    live: impl Fn() -> L,
+    start: impl Fn() -> S,
+) -> anyhow::Result<()>
+where
+    L: std::future::Future<Output = bool> + Send,
+    S: std::future::Future<Output = anyhow::Result<()>> + Send,
+{
     use tokio::io::{AsyncBufReadExt, BufReader};
     const CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
     let mut reader = BufReader::new(tokio::fs::File::from_std(file));
     // A write can split a line, even in the middle of a UTF-8 character.
     let mut record = Vec::new();
+    let mut interrupted = false;
     loop {
         while reader.read_until(b'\n', &mut record).await? != 0 {
             if !record.ends_with(b"\n") {
@@ -340,7 +360,10 @@ async fn confirm_handoff<F: std::future::Future<Output = bool> + Send>(
             record.clear();
             let payload = &event["payload"];
             if event["type"] == "event_msg" && payload["type"] == "turn_aborted" {
-                anyhow::bail!("turn aborted");
+                interrupted = true;
+            }
+            if event["type"] == "event_msg" && payload["type"] == "task_started" {
+                interrupted = false;
             }
             if event["type"] == "response_item"
                 && payload["role"] == "user"
@@ -354,6 +377,9 @@ async fn confirm_handoff<F: std::future::Future<Output = bool> + Send>(
             }
         }
         anyhow::ensure!(live().await, "agent exited");
+        if interrupted {
+            start().await?;
+        }
         tokio::time::sleep(CHECK_INTERVAL).await;
     }
 }
@@ -375,7 +401,8 @@ mod tests {
             .unwrap();
             writeln!(file,"{}",json!({"type":"response_item","payload":{"role":role,"content":[{"type":"input_text","text":"ping"}]}})).unwrap();
             file.rewind().unwrap();
-            let result = confirm_handoff(file, "ping", || async { false }).await;
+            let result =
+                confirm_handoff(file, "ping", || async { false }, || async { Ok(()) }).await;
             if role == "user" {
                 result.unwrap();
             } else {

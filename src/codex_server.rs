@@ -1,0 +1,481 @@
+//! The Codex server behind one agent's session: the board adds a message to
+//! the session's queue and starts the queue, over JSON-RPC on the session's
+//! own socket (`mcp-task-tools.allium:
+//! MessageReachesACodexSessionThroughItsQueue`,
+//! `WaitingMessageSurvivesAnInterrupt`).
+
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{bail, Context, Result};
+use serde_json::{json, Value};
+use tungstenite::{Message, WebSocket};
+
+use crate::models::DispatchSessionId;
+
+/// How long one exchange with the server may take before it counts as failed.
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Codex keeps at most this many messages in one session's queue, and lists
+/// at most this many at once.
+const QUEUE_PAGE: usize = 100;
+
+/// The session whose queue takes a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodexSession {
+    pub(crate) socket: PathBuf,
+    pub(crate) thread: String,
+}
+
+/// What became of a message the server accepted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sent {
+    /// A turn started with it.
+    Delivered,
+    /// The session is busy: the message starts a turn after the current one.
+    Waiting,
+}
+
+/// The server took the message, but the board could not learn what became of
+/// it, so it may still arrive.
+#[derive(Debug)]
+pub(crate) struct OutcomeUnknown;
+
+impl std::fmt::Display for OutcomeUnknown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Codex took the message but did not say what became of it; it may still arrive")
+    }
+}
+
+impl std::error::Error for OutcomeUnknown {}
+
+/// Where `codex-session` has the session's server listen, under the launching
+/// user's home.
+pub(crate) fn socket(home: &Path, id: DispatchSessionId) -> PathBuf {
+    home.join(".local/state/dispatch/codex")
+        .join(format!("{id}.sock"))
+}
+
+/// Add `text` to the session's queue and start the queue. The queue decides
+/// the answer: a message that has left it started a turn.
+pub(crate) fn send(session: &CodexSession, text: &str) -> Result<Sent> {
+    let mut server = Server::connect(session)?;
+    let added = server.call(
+        "thread/queue/add",
+        json!({
+            "threadId": session.thread,
+            "clientUserMessageId": uuid::Uuid::now_v7().to_string(),
+            "input": [{"type": "text", "text": text}],
+        }),
+    )?;
+    Ok(outcome(&mut server, session, &added).context(OutcomeUnknown)??)
+}
+
+/// The inner error is Codex's reason for not starting a turn, once the
+/// message is out of the queue again.
+fn outcome(
+    server: &mut Server,
+    session: &CodexSession,
+    added: &Value,
+) -> Result<Result<Sent, Refused>> {
+    let id = added["queuedSubmission"]["id"]
+        .as_str()
+        .context("Codex named no queued message")?;
+    let started = server.start(session)?;
+    let queue = server.call(
+        "thread/queue/list",
+        json!({"threadId": session.thread, "limit": QUEUE_PAGE}),
+    )?;
+    let waiting = queue["data"]
+        .as_array()
+        .context("Codex listed no queue")?
+        .iter()
+        .any(|item| item["id"] == id);
+    if !waiting {
+        return Ok(Ok(Sent::Delivered));
+    }
+    let Err(why) = started else {
+        return Ok(Ok(Sent::Waiting));
+    };
+    if server.is_active(session)? {
+        return Ok(Ok(Sent::Waiting));
+    }
+    let deleted = server.call(
+        "thread/queue/delete",
+        json!({"threadId": session.thread, "queuedSubmissionId": id}),
+    )?;
+    match deleted["deleted"].as_bool() {
+        Some(true) => Ok(Err(why)),
+        Some(false) => Ok(Ok(Sent::Delivered)),
+        None => bail!("Codex did not say whether it deleted the message"),
+    }
+}
+
+/// Start the session's queue after an interrupted turn paused it. A busy
+/// session or an empty queue needs no start.
+pub(crate) fn start_queue(session: &CodexSession) -> Result<()> {
+    let mut server = Server::connect(session)?;
+    let Err(why) = server.start(session)? else {
+        return Ok(());
+    };
+    if server.is_active(session)? {
+        return Ok(());
+    }
+    let queue = server.call(
+        "thread/queue/list",
+        json!({"threadId": session.thread, "limit": 1}),
+    )?;
+    match queue["data"].as_array() {
+        Some(items) if items.is_empty() => Ok(()),
+        _ => Err(why.into()),
+    }
+}
+
+/// An error the server answered a request with.
+#[derive(Debug)]
+struct Refused {
+    method: &'static str,
+    message: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Codex refused {}: {}", self.method, self.message)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+struct Server {
+    ws: WebSocket<UnixStream>,
+    deadline: Instant,
+    last_id: u64,
+}
+
+impl Server {
+    fn connect(session: &CodexSession) -> Result<Self> {
+        let path = session.socket.display();
+        let stream = UnixStream::connect(&session.socket).with_context(|| {
+            format!(
+                "the session's Codex server does not answer on {path}. A session from before \
+dispatch gave each one a server has none: close its window and resume it"
+            )
+        })?;
+        stream.set_read_timeout(Some(TIMEOUT))?;
+        stream.set_write_timeout(Some(TIMEOUT))?;
+        let (ws, _) = tungstenite::client("ws://localhost/", stream)
+            .map_err(|e| anyhow::anyhow!("the Codex server on {path} did not shake hands: {e}"))?;
+        let mut server = Self {
+            ws,
+            deadline: Instant::now() + TIMEOUT,
+            last_id: 0,
+        };
+        server.call(
+            "initialize",
+            json!({
+                "clientInfo": {"name": "dispatch", "version": env!("CARGO_PKG_VERSION")},
+                "capabilities": {"experimentalApi": true},
+            }),
+        )?;
+        server.write(&json!({"method": "initialized"}))?;
+        Ok(server)
+    }
+
+    /// The inner error is Codex's reason for not starting a turn.
+    fn start(&mut self, session: &CodexSession) -> Result<Result<(), Refused>> {
+        match self.call("thread/queue/start", json!({"threadId": session.thread})) {
+            Ok(_) => Ok(Ok(())),
+            Err(e) => e.downcast::<Refused>().map(Err),
+        }
+    }
+
+    fn is_active(&mut self, session: &CodexSession) -> Result<bool> {
+        let read = self.call("thread/read", json!({"threadId": session.thread}))?;
+        let status = read["thread"]["status"]["type"]
+            .as_str()
+            .context("Codex gave no thread status")?;
+        Ok(status == "active")
+    }
+
+    fn call(&mut self, method: &'static str, params: Value) -> Result<Value> {
+        self.last_id += 1;
+        let id = self.last_id;
+        self.write(&json!({"id": id, "method": method, "params": params}))?;
+        loop {
+            if Instant::now() >= self.deadline {
+                bail!("no answer to {method} within {}s", TIMEOUT.as_secs());
+            }
+            let Message::Text(text) = self
+                .ws
+                .read()
+                .with_context(|| format!("no answer to {method}"))?
+            else {
+                continue;
+            };
+            let mut answer: Value = serde_json::from_str(&text)
+                .with_context(|| format!("unreadable answer to {method}"))?;
+            // The server also sends notifications and requests of its own.
+            if answer["id"] != id || answer.get("method").is_some() {
+                continue;
+            }
+            if let Some(error) = answer.get("error") {
+                return Err(Refused {
+                    method,
+                    message: error["message"].as_str().unwrap_or("no reason").to_owned(),
+                }
+                .into());
+            }
+            return Ok(answer["result"].take());
+        }
+    }
+
+    fn write(&mut self, frame: &Value) -> Result<()> {
+        self.ws
+            .send(Message::text(frame.to_string()))
+            .context("cannot write to the Codex server")
+    }
+}
+
+/// A Codex server as its socket shows it, for the tests of this module,
+/// `message_send` and the orchestrator host.
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum Turn {
+        Idle,
+        /// Idle after an interrupt: only an explicit start runs the queue.
+        Interrupted,
+        Running,
+    }
+
+    pub(crate) struct State {
+        pub(crate) turn: Turn,
+        pub(crate) queue: Vec<(String, String)>,
+        /// The messages that started a turn, oldest first.
+        pub(crate) started: Vec<String>,
+        /// The threads messages were added to.
+        pub(crate) threads: Vec<String>,
+        pub(crate) refuse_start: Option<&'static str>,
+        /// Close the connection instead of answering this method.
+        pub(crate) hang_up_on: Option<&'static str>,
+        next_id: usize,
+    }
+
+    impl State {
+        fn start_oldest(&mut self) {
+            let (_, text) = self.queue.remove(0);
+            self.started.push(text);
+            self.turn = Turn::Running;
+        }
+
+        fn add(&mut self, text: &str) -> String {
+            self.next_id += 1;
+            let id = format!("q{}", self.next_id);
+            self.queue.push((id.clone(), text.to_owned()));
+            id
+        }
+
+        fn answer(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+            Ok(match method {
+                "initialize" => json!({}),
+                "thread/queue/add" => {
+                    let thread = params["threadId"].as_str().unwrap();
+                    self.threads.push(thread.to_owned());
+                    let id = self.add(params["input"][0]["text"].as_str().unwrap());
+                    if self.turn == Turn::Idle && self.refuse_start.is_none() {
+                        self.start_oldest();
+                    }
+                    json!({"queuedSubmission": {"id": id}})
+                }
+                "thread/queue/start" => {
+                    if self.queue.is_empty() {
+                        return Err("queue is empty".into());
+                    }
+                    if self.turn == Turn::Running {
+                        return Err("thread already has an active or pending turn".into());
+                    }
+                    if let Some(why) = self.refuse_start {
+                        return Err(why.into());
+                    }
+                    self.start_oldest();
+                    json!({"turn": {"id": "t"}})
+                }
+                "thread/queue/list" => {
+                    let data: Vec<_> = self.queue.iter().map(|(id, _)| json!({"id": id})).collect();
+                    json!({"data": data, "nextCursor": null})
+                }
+                "thread/queue/delete" => {
+                    let before = self.queue.len();
+                    self.queue
+                        .retain(|(id, _)| params["queuedSubmissionId"] != *id);
+                    json!({"deleted": self.queue.len() < before})
+                }
+                "thread/read" => {
+                    let status = if self.turn == Turn::Running {
+                        "active"
+                    } else {
+                        "idle"
+                    };
+                    json!({"thread": {"status": {"type": status}}})
+                }
+                other => return Err(format!("unknown method {other}")),
+            })
+        }
+    }
+
+    pub(crate) type Shared = Arc<Mutex<State>>;
+
+    /// A server on `socket` for a session in state `turn`, whose queue
+    /// already holds `queued`.
+    pub(crate) fn serve(socket: &Path, turn: Turn, queued: &[&str]) -> Shared {
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(socket).unwrap();
+        let mut state = State {
+            turn,
+            queue: Vec::new(),
+            started: Vec::new(),
+            threads: Vec::new(),
+            refuse_start: None,
+            hang_up_on: None,
+            next_id: 0,
+        };
+        for text in queued {
+            state.add(text);
+        }
+        let shared = Arc::new(Mutex::new(state));
+        let served = shared.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                answer_all(stream.unwrap(), &served);
+            }
+        });
+        shared
+    }
+
+    fn answer_all(stream: UnixStream, state: &Shared) {
+        let mut ws = tungstenite::accept(stream).unwrap();
+        while let Ok(message) = ws.read() {
+            let Message::Text(text) = message else {
+                continue;
+            };
+            let call: Value = serde_json::from_str(&text).unwrap();
+            let Some(id) = call.get("id") else { continue };
+            let method = call["method"].as_str().unwrap();
+            let mut state = state.lock().unwrap();
+            if state.hang_up_on == Some(method) {
+                return;
+            }
+            let answer = match state.answer(method, &call["params"]) {
+                Ok(result) => json!({"id": id, "result": result}),
+                Err(message) => json!({"id": id, "error": {"code": -32600, "message": message}}),
+            };
+            let noise = json!({"method": "thread/queue/changed", "params": {}});
+            ws.send(Message::text(noise.to_string())).unwrap();
+            ws.send(Message::text(answer.to_string())).unwrap();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fake::{serve, Turn};
+    use super::*;
+
+    fn session(dir: &tempfile::TempDir) -> CodexSession {
+        CodexSession {
+            socket: dir.path().join("s.sock"),
+            thread: "thread".into(),
+        }
+    }
+
+    // obligation: rule-success.MessageReachesACodexSessionThroughItsQueue
+    #[test]
+    fn an_idle_session_takes_the_message_also_after_an_interrupt() {
+        for turn in [Turn::Idle, Turn::Interrupted] {
+            let dir = tempfile::tempdir().unwrap();
+            let session = session(&dir);
+            let server = serve(&session.socket, turn, &[]);
+            assert_eq!(send(&session, "ping").unwrap(), Sent::Delivered);
+            assert_eq!(server.lock().unwrap().started, ["ping"]);
+        }
+    }
+
+    #[test]
+    fn a_busy_session_keeps_the_message_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session(&dir);
+        let server = serve(&session.socket, Turn::Running, &[]);
+        assert_eq!(send(&session, "ping").unwrap(), Sent::Waiting);
+        assert_eq!(server.lock().unwrap().queue.len(), 1);
+    }
+
+    #[test]
+    fn an_older_waiting_message_starts_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session(&dir);
+        let server = serve(&session.socket, Turn::Interrupted, &["older"]);
+        assert_eq!(send(&session, "ping").unwrap(), Sent::Waiting);
+        assert_eq!(server.lock().unwrap().started, ["older"]);
+    }
+
+    // obligation: rule-failure.MessageReachesACodexSessionThroughItsQueue
+    #[test]
+    fn a_refused_start_takes_the_message_back_and_carries_codexs_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session(&dir);
+        let server = serve(&session.socket, Turn::Interrupted, &[]);
+        server.lock().unwrap().refuse_start = Some("no such provider");
+        let why = send(&session, "ping").unwrap_err();
+        assert!(format!("{why:#}").contains("no such provider"), "{why:#}");
+        assert!(why.downcast_ref::<OutcomeUnknown>().is_none());
+        assert!(server.lock().unwrap().queue.is_empty());
+    }
+
+    #[test]
+    fn a_connection_lost_after_the_add_leaves_the_outcome_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session(&dir);
+        let server = serve(&session.socket, Turn::Running, &[]);
+        server.lock().unwrap().hang_up_on = Some("thread/queue/start");
+        let why = send(&session, "ping").unwrap_err();
+        assert!(why.downcast_ref::<OutcomeUnknown>().is_some(), "{why:#}");
+    }
+
+    #[test]
+    fn a_session_with_no_server_says_how_to_give_it_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let why = send(&session(&dir), "ping").unwrap_err();
+        assert!(
+            format!("{why:#}").contains("close its window and resume it"),
+            "{why:#}"
+        );
+    }
+
+    // obligation: rule-success.WaitingMessageSurvivesAnInterrupt
+    #[test]
+    fn starting_the_queue_runs_the_oldest_message_and_needs_no_work_when_busy_or_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session(&dir);
+        let server = serve(&session.socket, Turn::Interrupted, &["a", "b"]);
+        start_queue(&session).unwrap();
+        assert_eq!(server.lock().unwrap().started, ["a"]);
+        start_queue(&session).unwrap();
+        {
+            let mut state = server.lock().unwrap();
+            state.turn = Turn::Interrupted;
+            state.queue.clear();
+        }
+        start_queue(&session).unwrap();
+        let mut state = server.lock().unwrap();
+        assert_eq!(state.started, ["a"]);
+        state.queue.push(("z".into(), "z".into()));
+        state.refuse_start = Some("broken");
+        drop(state);
+        assert!(start_queue(&session).is_err());
+    }
+}

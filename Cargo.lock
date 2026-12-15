@@ -891,6 +891,7 @@ dependencies = [
  "tracing-log",
  "tracing-subscriber",
  "tui-tree-widget",
+ "tungstenite",
  "ureq",
  "uuid",
 ]

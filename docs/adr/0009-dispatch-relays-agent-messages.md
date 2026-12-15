@@ -3,7 +3,8 @@
 ## Status
 
 Accepted by reuven, orchestrator of epic 69760, for the operator, 2026-12-14
-(task 100098, filip).
+(task 100098, filip). [ADR 0010](0010-each-codex-session-has-its-own-server.md)
+replaces `codex queue` as the way into a Codex session.
 
 ## Context
 

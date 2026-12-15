@@ -1359,7 +1359,8 @@ orchestrator or the board orchestrator, whether it runs on Claude Code or Codex.
 straight into that agent's running session, which reads it at once when idle or right after its \
 current turn, and it starts with your name so the agent can answer you the same way. Use it to ask \
 a question, report an outcome or pass on an answer; task_search shows each live agent's session UUID. A \
-failed send returns an error. For Codex, queued means accepted for delivery. If you are a Codex \
+failed send returns an error. The answer says whether the message was delivered or waits for a busy \
+Codex agent's current turn. If you are a Codex \
 agent asking a question, end your turn to receive the reply.",
         {
             "type": "object",

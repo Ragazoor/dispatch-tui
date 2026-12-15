@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::claude_inbox::fake;
+use crate::codex_server::fake::{serve, Shared, Turn};
 use crate::embeddings::EmbeddingService;
 use crate::mcp::McpDeps;
 use crate::models::{TaskId, TaskModel};
@@ -153,9 +154,7 @@ async fn the_board_orchestrator_messages_no_task_agent() {
 #[tokio::test]
 async fn codex_orchestrator_delivery_follows_the_live_session_even_with_default_epic_model() {
     let codex = tempfile::tempdir().unwrap();
-    let runner = Arc::new(
-        MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(codex.path()),
-    );
+    let runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(codex.path()));
     let (state, _home) = state_at_home(runner.clone());
     let epic = state
         .db_write()
@@ -193,13 +192,14 @@ async fn codex_orchestrator_delivery_follows_the_live_session_even_with_default_
         dir.to_str().unwrap(),
     );
     bind(&state, &name, "thread");
+    let server = codex_server(&state, &name, Turn::Idle);
     let resp = send(&state, CallerIdentity::Session, &name, "status?").await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
-    assert!(resp.result.unwrap()["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("Queued for"));
-    assert_eq!(runner.recorded_calls()[0].1[2], "thread");
+    assert_eq!(
+        server.lock().unwrap().started,
+        ["[message from a session] status?"]
+    );
+    assert!(runner.recorded_calls().is_empty());
 }
 
 #[tokio::test]
@@ -345,57 +345,51 @@ async fn codex_agent(state: &Arc<McpState>) -> (TaskId, String) {
     (id, worktree)
 }
 
+/// The agent's Codex server, at the socket its Dispatch session names.
+fn codex_server(state: &McpState, session: &str, turn: Turn) -> Shared {
+    let socket = state
+        .home
+        .join(".local/state/dispatch/codex")
+        .join(format!("{session}.sock"));
+    serve(&socket, turn, &[])
+}
+
+// obligation: rule-success.MessageReachesACodexSessionThroughItsQueue
 #[tokio::test]
-async fn a_message_to_a_codex_agent_is_queued_on_its_bound_thread_despite_a_newer_rollout() {
-    let codex_home = tempfile::tempdir().unwrap();
-    let runner = Arc::new(
-        MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(codex_home.path()),
-    );
-    let (state, _home) = state_at_home(runner.clone());
-    let (id, worktree) = codex_agent(&state).await;
-    rollout(
-        codex_home.path(),
-        "2026-12-14T10-00-00",
-        "old-thread",
-        &worktree,
-    );
-    rollout(
-        codex_home.path(),
-        "2026-12-14T11-00-00",
-        "new-thread",
-        &worktree,
-    );
-    rollout(
-        codex_home.path(),
-        "2026-12-14T12-00-00",
-        "elsewhere",
-        "/some/other/dir",
-    );
-    let name = address(&state, id).await;
-    bind(&state, &name, "old-thread");
+async fn a_message_to_a_codex_agent_says_whether_it_was_delivered_or_waits() {
+    for (turn, said) in [
+        (Turn::Idle, "Delivered to"),
+        (Turn::Interrupted, "Delivered to"),
+        (Turn::Running, "Waiting for"),
+    ] {
+        let codex_home = tempfile::tempdir().unwrap();
+        let runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(codex_home.path()));
+        let (state, _home) = state_at_home(runner.clone());
+        let (id, worktree) = codex_agent(&state).await;
+        for (stamp, thread) in [("10", "old-thread"), ("11", "new-thread")] {
+            rollout(codex_home.path(), stamp, thread, &worktree);
+        }
+        let name = address(&state, id).await;
+        bind(&state, &name, "old-thread");
+        let server = codex_server(&state, &name, turn);
 
-    let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
+        let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
 
-    assert!(!is_error(&resp), "{}", error_message(&resp));
-    let reply = resp.result.as_ref().unwrap()["content"][0]["text"].to_string();
-    assert!(reply.contains(&format!("Queued for {name}")), "{reply}");
-    assert!(reply.contains("delivery is unconfirmed"), "{reply}");
-    let calls = runner.recorded_calls();
-    assert_eq!(
-        calls,
-        [(
-            "codex".to_string(),
-            [
-                "queue",
-                "--thread",
-                "old-thread",
-                "--message",
-                "[message from a session] ping"
-            ]
-            .map(String::from)
-            .to_vec()
-        )]
-    );
+        assert!(!is_error(&resp), "{}", error_message(&resp));
+        let reply = extract_response_text(&resp);
+        assert!(reply.starts_with(&format!("{said} {name}")), "{reply}");
+        let mut server = server.lock().unwrap();
+        let queued = server.queue.drain(..).map(|(_, text)| text);
+        let got: Vec<_> = queued.collect();
+        let got = if got.is_empty() {
+            &server.started
+        } else {
+            &got
+        };
+        assert_eq!(got, &["[message from a session] ping"]);
+        assert_eq!(server.threads, ["old-thread"]);
+        assert!(runner.recorded_calls().is_empty());
+    }
 }
 
 #[tokio::test]
@@ -417,18 +411,14 @@ async fn a_codex_agent_with_no_session_in_its_worktree_is_not_reached() {
     assert!(runner.recorded_calls().is_empty());
 }
 
+// obligation: rule-failure.MessageReachesACodexSessionThroughItsQueue
 #[tokio::test]
-async fn a_failed_codex_queue_is_an_error_carrying_codexs_message() {
+async fn a_codex_agent_with_no_server_is_an_error_not_a_fallback() {
     let codex_home = tempfile::tempdir().unwrap();
-    let runner = Arc::new(
-        MockProcessRunner::new(vec![MockProcessRunner::fail(
-            "no rollout found for thread id",
-        )])
-        .with_codex_home(codex_home.path()),
-    );
-    let (state, _home) = state_at_home(runner);
+    let runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(codex_home.path()));
+    let (state, _home) = state_at_home(runner.clone());
     let (id, worktree) = codex_agent(&state).await;
-    rollout(codex_home.path(), "2026-12-14T10-00-00", "t1", &worktree);
+    rollout(codex_home.path(), "10", "t1", &worktree);
     let name = address(&state, id).await;
     bind(&state, &name, "t1");
 
@@ -436,10 +426,11 @@ async fn a_failed_codex_queue_is_an_error_carrying_codexs_message() {
 
     assert!(is_error(&resp));
     assert!(
-        error_message(&resp).contains("no rollout found"),
+        error_message(&resp).contains("close its window and resume it"),
         "{}",
         error_message(&resp)
     );
+    assert!(runner.recorded_calls().is_empty());
 }
 
 #[tokio::test]
@@ -545,33 +536,63 @@ fn the_board_orchestrator_may_send_messages() {
     ));
 }
 
-#[tokio::test]
-async fn aborted_turn_reports_unconfirmed_message_on_the_board() {
-    let home = tempfile::tempdir().unwrap();
-    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(home.path());
-    let (mut state, _home) = state_at_home(Arc::new(runner));
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+/// A message waiting on a busy Codex agent, and the turn then interrupted.
+async fn interrupted_while_a_message_waits(
+    refuse_start: Option<&'static str>,
+) -> (
+    Shared,
+    tokio::sync::mpsc::UnboundedReceiver<crate::board_event::BoardEvent>,
+    String,
+    (tempfile::TempDir, tempfile::TempDir),
+) {
+    let codex_home = tempfile::tempdir().unwrap();
+    let runner = MockProcessRunner::new(vec![]).with_codex_home(codex_home.path());
+    let (mut state, home) = state_at_home(Arc::new(runner));
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     Arc::get_mut(&mut state).unwrap().notify_tx = Some(tx);
     let (id, worktree) = codex_agent(&state).await;
     let name = address(&state, id).await;
     bind(&state, &name, "thread");
-    rollout(home.path(), "now", "thread", &worktree);
+    rollout(codex_home.path(), "now", "thread", &worktree);
+    let server = codex_server(&state, &name, Turn::Running);
     let resp = send(&state, CallerIdentity::Session, &name, "ping").await;
-    assert!(!is_error(&resp));
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    {
+        let mut server = server.lock().unwrap();
+        server.turn = Turn::Interrupted;
+        server.refuse_start = refuse_start;
+    }
     use std::io::Write;
     let mut file = std::fs::OpenOptions::new()
         .append(true)
         .open(
-            home.path()
+            codex_home
+                .path()
                 .join("sessions/2026/12/14/rollout-now-thread.jsonl"),
         )
         .unwrap();
-    writeln!(
-        file,
-        "{}",
-        json!({"type":"event_msg","payload":{"type":"turn_aborted"}})
-    )
-    .unwrap();
+    let aborted = json!({"type":"event_msg","payload":{"type":"turn_aborted"}});
+    writeln!(file, "{aborted}").unwrap();
+    (server, rx, name, (codex_home, home))
+}
+
+// obligation: rule-success.WaitingMessageSurvivesAnInterrupt
+#[tokio::test]
+async fn a_waiting_message_starts_when_the_turn_is_interrupted() {
+    let (server, _rx, _, _dirs) = interrupted_while_a_message_waits(None).await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while server.lock().unwrap().started.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the waiting message starts a turn");
+}
+
+#[tokio::test]
+async fn a_waiting_message_that_cannot_start_is_a_board_error() {
+    let (_server, mut rx, name, _dirs) =
+        interrupted_while_a_message_waits(Some("no such provider")).await;
     let event = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
         .await
         .unwrap()
@@ -580,7 +601,7 @@ async fn aborted_turn_reports_unconfirmed_message_on_the_board() {
         panic!("unexpected board event {event:?}");
     };
     assert!(
-        error.contains(&name) && error.contains("aborted"),
+        error.contains(&name) && error.contains("no such provider"),
         "{error}"
     );
 }

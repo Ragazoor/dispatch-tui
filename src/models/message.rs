@@ -16,7 +16,7 @@ pub enum MessageDestination {
     /// The bound Codex session that ran in a task worktree or epic session directory.
     CodexWorktree {
         worktree: PathBuf,
-        conversation: String,
+        session: crate::codex_server::CodexSession,
     },
 }
 

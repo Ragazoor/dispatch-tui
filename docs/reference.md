@@ -649,8 +649,9 @@ Needed only for a task on a Codex model (`gpt-6.3-astra`):
   starts but every tool call fails with "tool host executable is missing":
   its default model runs tools in Code Mode, which needs the host. The release
   binaries are not a complete package: a bare `codex` refuses to start
-  without `--no-daemon`. Dispatch's launches pass `-c`, which runs Codex
-  without its background server, so they work either way. Log in once with
+  without `--no-daemon`. Dispatch's launches give each session a server of
+  its own (`plugin/hooks/scripts/codex-session`; `dispatch.allium:
+  CodexSessionServer`), so they work either way. Log in once with
   `codex login`. Dispatch passes the dispatch MCP server, the caller
   header, the repository's trust and the approval level on each launch, so
   `~/.codex/config.toml` needs nothing from dispatch.
