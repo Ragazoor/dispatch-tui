@@ -307,6 +307,27 @@ rule NewTaskTakesItsRepositoryWrapUpDefault {
         -- every existing task's wrap_up_mode as it is.
 }
 
+rule NewTaskCopiesItsEpicModel {
+    when: task: core/Task.created
+    requires: not is_restored(task)
+    requires: task.model = null
+    let default = effective_task_default(task.epic)
+    requires: default != null
+    ensures: task.model = default
+
+    @guidance
+        -- At insertion, start with the destination epic after any repo
+        -- grouping. Use the first default_task_model set there or up its
+        -- parent chain. No epic or no default leaves the model null.
+        -- A missing or cyclic link needed for the lookup, or an unknown
+        -- alias, refuses creation with a reason.
+        -- Applies to manual and quick tasks, MCP, copies, feed inserts and
+        -- phoenix successors. A supplied model always wins. Store the copy
+        -- in the same transaction, as the task's own editable model.
+        -- Existing tasks keep their model through epic edits, moves and
+        -- regrouping. Clearing it later leaves it null. No backfill.
+}
+
 rule CreateTask {
     when: CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, code_mode_off?, auto_run_plan?, phoenix?)
 
@@ -467,14 +488,14 @@ rule CreateTask {
         -- (core/ModelPicksTheHarness); the picker shows the model, never the
         -- harness. Enter means "no explicit pick" and
         -- keeps the draft (EnterKeepsTheDraft), so for the manual form,
-        -- whose draft holds null, Enter leaves model null — which launches on
-        -- opus (core/TaskModel). Esc cancels creation. Any other key is
+        -- whose draft holds null, Enter requests the creation default
+        -- (NewTaskCopiesItsEpicModel). Esc cancels creation. Any other key is
         -- silently ignored. Answering it finishes the form and creates the
         -- task.
         --
-        -- The prompt says what Enter means — "[Enter] opus" — because a null
-        -- model is not "undecided" the way a null wrap_up_mode is: it is a
-        -- concrete model the agent will run on. Like InputTag's, the prompt
+        -- The prompt previews the current default for the destination
+        -- epic, or opus when none applies, or unknown on a broken chain.
+        -- The store decides at insertion. Like InputTag's, the prompt
         -- is ONE value that the transient status message, the form hint and
         -- the status-bar hint all derive their text from. A draft seeded by
         -- CopyTask with a model shows that model as Enter's meaning instead.

@@ -325,6 +325,8 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
         .ok_or_else(|| DecodeError::new(T, row.id, format!("unknown origin {:?}", row.origin)))?;
     let orchestrator_model = task_model(&row.orchestrator_model)
         .map_err(|why| DecodeError::new(T, row.id, format!("orchestrator_model: {why}")))?;
+    let default_task_model = task_model(&row.default_task_model)
+        .map_err(|why| DecodeError::new(T, row.id, format!("default_task_model: {why}")))?;
 
     Ok(Epic {
         id: EpicId(row.id),
@@ -341,6 +343,7 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
         feed_role,
         origin,
         orchestrator_model,
+        default_task_model,
         ongoing: row.ongoing,
         created_at: required_timestamp(T, row.id, "created_at", &row.created_at)?,
         updated_at: required_timestamp(T, row.id, "updated_at", &row.updated_at)?,

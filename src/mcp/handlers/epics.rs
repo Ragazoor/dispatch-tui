@@ -31,6 +31,8 @@ pub(super) struct CreateEpicArgs {
     #[serde(default)]
     pub(super) orchestrator_model: Option<TaskModel>,
     #[serde(default)]
+    pub(super) default_task_model: Option<TaskModel>,
+    #[serde(default)]
     pub(super) ongoing: bool,
 }
 
@@ -86,6 +88,8 @@ pub(super) struct UpdateEpicArgs {
     pub(super) parent_epic_id: Option<Option<EpicId>>,
     #[serde(default, deserialize_with = "deserialize_nullable_model")]
     pub(super) orchestrator_model: Option<Option<TaskModel>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_model")]
+    pub(super) default_task_model: Option<Option<TaskModel>>,
     #[serde(default)]
     pub(super) ongoing: Option<bool>,
     /// The orchestrator arguments (`UpdateEpicViaMcp`), which travel alone.
@@ -130,6 +134,7 @@ pub(super) async fn handle_epic_create(
             feed_command: None,
             feed_interval_secs: None,
             orchestrator_model: parsed.orchestrator_model,
+            default_task_model: parsed.default_task_model,
             ongoing: parsed.ongoing,
         })
         .await;
@@ -157,6 +162,21 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
         desc = epic.description,
         status = epic.status.as_str(),
     );
+    let local = epic.default_task_model.map_or("unset", |m| m.as_str());
+    let effective = match epic.default_task_model {
+        Some(model) => model.to_string(),
+        None if epic.parent_epic_id.is_none() => TaskModel::DEFAULT.to_string(),
+        None => {
+            match crate::models::epics::task_default(
+                epic.parent_epic_id,
+                &state.db.list_epics().await,
+            ) {
+                Ok(model) => model.unwrap_or(TaskModel::DEFAULT).to_string(),
+                Err(why) => why,
+            }
+        }
+    };
+    text.push_str(&format!("\nTask model: {local} (effective: {effective})"));
     if epic.is_ongoing() {
         text.push_str("\nOngoing: yes");
     }
@@ -508,6 +528,7 @@ fn epic_fields(parsed: &UpdateEpicArgs) -> UpdateEpicParams {
         feed_append_only: parsed.feed_append_only,
         parent_epic_id: parsed.parent_epic_id,
         orchestrator_model: parsed.orchestrator_model,
+        default_task_model: parsed.default_task_model,
         ongoing: parsed.ongoing,
     }
 }

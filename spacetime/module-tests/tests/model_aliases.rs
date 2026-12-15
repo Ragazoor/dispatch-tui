@@ -267,3 +267,68 @@ fn a_phoenix_task_with_an_unknown_model_closes_without_a_successor() {
     assert_eq!(store.task(id).status, "done");
     assert_eq!(store.db().tasks().iter().count(), 1);
 }
+
+// obligation: rule-success.DefaultTaskModelIsAKnownAlias
+// obligation: rule-failure.DefaultTaskModelIsAKnownAlias.1
+#[test]
+fn default_task_model_accepts_every_task_alias_and_rejects_unknown_atomically() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    for alias in MODEL_ALIASES.iter().copied().chain([""]) {
+        store.call("alice", |ctx| update_epic(ctx, epic, EpicPatch {
+            default_task_model: Some(alias.into()),
+            ..EpicPatch::default()
+        })).unwrap();
+        assert_eq!(store.epic(epic).default_task_model, alias);
+    }
+    let why = refusal(&store, |ctx| patch_epic(ctx, epic, EpicPatch {
+        title: Some("changed".into()),
+        default_task_model: Some(UNKNOWN.into()),
+        ..EpicPatch::default()
+    }));
+    assert!(why.contains("unknown default_task_model"), "{why}");
+    assert_eq!(store.epic(epic).title, "E");
+}
+
+// obligation: rule-success.NewTaskCopiesItsEpicModel
+// obligation: rule-failure.NewTaskCopiesItsEpicModel.1
+// obligation: rule-failure.NewTaskCopiesItsEpicModel.2
+// obligation: rule-failure.NewTaskCopiesItsEpicModel.3
+#[test]
+fn epic_model_is_copied_once_at_creation() {
+    let store = Store::new();
+    let root = store.create_epic("alice", "Root");
+    let child = store.create_sub_epic("alice", root);
+    let leaf = store.create_sub_epic("alice", child);
+    let set = |id, alias: &str| {
+        store.call("alice", |ctx| update_epic(ctx, id, EpicPatch {
+            default_task_model: Some(alias.into()),
+            ..EpicPatch::default()
+        })).unwrap();
+    };
+    let task = || epic_task("T", leaf, "backlog");
+    let before = store.create("alice", task());
+    set(root, "gpt-6.3-astra");
+    let inherited = store.create_signalled("alice", task());
+    assert_eq!(store.task(inherited).model, "gpt-6.3-astra");
+    set(child, "sonnet");
+    let closer = store.create("alice", task());
+    assert_eq!(store.task(closer).model, "sonnet");
+    set(leaf, "haiku");
+    let local = store.create("alice", task());
+    assert_eq!(store.task(local).model, "haiku");
+    let own = store.create("alice", Task { model: "opus".into(), ..task() });
+    assert_eq!(store.task(own).model, "opus");
+    set(root, "fable");
+    store.call("alice", |ctx| set_task_epic(ctx, inherited, root, String::new(), ACTOR_OPERATOR.into())).unwrap();
+    assert_eq!(store.task(inherited).model, "gpt-6.3-astra");
+    assert_eq!(store.task(before).model, "");
+    store.call("alice", |ctx| patch_task(ctx, local, TaskPatch {
+        model: Some(String::new()),
+        ..TaskPatch::default()
+    }, ACTOR_OPERATOR.into())).unwrap();
+    assert_eq!(store.task(local).model, "");
+    let restored = crate::common::fixture_uuid(401);
+    store.call_as_scheduler(|ctx| seed_tasks(ctx, vec![Task { id: restored, ..task() }])).unwrap();
+    assert_eq!(store.task(restored).model, "");
+}

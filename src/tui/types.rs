@@ -487,6 +487,7 @@ pub struct EpicEdit {
     pub feed_command: Option<Option<String>>,
     pub feed_interval_secs: Option<Option<i64>>,
     pub orchestrator_model: Option<Option<TaskModel>>,
+    pub default_task_model: Option<Option<TaskModel>>,
 }
 
 impl EpicEdit {
@@ -499,6 +500,7 @@ impl EpicEdit {
             feed_command: None,
             feed_interval_secs: None,
             orchestrator_model: None,
+            default_task_model: None,
         }
     }
 }

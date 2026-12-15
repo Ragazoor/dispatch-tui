@@ -154,6 +154,7 @@ patch_struct! {
         nullable feed_interval_secs: i64,
         nullable parent_epic_id:     EpicId,
         nullable orchestrator_model: TaskModel,
+        nullable default_task_model: TaskModel,
         plain    ongoing:            bool,
     }
 }

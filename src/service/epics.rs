@@ -31,6 +31,7 @@ pub struct UpdateEpicParams {
     /// Triple-state: None = no change, Some(Some(id)) = reparent, Some(None) = make root.
     pub parent_epic_id: Option<Option<EpicId>>,
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
+    pub default_task_model: Option<Option<crate::models::TaskModel>>,
     pub ongoing: Option<bool>,
 }
 
@@ -51,6 +52,7 @@ impl UpdateEpicParams {
             feed_append_only: None,
             parent_epic_id: None,
             orchestrator_model: None,
+            default_task_model: None,
             ongoing: None,
         }
     }
@@ -77,6 +79,7 @@ impl UpdateEpicParams {
             feed_append_only,
             parent_epic_id,
             orchestrator_model,
+            default_task_model,
             ongoing,
         } = self;
 
@@ -93,6 +96,7 @@ impl UpdateEpicParams {
             ("feed_append_only", feed_append_only.is_some()),
             ("parent_epic_id", parent_epic_id.is_some()),
             ("orchestrator_model", orchestrator_model.is_some()),
+            ("default_task_model", default_task_model.is_some()),
             ("ongoing", ongoing.is_some()),
         ]
         .into_iter()
@@ -128,6 +132,7 @@ pub struct CreateEpicParams {
     pub feed_command: Option<String>,
     pub feed_interval_secs: Option<i64>,
     pub orchestrator_model: Option<crate::models::TaskModel>,
+    pub default_task_model: Option<crate::models::TaskModel>,
     pub ongoing: bool,
 }
 
@@ -210,6 +215,7 @@ impl EpicService {
                     feed_command: params.feed_command.as_deref(),
                     feed_interval_secs: params.feed_interval_secs,
                     orchestrator_model: params.orchestrator_model,
+                    default_task_model: params.default_task_model,
                     ongoing: params.ongoing,
                 },
             )
@@ -448,6 +454,9 @@ impl EpicService {
         }
         if let Some(model) = params.orchestrator_model {
             patch = patch.orchestrator_model(model);
+        }
+        if let Some(model) = params.default_task_model {
+            patch = patch.default_task_model(model);
         }
         if let Some(ongoing) = params.ongoing {
             patch = patch.ongoing(ongoing);

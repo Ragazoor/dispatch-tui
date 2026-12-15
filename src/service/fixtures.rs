@@ -18,6 +18,7 @@ impl CreateEpicParams {
             feed_command: None,
             feed_interval_secs: None,
             orchestrator_model: None,
+            default_task_model: None,
             ongoing: false,
         }
     }

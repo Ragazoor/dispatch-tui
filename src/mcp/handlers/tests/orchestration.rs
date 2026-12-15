@@ -2086,8 +2086,16 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
         None
     );
     let plain = epic_detail(&state, child).await;
-    assert!(plain.contains("\nOrchestrator: covered by epic"), "{plain}");
-    assert!(!plain.contains("model"), "{plain}");
+    assert!(
+        plain
+            .lines()
+            .any(|line| line == format!("Orchestrator: covered by epic {parent} (P)")),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("Task model: unset (effective: opus)"),
+        "{plain}"
+    );
 
     ok_text(
         &tool(
@@ -2787,4 +2795,77 @@ async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
         state.db.get_epic(e).await.unwrap().unwrap().status,
         TaskStatus::Done
     );
+}
+
+#[test]
+fn epic_tools_advertise_the_default_task_model() {
+    let aliases =
+        |name| tool_def(name)["inputSchema"]["properties"]["default_task_model"]["enum"].clone();
+    assert_eq!(
+        aliases("epic_create"),
+        json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"])
+    );
+    assert_eq!(
+        aliases("epic_update"),
+        json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra", null])
+    );
+}
+
+// obligation: entity-optional.Epic.default_task_model
+#[tokio::test]
+async fn default_task_model_is_independent_and_clearable() {
+    let state = test_state().await;
+    let args = json!({
+        "title": "Models",
+        "default_task_model": "gpt-6.3-astra",
+        "orchestrator_model": "haiku"
+    });
+    ok_text(&tool(&state, "epic_create", args).await);
+    let parent = state
+        .db
+        .list_epics()
+        .await
+        .into_iter()
+        .find(|e| e.title == "Models")
+        .unwrap()
+        .id;
+    let child = epic(&state, "Sub", Some(parent)).await;
+    let detail = epic_detail(&state, child).await;
+    assert!(
+        detail.contains("Task model: unset (effective: gpt-6.3-astra)"),
+        "{detail}"
+    );
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":child,"default_task_model":"opus"}),
+        )
+        .await,
+    );
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":child,"title":"Changed"}),
+        )
+        .await,
+    );
+    assert!(epic_detail(&state, child)
+        .await
+        .contains("Task model: opus (effective: opus)"));
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":child,"default_task_model":null}),
+        )
+        .await,
+    );
+    assert!(epic_detail(&state, child)
+        .await
+        .contains("Task model: unset (effective: gpt-6.3-astra)"));
+    assert!(epic_detail(&state, parent)
+        .await
+        .contains("Orchestrator: off, model haiku"));
 }

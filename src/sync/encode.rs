@@ -332,6 +332,7 @@ pub fn create_epic_row(
         None,
         None,
         None,
+        None,
         false,
         created_by,
         now,
@@ -357,6 +358,7 @@ pub fn create_epic_row_with(
     feed_command: Option<&str>,
     feed_interval_secs: Option<i64>,
     orchestrator_model: Option<crate::models::TaskModel>,
+    default_task_model: Option<crate::models::TaskModel>,
     ongoing: bool,
     created_by: &str,
     now: &str,
@@ -389,6 +391,9 @@ pub fn create_epic_row_with(
         // Stamped by the module with the caller; never client-named.
         feed_command_set_by: String::new(),
         orchestrator_model: orchestrator_model
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_default(),
+        default_task_model: default_task_model
             .map(|m| m.as_str().to_string())
             .unwrap_or_default(),
         ongoing,
@@ -438,6 +443,11 @@ pub fn epic_patch(patch: &crate::models::EpicPatch<'_>) -> bindings::EpicPatch {
         completed_at: nullable(patch.completed_at, stamp, String::new()),
         orchestrator_model: nullable(
             patch.orchestrator_model,
+            |m| m.as_str().to_string(),
+            String::new(),
+        ),
+        default_task_model: nullable(
+            patch.default_task_model,
             |m| m.as_str().to_string(),
             String::new(),
         ),

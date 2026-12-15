@@ -31,6 +31,7 @@ pub struct Epic {
     pub orchestrator_model: String,
     pub ongoing: bool,
     pub next_step_item_id: i64,
+    pub default_task_model: String,
 }
 
 impl __sdk::InModule for Epic {
@@ -65,6 +66,7 @@ pub struct EpicCols {
     pub orchestrator_model: __sdk::__query_builder::Col<Epic, String>,
     pub ongoing: __sdk::__query_builder::Col<Epic, bool>,
     pub next_step_item_id: __sdk::__query_builder::Col<Epic, i64>,
+    pub default_task_model: __sdk::__query_builder::Col<Epic, String>,
 }
 
 impl __sdk::__query_builder::HasCols for Epic {
@@ -98,6 +100,7 @@ impl __sdk::__query_builder::HasCols for Epic {
             orchestrator_model: __sdk::__query_builder::Col::new(table_name, "orchestrator_model"),
             ongoing: __sdk::__query_builder::Col::new(table_name, "ongoing"),
             next_step_item_id: __sdk::__query_builder::Col::new(table_name, "next_step_item_id"),
+            default_task_model: __sdk::__query_builder::Col::new(table_name, "default_task_model"),
         }
     }
 }

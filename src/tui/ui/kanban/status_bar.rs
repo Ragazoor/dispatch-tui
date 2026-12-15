@@ -250,10 +250,7 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             &crate::tui::ui::wrap_up_prompt(t, app.input.draft_wrap_up_mode()),
             YELLOW,
         ),
-        InputMode::InputModel => {
-            let seeded = app.input.task_draft.as_ref().and_then(|d| d.model);
-            hint_text(app, &crate::tui::ui::model_prompt(t, seeded), YELLOW)
-        }
+        InputMode::InputModel => hint_text(app, &crate::tui::ui::model_prompt(app), YELLOW),
         InputMode::ReparentEpic(_) => hint(
             format!(
                 "Select new parent: navigate tree above, {} to select",

@@ -29,6 +29,12 @@ impl MemoryReducerCaller {
         // own schedule (schedules.allium: SetSchedule) and takes its
         // repository's wrap-up default.
         if row.id == 0 {
+            row = module::with_epic_model_default(row, |id| {
+                tables
+                    .epics
+                    .get(&id)
+                    .map(|e| (e.parent_epic_id, e.default_task_model.clone()))
+            })?;
             row = module::with_repository_wrap_up_default(
                 module::arm_created_task(row, &self.now())?,
                 || tables.repo_paths.values().cloned().collect(),
@@ -741,6 +747,8 @@ impl MemoryReducerCaller {
         module::validate_status("epic", row.id, &row.status).map_err(anyhow::Error::msg)?;
         let row = row.mirror();
         module::check_orchestrator_model_write(row.id, None, &row.orchestrator_model)
+            .map_err(StoreRefusal)?;
+        module::check_default_task_model_write(row.id, None, &row.default_task_model)
             .map_err(StoreRefusal)?;
         let row = tables.settle_new_epic(&scope, row).map_err(StoreRefusal)?;
         let parent = row.parent_epic_id;

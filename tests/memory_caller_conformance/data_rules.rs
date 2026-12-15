@@ -90,6 +90,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
 
         // -- a grouped root, and a task created in it ---------------------------
         let grouped = bindings::Epic {
+            default_task_model: "gpt-6.3-astra".into(),
             group_by_repo: true,
             created_by: identity.clone(),
             ..blank_epic()
@@ -119,6 +120,10 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         );
         same_task(task.0);
         let sub = rows_real.task(task).unwrap().epic_id.unwrap().0;
+        assert_eq!(
+            rows_real.task(task).unwrap().model,
+            Some(dispatch_tui::models::TaskModel::Gpt63Astra)
+        );
         assert_ne!(sub, root, "the task was routed into a repo sub-epic");
         wait_for!(rows_real.epic(EpicId(sub)).is_some());
         same_epic(sub);
@@ -267,36 +272,52 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             .applied()
             .unwrap();
         same_epic(root);
-        let unknown_orchestrator_model = bindings::EpicPatch {
-            orchestrator_model: Some("gpt-9".into()),
-            ..blank_epic_patch()
-        };
-        let why = refused(
-            real.patch_epic(EpicId(root), unknown_orchestrator_model.clone())
+        // obligation: rule-failure.DefaultTaskModelIsAKnownAlias.1
+        for (field, patch, insert) in [
+            (
+                "orchestrator_model",
+                bindings::EpicPatch {
+                    orchestrator_model: Some("gpt-9".into()),
+                    ..blank_epic_patch()
+                },
+                bindings::Epic {
+                    orchestrator_model: "gpt-9".into(),
+                    ..blank_epic()
+                },
+            ),
+            (
+                "default_task_model",
+                bindings::EpicPatch {
+                    default_task_model: Some("gpt-9".into()),
+                    ..blank_epic_patch()
+                },
+                bindings::Epic {
+                    default_task_model: "gpt-9".into(),
+                    ..blank_epic()
+                },
+            ),
+        ] {
+            let why = refused(
+                real.patch_epic(EpicId(root), patch.clone()).await.unwrap(),
+                mem.patch_epic(EpicId(root), patch).await.unwrap(),
+            );
+            same_epic(root);
+            let real_why = real
+                .create_epic(insert.clone())
                 .await
-                .unwrap(),
-            mem.patch_epic(EpicId(root), unknown_orchestrator_model)
+                .expect_err("the store refuses an unknown model")
+                .to_string();
+            let mem_why = mem
+                .create_epic(insert)
                 .await
-                .unwrap(),
-        );
-        assert!(why.contains("unknown orchestrator_model 'gpt-9'"), "{why}");
-        same_epic(root);
-        let unknown_orchestrator_model_insert = bindings::Epic {
-            orchestrator_model: "gpt-9".into(),
-            ..blank_epic()
-        };
-        let real_why = real
-            .create_epic(unknown_orchestrator_model_insert.clone())
-            .await
-            .expect_err("the store refuses an unknown orchestrator model")
-            .to_string();
-        let mem_why = mem
-            .create_epic(unknown_orchestrator_model_insert)
-            .await
-            .expect_err("the memory caller refuses it too")
-            .to_string();
-        for why in [&real_why, &mem_why] {
-            assert!(why.contains("unknown orchestrator_model 'gpt-9'"), "{why}");
+                .expect_err("the memory caller refuses it too")
+                .to_string();
+            for reason in [&why, &real_why, &mem_why] {
+                assert!(
+                    reason.contains(&format!("unknown {field} 'gpt-9'")),
+                    "{reason}"
+                );
+            }
         }
 
         let unknown_epic_status = bindings::EpicPatch {

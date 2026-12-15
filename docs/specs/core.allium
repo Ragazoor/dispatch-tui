@@ -463,10 +463,10 @@ enum WrapUpMode { rebase | pr | done }
 -- Codex model, spelled `gpt-6.3-astra` everywhere outside this file (the
 -- store, the board, MCP, `codex -m`); it was Codex CLI's default model when
 -- it was added (the first model of Codex's own model list, 2026-12-14).
--- A task with no model set runs on opus (dispatch.allium:
--- EveryTaskAgentLaunchesOnItsModel): opus is the default everywhere, for a
--- task made in the wizard, over MCP or by a feed alike. The one exception is a reviews_parent feed, which
--- sets the model on insert by role (feeds.allium: ReviewTaskModelIsSetByRole).
+-- A new task with no model copies its nearest epic default at creation
+-- (tasks.allium: NewTaskCopiesItsEpicModel). A model supplied by a feed
+-- wins too (feeds.allium: ReviewTaskModelIsSetByRole). If the stored model
+-- is null the launch uses opus (dispatch.allium: EveryTaskAgentLaunchesOnItsModel).
 -- An epic's orchestrator takes the same models as a task
 -- (Epic.orchestrator_model, epics.allium: OrchestratorModelIsAKnownAlias),
 -- and with none set it passes no model at all rather than opus.
@@ -1208,6 +1208,7 @@ entity Epic {
     feed_role: FeedRole = none      -- routing role within a feed hierarchy; `none` for ordinary epics (see feeds.allium: Signal)
     next_step_item: WaitingItem?   -- system-assigned: the next-step item the store raised for this ongoing epic since its tasks last ran out (orchestrators.allium: OngoingEpicAsksForTheNextStep); null while it has open work, has a feed, is not ongoing or is done. Never settable via MCP
     ongoing: Boolean = false   -- explicit choice retained independently of the feed, editable by epic_update and the epic editor
+    default_task_model: TaskModel?  -- copied to new tasks here and below, independent of orchestration
     orchestrator_model: TaskModel?  -- the model of this epic's own orchestrator (ModelPicksTheHarness); null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
     origin: EpicOrigin = manual    -- system-assigned; never settable via MCP
     created_by: UserIdentity?  -- who created this epic; stamped once and never rewritten. The epic twin of Task.created_by: it names the creator, and no view narrows by it. Null when no creator is recorded: every write but the operator path stamps the caller, a feed host included, and nothing fills it in later.

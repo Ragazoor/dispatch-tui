@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{Harness, MessageDestination, TaskId, TaskModel};
+use crate::models::{Harness, MessageDestination, TaskId};
 use crate::service::ServiceError;
 
 /// A "[message from" in any case or spacing, the header a body could fake.
@@ -187,7 +187,8 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
             Ok(task) => task,
             Err(e) => return Err(format!("{name}'s task cannot be read: {e}")),
         };
-        return match task.model.unwrap_or(TaskModel::DEFAULT).harness() {
+        let harness = crate::models::message::launched_harness(&state.home, key)?;
+        return match harness {
             Harness::ClaudeCode => Ok(claude(Some(task.id))),
             Harness::Codex => match task.worktree {
                 Some(worktree) => Ok(Recipient {

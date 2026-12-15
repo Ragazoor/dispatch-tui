@@ -110,6 +110,10 @@ rule EditEpic {
     -- shows the stored flag throughout, never the edited value before the
     -- store accepted it.
     --
+    -- DEFAULT_TASK_MODEL opens with the local default or blank. It takes
+    -- any core/TaskModel. Empty clears, missing preserves, an invalid alias
+    -- refuses the entire save. An unchanged section preserves concurrent edits.
+    --
     -- == The orchestrator section ==
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
     -- (marked_only | everything) and MAX_PARALLEL (an integer of at least
@@ -220,6 +224,8 @@ rule EditEpic {
         -- ORCHESTRATOR_MODEL: edited.orchestrator_model is the parsed alias,
         -- null for an empty section, and the opened value when the section
         -- is missing (an unparseable one refuses the save).
+        if accepted and edited.default_task_model != opened.default_task_model:
+            epic.default_task_model = edited.default_task_model
         let model = edited.orchestrator_model
         if accepted and model != opened.orchestrator_model:
             epic.orchestrator_model = model
@@ -578,7 +584,7 @@ rule DeleteEpicRefused {
 
 rule CreateEpicViaMcp {
     when: McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
-                        orchestrator_model?, ongoing?)
+                        orchestrator_model?, default_task_model?, ongoing?)
 
     -- parent_epic_id, when given, must refer to an existing epic.
     requires:
@@ -591,6 +597,7 @@ rule CreateEpicViaMcp {
         sort_order: sort_order,
         parent: if parent_epic_id = null: null else: core/Epic{id: parent_epic_id},
         orchestrator_model: orchestrator_model,
+        default_task_model: default_task_model,
         ongoing: ongoing ?? false,
         created_at: now,
         updated_at: now
@@ -610,6 +617,18 @@ rule CreateEpicViaMcp {
         -- accepts them, the handler hardcodes them to null. Feeds are
         -- configured after creation either from the TUI (via the epic
         -- editor, EditEpic) or via UpdateEpicViaMcp.
+}
+
+rule DefaultTaskModelIsAKnownAlias {
+    when: EpicDefaultTaskModelWriteRequested(written, model_changed)
+    requires: not model_changed or written.default_task_model = null
+              or written.default_task_model in core/TaskModel
+    ensures: EpicRowWritten(epic: written)
+
+    @guidance
+        -- Check every create and changed value, excluding restores.
+        -- Refuse the whole write on an unknown alias, naming the epic,
+        -- field, rejected alias and valid task models.
 }
 
 rule OrchestratorModelIsAKnownAlias {
@@ -710,6 +729,10 @@ rule GetEpicViaMcp {
         -- work is marked"). Its orchestrator then reads hidden
         -- (orchestrators.allium: orchestrator_state).
         --
+        -- Epic details show the local default_task_model (or unset)
+        -- and the effective default for new tasks (nearest configured
+        -- epic including itself, otherwise opus), separately from orchestration.
+        -- An unreadable chain shows the reason in place of the effective value.
         -- The orchestrator (orchestrators.allium: EpicReadsShowTheOrchestrator)
         -- renders after the Subtasks line, from what the store holds of the
         -- epic's switch. An
@@ -842,7 +865,7 @@ rule ListEpicsViaMcp {
 rule UpdateEpicViaMcp {
     when: McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                         feed_command?, feed_interval_secs?, group_by_repo?,
-                        feed_append_only?, parent_epic_id?, orchestrator_model?,
+                        feed_append_only?, parent_epic_id?, orchestrator_model?, default_task_model?,
                         ongoing?, orchestrator?, start_rule?, max_parallel?)
 
     requires: title != null or description != null or status != null
@@ -851,7 +874,7 @@ rule UpdateEpicViaMcp {
               or feed_interval_secs != omitted or group_by_repo != null
               or feed_append_only != null
               or parent_epic_id != omitted
-              or orchestrator_model != omitted
+              or orchestrator_model != omitted or default_task_model != omitted
               or ongoing != null
               or orchestrator != null or start_rule != null
               or max_parallel != null
@@ -870,7 +893,7 @@ rule UpdateEpicViaMcp {
             and plan_path = null and sort_order = null
             and feed_command = omitted and feed_interval_secs = omitted
             and group_by_repo = null and feed_append_only = null
-            and parent_epic_id = omitted and orchestrator_model = omitted
+            and parent_epic_id = omitted and orchestrator_model = omitted and default_task_model = omitted
             and ongoing = null
     -- Switching off takes no settings.
     requires:
@@ -1031,6 +1054,8 @@ rule UpdateEpicViaMcp {
         -- is kept whether the switch is on or off, and a change reaches the
         -- orchestrator at its next session start (orchestrators.allium:
         -- OrchestratorLaunchesOnItsEpicsModel), not the session running now.
+        -- Omission keeps the local task default, null removes it.
+        if default_task_model != omitted: epic.default_task_model = default_task_model
         if orchestrator_model != omitted: epic.orchestrator_model = orchestrator_model
     ensures:
         -- parent_epic_id uses triple-state semantics: omitted = no change,
@@ -2034,7 +2059,7 @@ surface EpicMcpTools {
     provides:
         -- epic_create (CreateEpicViaMcp).
         McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
-                      orchestrator_model?, ongoing?)
+                      orchestrator_model?, default_task_model?, ongoing?)
         -- epic_search: one epic with epic_id (GetEpicViaMcp), else a list
         -- (ListEpicsViaMcp).
         McpEpicSearch(epic_id?, parent_epic_id?, recursive?, query?, limit?,
@@ -2043,7 +2068,7 @@ surface EpicMcpTools {
         -- epic_update (UpdateEpicViaMcp).
         McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                       feed_command?, feed_interval_secs?, group_by_repo?,
-                      feed_append_only?, parent_epic_id?, orchestrator_model?,
+                      feed_append_only?, parent_epic_id?, orchestrator_model?, default_task_model?,
                       ongoing?, orchestrator?, start_rule?, max_parallel?)
         -- feed-config_read (ReadFeedConfigViaMcp). Read-only.
         McpFeedConfigRead()

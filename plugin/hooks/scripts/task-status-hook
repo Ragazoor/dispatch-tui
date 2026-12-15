@@ -20,7 +20,7 @@ CWD="${CWD:-$PWD}"
 EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // empty')
 
 if [[ "$EVENT" == SessionStart && -n "${DISPATCH_SESSION_ID:-}" ]]; then
-    bind_conversation "$(jq -r '.session_id // empty' <<<"$INPUT")" || exit 1
+    bind_conversation "$(jq -r '.session_id // empty' <<<"$INPUT")" claude_code || exit 1
 fi
 
 # DISPATCH_ORCHESTRATOR names an epic or board orchestrator's session, which is no

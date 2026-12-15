@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-use super::{ColumnSection, Task, TaskId, TaskStatus};
+use super::{ColumnSection, Task, TaskId, TaskModel, TaskStatus};
 use crate::define_uuid_id;
 
 define_uuid_id!(EpicId);
@@ -43,6 +43,7 @@ pub struct Epic {
     pub origin: EpicOrigin,
     /// `orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel`.
     pub orchestrator_model: Option<crate::models::TaskModel>,
+    pub default_task_model: Option<crate::models::TaskModel>,
     /// `core.allium: Epic.ongoing`.
     pub ongoing: bool,
     pub created_at: DateTime<Utc>,
@@ -326,6 +327,28 @@ pub fn descendant_epic_ids_with_map(
 pub fn descendant_epic_ids(root: EpicId, epics: &[Epic]) -> HashSet<EpicId> {
     let children = build_children_map(epics);
     descendant_epic_ids_with_map(root, &children)
+}
+
+/// The closest configured task default, including the epic itself.
+/// A broken chain cannot establish that the default is unset.
+pub fn task_default(
+    mut cursor: Option<EpicId>,
+    epics: &[Epic],
+) -> Result<Option<TaskModel>, String> {
+    let mut seen = HashSet::new();
+    while let Some(id) = cursor {
+        if !seen.insert(id) {
+            return Err(format!("cannot determine task model: cycle at epic {id}"));
+        }
+        let epic = epics.iter().find(|e| e.id == id).ok_or_else(|| {
+            format!("cannot determine task model: epic {id} is missing or unreadable")
+        })?;
+        if let Some(model) = epic.default_task_model {
+            return Ok(Some(model));
+        }
+        cursor = epic.parent_epic_id;
+    }
+    Ok(None)
 }
 
 /// The chain of epic ids from the root epic down to `target`, both included.

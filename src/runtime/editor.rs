@@ -545,6 +545,10 @@ impl TuiRuntime {
             params.orchestrator_model = Some(applied.orchestrator_model);
             edit.orchestrator_model = Some(applied.orchestrator_model);
         }
+        if applied.default_task_model != epic.default_task_model {
+            params.default_task_model = Some(applied.default_task_model);
+            edit.default_task_model = Some(applied.default_task_model);
+        }
         if applied.ongoing != epic.ongoing {
             params.ongoing = Some(applied.ongoing);
         }

@@ -65,6 +65,9 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
     // `next_due` or a `schedule_error`, and an invalid cron creates nothing.
     // A seed keeps its real id and is restored as it was.
     let row = if row.id == 0 {
+        let row = with_epic_model_default(row, |id| {
+            ctx.db.epics().id().find(id).map(|e| (e.parent_epic_id, e.default_task_model))
+        })?;
         with_repository_wrap_up_default(arm_created_task(row, &now(ctx))?, || {
             ctx.db.repo_paths().iter().collect()
         })
@@ -254,6 +257,44 @@ pub fn check_orchestrator_model_write(
     )
 }
 
+/// `epics.allium: DefaultTaskModelIsAKnownAlias` over an epic write of
+/// `value`; `prior` is the stored value, `None` for a create.
+pub fn check_default_task_model_write(
+    id: u128,
+    prior: Option<&str>,
+    value: &str,
+) -> Result<(), String> {
+    check_model_alias(
+        "epic",
+        id,
+        "default_task_model",
+        prior,
+        value,
+        MODEL_ALIASES,
+    )
+}
+
+/// `tasks.allium: NewTaskCopiesItsEpicModel`. Only called for new rows,
+/// after routing into a repo group. The lookup returns parent and local alias.
+pub fn with_epic_model_default(
+    mut row: Task,
+    lookup: impl Fn(u128) -> Option<(u128, String)>,
+) -> Result<Task, String> {
+    let mut id = row.epic_id;
+    let mut seen = std::collections::HashSet::new();
+    while row.model.is_empty() && id != 0 {
+        if !seen.insert(id) {
+            return Err(format!("cannot determine task model: cycle at epic {id}"));
+        }
+        let (parent, model) = lookup(id)
+            .ok_or_else(|| format!("cannot determine task model: epic {id} is missing"))?;
+        check_default_task_model_write(id, None, &model)?;
+        row.model = model;
+        id = parent;
+    }
+    Ok(row)
+}
+
 /// git's branch-name rules (`git check-ref-format --branch`), written out
 /// because the module cannot run git. Stricter in one place: `@`, which git
 /// accepts only by expanding it to the current branch.
@@ -383,6 +424,7 @@ impl EpicPatch {
             feed_append_only,
             completed_at,
             orchestrator_model,
+            default_task_model,
             ongoing,
         } = self;
         title.is_none()
@@ -399,6 +441,7 @@ impl EpicPatch {
             && feed_append_only.is_none()
             && completed_at.is_none()
             && orchestrator_model.is_none()
+            && default_task_model.is_none()
             && ongoing.is_none()
     }
 }
@@ -422,6 +465,7 @@ pub struct EpicPatch {
     /// A model alias sets it, `""` clears it (`epics.allium:
     /// UpdateEpicViaMcp`).
     pub orchestrator_model: Patch<String>,
+    pub default_task_model: Patch<String>,
     pub ongoing: Patch<bool>,
 }
 
@@ -492,6 +536,7 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
         feed_append_only,
         completed_at,
         orchestrator_model,
+        default_task_model,
         ongoing,
     );
 }
@@ -943,6 +988,7 @@ pub struct SubStatusUpdate {
 pub fn create_epic(ctx: &ReducerContext, row: Epic) -> Result<(), String> {
     validate_status("epic", row.id, &row.status)?;
     check_orchestrator_model_write(row.id, None, &row.orchestrator_model)?;
+    check_default_task_model_write(row.id, None, &row.default_task_model)?;
     let row = settle_new_epic(ctx, row)?;
     let parent = row.parent_epic_id;
     let row = Epic { id: 0, ..row };

@@ -186,6 +186,7 @@ mirror!(
         visibility,
         feed_command_set_by,
         orchestrator_model,
+        default_task_model,
         ongoing,
         next_step_item_id,
     }
@@ -208,6 +209,7 @@ mirror!(
         feed_append_only,
         completed_at,
         orchestrator_model,
+        default_task_model,
         ongoing,
     }
 );

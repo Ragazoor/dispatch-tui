@@ -1031,6 +1031,7 @@ fn apply_epic_feed_command_set() {
         max_parallel: None,
         group_by_repo: None,
         orchestrator_model: None,
+        default_task_model: None,
         ongoing: None,
         errors: Vec::new(),
     };
@@ -1056,6 +1057,7 @@ fn apply_epic_feed_command_clear() {
         max_parallel: None,
         group_by_repo: None,
         orchestrator_model: None,
+        default_task_model: None,
         ongoing: None,
         errors: Vec::new(),
     };
@@ -1076,6 +1078,7 @@ fn apply_epic_feed_interval_valid() {
         max_parallel: None,
         group_by_repo: None,
         orchestrator_model: None,
+        default_task_model: None,
         ongoing: None,
         errors: Vec::new(),
     };
@@ -1615,4 +1618,30 @@ fn every_epic_value_the_editor_writes_parses_back_cleanly() {
                 .collect::<Vec<_>>()
         );
     }
+}
+
+// obligation: rule-success.EditEpic
+// obligation: rule-failure.EditEpic.1
+#[test]
+fn default_task_model_section_round_trips_clears_and_preserves() {
+    let mut epic = make_epic("E", "");
+    epic.default_task_model = Some(crate::models::TaskModel::Gpt63Astra);
+    let text = format_epic_for_editor(&epic, None);
+    assert!(text.contains("--- DEFAULT_TASK_MODEL ---\ngpt-6.3-astra\n"));
+    let parse = |s| parse_epic_editor_output(s);
+    for input in [&text[..], "--- TITLE ---\nE\n"] {
+        let fields = parse(input);
+        assert!(fields.errors.is_empty());
+        assert_eq!(
+            apply_epic_editor_fields(&epic, fields).default_task_model,
+            epic.default_task_model
+        );
+    }
+    let empty = parse("--- TITLE ---\nE\n--- DEFAULT_TASK_MODEL ---\n\n");
+    assert_eq!(
+        apply_epic_editor_fields(&epic, empty).default_task_model,
+        None
+    );
+    let bad = parse("--- TITLE ---\nE\n--- DEFAULT_TASK_MODEL ---\nunknown\n");
+    assert_eq!(bad.errors[0].field, "DEFAULT_TASK_MODEL");
 }

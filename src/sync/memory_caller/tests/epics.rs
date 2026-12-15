@@ -410,6 +410,29 @@ async fn epic_with_a_dangling_parent(caller: &MemoryReducerCaller, title: &str) 
     epic
 }
 
+// obligation: rule-success.NewTaskCopiesItsEpicModel
+#[tokio::test]
+async fn an_unresolved_epic_model_refuses_creation_without_guessing() {
+    let (caller, _) = caller();
+    let epic = epic_with_a_dangling_parent(&caller, "E").await;
+    let why = caller
+        .create_task(
+            bindings::Task {
+                epic_id: epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        why.to_string().contains("cannot determine task model"),
+        "{why}"
+    );
+    assert!(caller.lock().tasks.is_empty());
+}
+
 /// The module refuses a move into review under a broken chain only after it
 /// wrote the row, and rolls the write back; the twin must not keep it.
 #[tokio::test]
@@ -419,6 +442,8 @@ async fn a_review_write_under_a_dangling_parent_is_refused_whole() {
     let task = caller
         .create_task(
             bindings::Task {
+                // Supply a model so creation does not need the broken chain.
+                model: "opus".into(),
                 epic_id: epic.0,
                 owner: String::new(),
                 ..blank_task()

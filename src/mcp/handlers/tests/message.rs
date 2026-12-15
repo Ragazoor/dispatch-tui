@@ -43,6 +43,19 @@ async fn address(state: &McpState, id: TaskId) -> String {
         .unwrap()
         .to_string();
     bind(state, &session, &session);
+    let task = state.db.get_task(id).await.unwrap().unwrap();
+    let harness = match task.launch_model().harness() {
+        crate::models::Harness::ClaudeCode => "claude_code",
+        crate::models::Harness::Codex => "codex",
+    };
+    std::fs::write(
+        state
+            .home
+            .join(".local/state/dispatch/bindings")
+            .join(format!("{session}.harness")),
+        harness,
+    )
+    .unwrap();
     session
 }
 
@@ -570,4 +583,45 @@ async fn aborted_turn_reports_unconfirmed_message_on_the_board() {
         error.contains(&name) && error.contains("aborted"),
         "{error}"
     );
+}
+
+// obligation: rule-success.SendAgentMessageViaMcp
+#[tokio::test]
+async fn the_launched_harness_wins_over_a_changed_model() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let (to, _) = codex_agent(&state).await;
+    let key = address(&state, to).await;
+    let file = home
+        .path()
+        .join(".local/state/dispatch/bindings")
+        .join(format!("{key}.harness"));
+    std::fs::write(&file, "claude_code\n").unwrap();
+    let inbox = fake::session(&sessions(&home), &key);
+    let resp = send(&state, CallerIdentity::Session, &key, "hello").await;
+    assert!(!is_error(&resp), "{resp:?}");
+    assert_eq!(inbox.lock().unwrap().len(), 1);
+    std::fs::write(file, "broken").unwrap();
+    assert!(
+        refused(&send(&state, CallerIdentity::Session, &key, "hello").await).contains("harness")
+    );
+}
+
+// obligation: rule-failure.SendAgentMessageViaMcp.3
+#[tokio::test]
+async fn missing_launched_harness_refuses_a_legacy_task_binding() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let id = create_running_task_with_window(&state).await;
+    let key = state
+        .db
+        .current_agent(id)
+        .await
+        .unwrap()
+        .dispatch_session_id
+        .unwrap()
+        .to_string();
+    bind(&state, &key, &key);
+    let inbox = fake::session(&sessions(&home), &key);
+    let why = refused(&send(&state, CallerIdentity::Session, &key, "hello").await);
+    assert!(why.contains("harness"), "{why}");
+    assert!(inbox.lock().unwrap().is_empty());
 }

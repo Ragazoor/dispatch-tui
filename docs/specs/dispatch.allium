@@ -1712,6 +1712,8 @@ surface AgentLaunchCommand {
     facing _: core/DispatchedAgent
 
     @guarantee EveryTaskAgentLaunchesOnItsModel
+        -- Only the stored task model counts at launch and resume. An epic
+        -- default was copied at creation (tasks.allium: NewTaskCopiesItsEpicModel).
         -- Every task-agent launch starts the harness of the task's model
         -- (core/ModelPicksTheHarness) and names the model to it: a Claude
         -- model as `claude --model <alias>`, a Codex model as

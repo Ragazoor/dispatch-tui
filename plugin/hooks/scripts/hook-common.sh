@@ -51,12 +51,20 @@ bind_conversation() (
     }
     umask 077
     mkdir -p "$dir" || exit 1
-    temp=$(mktemp "$dir/.binding.XXXXXXXX") || exit 1
-    trap 'rm -f "$temp"' EXIT
-    printf '%s\n' "$1" > "$temp" || exit 1
-    if ! ln "$temp" "$dir/$key" 2>/dev/null && ! cmp -s "$temp" "$dir/$key"; then
-        echo "cannot bind Dispatch session $key to a different conversation" >&2
-        exit 1
-    fi
+    # Keep the original one-line token readable by older boards. Publish
+    # the harness separately, with the same write-once guarantee.
+    local suffix value
+    for suffix in "" ".harness"; do
+        value=$1
+        if [[ -n "$suffix" ]]; then value=$2; fi
+        temp=$(mktemp "$dir/.binding.XXXXXXXX") || exit 1
+        trap 'rm -f "$temp"' EXIT
+        printf '%s\n' "$value" > "$temp" || exit 1
+        if ! ln "$temp" "$dir/$key$suffix" 2>/dev/null && ! cmp -s "$temp" "$dir/$key$suffix"; then
+            echo "cannot bind Dispatch session $key to a different conversation or harness" >&2
+            exit 1
+        fi
+        rm -f "$temp"
+    done
     rm -f "$HOME/.local/state/dispatch/first-resume/$key"
 )

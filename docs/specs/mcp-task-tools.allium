@@ -123,6 +123,10 @@ rule SendAgentMessageViaMcp {
         -- Never resolve by label, entity key or harness token. Reject a
         -- self-send and report the reason for any failed selection.
         -- A plain session has no return address.
+        -- SessionStart records the launched harness alongside the conversation.
+        -- Route task messages to that harness even after task or epic edits.
+        -- A missing, invalid or unreadable task harness (including an older
+        -- binding without one) refuses delivery with the reason.
         --
         -- message_line puts the sender first, so the recipient can answer:
         -- "[message from <sender>; answer with message_send to <sender session UUID>]

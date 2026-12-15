@@ -365,16 +365,7 @@ fn model_step_restates_wrap_up_and_shows_the_shared_prompt() {
     assert_eq!(lines.len(), MODEL_STEP_LINES as usize);
     assert_one_row_each(&lines[..5], 78);
     assert_eq!(line_text(&lines[4]), "  Wrap-up: pr");
-    assert_eq!(
-        line_text(&lines[5]),
-        format!(
-            "  {}",
-            model_prompt(
-                crate::keybindings::KEY_BINDINGS,
-                Some(crate::models::TaskModel::Opus)
-            )
-        )
-    );
+    assert_eq!(line_text(&lines[5]), format!("  {}", model_prompt(&app)));
 
     app.input.task_draft = Some(long_draft());
     let lines = input_model_lines(&app, area, &form_styles());
@@ -509,4 +500,31 @@ fn filtered_no_new_entry_when_buffer_matches_existing() {
     append_filtered_repos_with_new_entry(&mut lines, &filtered, "b", 1, &ctx(1, 40, hint));
 
     assert_eq!(lines.len(), 2);
+}
+
+// obligation: rule-success.CreateTask
+#[test]
+fn epic_model_is_previewed_without_seeding_the_draft() {
+    let mut app = crate::tui::App::new(vec![]);
+    let mut parent = crate::models::EpicBuilder::new(1).build();
+    parent.default_task_model = Some(TaskModel::Gpt63Astra);
+    let child = crate::models::EpicBuilder::new(2).parent(Some(1)).build();
+    use crate::tui::{BoardSelection, ViewMode};
+    app.board.view_mode = ViewMode::Epic {
+        epic_id: child.id,
+        selection: BoardSelection::new_for_epic(),
+        parent: Box::new(ViewMode::Board(BoardSelection::new())),
+    };
+    app.board.epics = vec![parent, child];
+    app.input.task_draft = Some(long_draft());
+    let lines = input_model_lines(&app, Rect::new(0, 0, 120, 20), &form_styles());
+    assert!(line_text(&lines[5]).ends_with("[Enter] gpt-6.3-astra"));
+    app.board.epics[1].group_by_repo = true;
+    let mut group = crate::models::EpicBuilder::new(3).parent(Some(2)).build();
+    group.title = crate::models::repo_name_from_path(&long_draft().repo_path);
+    group.origin = crate::models::EpicOrigin::RepoGroup;
+    group.default_task_model = Some(TaskModel::Sonnet);
+    app.board.epics.push(group);
+    assert!(model_prompt(&app).ends_with("[Enter] sonnet"));
+    assert_eq!(app.input.task_draft.unwrap().model, None);
 }

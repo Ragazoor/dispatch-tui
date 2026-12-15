@@ -228,6 +228,7 @@ fn epic_struct_fields() {
         feed_role: FeedRole::None,
         origin: EpicOrigin::Manual,
         orchestrator_model: None,
+        default_task_model: None,
         ongoing: false,
         created_at: now,
         updated_at: now,
@@ -503,4 +504,18 @@ fn epic_origin_roundtrips_kebab_case() {
     assert_eq!(EpicOrigin::parse("repo-group"), Some(EpicOrigin::RepoGroup));
     assert_eq!(EpicOrigin::parse("bogus"), None);
     assert_eq!(EpicOrigin::default(), EpicOrigin::Manual);
+}
+
+// obligation: rule-success.GetEpicViaMcp
+#[test]
+fn default_task_model_requires_a_known_ancestor_chain() {
+    let child = epic_with(2, Some(1));
+    let parent = epic_with(1, Some(2));
+    let start = Some(child.id);
+    assert!(task_default(start, std::slice::from_ref(&child))
+        .unwrap_err()
+        .contains("missing"));
+    assert!(task_default(start, &[child, parent])
+        .unwrap_err()
+        .contains("cycle"));
 }

@@ -568,17 +568,37 @@ pub(in crate::tui) fn wrap_up_prompt(
     )
 }
 
-/// The model step's prompt, shared by both surfaces that show it: the form
-/// panel's active line and the status-bar hint (CreateTask: ModelPicker).
-/// Entering the step clears the status message rather than storing a copy,
-/// which would keep the keys of the table it was built with. `[Enter]` names the model
-/// Enter keeps: the draft's own (a copy's), else the default. Each key is the
-/// key of its `model_picker_select_<model>` row in `table`, by default its
-/// alias's first letter.
-pub(in crate::tui) fn model_prompt(
-    table: &'static [KeyBinding],
-    draft_model: Option<TaskModel>,
-) -> String {
+/// Preview the destination used by finish_task_creation and repo grouping.
+/// Leave an empty draft unset so the store chooses at insertion.
+fn model_preview(app: &App) -> Result<TaskModel, String> {
+    use crate::tui::BoardViewMode;
+    let Some(draft) = &app.input.task_draft else {
+        return Ok(TaskModel::DEFAULT);
+    };
+    if let Some(model) = draft.model {
+        return Ok(model);
+    }
+    let BoardViewMode::Epic { epic_id, .. } = app.view().effective_view_mode() else {
+        return Ok(TaskModel::DEFAULT);
+    };
+    let epics = app.epics();
+    let mut destination = epic_id;
+    if epics.iter().any(|e| e.id == epic_id && e.can_auto_group()) {
+        let title = crate::models::repo_name_from_path(&draft.repo_path);
+        if let Some(group) = epics.iter().find(|e| {
+            e.parent_epic_id == Some(epic_id)
+                && e.origin == crate::models::EpicOrigin::RepoGroup
+                && e.title == title
+        }) {
+            destination = group.id;
+        }
+    }
+    Ok(crate::models::epics::task_default(Some(destination), epics)?.unwrap_or(TaskModel::DEFAULT))
+}
+
+/// Both the form and status bar show the current Enter choice and key bindings.
+pub(in crate::tui) fn model_prompt(app: &App) -> String {
+    let table = app.key_table;
     let key = |action: &str, shown: &str| hint_key(table, N::BoardPickerModel, None, action, shown);
     let keys: Vec<String> = TaskModel::ALL
         .iter()
@@ -592,7 +612,10 @@ pub(in crate::tui) fn model_prompt(
         "Model: {}  [{}] {}",
         keys.join("  "),
         key("model_picker_default", "Enter"),
-        draft_model.unwrap_or(TaskModel::DEFAULT)
+        match model_preview(app) {
+            Ok(model) => model.to_string(),
+            Err(why) => format!("unknown ({why})"),
+        }
     )
 }
 
@@ -622,10 +645,7 @@ pub(in crate::tui) fn input_model_lines(
     form_step_page(
         settled,
         Line::from(Span::styled(
-            format!(
-                "  {}",
-                model_prompt(app.key_table, draft.and_then(|d| d.model))
-            ),
+            format!("  {}", model_prompt(app)),
             styles.active,
         )),
         hint_key(

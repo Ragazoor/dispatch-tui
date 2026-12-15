@@ -29,6 +29,27 @@ fn unknown_binding_stops_delivery() {
         .contains("unknown session binding"));
 }
 
+/// Older SessionStart hooks published only the conversation token.
+pub(crate) fn launched_harness(
+    home: &std::path::Path,
+    id: super::DispatchSessionId,
+) -> Result<super::Harness, String> {
+    let path = home
+        .join(".local/state/dispatch/bindings")
+        .join(format!("{id}.harness"));
+    match std::fs::read_to_string(path) {
+        Ok(raw) => match raw.trim_end_matches('\n') {
+            "claude_code" => Ok(super::Harness::ClaudeCode),
+            "codex" => Ok(super::Harness::Codex),
+            _ => Err(format!("invalid harness for session {id}")),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
+            "missing harness for session {id}: cannot route a task message"
+        )),
+        Err(e) => Err(format!("cannot read harness for session {id}: {e}")),
+    }
+}
+
 /// SessionStart publishes a write-once binding under the launching user's home.
 pub(crate) fn binding(
     home: &std::path::Path,

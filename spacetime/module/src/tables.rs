@@ -237,6 +237,9 @@ pub struct Epic {
     /// only by the store. Appended last, with a default.
     #[default(0)]
     pub next_step_item_id: i64,
+    /// Local task model alias, empty when unset. Append for automigration.
+    #[default("")]
+    pub default_task_model: String,
 }
 
 /// DEAD TABLE, kept for the same reason `TaskShell` is: this store's

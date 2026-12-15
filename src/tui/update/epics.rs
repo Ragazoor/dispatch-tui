@@ -298,6 +298,9 @@ impl App {
             if let Some(model) = edit.orchestrator_model {
                 e.orchestrator_model = model;
             }
+            if let Some(model) = edit.default_task_model {
+                e.default_task_model = model;
+            }
         }
         // An edit can reparent the epic, which reshapes the compact tree.
         self.move_skipped_epic_folds()

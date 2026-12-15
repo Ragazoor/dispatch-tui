@@ -1014,7 +1014,7 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         N::BoardPickerModel,
         &["Enter"],
         "model_picker_default",
-        "Create the task with the model shown after [Enter] (opus unless copied)",
+        "Create the task with the model shown after [Enter]",
     ),
     r(
         N::BoardPickerModel,

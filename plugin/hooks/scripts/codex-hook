@@ -22,7 +22,7 @@ case "$EVENT" in
         [[ -z "$CHILD" ]] || exit 0
         SESSION=$(jq -r '.session_id // empty' <<<"$INPUT")
         [[ "$SESSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || { echo "codex-hook: invalid session id" >&2; exit 1; }
-        bind_conversation "$SESSION" || exit 1
+        bind_conversation "$SESSION" codex || exit 1
         [[ -z "$ORCHESTRATOR" ]] || exit 0
         # The worktree's own admin directory goes away with the worktree.
         DIR=$(git rev-parse --absolute-git-dir) || exit 1

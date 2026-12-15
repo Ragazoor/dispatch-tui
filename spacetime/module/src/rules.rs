@@ -670,8 +670,11 @@ use super::*;
 /// Bumped: the board calls `ask_board_orchestrator_restart` and the session
 /// end preserves an operator open during a requested restart.
 ///
+/// Bumped: epic writes validate default_task_model against MODEL_ALIASES.
+/// New tasks copy the nearest epic default when no model was supplied.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 117;
+pub const RULES_VERSION: i64 = 118;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows
@@ -975,6 +978,9 @@ pub fn check_epic_patch(
         if parent != 0 {
             validate_epic_parent(row.id, parent, parent_of)?;
         }
+    }
+    if let Some(model) = &patch.default_task_model {
+        check_default_task_model_write(row.id, Some(&row.default_task_model), model)?;
     }
     if let Some(model) = &patch.orchestrator_model {
         check_orchestrator_model_write(row.id, Some(&row.orchestrator_model), model)?;

@@ -1025,3 +1025,26 @@ fn a_pr_command_after_another_command_is_gated() {
         assert_eq!(code, Some(2), "{command}");
     }
 }
+
+// obligation: rule-success.SendAgentMessageViaMcp
+#[test]
+fn session_start_records_the_launched_harness() {
+    for (name, harness) in [("codex-hook", "codex"), ("task-status-hook", "claude_code")] {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = repo_on_branch(dir.path(), "task");
+        let key = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
+        let input = payload(&repo, "SessionStart", r#","session_id":"abc""#);
+        let env = [
+            ("HOME", dir.path().to_str().unwrap()),
+            ("DISPATCH_SESSION_ID", key),
+            ("DISPATCH_TASK_ID", key),
+        ];
+        let (code, _, why) = run_script_with_env(name, &input, &env, 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{why}");
+        let file = dir
+            .path()
+            .join(".local/state/dispatch/bindings")
+            .join(format!("{key}.harness"));
+        assert_eq!(std::fs::read_to_string(file).unwrap().trim(), harness);
+    }
+}

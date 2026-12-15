@@ -21,6 +21,7 @@ pub struct EpicPatch {
     pub feed_append_only: Option<bool>,
     pub completed_at: Option<String>,
     pub orchestrator_model: Option<String>,
+    pub default_task_model: Option<String>,
     pub ongoing: Option<bool>,
 }
 

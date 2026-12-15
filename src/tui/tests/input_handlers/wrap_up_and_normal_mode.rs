@@ -151,10 +151,7 @@ fn wrap_up_mode_keys_record_the_mode_and_open_the_model_step() {
         );
         let buf = render_to_buffer(&mut app, 160, 50);
         assert!(
-            buffer_contains(
-                &buf,
-                &crate::tui::ui::model_prompt(crate::keybindings::KEY_BINDINGS, None)
-            ),
+            buffer_contains(&buf, &crate::tui::ui::model_prompt(&app)),
             "the status bar advertises the model step"
         );
     }
@@ -260,15 +257,14 @@ fn model_step_ignores_other_keys_and_esc_cancels() {
 /// The prompt says what Enter means: the draft's own model, else opus.
 #[test]
 fn model_prompt_names_what_enter_picks() {
+    let mut app = app_at_model_step();
     use crate::models::TaskModel;
     assert_eq!(
-        crate::tui::ui::model_prompt(crate::keybindings::KEY_BINDINGS, None),
+        crate::tui::ui::model_prompt(&app),
         "Model: [h]aiku  [s]onnet  [o]pus  [f]able  [g]pt-6.3-astra  [Enter] opus"
     );
-    assert!(
-        crate::tui::ui::model_prompt(crate::keybindings::KEY_BINDINGS, Some(TaskModel::Fable))
-            .ends_with("[Enter] fable")
-    );
+    app.input.task_draft.as_mut().unwrap().model = Some(TaskModel::Fable);
+    assert!(crate::tui::ui::model_prompt(&app).ends_with("[Enter] fable"));
 }
 
 // ---------------------------------------------------------------------------

@@ -596,3 +596,22 @@ async fn the_edit_form_sets_and_clears_ongoing() {
         .await;
     assert!(!db.get_epic(epic.id).await.unwrap().unwrap().ongoing);
 }
+
+// obligation: rule-success.EditEpicIsOneTransaction
+#[tokio::test]
+async fn default_task_model_is_saved_with_the_epic_edit() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("E", "", None).await.unwrap();
+    let input = EditorOutcome::Saved(
+        "--- TITLE ---\nNew\n--- DEFAULT_TASK_MODEL ---\ngpt-6.3-astra\n".into(),
+    );
+    rt.finalize_epic_edit(&mut app, epic.clone(), None, input)
+        .await;
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
+    assert_eq!(after.title, "New");
+    assert_eq!(
+        after.default_task_model,
+        Some(crate::models::TaskModel::Gpt63Astra)
+    );
+    assert_eq!(after.orchestrator_model, None);
+}

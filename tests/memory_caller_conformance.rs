@@ -103,6 +103,7 @@ fn blank_epic() -> bindings::Epic {
         visibility: "public".into(),
         feed_command_set_by: String::new(),
         orchestrator_model: String::new(),
+        default_task_model: String::new(),
         ongoing: false,
         next_step_item_id: 0,
     }
@@ -217,6 +218,7 @@ fn blank_epic_patch() -> bindings::EpicPatch {
         feed_append_only: None,
         completed_at: None,
         orchestrator_model: None,
+        default_task_model: None,
         ongoing: None,
     }
 }
@@ -318,6 +320,7 @@ fn learning_shape(l: &dispatch_tui::models::Learning) -> LearningShape {
 /// of them is written by a covered reducer yet.
 #[derive(Debug, PartialEq)]
 struct TaskShape {
+    model: Option<dispatch_tui::models::TaskModel>,
     title: String,
     description: String,
     repo_path: String,
@@ -355,6 +358,7 @@ struct TaskShape {
 
 fn task_shape(t: &dispatch_tui::models::Task) -> TaskShape {
     TaskShape {
+        model: t.model,
         title: t.title.clone(),
         description: t.description.clone(),
         repo_path: t.repo_path.clone(),
@@ -401,6 +405,7 @@ fn task_shape(t: &dispatch_tui::models::Task) -> TaskShape {
 /// means for what this suite can and cannot catch.
 #[derive(Debug, PartialEq)]
 struct EpicShape {
+    default_task_model: Option<dispatch_tui::models::TaskModel>,
     title: String,
     description: String,
     status: TaskStatus,
@@ -419,6 +424,7 @@ struct EpicShape {
 
 fn epic_shape(e: &dispatch_tui::models::Epic) -> EpicShape {
     EpicShape {
+        default_task_model: e.default_task_model,
         title: e.title.clone(),
         description: e.description.clone(),
         status: e.status,
