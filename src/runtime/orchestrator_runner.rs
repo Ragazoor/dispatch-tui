@@ -467,7 +467,10 @@ impl OrchestratorRunner {
         let mut acted_on = HashSet::new();
         for action in actions {
             match &action {
-                OrchestratorAction::Start(o) | OrchestratorAction::Restart(o) => {
+                OrchestratorAction::Restart(o) => {
+                    acted_on.insert(o.epic_id);
+                }
+                OrchestratorAction::Start(o) => {
                     acted_on.insert(o.epic_id);
                     self.wake_states().insert(
                         o.epic_id,
@@ -824,6 +827,13 @@ impl OrchestratorRunner {
                     return;
                 }
                 tracing::info!(orchestrator = %o.name, epic = o.epic_id.0, "restarting the orchestrator, as asked");
+                self.wake_states().insert(
+                    o.epic_id,
+                    WakeState {
+                        started_here: true,
+                        ..WakeState::default()
+                    },
+                );
                 let ended = Orchestrator {
                     tmux_window: None,
                     session_died: false,
@@ -2288,6 +2298,101 @@ mod tests {
             .map(String::as_str)
             .collect();
         assert_eq!(tail, ["restart asked", "session ended", "session started"]);
+    }
+
+    /// agent-health.allium: WokenByItsSubtreeOnly, the restart ask, then
+    /// orchestrators.allium: RestartARunningOrchestratorAfterItsTurn at the
+    /// first tick after a turn ends. The new session is told nothing its
+    /// prompt shows.
+    #[tokio::test]
+    async fn a_restart_ask_wakes_the_session_once_and_its_next_turn_restarts_it() {
+        let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        db.ensure_orchestrator(epic.id).await.unwrap();
+        let id = db.list_orchestrators().await[0].id;
+        db.start_orchestrator_session(id, false).await.unwrap();
+        let window = orchestrator_window(&db, epic.id).await;
+        let shown = format!("{}\n", window.as_str());
+        let mut script = vec![
+            // Ticks 1 to 3: the plan's listing; the wakes go to the inbox.
+            listing(&shown),
+            listing(&shown),
+            listing(&shown),
+            // Tick 4: the plan's listing, the end's window check and the
+            // kill, then the start.
+            listing(&shown),
+            listing(&shown),
+            MockProcessRunner::ok(),
+            listing(""),
+            listing(""),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok_with_stdout(b"%9\n"),
+            MockProcessRunner::ok(),
+        ];
+        // Tick 5: the plan's listing only.
+        script.push(listing(&shown));
+        let runner = Arc::new(MockProcessRunner::new(script).with_windows(&[window.as_str()]));
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+            tmp.path().join("rules"),
+        );
+        let row = db.list_orchestrators().await.remove(0);
+        let first_inbox = inbox(tmp.path(), &row);
+        host.tick().await;
+        assert!(received(&first_inbox)[0].contains("the board restarted"));
+
+        db.ask_orchestrator_restart(id).await.unwrap();
+        host.tick().await;
+        let lines = received(&first_inbox);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("end your turn now"), "{lines:?}");
+        host.tick().await;
+        assert!(received(&first_inbox).is_empty(), "the ask wakes once");
+        assert!(
+            db.list_orchestrators().await[0].is_live(),
+            "no turn ended yet"
+        );
+
+        // A turn stamped in the ask's own microsecond is not after it.
+        while !db.list_orchestrators().await[0].restart_due() {
+            db.orchestrator_turn_completed(&row.name).await.unwrap();
+        }
+        host.tick().await;
+
+        let restarted = db.list_orchestrators().await.remove(0);
+        assert!(restarted.is_live() && !restarted.session_died);
+        assert_eq!(restarted.restart_asked_at, None);
+        assert!(runner
+            .flattened_calls()
+            .iter()
+            .any(|c| c.contains("kill-window")));
+        bind(tmp.path(), &restarted);
+        host.tick().await;
+        assert!(
+            received(&first_inbox).is_empty(),
+            "the new session's prompt shows the board"
+        );
+        assert_nothing_typed(&runner);
     }
 
     /// The same hold for a task the board cannot decode: its epic would

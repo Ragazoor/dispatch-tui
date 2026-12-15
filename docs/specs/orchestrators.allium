@@ -849,10 +849,15 @@ rule AskToRestartARunningOrchestrator {
         -- (mcp-task-tools.allium: RestartOrchestratorViaMcp, which asks the
         -- caller to confirm it).
         --
-        -- The ask cuts no turn short: the board restarts the session once a
-        -- turn of it ends (RestartARunningOrchestratorAfterItsTurn), and
-        -- wakes a session that sits between turns so that one does
-        -- (agent-health.allium: WokenByItsSubtreeOnly). A second ask before
+        -- The ask does not cut the turn it lands in: the board restarts the
+        -- session at its first check after a turn of it ends
+        -- (RestartARunningOrchestratorAfterItsTurn), and wakes the session
+        -- so that a turn ends even when it sits between turns
+        -- (agent-health.allium: WokenByItsSubtreeOnly). A turn that begins
+        -- between that end and the check, such as one the wake itself
+        -- starts in a session that asked for its own restart, is cut as a
+        -- death would cut it; the resumed conversation holds it up to the
+        -- cut. A second ask before
         -- the restart changes nothing. It leaves restarted_once,
         -- session_died and board_restarted alone: a restart asked for is not
         -- a death, and spends no restart budget.
