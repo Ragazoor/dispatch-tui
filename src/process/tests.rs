@@ -588,6 +588,21 @@ fn run_bounded_returns_promptly_with_stderr_when_a_grandchild_holds_the_pipe() {
     assert_eq!(String::from_utf8_lossy(&out.stderr).trim(), "oops");
 }
 
+/// What decides whether `run_bounded` waits out the deadline for stderr's
+/// EOF or gives it only `STDERR_GRACE`.
+#[test]
+fn a_process_group_is_empty_only_once_its_last_process_is_gone() {
+    let mut command = std::process::Command::new("sleep");
+    command.arg("30");
+    detach_from_terminal(&mut command);
+    let mut child = command.spawn().unwrap();
+    let pgid = child.id();
+    assert!(!process_group_is_empty(pgid));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(process_group_is_empty(pgid));
+}
+
 // --- MockProcessRunner::run_with_timeout ---
 
 #[test]

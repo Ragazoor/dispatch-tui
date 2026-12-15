@@ -144,11 +144,10 @@ pub(crate) fn shell_quote(s: &str) -> String {
 /// paces the pathological case it exists for.
 const EXIT_POLL_STEP: Duration = Duration::from_millis(5);
 
-/// How long stderr is waited on once the child has exited. Normally it is at
-/// EOF already; it stays open only while a grandchild that outlived the child
-/// still holds it, and that grandchild must not stretch the call out to the
-/// whole deadline. What the child wrote before exiting is kept either way
-/// (see [`drain`]).
+/// How long stderr is waited on once the child has exited while a process of
+/// its group still lives: a grandchild that outlived the child may hold the
+/// pipe, and it must not stretch the call out to the whole deadline. What the
+/// child wrote before exiting is kept either way (see [`drain`]).
 const STDERR_GRACE: Duration = Duration::from_millis(100);
 
 /// Drain `pipe` on its own thread into a buffer the caller can [`take`] at any
@@ -191,6 +190,20 @@ fn drain(
 /// Everything [`drain`] has read into `buf` so far.
 fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
     std::mem::take(&mut *buf.lock_unpoisoned())
+}
+
+/// Whether no process is left in the group `pgid`. A zombie still counts as
+/// one.
+fn process_group_is_empty(pgid: u32) -> bool {
+    let Ok(group) = libc::pid_t::try_from(pgid) else {
+        return false;
+    };
+    if group <= 1 {
+        return false;
+    }
+    // SAFETY: signal 0 sends nothing; `killpg` only checks the group exists.
+    let found = unsafe { libc::killpg(group, 0) } == 0;
+    !found && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
 }
 
 /// Send `signal` to every process in the group `pgid` leads, reaching the
@@ -499,14 +512,18 @@ fn run_bounded_capped(
         std::thread::sleep(EXIT_POLL_STEP.min(left));
     };
 
-    // The child has exited, so stderr is at EOF too in every case but a
-    // grandchild holding the pipe. That case gets a short grace, not the rest
-    // of the deadline, and keeps whatever the child wrote.
+    // The drain thread can still be behind on a loaded host, so an empty
+    // group waits for stderr's EOF on the deadline.
+    let stderr_wait = if process_group_is_empty(child.id()) {
+        remaining()
+    } else {
+        STDERR_GRACE.min(remaining())
+    };
     #[expect(
         clippy::let_underscore_must_use,
-        reason = "a timeout means a grandchild holds the pipe; the output is kept either way"
+        reason = "a timeout means another process holds the pipe; the output is kept either way"
     )]
-    let _ = stderr_eof.recv_timeout(STDERR_GRACE.min(remaining()));
+    let _ = stderr_eof.recv_timeout(stderr_wait);
     let stderr = take(&stderr_buf);
     Ok(Output {
         status,
@@ -1013,6 +1030,9 @@ pub struct MockProcessRunner {
     /// Whether an unqueued default-branch probe answers as a repo that names
     /// no default. See [`Self::with_no_default_branch`].
     no_default_branch: bool,
+    /// Whether an unqueued origin read answers as a clone with no `origin`.
+    /// See [`Self::with_no_origin`].
+    no_origin: bool,
     /// The owner tags a `tmux::owner_window_is_live` lookup finds a live pane
     /// for. Empty by default: no agent window is open. See
     /// [`Self::with_live_owners`].
@@ -1048,6 +1068,7 @@ impl MockProcessRunner {
             sccache_start_limit: Mutex::new(None),
             launches: Mutex::new(Vec::new()),
             no_default_branch: false,
+            no_origin: false,
             live_owners: Vec::new(),
         }
     }
@@ -1059,6 +1080,14 @@ impl MockProcessRunner {
     /// cannot miss that a creation detects the branch.
     pub fn with_no_default_branch(mut self) -> Self {
         self.no_default_branch = true;
+        self
+    }
+
+    /// Answer every `git remote get-url origin` that has no queued response
+    /// as git does for a clone with no `origin` (exit 2), so a repo-path save
+    /// stamps no GitHub path without running git.
+    pub fn with_no_origin(mut self) -> Self {
+        self.no_origin = true;
         self
     }
 
@@ -1323,6 +1352,15 @@ impl MockProcessRunner {
         next.unwrap_or_else(|| {
             if self.no_default_branch && program == "git" && args.contains(&"symbolic-ref") {
                 return (None, Self::fail(""));
+            }
+            if self.no_origin
+                && program == "git"
+                && args.ends_with(&["remote", "get-url", "origin"])
+            {
+                return (
+                    None,
+                    Self::fail_with_code(2, "error: No such remote 'origin'"),
+                );
             }
             panic!("MockProcessRunner: no response queued for {program} {args:?}")
         })

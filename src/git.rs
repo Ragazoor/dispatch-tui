@@ -355,7 +355,8 @@ pub(crate) fn origin_github_repo(
         }
         _ => {
             return Err(OriginReadError::Failed(anyhow!(
-                "git remote get-url origin in {repo_path} failed: {stderr}"
+                "git remote get-url origin in {repo_path} failed ({}): {stderr}",
+                output.status
             )))
         }
     }
