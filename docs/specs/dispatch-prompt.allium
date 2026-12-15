@@ -1992,6 +1992,13 @@ surface OrchestratorSessionPrompt {
         core/WaitingItems where epic = orchestrator.epic and is_open
         core/OrchestratorLogEntries where epic = orchestrator.epic
 
+    @guarantee CodexEpicOrchestratorPrompt
+        -- Fresh and resumed Codex sessions use the same waiting items,
+        -- orchestrator tools, curation and closing summary. Read skills
+        -- via context_read (skill://curate-knowledge/SKILL.md for curation).
+        -- After sending a question with message_send end the turn and wait
+        -- for the reply. Never require a Claude-only tool or dialog.
+
     @guarantee ThePromptsParts
         -- In this order:
         --   who it is: its name, and that it orchestrates epic <id> (<title>)

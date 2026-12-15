@@ -120,6 +120,7 @@ pub use orchestrator::{
     orchestrator_dir, BoardOrchestratorLaunch, OrchestratorLaunch, OrchestratorMemory,
     OrchestratorPromptTask,
 };
+pub(crate) use orchestrator::{codex_orchestrator_dir, resume_orchestrator};
 pub use orchestrator_rules::{
     board_orchestrator_rules_text, changed_text, epic_orchestrator_rules_text,
     orchestrator_rules_folder, render_change, subtree_github_paths, write_rule, RepoFile,

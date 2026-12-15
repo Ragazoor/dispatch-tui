@@ -1433,10 +1433,11 @@ fn an_emptied_orchestrator_model_clears_and_a_new_one_sets() {
         None
     );
 
-    let set = parse_epic_editor_output("--- TITLE ---\nT\n--- ORCHESTRATOR_MODEL ---\n haiku \n");
+    let set =
+        parse_epic_editor_output("--- TITLE ---\nT\n--- ORCHESTRATOR_MODEL ---\n gpt-6.3-astra \n");
     assert_eq!(
         apply_epic_editor_fields(&epic, set).orchestrator_model,
-        Some(crate::models::TaskModel::Haiku)
+        Some(crate::models::TaskModel::Gpt63Astra)
     );
 }
 

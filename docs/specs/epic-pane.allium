@@ -319,7 +319,7 @@ rule SplitEpicPaneOnOrchestratorLaunch {
 
     @guidance
         -- OrchestratorWindowOpened is the launch of StartOrchestratorSession
-        -- (orchestrators.allium) succeeding: the window exists and claude was
+        -- (orchestrators.allium) succeeding: the window exists and the harness was
         -- sent to it. The split is the one a task window gets
         -- (tree/SplitAgentTreePaneOnAgentLaunch): on the left, at
         -- config.agent_tree_pane_percent, focus kept on the orchestrator's
@@ -404,7 +404,7 @@ rule ExitEpicPane {
 }
 
 rule EpicPaneLeavesWithItsSession {
-    -- The orchestrator's own pane went from the window (claude exited, or the
+    -- The orchestrator's own pane went from the window (the harness exited, or the
     -- pane was closed by hand) and the epic pane is the last pane left there.
     -- The pane exits, so tmux closes the window, and the board reads the
     -- session as ended (orchestrators.allium: OrchestratorWindowGone), as it

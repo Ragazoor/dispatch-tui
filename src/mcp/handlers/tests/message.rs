@@ -18,7 +18,7 @@ fn state_at_home(runner: Arc<dyn ProcessRunner>) -> (Arc<McpState>, tempfile::Te
             db,
             runner,
             embedding_service: EmbeddingService::new_test(),
-            data_dir: std::env::temp_dir(),
+            data_dir: home.path().join("data"),
             key_table: crate::keybindings::KeyTableLoad::defaults(&no_data_dir()),
             home: home.path().to_path_buf(),
             usage_limit_snapshot: no_data_dir().join("rate-limits.json"),
@@ -135,6 +135,58 @@ async fn the_board_orchestrator_messages_no_task_agent() {
     );
 
     assert!(why.contains("messages no task agent"), "{why}");
+}
+
+#[tokio::test]
+async fn codex_orchestrator_delivery_follows_the_live_session_even_with_default_epic_model() {
+    let codex = tempfile::tempdir().unwrap();
+    let runner = Arc::new(
+        MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(codex.path()),
+    );
+    let (state, _home) = state_at_home(runner.clone());
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    state
+        .db_write()
+        .switch_orchestrator_on(epic, None, None)
+        .await
+        .unwrap();
+    state.db_write().ensure_orchestrator(epic).await.unwrap();
+    let row = state.db.list_orchestrators().await.remove(0);
+    state
+        .db
+        .start_orchestrator_session(row.id, false)
+        .await
+        .unwrap();
+    let name = state
+        .db
+        .list_orchestrators()
+        .await
+        .remove(0)
+        .dispatch_session_id
+        .unwrap()
+        .to_string();
+    let dir = crate::dispatch::orchestrator_dir(&state.data_dir, epic);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".dispatch-session"), format!("codex {name}")).unwrap();
+    rollout(
+        codex.path(),
+        "2026-12-14T10-00-00",
+        "thread",
+        dir.to_str().unwrap(),
+    );
+    bind(&state, &name, "thread");
+    let resp = send(&state, CallerIdentity::Session, &name, "status?").await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    assert!(resp.result.unwrap()["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Queued for"));
+    assert_eq!(runner.recorded_calls()[0].1[2], "thread");
 }
 
 #[tokio::test]

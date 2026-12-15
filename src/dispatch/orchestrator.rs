@@ -4,8 +4,8 @@
 //!
 //! An orchestrator is no task agent: it has no worktree, no task and no
 //! verify command. It runs in a directory of its own under the data
-//! directory, in a window whose only processes are `claude` and its side pane,
-//! which exits when `claude`'s pane goes (`epic-pane.allium:
+//! directory, in a window whose only processes are the harness and its side pane,
+//! which exits when the harness pane goes (`epic-pane.allium:
 //! EpicPaneLeavesWithItsSession`), so the window
 //! closes when the session ends.
 
@@ -14,9 +14,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::models::{
-    item_line, log_line, newest_first, note_line, notes_in_order, open_items, Epic, EpicId,
-    EpicNote, EpicOrchestration, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus,
-    TaskModel, TaskStatus, TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
+    item_line, log_line, newest_first, note_line, notes_in_order, open_items, DispatchSessionId,
+    Epic, EpicId, EpicNote, EpicOrchestration, Harness, Orchestrator, OrchestratorLogEntry,
+    ReadyMarker, StartRule, SubStatus, TaskModel, TaskStatus, TmuxWindow, WaitingItem,
+    ORCHESTRATOR_LOG_SHOWN,
 };
 use crate::process::ProcessRunner;
 use crate::tmux;
@@ -49,6 +50,71 @@ pub fn conversation_dir(data_dir: &Path, epic: EpicId, migrated: &str) -> Result
     Ok(data_dir.join("orchestrators").join(migrated))
 }
 
+// The epic model is editable during a turn. Keep the actual launch beside
+// its history so a board restart cannot redirect wakes or revive an older
+// thread. Directories predating this record contain only Claude history.
+const SESSION_FILE: &str = ".dispatch-session";
+
+fn last_session(dir: &Path) -> Result<Option<(Harness, DispatchSessionId)>> {
+    let record = match std::fs::read_to_string(dir.join(SESSION_FILE)) {
+        Ok(record) => record,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).context("cannot read orchestrator session"),
+    };
+    let (kind, id) = record
+        .split_once(' ')
+        .context("invalid orchestrator session")?;
+    let harness = match kind {
+        "codex" => Harness::Codex,
+        "claude" => Harness::ClaudeCode,
+        _ => anyhow::bail!("unknown orchestrator harness {kind}"),
+    };
+    Ok(Some((harness, id.parse().map_err(anyhow::Error::msg)?)))
+}
+
+pub(crate) fn resume_orchestrator(
+    config: &Path,
+    dir: &Path,
+    row: &Orchestrator,
+    model: Option<TaskModel>,
+) -> Result<bool> {
+    if row.session_died || row.dispatch_session_id.is_none() {
+        return Ok(false);
+    }
+    let next = model.unwrap_or(TaskModel::DEFAULT).harness();
+    match last_session(dir)? {
+        Some((last, id)) => {
+            anyhow::ensure!(
+                Some(id) == row.dispatch_session_id,
+                "orchestrator session history does not match the store"
+            );
+            if last != next {
+                return Ok(false);
+            }
+            match last {
+                Harness::ClaudeCode => claude_history(config, dir),
+                Harness::Codex => Ok(true),
+            }
+        }
+        None if next == Harness::ClaudeCode => claude_history(config, dir),
+        None => Ok(false),
+    }
+}
+
+pub(crate) fn codex_orchestrator_dir(data: &Path, row: &Orchestrator) -> Result<Option<PathBuf>> {
+    let dir = conversation_dir(data, row.epic_id, &row.migrated_directory)?;
+    if let Some((kind, id)) = last_session(&dir)? {
+        anyhow::ensure!(
+            Some(id) == row.dispatch_session_id,
+            "orchestrator session changed before delivery"
+        );
+        if kind == Harness::Codex {
+            return Ok(Some(dir));
+        }
+    }
+    Ok(None)
+}
+
 /// What one launch needs.
 pub struct OrchestratorLaunch<'a> {
     pub session: crate::models::DispatchSessionId,
@@ -61,9 +127,9 @@ pub struct OrchestratorLaunch<'a> {
     /// Claude Code's user-global configuration (`~/.claude.json`): where the
     /// dispatch MCP entry is read from and where the directory is trusted.
     pub claude_json: &'a Path,
-    /// Whether to continue the conversation Claude Code keeps for the
+    /// Whether to continue the conversation kept for the
     /// directory: decided by the caller before the start is recorded
-    /// ([`holds_a_conversation`]), so the start's log entry says which it was.
+    /// ([`resume_orchestrator`]), so the start's log entry says which it was.
     pub resume: bool,
     pub model: Option<TaskModel>,
 }
@@ -154,7 +220,7 @@ struct SessionLaunch<'a> {
     dir: &'a Path,
     prompt: &'a str,
     claude_json: &'a Path,
-    /// Whether to continue the conversation Claude Code keeps for the
+    /// Whether to continue the conversation kept for the
     /// directory ([`holds_a_conversation`]).
     resume: bool,
     model: Option<TaskModel>,
@@ -179,17 +245,6 @@ fn open_session(
     std::fs::create_dir_all(launch.dir)
         .with_context(|| format!("failed to create {}", launch.dir.display()))?;
     let dir = launch.dir.to_string_lossy().into_owned();
-    // The board made the directory, so it trusts it; an untrusted directory
-    // would park the unattended session on Claude Code's trust dialog.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "an unreadable trust answer re-trusts the directory, and trust_at reports its own failure"
-    )]
-    let trusted = super::is_trusted_at(launch.claude_json, &dir).unwrap_or(false);
-    if !trusted {
-        super::trust_at(launch.claude_json, &dir)?;
-    }
-    let config = super::caller_identity::write_mcp_config_at(launch.dir, &config)?;
     let prompt = if launch.resume {
         crate::models::message::resume_prompt(
             launch.claude_json.parent().context("missing home")?,
@@ -205,32 +260,42 @@ fn open_session(
     )
     .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
-    let model = launch
-        .model
-        .map(|m| format!(" --model {m}"))
-        .unwrap_or_default();
-    let flags = LaunchFlags {
-        base: format!("{DISPATCH_PLUGIN_DIR} --name {}{model}", launch.name),
-        mcp_config: Some(config.to_string_lossy().into_owned()),
+    let model = launch.model.unwrap_or(TaskModel::DEFAULT);
+    let command = match model.harness() {
+        Harness::ClaudeCode => claude_command(launch, runner, &dir, &config)?,
+        Harness::Codex => {
+            let flags =
+                super::codex::codex_flags(launch.session, model, &dir, Some(launch.claude_json))?;
+            let bin = runner.agent_binaries().codex_quoted();
+            if launch.resume {
+                let home = launch.claude_json.parent().context("missing home")?;
+                let thread = crate::models::message::binding(home, launch.session)
+                    .map_err(anyhow::Error::msg)?;
+                let codex = runner
+                    .codex_home()
+                    .context("cannot locate Codex home for resume")?;
+                super::codex::bound_thread(&codex, launch.dir, &thread)?;
+                super::codex::resume_command(&thread, &bin, &flags, true)
+            } else {
+                super::codex::launch_command(&bin, &flags)
+            }
+        }
     };
-    let extra = if launch.resume { " --continue" } else { "" };
-    let command =
-        prompt_launch_command_with(&runner.agent_binaries().claude_quoted(), &flags, extra);
     // Its hooks report its turns under this name (`agent-health.allium:
     // OrchestratorHooks`, `BoardOrchestratorHooks`).
     let session_env = format!("DISPATCH_SESSION_ID={}", launch.session);
     let orchestrator_env = format!("DISPATCH_ORCHESTRATOR={}", launch.name);
-    let argv = [
+    let mut argv = vec![
         "env",
         "-u",
         "DISPATCH_TASK_ID",
         orchestrator_env.as_str(),
         session_env.as_str(),
-        "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1",
-        "sh",
-        "-c",
-        command.as_str(),
     ];
+    if model.harness() == Harness::ClaudeCode {
+        argv.push("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1");
+    }
+    argv.extend(["sh", "-c", command.as_str()]);
     // A window left by this orchestrator's last session goes; one under the
     // same name that is not its own is left for new_window_running to refuse
     // (`AgentWindowIsNamedAfterItsAgent`).
@@ -238,6 +303,17 @@ fn open_session(
         && tmux::window_owner(launch.window, runner)? == Some(launch.owner)
     {
         tmux::kill_window(launch.window, runner)?;
+    }
+    if matches!(launch.owner, crate::models::WindowOwner::Epic(_)) {
+        let kind = match model.harness() {
+            Harness::Codex => "codex",
+            Harness::ClaudeCode => "claude",
+        };
+        crate::atomic_write::write_bytes(
+            &launch.dir.join(SESSION_FILE),
+            crate::atomic_write::Mode::KeepOr { default: 0o600 },
+            format!("{kind} {}", launch.session).as_bytes(),
+        )?;
     }
     tmux::new_window_running(launch.window, &dir, &argv, runner)
         .context("failed to open the orchestrator's window")?;
@@ -248,6 +324,50 @@ fn open_session(
     }
     tmux::hide_agent_window(launch.window, runner);
     Ok(dir)
+}
+
+fn claude_command(
+    launch: &SessionLaunch<'_>,
+    runner: &dyn ProcessRunner,
+    dir: &str,
+    config: &serde_json::Value,
+) -> Result<String> {
+    // The board made the directory, so it trusts it; an untrusted directory
+    // would park the unattended session on Claude Code's trust dialog.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an unreadable trust answer re-trusts the directory, and trust_at reports its own failure"
+    )]
+    let trusted = super::is_trusted_at(launch.claude_json, dir).unwrap_or(false);
+    if !trusted {
+        super::trust_at(launch.claude_json, dir)?;
+    }
+    let config = super::caller_identity::write_mcp_config_at(launch.dir, config)?;
+    let model = launch
+        .model
+        .map(|m| format!(" --model {m}"))
+        .unwrap_or_default();
+    let flags = LaunchFlags {
+        base: format!("{DISPATCH_PLUGIN_DIR} --name {}{model}", launch.name),
+        mcp_config: Some(config.to_string_lossy().into_owned()),
+    };
+    let extra = if !launch.resume {
+        String::new()
+    } else if matches!(launch.owner, crate::models::WindowOwner::Epic(_))
+        && last_session(launch.dir)?.is_some()
+    {
+        let home = launch.claude_json.parent().context("missing home")?;
+        let conversation =
+            crate::models::message::binding(home, launch.session).map_err(anyhow::Error::msg)?;
+        format!(" --resume {conversation}")
+    } else {
+        " --continue".to_owned()
+    };
+    Ok(prompt_launch_command_with(
+        &runner.agent_binaries().claude_quoted(),
+        &flags,
+        &extra,
+    ))
 }
 
 /// Close the orchestrator's window, if it is there.
@@ -261,20 +381,28 @@ pub fn end_orchestrator(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Resu
 /// letter or a digit replaced by '-'>/`, one `.jsonl` file each; `--continue`
 /// with none there fails, which would end the session at once.
 pub fn holds_a_conversation(claude_json: &Path, dir: &Path) -> bool {
-    let Some(home) = claude_json.parent() else {
-        return false;
-    };
+    claude_history(claude_json, dir).is_ok_and(|found| found)
+}
+
+fn claude_history(claude_json: &Path, dir: &Path) -> Result<bool> {
+    let home = claude_json.parent().context("missing home")?;
     let key: String = dir
         .to_string_lossy()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
     let projects = crate::setup::claude_dir_in(home).join("projects").join(key);
-    std::fs::read_dir(projects).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
-    })
+    let entries = match std::fs::read_dir(projects) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e).context("cannot read Claude conversation directory"),
+    };
+    for entry in entries {
+        if entry?.path().extension().is_some_and(|x| x == "jsonl") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// One task of the orchestrator's subtree, as its prompt lists it.
@@ -405,6 +533,18 @@ pub fn build_orchestrator_prompt(
         "\nReach a task's agent with message_send using the full session UUID from task_search, whether it runs on Claude \
          Code or Codex; its answer arrives as a message that starts \"[message from\".\n",
     );
+    if epic
+        .orchestrator_model
+        .is_some_and(|m| m.harness() == Harness::Codex)
+    {
+        p.push_str(
+            "After sending a question with message_send, end your turn immediately. Codex delivers \
+             the reply in a new turn. Wait for it before continuing. Read Dispatch skills with \
+             context_read using skill://<name>/SKILL.md and skill://<name>/references/<file>.md. \
+             Use skill://curate-knowledge/SKILL.md for curation. Follow the instructions using \
+             Codex tools and raise questions only on the board.\n",
+        );
+    }
     let rule = match orchestration.start_rule {
         StartRule::MarkedOnly => "only backlog tasks marked ready",
         StartRule::Everything => "every backlog task",

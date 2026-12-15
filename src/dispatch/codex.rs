@@ -5,7 +5,7 @@ use anyhow::Context;
 use std::path::{Path, PathBuf};
 
 use crate::models::{DispatchSessionId, TaskModel};
-use crate::process::{shell_quote, ProcessRunner};
+use crate::process::shell_quote;
 
 /// The variable that moves Codex CLI's home away from `~/.codex`.
 pub const CODEX_HOME_ENV_VAR: &str = "CODEX_HOME";
@@ -35,7 +35,7 @@ pub(super) fn codex_flags(
     session_id: DispatchSessionId,
     model: TaskModel,
     repo_path: &str,
-    runner: &dyn ProcessRunner,
+    config: Option<&Path>,
 ) -> anyhow::Result<Vec<String>> {
     let mut flags = vec!["-m".to_string(), model.as_str().to_string()];
     // Per-task -c overrides require embedded mode. Select it explicitly
@@ -52,8 +52,8 @@ pub(super) fn codex_flags(
         toml_string(repo_path)
     ));
     flags.extend(["-c".to_owned(), hook_config()]);
-    if let Some(json) = runner.claude_json_path() {
-        let url = crate::setup::dispatch_entry_url(&json)?
+    if let Some(json) = config {
+        let url = crate::setup::dispatch_entry_url(json)?
             .context("missing dispatch MCP URL for the session")?;
         flags.push("-c".to_string());
         flags.push(format!("mcp_servers.dispatch.url={}", toml_string(&url)));
@@ -309,6 +309,61 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let meta = serde_json::json!({"payload": {"id": id, "cwd": cwd}});
         std::fs::write(dir.join(name), format!("{meta}\n{{}}\n")).unwrap();
+    }
+
+    // obligation: rule-success.StartOrchestratorSession
+    #[test]
+    fn codex_orchestrator_resume_requires_the_bound_thread_and_carries_its_prompt() {
+        use crate::dispatch::{launch_orchestrator, OrchestratorLaunch};
+        use crate::models::{EpicId, TmuxWindow};
+        use crate::process::MockProcessRunner;
+        let home = tempfile::tempdir().unwrap();
+        let config = crate::dispatch::tests::claude_json_with_dispatch_entry(home.path());
+        let epic = EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200001);
+        let dir = crate::dispatch::orchestrator_dir(home.path(), epic);
+        let window = TmuxWindow::legacy_for_orchestrator(epic);
+        let launch = OrchestratorLaunch {
+            session: DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
+            name: "zlata",
+            epic,
+            window: &window,
+            dir: &dir,
+            prompt: "curate",
+            claude_json: &config,
+            resume: true,
+            model: Some(TaskModel::Gpt63Astra),
+        };
+        let runner = MockProcessRunner::new((0..10).map(|_| MockProcessRunner::ok()).collect())
+            .with_codex_home(home.path());
+        let bindings = home.path().join(".local/state/dispatch/bindings");
+        std::fs::create_dir_all(&bindings).unwrap();
+        std::fs::write(bindings.join(launch.session.to_string()), "bound").unwrap();
+        rollout(home.path(), "rollout-newer.jsonl", "newer", &dir);
+        assert!(launch_orchestrator(&launch, &runner)
+            .unwrap_err()
+            .to_string()
+            .contains("unknown Codex session"));
+        assert!(runner.recorded_calls().is_empty());
+        rollout(home.path(), "rollout-bound.jsonl", "bound", &dir);
+        launch_orchestrator(&launch, &runner).unwrap();
+        let calls = runner.flattened_calls();
+        let command = calls
+            .iter()
+            .find(|line| line.contains("new-window"))
+            .unwrap();
+        assert!(
+            command.contains("codex resume bound -m gpt-6.3-astra"),
+            "{command}"
+        );
+        assert!(
+            command.contains("DISPATCH_ORCHESTRATOR=zlata")
+                && command.contains("X-Caller-Session-Id")
+        );
+        assert!(!command.contains("--continue") && !command.contains("--mcp-config"));
+        assert_eq!(
+            std::fs::read_to_string(dir.join(".claude-prompt")).unwrap(),
+            "curate"
+        );
     }
 
     #[test]

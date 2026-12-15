@@ -698,7 +698,7 @@ impl OrchestratorRunner {
         o: &Orchestrator,
         line: String,
     ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
-        self.send_to_session(o.dispatch_session_id, o.name.clone(), line)
+        self.send_to_session(o.dispatch_session_id, o.name.clone(), line, Some(o.clone()))
     }
 
     fn send_to_session(
@@ -706,7 +706,10 @@ impl OrchestratorRunner {
         id: Option<crate::models::DispatchSessionId>,
         name: String,
         line: String,
+        epic: Option<Orchestrator>,
     ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
+        let data = self.data_dir.clone();
+        let runner = self.runner.clone();
         let sessions = self.sessions.clone();
         let config = self.claude_json.clone();
         tokio::task::spawn_blocking(move || {
@@ -716,6 +719,16 @@ impl OrchestratorRunner {
             let id = id.ok_or_else(|| anyhow::anyhow!("missing Dispatch session UUID"))?;
             let conversation =
                 crate::models::message::binding(home, id).map_err(anyhow::Error::msg)?;
+            if let Some(row) = epic {
+                if let Some(worktree) = crate::dispatch::codex_orchestrator_dir(&data, &row)? {
+                    let target = crate::models::MessageDestination::CodexWorktree {
+                        worktree,
+                        conversation,
+                    };
+                    crate::service::tasks::push_message(runner.as_ref(), &target, &line)?;
+                    return Ok(());
+                }
+            }
             crate::claude_inbox::send_bound(&sessions, &name, &conversation, &line)
         })
     }
@@ -927,8 +940,18 @@ impl OrchestratorRunner {
         };
         // A session that died may have died of its conversation; the next one
         // starts fresh, and the prompt carries what it needs (O13).
-        let resume =
-            !o.session_died && crate::dispatch::holds_a_conversation(&self.claude_json, &dir);
+        let resume = match crate::dispatch::resume_orchestrator(
+            &self.claude_json,
+            &dir,
+            o,
+            epic.orchestrator_model,
+        ) {
+            Ok(resume) => resume,
+            Err(e) => {
+                self.start_failed(o, &format!("{e:#}"));
+                return;
+            }
+        };
         if let Err(e) = db.start_orchestrator_session(o.id, resume).await {
             self.start_failed(o, &format!("the store refused the start: {e:#}"));
             return;
@@ -1976,12 +1999,21 @@ mod tests {
     /// host: the start reads the epic's model as it stands.
     #[tokio::test]
     async fn the_session_starts_on_the_epics_orchestrator_model() {
+        // obligation: rule-success.StartOrchestratorSession
+        for model in [
+            crate::models::TaskModel::Sonnet,
+            crate::models::TaskModel::Gpt63Astra,
+        ] {
+            check_model_launch(model).await;
+        }
+    }
+
+    async fn check_model_launch(model: crate::models::TaskModel) {
         let db = crate::runtime::tests::test_db().await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.update_epic(
             epic.id,
-            &crate::models::EpicPatch::new()
-                .orchestrator_model(Some(crate::models::TaskModel::Sonnet)),
+            &crate::models::EpicPatch::new().orchestrator_model(Some(model)),
         )
         .await
         .unwrap();
@@ -2024,6 +2056,26 @@ mod tests {
         host.tick().await;
         host.tick().await;
         let opened = runner.flattened_calls();
+        if model == crate::models::TaskModel::Gpt63Astra {
+            let cmd = opened.iter().find(|c| c.contains("new-window")).unwrap();
+            assert!(
+                cmd.contains("codex")
+                    && cmd.contains("gpt-6.3-astra")
+                    && cmd.contains("mcp_servers.dispatch.http_headers"),
+                "{cmd}"
+            );
+            // obligation: surface-exposure.OrchestratorSessionPrompt
+            let prompt = std::fs::read_to_string(
+                crate::dispatch::orchestrator_dir(&tmp.path().join("data"), epic.id)
+                    .join(".claude-prompt"),
+            )
+            .unwrap();
+            assert!(
+                prompt.contains("skill://curate-knowledge/SKILL.md")
+                    && prompt.contains("waiting-item_create")
+            );
+            return;
+        }
         assert!(
             opened
                 .iter()
@@ -2799,6 +2851,56 @@ mod tests {
             "a quiet tick sends nothing"
         );
         assert_nothing_typed(&runner);
+    }
+
+    // obligation: rule-success.WakeGoesToTheInbox
+    #[tokio::test]
+    async fn codex_orchestrator_wakes_and_resumes_only_its_last_bound_thread() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, epic, row, mut host, _) = reviewed_epic_host(tmp.path()).await;
+        let key = row.dispatch_session_id.unwrap();
+        let dir = crate::dispatch::orchestrator_dir(&host.data_dir, epic);
+        let bindings = tmp.path().join(".local/state/dispatch/bindings");
+        let rollouts = tmp.path().join("sessions/2026/12/14");
+        for path in [&dir, &bindings, &rollouts] {
+            std::fs::create_dir_all(path).unwrap();
+        }
+        std::fs::write(bindings.join(key.to_string()), "thread").unwrap();
+        let marker = dir.join(".dispatch-session");
+        std::fs::write(&marker, format!("codex {key}")).unwrap();
+        std::fs::write(
+            rollouts.join("rollout-2026-12-14T10-00-00-thread.jsonl"),
+            serde_json::json!({"type":"session_meta","payload":{"id":"thread","cwd":dir}})
+                .to_string(),
+        )
+        .unwrap();
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_codex_home(tmp.path()),
+        );
+        host.runner = runner.clone();
+        host.start_send(&row, "summary".into())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            runner.recorded_calls()[0].1,
+            ["queue", "--thread", "thread", "--message", "summary"]
+        );
+        let astra = Some(crate::models::TaskModel::Gpt63Astra);
+        assert!(
+            crate::dispatch::resume_orchestrator(&host.claude_json, &dir, &row, astra).unwrap()
+        );
+        assert!(
+            !crate::dispatch::resume_orchestrator(&host.claude_json, &dir, &row, None).unwrap()
+        );
+        std::fs::write(&marker, format!("claude {key}")).unwrap();
+        assert!(
+            !crate::dispatch::resume_orchestrator(&host.claude_json, &dir, &row, astra).unwrap()
+        );
+        std::fs::write(&marker, "broken").unwrap();
+        assert!(
+            crate::dispatch::resume_orchestrator(&host.claude_json, &dir, &row, astra).is_err()
+        );
     }
 
     #[tokio::test]

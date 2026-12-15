@@ -5,6 +5,10 @@
 Accepted by the operator, 2026-12-14 (task 100081, cansu). Research:
 `docs/research/100081-multi-harness.md`.
 
+The messaging limitation below was lifted by [ADR 0009](0009-dispatch-relays-agent-messages.md).
+As of 2026-12-15 epic orchestrators also follow the model choice. The board
+orchestrator continues to use Claude Code.
+
 ## Context
 
 Dispatch runs only Claude Code. Its one swap point for the binary is a test

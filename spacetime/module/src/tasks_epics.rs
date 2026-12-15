@@ -200,15 +200,10 @@ pub fn check_base_branch_write(prior: Option<&Task>, row: &Task) -> Result<(), S
     ))
 }
 
-/// The models a task's `model` may hold (`tasks.allium:
+/// Task and epic orchestrator models (`tasks.allium:
 /// ModelIsAKnownAlias`). The board's `TaskModel` spellings; a change here
 /// moves [`RULES_VERSION`].
 pub const MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"];
-
-/// The models an epic's `orchestrator_model` may hold: those of
-/// [`MODEL_ALIASES`] that run on Claude Code (`epics.allium:
-/// OrchestratorModelIsAKnownAlias`).
-pub const CLAUDE_MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable"];
 
 /// Refuse a `column` value outside `valid` when it is new or changed
 /// (`prior` is the stored value, `None` for an insert), so a row stored
@@ -255,7 +250,7 @@ pub fn check_orchestrator_model_write(
         "orchestrator_model",
         prior,
         value,
-        CLAUDE_MODEL_ALIASES,
+        MODEL_ALIASES,
     )
 }
 

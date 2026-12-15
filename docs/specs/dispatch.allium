@@ -1392,7 +1392,7 @@ rule RetryFresh {
 -- AgentWindowIsNamedAfterItsAgent: a task agent's tmux window carries the
 -- name of the agent that runs in it (agents.allium: A3, A9), and an
 -- orchestrator's window carries the orchestrator's name
--- (orchestrators.allium: orchestrator_window). The session's Claude Code
+-- (orchestrators.allium: orchestrator_window). On Claude Code the session
 -- name is the same word (agents.allium: AgentSessionIsNamedAfterTheAgent), so
 -- the operator reads one name for an agent on its card, in ListAgents and in
 -- tmux's window list, and never a task id or an epic id.
@@ -2828,8 +2828,8 @@ surface ReviewTaskAutoModeRules {
         -- a dispatch-owned settings file of its own tag:
         -- `~/.claude/dispatch-dependabot.json`,
         -- `~/.claude/dispatch-release-please.json` or
-        -- `~/.claude/dispatch-pr-review.json`. Every other task agent, and
-        -- every orchestrator, launches with the shared file
+        -- `~/.claude/dispatch-pr-review.json`. Every other Claude Code task agent and
+        -- Claude Code orchestrator launches with the shared file
         -- (`~/.claude/dispatch-statusline.json`). The tag alone decides, on
         -- every launch path of a task agent: dispatch, research and resume.
         -- A resume reads the tag the task has then.

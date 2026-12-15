@@ -237,7 +237,7 @@ impl OrchestratorRunner {
             return;
         };
         let sent = self
-            .send_to_session(b.dispatch_session_id, b.name.clone(), line)
+            .send_to_session(b.dispatch_session_id, b.name.clone(), line, None)
             .await
             .map_err(anyhow::Error::from)
             .and_then(|r| r);

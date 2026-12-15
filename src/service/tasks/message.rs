@@ -25,14 +25,14 @@ impl TaskService {
         line: String,
     ) -> Result<Option<File>, ServiceError> {
         let runner = self.runner.clone();
-        tokio::task::spawn_blocking(move || push(runner.as_ref(), &to, &line))
+        tokio::task::spawn_blocking(move || push_message(runner.as_ref(), &to, &line))
             .await
             .map_err(|e| ServiceError::Internal(e.into()))?
             .map_err(ServiceError::Internal)
     }
 }
 
-fn push(
+pub(crate) fn push_message(
     runner: &dyn ProcessRunner,
     to: &MessageDestination,
     line: &str,

@@ -108,8 +108,15 @@ it to the epic's orchestrator instead."
                     tracing::warn!(to, "message_send: cannot stamp the message flash: {e}");
                 }
             }
-            let reached = if let (Some(file), Some(task)) = (rollout, recipient.task) {
-                watch_handoff(state, file, task, to.to_owned(), sender.label, line);
+            let reached = if let Some(file) = rollout {
+                watch_handoff(
+                    state,
+                    file,
+                    recipient.task,
+                    to.to_owned(),
+                    sender.label,
+                    line,
+                );
                 format!("Queued for {to}. Codex must complete its current turn to receive it. Until then delivery is unconfirmed.")
             } else {
                 format!("Delivered to {to}.")
@@ -197,6 +204,23 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
             },
         };
     }
+    if let Some(row) = orchestrators
+        .iter()
+        .find(|o| o.dispatch_session_id == Some(key) && o.is_live())
+    {
+        if let Some(worktree) = crate::dispatch::codex_orchestrator_dir(&state.data_dir, row)
+            .map_err(|e| format!("{e:#}"))?
+        {
+            return Ok(Recipient {
+                name: name.to_owned(),
+                destination: MessageDestination::CodexWorktree {
+                    worktree,
+                    conversation,
+                },
+                task: None,
+            });
+        }
+    }
     Ok(claude(None))
 }
 
@@ -259,7 +283,7 @@ fn message_line(sender: &Sender, text: &str) -> String {
 fn watch_handoff(
     state: &McpState,
     file: std::fs::File,
-    task: TaskId,
+    task: Option<TaskId>,
     to: String,
     from: String,
     line: String,
@@ -268,6 +292,11 @@ fn watch_handoff(
     let tx = state.notify_tx.clone();
     tokio::spawn(async move {
         if let Err(reason) = confirm_handoff(file, &line, || async {
+            let Some(task) = task else {
+                return db.list_orchestrators().await.iter().any(|o| {
+                    o.is_live() && o.dispatch_session_id.is_some_and(|id| id.to_string() == to)
+                });
+            };
             db.current_agent(task).await.is_some_and(|agent| {
                 agent.is_live()
                     && agent
@@ -277,8 +306,9 @@ fn watch_handoff(
         })
         .await
         {
+            let label = task.map(|id| format!(" (#{id})")).unwrap_or_default();
             let error =
-                format!("Message from {from} to {to} (#{task}): delivery unconfirmed ({reason}).");
+                format!("Message from {from} to {to}{label}: delivery unconfirmed ({reason}).");
             tracing::warn!("message_send unconfirmed: {error}");
             if let Some(tx) = tx {
                 crate::notify::notify(

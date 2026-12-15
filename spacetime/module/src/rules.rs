@@ -664,8 +664,11 @@ use super::*;
 /// AskToRestartARunningOrchestrator`), and an orchestrator session's end
 /// drops the ask. A reducer the board now calls.
 ///
+/// Bumped: epic orchestrators accept all task models. Older stores
+/// refuse Astra and older boards launch it on the wrong harness.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 115;
+pub const RULES_VERSION: i64 = 116;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

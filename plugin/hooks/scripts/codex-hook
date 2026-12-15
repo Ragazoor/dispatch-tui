@@ -4,9 +4,18 @@ set -eu
 status=0
 ID=${DISPATCH_TASK_ID:-}
 . "$(dirname "${BASH_SOURCE[0]}")/hook-common.sh"
-dispatch_uuid "$ID" || { echo "codex-hook: no launch task" >&2; exit 0; }
+ORCHESTRATOR=${DISPATCH_ORCHESTRATOR:-}
+if [[ -z "$ORCHESTRATOR" ]]; then
+    dispatch_uuid "$ID" || { echo "codex-hook: no launch task" >&2; exit 0; }
+fi
 INPUT=$(cat)
 EVENT=$(jq -r '.hook_event_name' <<<"$INPUT")
+if [[ -n "$ORCHESTRATOR" && "$EVENT" != SessionStart ]]; then
+    if [[ "$EVENT" == Stop && -z "$(jq -r '.agent_id // empty' <<<"$INPUT")" ]]; then
+        dispatch hook-orchestrator "$ORCHESTRATOR" stop || exit 1
+    fi
+    exit 0
+fi
 case "$EVENT" in
     SessionStart)
         CHILD=$(jq -r '.agent_id // empty' <<<"$INPUT")
@@ -14,6 +23,7 @@ case "$EVENT" in
         SESSION=$(jq -r '.session_id // empty' <<<"$INPUT")
         [[ "$SESSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || { echo "codex-hook: invalid session id" >&2; exit 1; }
         bind_conversation "$SESSION" || exit 1
+        [[ -z "$ORCHESTRATOR" ]] || exit 0
         # The worktree's own admin directory goes away with the worktree.
         DIR=$(git rev-parse --absolute-git-dir) || exit 1
         printf '%s\n' "$SESSION" > "$DIR/dispatch-codex-session" || exit 1

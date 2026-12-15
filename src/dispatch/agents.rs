@@ -604,7 +604,12 @@ fn launch_agent(
             }
             Harness::Codex => super::codex::launch_command(
                 &runner.agent_binaries().codex_quoted(),
-                &super::codex::codex_flags(session, model, &task.repo_path, runner)?,
+                &super::codex::codex_flags(
+                    session,
+                    model,
+                    &task.repo_path,
+                    runner.claude_json_path().as_deref(),
+                )?,
             ),
         };
         let agent_cmd = super::in_agent_scope(command, runner);
@@ -1147,7 +1152,12 @@ pub fn resume_agent_with_message(
             Some(thread) => super::codex::resume_command(
                 &thread,
                 &runner.agent_binaries().codex_quoted(),
-                &super::codex::codex_flags(session, model, &main_repo_of(worktree_path), runner)?,
+                &super::codex::codex_flags(
+                    session,
+                    model,
+                    &main_repo_of(worktree_path),
+                    runner.claude_json_path().as_deref(),
+                )?,
                 message.is_some(),
             ),
         };

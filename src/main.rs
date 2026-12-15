@@ -165,7 +165,7 @@ enum Commands {
         #[command(flatten)]
         board: hooks::BoardAddress,
     },
-    /// Record a Claude Code hook event of an epic orchestrator's session (see
+    /// Record a hook event of an orchestrator's session (see
     /// `OrchestratorHooks` in docs/specs/agent-health.allium). Only a Stop is
     /// reported: it is the session's completed turn.
     HookOrchestrator {

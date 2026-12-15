@@ -683,9 +683,9 @@ rule OrchestratorWindowGone {
     )
 
     @guidance
-        -- The session ended without the board ending it: Claude exited, the
+        -- The session ended without the board ending it: the harness exited, the
         -- window was closed by hand, or the machine restarted. The window
-        -- runs claude as its own process, so it closes when claude does: its
+        -- runs the harness as its own process, so it closes when it exits: its
         -- side pane leaves with it (epic-pane.allium:
         -- EpicPaneLeavesWithItsSession). A
         -- launch that fails after its start was recorded ends the same way.
@@ -730,19 +730,16 @@ rule StartOrchestratorSession {
         -- is left alone, and the start fails as TmuxWindowNamesAreUnique
         -- says.
         --
-        -- Once the window is open and claude was sent to it, the board
+        -- Once the window is open and the harness started, the board
         -- splits the orchestrator's pane into it (OrchestratorWindowOpened;
         -- epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch), as a task
         -- window gets its side pane.
         --
         -- The session runs in a directory of its own under the data
         -- directory, orchestrators/epic-<epic id>, which is in no repository
-        -- and no worktree (O2), and which the board marks trusted in Claude
-        -- Code's configuration before the first launch, as it made it. It
-        -- launches with the orchestrator's name as its session name, as a
-        -- task agent's does, so agents and the operator reach it by that
-        -- name; with its own caller identity (OrchestratorIdentity); and
-        -- with DISPATCH_ORCHESTRATOR=<name> in its environment, which its
+        -- and no worktree (O2), which the board trusts for the selected
+        -- harness. It launches with its own caller identity (OrchestratorIdentity)
+        -- and DISPATCH_ORCHESTRATOR=<name> in its environment, which its
         -- hooks read (agent-health.allium: OrchestratorHooks).
         --
         -- A launch that cannot give the session its caller identity fails
@@ -757,11 +754,14 @@ rule StartOrchestratorSession {
         -- as is a start the store refuses and a start that finds no epic or
         -- no switch row to start from.
         --
-        -- It resumes the conversation last held for the epic
-        -- when Claude Code keeps one for that directory, and starts fresh
-        -- otherwise, and always after a session that died: the death may
-        -- have been the conversation's. Either way it gets the prompt (OrchestratorPrompt), so
-        -- a fresh start loses nothing that matters (O13).
+        -- Resume only the immediately preceding conversation in this
+        -- directory, on the same harness. Start fresh with no history,
+        -- after death or on changing harness, even when switching back.
+        -- Before harness selection existed all history was Claude Code's.
+        -- Unreadable state, a missing bound thread or a failed resume is
+        -- a visible error, never a reason to silently start fresh.
+        -- Either way it gets the prompt (OrchestratorPrompt), so a fresh
+        -- start loses nothing that matters (O13).
         -- resumes_conversation(o) is that choice: the board makes it before it
         -- writes the start, and the start's log entry says which it was:
         -- "session started" or "session resumed", and at its end "session
@@ -771,7 +771,8 @@ rule StartOrchestratorSession {
         -- read from the epic as it stands at this start, so a model changed
         -- while a session runs takes effect at the next start, a restart
         -- after a death included, and a running session keeps the model it
-        -- was launched on.
+        -- was launched on. Messages and wakes through closing summary
+        -- follow that live session's harness, including after a board restart.
 }
 
 rule OrchestratorThatKeepsDyingWaitsForTheOperator {
@@ -1813,7 +1814,10 @@ surface OrchestratorIdentity {
 
     @guarantee OrchestratorLaunchesOnItsEpicsModel
         -- Every session start (StartOrchestratorSession), fresh, resumed or
-        -- after a death, passes `--model <alias>` when its epic's
+        -- after a death, follows core/ModelPicksTheHarness. Astra uses
+        -- Codex CLI with the task agent's approval level and explicit
+        -- thread resume, its own orchestrator identity and OrchestratorHooks. Claude Code uses
+        -- `--model <alias>` when its epic's
         -- orchestrator_model is set (core/Epic.orchestrator_model). When it
         -- is null the launch passes no --model at all, so the session runs
         -- on the operator's own Claude Code default, as every orchestrator
@@ -1881,7 +1885,7 @@ surface OrchestratorAnswerLine {
         -- It raises each open question once with waiting-item_create, even
         -- when the operator is in the session. In replies and reminders it
         -- names the item and says it waits on the board. It never asks again
-        -- in chat or with AskUserQuestion, nor reopens an answered item.
+        -- in chat or with a question dialog, nor reopens an answered item.
         -- Rule proposals use orchestrator-rule_propose and wait there too.
 
     @guarantee ActsOnTheOperatorsAnswer

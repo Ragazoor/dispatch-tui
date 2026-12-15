@@ -1890,10 +1890,13 @@ fn orchestrator_restart_advertises_confirm() {
 #[test]
 fn epic_create_and_epic_update_advertise_the_orchestrator_model() {
     for (name, values) in [
-        ("epic_create", json!(["haiku", "sonnet", "opus", "fable"])),
+        (
+            "epic_create",
+            json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"]),
+        ),
         (
             "epic_update",
-            json!(["haiku", "sonnet", "opus", "fable", null]),
+            json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra", null]),
         ),
     ] {
         let props = &tool_def(name)["inputSchema"]["properties"];
@@ -1908,7 +1911,7 @@ async fn epic_create_sets_the_orchestrator_model() {
         &tool(
             &state,
             "epic_create",
-            json!({ "title": "E", "orchestrator_model": "sonnet" }),
+            json!({ "title": "E", "orchestrator_model": "gpt-6.3-astra" }),
         )
         .await,
     );
@@ -1919,7 +1922,7 @@ async fn epic_create_sets_the_orchestrator_model() {
         .into_iter()
         .max_by_key(|e| e.id)
         .unwrap();
-    assert_eq!(created.orchestrator_model, Some(TaskModel::Sonnet));
+    assert_eq!(created.orchestrator_model, Some(TaskModel::Gpt63Astra));
 
     ok_text(&tool(&state, "epic_create", json!({ "title": "F" })).await);
     let plain = state
@@ -1958,16 +1961,16 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e, "orchestrator_model": "haiku", "title": "E2" }),
+            json!({ "epic_id": e, "orchestrator_model": "gpt-6.3-astra", "title": "E2" }),
         )
         .await,
     );
     let epic_now = state.db.get_epic(e).await.unwrap().unwrap();
-    assert_eq!(epic_now.orchestrator_model, Some(TaskModel::Haiku));
+    assert_eq!(epic_now.orchestrator_model, Some(TaskModel::Gpt63Astra));
     assert_eq!(epic_now.title, "E2");
     assert!(epic_detail(&state, e)
         .await
-        .contains("\nOrchestrator: off, model haiku"));
+        .contains("\nOrchestrator: off, model gpt-6.3-astra"));
 
     ok_text(
         &tool(
@@ -1977,9 +1980,9 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         )
         .await,
     );
-    assert!(epic_detail(&state, e)
-        .await
-        .contains("\nOrchestrator: on, start rule marked_only, limit 3 (default), model haiku"));
+    assert!(epic_detail(&state, e).await.contains(
+        "\nOrchestrator: on, start rule marked_only, limit 3 (default), model gpt-6.3-astra"
+    ));
 
     ok_text(
         &tool(

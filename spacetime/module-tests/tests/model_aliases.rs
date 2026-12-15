@@ -159,44 +159,29 @@ fn an_epic_created_with_an_unknown_orchestrator_model_is_refused() {
     });
     assert_eq!(
         why,
-        "epic 0: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable)"
+        "epic 0: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
     );
     assert_eq!(store.db().epics().iter().count(), 0);
 }
 
-/// Orchestrators run only on Claude Code (`epics.allium:
-/// OrchestratorModelIsAKnownAlias`).
+// obligation: rule-success.OrchestratorModelIsAKnownAlias
 #[test]
-fn an_epic_orchestrator_on_a_codex_model_is_refused() {
+fn an_epic_orchestrator_accepts_astra_on_create_and_patch() {
     let store = Store::new();
-    let why = refusal(&store, |ctx| {
-        create_epic(
-            ctx,
-            Epic {
-                title: "E".into(),
-                orchestrator_model: "gpt-6.3-astra".into(),
-                ..blank_epic()
-            },
-        )
-    });
-    assert_eq!(
-        why,
-        "epic 0: unknown orchestrator_model 'gpt-6.3-astra' (valid: haiku, sonnet, opus, fable)"
-    );
-    let epic = store.create_epic("alice", "E");
-    let why = refusal(&store, |ctx| {
-        update_epic(
-            ctx,
-            epic,
-            EpicPatch {
-                orchestrator_model: Some("gpt-6.3-astra".into()),
-                ..EpicPatch::default()
-            },
-        )
-    });
-    assert!(why.contains("unknown orchestrator_model 'gpt-6.3-astra'"), "{why}");
+    store.call("alice", |ctx| create_epic(ctx, Epic {
+        title: "E".into(),
+        orchestrator_model: "gpt-6.3-astra".into(),
+        ..blank_epic()
+    })).unwrap();
+    let epic = store.create_epic("alice", "E2");
+    store.call("alice", |ctx| update_epic(ctx, epic, EpicPatch {
+        orchestrator_model: Some("gpt-6.3-astra".into()),
+        ..EpicPatch::default()
+    })).unwrap();
+    assert_eq!(store.epic(epic).orchestrator_model, "gpt-6.3-astra");
 }
 
+// obligation: rule-failure.OrchestratorModelIsAKnownAlias.1
 #[test]
 fn an_epic_patch_to_an_unknown_orchestrator_model_is_refused() {
     let store = Store::new();

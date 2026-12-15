@@ -1059,15 +1059,6 @@ impl TaskModel {
         }
     }
 
-    /// The models an epic's orchestrator may run on: those on Claude Code
-    /// (`epics.allium: OrchestratorModelIsAKnownAlias`).
-    pub fn orchestrator_models() -> impl Iterator<Item = TaskModel> {
-        Self::ALL
-            .iter()
-            .copied()
-            .filter(|m| m.harness() == Harness::ClaudeCode)
-    }
-
     /// What a task with no model launches on
     /// (`dispatch.allium: EveryTaskAgentLaunchesOnItsModel`).
     pub const DEFAULT: TaskModel = TaskModel::Opus;

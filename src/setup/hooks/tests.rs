@@ -976,3 +976,43 @@ fn codex_hook_reports_a_turn_and_gates_only_pr_creation() {
         ]
     );
 }
+
+// obligation: surface-actor.OrchestratorHooks
+#[cfg(unix)]
+#[test]
+fn codex_orchestrator_binds_and_only_reports_its_own_stop() {
+    use std::io::Write;
+    let (tmp, _, script, log, path) = spawn_hook_harness("unrelated");
+    let key = "0194ed5b-f38a-71a7-93fe-7d246f201bac";
+    for (event, child) in [
+        ("SessionStart", ""),
+        ("SessionStart", "child"),
+        ("UserPromptSubmit", ""),
+        ("PermissionRequest", ""),
+        ("Stop", "child"),
+        ("Stop", ""),
+    ] {
+        let payload = serde_json::json!({"hook_event_name":event, "session_id":format!("thread-{child}"),"agent_id":child});
+        let mut proc =
+            script_command::plugin_script_command(&script.with_file_name("codex-hook"), &path)
+                .current_dir(tmp.path())
+                .env_remove("DISPATCH_TASK_ID")
+                .env("DISPATCH_ORCHESTRATOR", "eve")
+                .env("HOME", tmp.path())
+                .env("DISPATCH_SESSION_ID", key)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+        write!(proc.stdin.take().unwrap(), "{payload}").unwrap();
+        assert!(proc.wait().unwrap().success());
+    }
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join(".local/state/dispatch/bindings").join(key))
+            .unwrap(),
+        "thread-\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "hook-orchestrator eve stop\n"
+    );
+}

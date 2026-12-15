@@ -24,7 +24,9 @@ pushes each message into the recipient's running session at once:
 - A Claude Code session gets it on its inbox socket, the same path as the
   orchestrator wake (`WakeGoesToTheInbox`).
 - A Codex session gets it through `codex queue --thread <id> --message <text>`.
-  The thread is the newest Codex session whose cwd is the task's worktree.
+  SessionStart binds the thread to the Dispatch session UUID. Delivery checks
+  the thread belongs to the task worktree or epic orchestrator directory.
+  The same queue carries wakes to Codex epic orchestrators.
 
 Nothing is stored and nothing is retried. A push that fails is an error the
 sender sees. The board never types into a window.

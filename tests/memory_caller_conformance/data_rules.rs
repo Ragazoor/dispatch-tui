@@ -251,6 +251,22 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         for why in [&real_why, &mem_why] {
             assert!(why.contains("unknown model 'gpt-9'"), "{why}");
         }
+        // obligation: rule-success.OrchestratorModelIsAKnownAlias
+        let astra = bindings::EpicPatch {
+            orchestrator_model: Some("gpt-6.3-astra".into()),
+            ..blank_epic_patch()
+        };
+        real.patch_epic(EpicId(root), astra.clone())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        mem.patch_epic(EpicId(root), astra)
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        same_epic(root);
         let unknown_orchestrator_model = bindings::EpicPatch {
             orchestrator_model: Some("gpt-9".into()),
             ..blank_epic_patch()

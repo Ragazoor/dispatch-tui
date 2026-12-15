@@ -1600,10 +1600,14 @@ surface OrchestratorHooks {
     facing _: core/HookRunner
 
     @guarantee BlocksQuestionDialogs
-        -- For both epic and board orchestrators, PreToolUse blocks
+        -- On Claude Code, for both epic and board orchestrators, PreToolUse blocks
         -- AskUserQuestion locally and directs the orchestrator to the board.
         -- Task agents retain their normal question handling.
     @guarantee OnlyAStopIsReported
+        -- SessionStart binds the Dispatch UUID to the harness conversation.
+        -- Codex ignores child sessions, busy/idle and PermissionRequest,
+        -- including automatic approval review. Working and idle stay
+        -- task-derived. Neither harness reports task activity.
         -- Its Stop runs `dispatch hook-orchestrator <name> stop`, which the
         -- board applies as orchestrators.allium's
         -- OrchestratorCompletedATurn. Every other event of its session ends
@@ -1725,7 +1729,7 @@ surface OrchestratorWakeEvents {
 
     @guarantee AnUndeliveredReplyIsNotLost
         -- A message to a task agent whose session is not there to take it
-        -- fails in the orchestrator's own SendMessage call, which tells it so.
+        -- fails in the orchestrator's own message_send call, which tells it so.
         -- Its hooks add nothing (OrchestratorHooks: OnlyAStopIsReported). The
         -- answer is in the log either way, and the agent's next prompt points
         -- it there.
@@ -1736,7 +1740,7 @@ surface OrchestratorWakeEvents {
 }
 
 -- How the events reach it. A task agent's or the operator's message is
--- Claude Code's own SendMessage; every other event is the board's.
+-- message_send; every other event is the board's.
 rule WakeTheOrchestrator {
     when: core/Tick()
 
@@ -1817,8 +1821,7 @@ rule WakeTheOrchestrator {
         -- events, ends it.
 }
 
--- How a wake message reaches the session: through Claude Code's own
--- inbox, never through the window's keys. The operator may be typing into
+-- A wake uses the bound session's transport, never the window's keys. The operator may be typing into
 -- the orchestrator's prompt box; a message sent this way leaves that text
 -- as it is.
 rule WakeGoesToTheInbox {
@@ -1827,7 +1830,11 @@ rule WakeGoesToTheInbox {
     ensures: WakeSent(orchestrator)
 
     @guidance
-        -- HOST-SIDE. Claude Code registers each live session in
+        -- HOST-SIDE. A Codex epic orchestrator receives wakes by the same
+        -- bound thread queue as message_send (mcp-task-tools.allium:
+        -- MessageReachesACodexSessionThroughItsQueue). A failed queue
+        -- reports a board error. Never try the Claude inbox for Codex.
+        -- Claude Code registers each live session in
         -- `<claude dir>/sessions/<pid>.json`, with its name, its inbox socket
         -- (messagingSocketPath) and its peer protocol. The board looks up
         -- the unique registry sessionId bound by SessionStart to the
