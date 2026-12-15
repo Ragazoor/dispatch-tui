@@ -95,6 +95,9 @@ proptest = "1"
 tracing-log = "0.2"
 tower = { version = "0.4", features = ["util"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1", features = ["pty"] }
+
 [features]
 # Exposes `MockProcessRunner` and the `ExitStatus` helpers to integration tests,
 # and pulls in `dispatch-spacetime-module` so `MemoryReducerCaller` can reuse

@@ -11,7 +11,7 @@ use crate::tui::types::Message;
 use crossterm::event::{Event, KeyCode, KeyEvent};
 use std::collections::VecDeque;
 use std::io::Write;
-use std::os::fd::{AsFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,22 +19,16 @@ use tokio::sync::mpsc;
 
 /// A real pty pair: (master, slave).
 fn open_pty() -> (OwnedFd, OwnedFd) {
-    let mut master = -1;
-    let mut slave = -1;
-    // SAFETY: openpty writes two descriptors into the two ints and reads the
-    // null name, termios and winsize pointers as "none".
-    let rc = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            std::ptr::null(),
-        )
-    };
-    assert_eq!(rc, 0, "openpty: {}", std::io::Error::last_os_error());
-    // SAFETY: openpty succeeded, so both are open descriptors this test owns.
-    unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) }
+    use rustix::pty::{grantpt, ioctl_tiocgptpeer, openpt, unlockpt, OpenptFlags};
+
+    // Set CLOEXEC at open time. A parallel test can spawn a child between
+    // openpty and fcntl, keeping the master alive and delaying hangup.
+    let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+    let master = openpt(flags).unwrap();
+    grantpt(&master).unwrap();
+    unlockpt(&master).unwrap();
+    let slave = ioctl_tiocgptpeer(&master, flags).unwrap();
+    (master, slave)
 }
 
 #[test]
@@ -43,6 +37,20 @@ fn a_pty_closed_under_the_board_reads_as_hung_up_at_once() {
     drop(master);
     let wait = wait_for_terminal(slave.as_fd(), Duration::from_secs(60)).unwrap();
     assert_eq!(wait, TerminalWait::HungUp);
+}
+
+#[test]
+fn a_subprocess_started_with_the_pty_open_does_not_delay_hangup() {
+    use std::process::{Command, Stdio};
+
+    let (master, slave) = open_pty();
+    // Keep an unrelated child alive on its own pipe until after the poll.
+    let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
+    drop(master);
+    let wait = wait_for_terminal(slave.as_fd(), Duration::from_secs(5));
+    // wait closes the pipe, letting cat exit even if the poll timed out.
+    assert!(child.wait().unwrap().success());
+    assert_eq!(wait.unwrap(), TerminalWait::HungUp);
 }
 
 #[test]
@@ -75,6 +83,12 @@ fn a_key_on_a_live_terminal_is_ready_to_read() {
 fn a_run_loop_that_failed_on_a_hung_up_terminal_ends_with_success() {
     let (master, slave) = open_pty();
     drop(master);
+    // A concurrent child can still hold the master between fork and exec.
+    // Establish hangup before testing the run loop's zero-timeout check.
+    assert_eq!(
+        wait_for_terminal(slave.as_fd(), Duration::from_secs(5)).unwrap(),
+        TerminalWait::HungUp
+    );
     let result = excuse_a_lost_terminal(Err(anyhow::anyhow!("draw: EIO")), slave.as_fd());
     assert!(result.is_ok());
 }
