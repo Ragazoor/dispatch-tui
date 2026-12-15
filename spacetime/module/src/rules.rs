@@ -655,8 +655,12 @@ use super::*;
 /// (`core.allium: ModelPicksTheHarness`). A board on the old rules cannot
 /// read a task on the new model.
 ///
+/// Bumped: feed commands and roles keep epics open without a next-step
+/// ask (`core.allium: Epic.is_ongoing`). An older store closes feed epics
+/// that the board shows as ongoing.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 113;
+pub const RULES_VERSION: i64 = 114;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

@@ -1543,5 +1543,48 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
                 == 1
         );
         same(epic);
+
+        // A feed takes over the next step even when explicitly ongoing.
+        let feed = |command: &str| bindings::EpicPatch {
+            feed_command: Some(command.into()),
+            ..blank_epic_patch()
+        };
+        let open_asks = || {
+            rows_real
+                .waiting_items()
+                .iter()
+                .filter(|i| i.epic_id == epic.0 && i.resolved_at.is_empty())
+                .count()
+        };
+        both!(patch_epic(epic, feed("scan"))).unwrap();
+        wait_for!(rows_real.epic(epic).unwrap().feed_command.is_some());
+        assert_eq!(open_asks(), 0);
+        same(epic);
+        both!(patch_epic(epic, feed(""))).unwrap();
+        wait_for!(open_asks() == 1);
+        same(epic);
+
+        both!(patch_epic(epic, set(false))).unwrap();
+        wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Done);
+        for source in [
+            feed("scan"),
+            bindings::EpicPatch {
+                feed_role: Some("my-reviews".into()),
+                ..blank_epic_patch()
+            },
+        ] {
+            both!(patch_epic(epic, source)).unwrap();
+            wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Backlog);
+            assert!(!rows_real.epic(epic).unwrap().ongoing);
+            assert_eq!(open_asks(), 0);
+            same(epic);
+            let remove = bindings::EpicPatch {
+                feed_role: Some("none".into()),
+                ..feed("")
+            };
+            both!(patch_epic(epic, remove)).unwrap();
+            wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Done);
+            same(epic);
+        }
     });
 }

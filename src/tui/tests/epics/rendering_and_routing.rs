@@ -334,6 +334,16 @@ fn an_ongoing_epic_card_says_so() {
     assert!(buffer_contains(&buf, "Hexed"));
     assert!(!buffer_contains(&buf, "ongoing"));
 
+    epic.feed_command = Some("scan".into());
+    app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
+        vec![epic.clone()],
+    )));
+    assert!(buffer_contains(
+        &render_to_buffer(&mut app, 120, 20),
+        "ongoing"
+    ));
+
+    epic.feed_command = None;
     epic.ongoing = true;
     app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
         vec![epic],

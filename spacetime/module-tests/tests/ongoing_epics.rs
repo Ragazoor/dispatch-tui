@@ -60,6 +60,33 @@ fn orchestrated_ongoing(store: &Store) -> (u128, u128) {
 }
 
 #[test]
+fn the_feed_supplies_the_next_work_even_after_a_manual_close() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    finish(&store, task);
+    patch(&store, epic, epic_status_patch("done"));
+
+    let command = |cmd: &str| EpicPatch {
+        feed_command: Some(cmd.into()),
+        ..EpicPatch::default()
+    };
+    patch(&store, epic, command("scan"));
+    assert_eq!(store.epic(epic).status, "backlog");
+    assert!(open_items(&store, epic).is_empty());
+
+    patch(&store, epic, epic_status_patch("done"));
+    patch(&store, epic, command("another scan"));
+    patch(&store, epic, ongoing_patch(false));
+    assert_eq!(store.epic(epic).status, "done");
+
+    let next = store.create("alice", epic_task("next", epic, "running"));
+    assert_eq!(store.epic(epic).status, "backlog");
+    finish(&store, next);
+    assert_eq!(store.epic(epic).status, "backlog");
+    assert!(open_items(&store, epic).is_empty());
+}
+
+#[test]
 fn an_ongoing_epic_stays_open_when_its_tasks_run_out() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");

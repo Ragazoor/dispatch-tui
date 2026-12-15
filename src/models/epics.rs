@@ -57,6 +57,11 @@ pub fn epic_reference(id: EpicId, title: &str) -> String {
 }
 
 impl Epic {
+    /// The board displays the effective state. The editor keeps the explicit flag.
+    pub fn is_ongoing(&self) -> bool {
+        self.ongoing || self.feed_command.is_some() || self.feed_role != FeedRole::None
+    }
+
     /// [`epic_reference`] for this epic.
     pub fn reference(&self) -> String {
         epic_reference(self.id, &self.title)

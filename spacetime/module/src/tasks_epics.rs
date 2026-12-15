@@ -1094,7 +1094,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
         switch_off_on_reparent(ctx, id, child_of)?;
     }
 
-    // The parent chain, and the epic itself only when its `ongoing` moved:
+    // The parent chain, and the epic itself only when its ongoing behaviour changed:
     // otherwise its children did not change, and a status the caller set by
     // hand stands (`epics.allium: RecalculateEpicStatus`, `MoveEpicForward`,
     // `UpdateEpicViaMcp`).
@@ -1108,16 +1108,32 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     Ok(())
 }
 
-/// `epics.allium: UpdateEpicViaMcp`'s ongoing clause, after the patch is
-/// applied: whether `ongoing` moved, and a done epic just marked ongoing,
-/// by a patch that names no status, goes back to backlog. A moved flag
-/// recalculates the epic itself.
+impl Epic {
+    /// Routing roles receive work even without a command of their own.
+    fn has_feed(&self) -> bool {
+        !self.feed_command.is_empty() || !matches!(self.feed_role.as_str(), "" | "none")
+    }
+
+    pub fn is_ongoing(&self) -> bool {
+        self.ongoing || self.has_feed()
+    }
+
+    pub fn asks_for_next_step(&self) -> bool {
+        self.ongoing && !self.has_feed()
+    }
+}
+
+/// `epics.allium: UpdateEpicViaMcp`. Compare the whole patch so switching
+/// between a feed and explicit iteration also settles the next-step item.
+/// Replacing a command or editing the flag under a feed leaves a hand close intact.
 pub fn settle_ongoing_change(before: &Epic, row: &mut Epic, names_status: bool) -> bool {
-    let moved = before.ongoing != row.ongoing;
-    if moved && row.ongoing && !names_status && row.status == DONE {
+    let feed_changed = before.has_feed() != row.has_feed();
+    let ongoing_changed = before.is_ongoing() != row.is_ongoing();
+    let opened = (feed_changed && row.has_feed()) || (ongoing_changed && row.is_ongoing());
+    if opened && !names_status && row.status == DONE {
         row.status = BACKLOG.into();
     }
-    moved
+    feed_changed || ongoing_changed
 }
 
 /// Delete an epic, its sub-epics and their tasks.
@@ -1397,7 +1413,7 @@ pub(crate) fn child_statuses(ctx: &ReducerContext, id: u128) -> Vec<String> {
 pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
     let children = child_statuses(ctx, epic.id);
 
-    if let Some(target) = derive_epic_status(&epic.status, epic.ongoing, &children) {
+    if let Some(target) = derive_epic_status(&epic.status, epic.is_ongoing(), &children) {
         let completed_at = if stamps_completion(&epic.status, target) {
             now(ctx)
         } else {

@@ -8,6 +8,10 @@
 --        raw parsed items (IngestFeedEmission); the SpacetimeDB module
 --        applies every rule below that decides what the items do to the
 --        store (store-split.allium, S1).
+-- A command or a routing role makes its epic ongoing (core/Epic.is_ongoing).
+-- The feed supplies the next work even when a poll yields nothing. A repo
+-- group with neither has the ordinary lifecycle. Poll eligibility is unchanged.
+-- Existing done epics stay done until reopened or given unfinished work.
 -- Includes: FeedItem schema, upsert semantics, status preservation, polling
 --           cadence, error handling, the verify-feed
 --           validator CLI, the role-routed reconcile path that splits a

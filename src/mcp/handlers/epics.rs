@@ -157,7 +157,7 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
         desc = epic.description,
         status = epic.status.as_str(),
     );
-    if epic.ongoing {
+    if epic.is_ongoing() {
         text.push_str("\nOngoing: yes");
     }
     if let Some(parent_id) = epic.parent_epic_id {
@@ -363,6 +363,7 @@ fn format_epic_list_line(
 ) -> String {
     // epics.allium: ListEpicsViaMcp, "hidden epics are marked".
     let hidden_indicator = if hidden { " [hidden]" } else { "" };
+    let ongoing_indicator = if e.is_ongoing() { " [ongoing]" } else { "" };
     let plan_indicator = if e.plan_path.is_some() { " [plan]" } else { "" };
     let status_indicator = if e.status != TaskStatus::Backlog {
         format!(" [{}]", e.status.as_str())
@@ -377,12 +378,13 @@ fn format_epic_list_line(
         None => String::new(),
     };
     format!(
-        "- [{}] {} ({}/{} done){}{}{}{} | Updated: {} | Completed: {}: {}",
+        "- [{}] {} ({}/{} done){}{}{}{}{} | Updated: {} | Completed: {}: {}",
         e.id,
         e.title,
         done,
         total,
         hidden_indicator,
+        ongoing_indicator,
         plan_indicator,
         status_indicator,
         parent_indicator,

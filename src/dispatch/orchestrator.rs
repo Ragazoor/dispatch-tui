@@ -322,7 +322,8 @@ pub fn build_orchestrator_prompt(
          You start the epic's tasks, watch their agents, answer their questions, and tell the \
          operator when a person is needed or the epic is finished. You do none of the work \
          yourself: you edit no file, have no worktree, and never merge, rebase, approve or \
-         delete a task or an epic, or close an epic. Each task's own agent finishes its task. \
+         delete a task or an epic, or set an epic to done directly. Each task's own \
+         agent finishes its task. \
          You may move a task of this epic to done when there is a clear reason: the operator \
          scoped it out, its work landed elsewhere, or it is obsolete. A task whose agent still \
          works on it is a question for the operator, not a close: the store refuses to close a task \
@@ -473,7 +474,7 @@ pub fn ongoing_in_subtree(root: EpicId, epics: &[Epic]) -> Vec<(EpicId, String)>
     let ids = crate::models::epics::descendant_epic_ids(root, epics);
     epics
         .iter()
-        .filter(|e| e.ongoing && ids.contains(&e.id))
+        .filter(|e| e.is_ongoing() && ids.contains(&e.id))
         .map(|e| (e.id, e.title.clone()))
         .collect()
 }
@@ -490,11 +491,12 @@ fn push_ongoing(p: &mut String, ongoing: &[(EpicId, String)]) {
         .collect();
     p.push_str(&format!(
         "\nOngoing: {}. An ongoing epic does not finish when its tasks run out, so do not curate \
-         it or record a summary then. The store instead raises an item asking the operator for \
+         it or record a summary then. A feed supplies the next work. Without a feed, \
+         the store raises an item asking the operator for \
          the next step. Leave that item on the board without raising another. For \"Name the next tasks\", create the tasks \
          the operator's answer names, in that epic, marked ready only when the operator says so, \
-         then resolve the item; for \"Nothing for now\", only resolve it. Do not clear ongoing \
-         yourself: the epic ends when the operator clears it or moves the epic to done by hand.\n",
+         then resolve the item. For \"Nothing for now\", only resolve it. You may set or clear ongoing \
+         with epic_update. A feed stays ongoing either way. The operator can move it to done by hand.\n",
         names.join(", ")
     ));
 }
@@ -605,6 +607,12 @@ mod tests {
         let mut epics = vec![root.clone(), sub, elsewhere];
         assert!(ongoing_in_subtree(root.id, &epics).is_empty());
 
+        epics[1].feed_command = Some("scan".into());
+        assert_eq!(
+            ongoing_in_subtree(root.id, &epics),
+            vec![(EpicId(8), "Hexed".to_string())]
+        );
+        epics[1].feed_command = None;
         epics[1].ongoing = true;
         epics[2].ongoing = true;
         root.ongoing = false;
@@ -638,7 +646,8 @@ mod tests {
             p.contains("marked ready only when the operator says so"),
             "{p}"
         );
-        assert!(p.contains("Do not clear ongoing yourself"), "{p}");
+        assert!(p.contains("set or clear ongoing"), "{p}");
+        assert!(p.contains("feed supplies"), "{p}");
     }
 
     /// orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone.
@@ -722,7 +731,7 @@ mod tests {
         let order = [
             "You are zlata, the orchestrator of epic #00000000-0000-0000-0000-000000000007 (Epic orchestrators)",
             "you edit no file, have no worktree, and never merge",
-            "or delete a task or an epic, or close an epic",
+            "or delete a task or an epic, or set an epic to done directly",
             "You may move a task of this epic to done",
             "Build the orchestrator.",
             "Its plan: docs/plans/p.md",

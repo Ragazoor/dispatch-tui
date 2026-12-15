@@ -440,7 +440,7 @@ passing it here is rejected.",
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
                 "parent_epic_id": { "type": "string", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." },
                 "orchestrator_model": { "type": "string", "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Left out, the orchestrator runs on Claude Code's own default model. A sub-epic does not take its parent's.", "enum": crate::models::TaskModel::orchestrator_models().map(|m| m.as_str()).collect::<Vec<_>>() },
-                "ongoing": { "type": "boolean", "description": "Marks the epic for ongoing iteration: it does not go to done when its tasks run out. Instead its orchestrator, if one covers it, is asked to get the next step from the operator. Clear it with epic_update to let the epic finish. Defaults to false." }
+                "ongoing": { "type": "boolean", "description": "Marks the epic for ongoing iteration: it does not go to done when its tasks run out. Without a feed, its orchestrator asks the operator for the next step. A feed keeps it ongoing regardless of this flag. Defaults to false." }
             },
             "required": ["title"]
         };
@@ -509,13 +509,13 @@ the default.",
                 "status": { "type": "string", "description": "New status: backlog, running, review, or done", "enum": crate::models::TaskStatus::ALL.iter().map(|s| s.as_str()).collect::<Vec<_>>() },
                 "plan_path": { "type": "string", "description": "Path to the plan file" },
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
-                "feed_command": { "type": ["string", "null"], "description": "Shell command that emits JSON FeedItems to populate tasks. Pass null to clear." },
+                "feed_command": { "type": ["string", "null"], "description": "Shell command that emits JSON FeedItems to populate tasks. Adding a feed reopens a done epic. Pass null to clear the command and restore the ongoing flag’s effect unless a feed role remains." },
                 "feed_interval_secs": { "type": ["integer", "null"], "description": "Polling interval in seconds (overrides the default). Minimum 60; a lower value is rejected. Pass null to clear (falls back to the 60s default)." },
                 "group_by_repo": { "type": "boolean", "description": "When true, group feed tasks by repository path in the TUI. Pass false to disable grouping." },
                 "feed_append_only": { "type": "boolean", "description": "When true, this epic's feed only ever adds tasks: one whose item is missing from a later emission is kept, not removed. For a feed whose source emits events that are never retracted (a log scan), where absence means nothing. Close such a task from the TUI once it is done: deleting it retires its external id under this epic forever, so an append-only feed never recreates it. Pass false to restore the default, where the feed mirrors its source and removes what the emission omits." },
                 "parent_epic_id": { "type": ["string", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." },
                 "orchestrator_model": { "type": ["string", "null"], "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Pass null to clear it, so the orchestrator runs on Claude Code's own default model. Kept while the orchestrator is off; a change takes effect at the orchestrator's next session start. Not one of the orchestrator arguments: it goes with the other epic fields.", "enum": crate::models::TaskModel::orchestrator_models().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() },
-                "ongoing": { "type": "boolean", "description": "true marks the epic for ongoing iteration: it does not go to done when its tasks run out, a done epic goes back to backlog, and when its tasks are all done its orchestrator is asked to get the next step from the operator. false lets it finish: an epic whose tasks are all done goes to done now." }
+                "ongoing": { "type": "boolean", "description": "Without a feed, true keeps the epic open, reopens a done epic and asks for the next step through its orchestrator when all children are done. False lets it finish immediately if all children are done. A feed command or role keeps the epic ongoing without asking, regardless of this flag." }
             },
             "required": ["epic_id"]
         };

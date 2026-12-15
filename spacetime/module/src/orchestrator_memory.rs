@@ -460,7 +460,7 @@ fn next_step_options() -> Vec<WaitingItemOption> {
         ),
         option(
             "Finish the epic",
-            "clear ongoing in the epic's edit form; the epic then finishes and its orchestrator curates it and records its summary",
+            "clear ongoing via epic_update or the epic editor; the epic then finishes and its orchestrator curates it and records its summary",
             false,
         ),
     ]
@@ -472,7 +472,7 @@ pub const NEXT_STEP_RECOMMENDED: &str = "Name the next tasks";
 /// `epic`'s ask, given its children's statuses. A covering chain that
 /// cannot be read raises nothing; the next recalculation tries again.
 pub fn settle_next_step(r: &impl StoreReads, epic: &Epic, children: &[String]) -> NextStep {
-    let ran_out = epic.ongoing
+    let ran_out = epic.asks_for_next_step()
         && epic.status != DONE
         && !children.is_empty()
         && children.iter().all(|s| s == DONE);
@@ -694,7 +694,7 @@ pub(crate) fn settle_next_step_of(ctx: &ReducerContext, id: u128) {
     let Some(epic) = ctx.db.epics().id().find(id) else {
         return;
     };
-    if !epic.ongoing && epic.next_step_item_id == 0 {
+    if !epic.asks_for_next_step() && epic.next_step_item_id == 0 {
         return;
     }
     let children = crate::tasks_epics::child_statuses(ctx, id);

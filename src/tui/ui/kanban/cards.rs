@@ -928,7 +928,7 @@ pub(super) fn render_epic_item(
         ])
     };
     let mut line2 = line2;
-    if epic.ongoing {
+    if epic.is_ongoing() {
         line2
             .spans
             .push(Span::styled(" ongoing", Style::default().fg(MUTED)));
@@ -1009,6 +1009,11 @@ pub(super) fn render_orchestrator_item(
             format!("{}/{}", summary.running, on.limit()),
             Style::default().fg(MUTED),
         ));
+    }
+
+    if epic.is_ongoing() {
+        state.push(dot());
+        state.push(Span::styled("ongoing", Style::default().fg(MUTED)));
     }
 
     let stats = epic_stats.get(&epic.id);

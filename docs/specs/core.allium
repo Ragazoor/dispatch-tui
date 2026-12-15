@@ -1202,8 +1202,8 @@ entity Epic {
     group_by_repo: Boolean = false      -- when true, feed tasks are grouped into sub-epics by repo name (see feeds.allium)
     feed_append_only: Boolean = false   -- when true, the feed only ever adds: no stale removal, ever (see feeds.allium: AppendOnlyFeed)
     feed_role: FeedRole = none      -- routing role within a feed hierarchy; `none` for ordinary epics (see feeds.allium: Signal)
-    next_step_item: WaitingItem?   -- system-assigned: the next-step item the store raised for this ongoing epic since its tasks last ran out (orchestrators.allium: OngoingEpicAsksForTheNextStep); null while it has open work, is not ongoing or is done. Never settable via MCP
-    ongoing: Boolean = false   -- an epic for ongoing iteration: it does not go to done when its tasks run out (epics.allium: RecalculateEpicStatus), and its orchestrator asks the operator for the next step instead (orchestrators.allium: OngoingEpicAsksForTheNextStep). Set at creation and by epic_update or the epic editor; it ends when the operator clears it or moves the epic to done by hand
+    next_step_item: WaitingItem?   -- system-assigned: the next-step item the store raised for this ongoing epic since its tasks last ran out (orchestrators.allium: OngoingEpicAsksForTheNextStep); null while it has open work, has a feed, is not ongoing or is done. Never settable via MCP
+    ongoing: Boolean = false   -- explicit choice retained independently of the feed, editable by epic_update and the epic editor
     orchestrator_model: TaskModel?  -- the Claude model this epic's own orchestrator session launches on (never a Codex one: orchestrators stay on Claude Code); null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
     origin: EpicOrigin = manual    -- system-assigned; never settable via MCP
     created_by: UserIdentity?  -- who created this epic; stamped once and never rewritten. The epic twin of Task.created_by: it names the creator, and no view narrows by it. Null when no creator is recorded: every write but the operator path stamps the caller, a feed host included, and nothing fills it in later.
@@ -1213,6 +1213,9 @@ entity Epic {
 
     has_plan: plan_path != null
     is_feed: feed_command != null
+    -- A routing role supplies work even without a command of its own.
+    has_feed: is_feed or feed_role != none
+    is_ongoing: ongoing or has_feed
 
     subtasks: Task with epic = this
 

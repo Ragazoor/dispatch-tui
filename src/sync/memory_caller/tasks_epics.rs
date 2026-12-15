@@ -184,7 +184,8 @@ impl MemoryReducerCaller {
             )
             .collect();
 
-        if let Some(target) = module::derive_epic_status(&epic.status, epic.ongoing, &children) {
+        if let Some(target) = module::derive_epic_status(&epic.status, epic.is_ongoing(), &children)
+        {
             let completed_at = if module::stamps_completion(&epic.status, target) {
                 self.now()
             } else {
@@ -207,7 +208,7 @@ impl MemoryReducerCaller {
         let Some(epic) = tables.epics.get(&id).cloned() else {
             return;
         };
-        if !epic.ongoing && epic.next_step_item_id == 0 {
+        if !epic.asks_for_next_step() && epic.next_step_item_id == 0 {
             return;
         }
         let children = Self::child_statuses(tables, id);
@@ -839,8 +840,8 @@ impl MemoryReducerCaller {
             }
         }
 
-        // The parent chain, and the epic itself only when its `ongoing`
-        // moved (the module's `patch_epic_row`).
+        // The parent chain, and the epic itself only when its ongoing
+        // behaviour changed (the module's `patch_epic_row`).
         self.recalculate_epic_chain(&mut tables, if ongoing_changed { id } else { child_of });
         if !ongoing_changed {
             self.settle_next_step_of(&mut tables, id);

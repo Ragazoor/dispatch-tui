@@ -460,6 +460,15 @@ fn the_card_shows_state_waiting_count_limit_and_newest_log_line() {
 }
 
 #[test]
+fn a_role_only_feed_is_ongoing_on_the_orchestrator_card() {
+    let mut epic = make_epic_with_title(10, "Reviews");
+    epic.feed_role = crate::models::FeedRole::MyReviews;
+    let mut app = orchestrator_app(vec![], vec![epic], on_ten());
+    let buf = render_to_buffer(&mut app, 160, 40);
+    assert!(buffer_contains(&buf, " · ongoing"));
+}
+
+#[test]
 fn the_card_shows_the_orchestrators_name_beside_the_title_in_purple() {
     let mut app = orchestrator_app(
         vec![epic_task(1, 10, TaskStatus::Backlog)],

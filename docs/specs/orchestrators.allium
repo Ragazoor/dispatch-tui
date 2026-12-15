@@ -130,7 +130,7 @@
 --     into tasks.
 --   - O2, it never does a task's work. It edits no code, has no worktree, and
 --     never merges, rebases, approves or deletes a task or an epic, and never
---     closes an epic (knowledge-base entries are O18's; closing a task that
+--     sets an epic to done directly (knowledge-base entries are O18's; closing a task that
 --     is no longer wanted is O19's). Each task's own
 --     agent finishes its task, by wrap-up on any path, and a review task
 --     approves or merges its PR as it does without an orchestrator. How
@@ -206,19 +206,19 @@
 --     AgentWindowIsNamedAfterItsAgent), and it gets the side pane a task window has,
 --     with its epic's open work in place of the file tree
 --     (epic-pane.allium).
---   - O22, an ongoing epic (core/Epic.ongoing), asked for on 2026-12-13
+--   - O22, an ongoing epic (core/Epic.is_ongoing), asked for on 2026-12-13
 --     after the Hexed epic finished with its first task and its
 --     orchestrator closed it. An ongoing epic does not go to done when its
---     tasks run out (epics.allium: RecalculateEpicStatus). The store raises
+--     tasks run out (epics.allium: RecalculateEpicStatus). Without a feed it raises
 --     an item asking the operator for the next step instead
 --     (OngoingEpicAsksForTheNextStep), and the orchestrator neither curates
 --     nor records a summary then: the epic is not done. It creates the tasks
 --     the operator's answer names, marked ready only when the operator says
 --     so, and resolves the item; that relays the operator's decision and is
---     not the split O1 rules out. The epic ends when the operator clears the
---     flag or moves it to done by hand, and is then curated and summarised
+--     not the split O1 rules out. The epic can be moved to done by hand
+--     or finish when it ceases to be ongoing, and is then curated and summarised
 --     as any finished epic. An ongoing sub-epic keeps its parent from done,
---     and a feed epic may be ongoing, with no special case for either.
+--     and a feed epic always waits for the feed without asking.
 --   - O20, orchestration per machine, decided on 2026-12-11, was reversed on
 --     2026-12-13 (docs/adr/0007-one-database-one-user-one-machine.md).
 --     Dispatch assumes one database, one user and one machine, so an epic
@@ -285,7 +285,7 @@ config {
 -- items of its done or deleted tasks as well as epic-wide ones (task null),
 -- the orchestrator-down item among them.
 -- needs_session(epic): has_open_work(epic) or has_open_item(epic). The session stays for an open item so the
--- operator can answer it in the orchestrator's window. An ongoing epic whose
+-- operator can answer it in the orchestrator's window. An ongoing epic without a feed whose
 -- tasks ran out keeps it through the next-step item the store raises
 -- (OngoingEpicAsksForTheNextStep).
 -- running_tasks(epic): the tasks in the epic's subtree with status = running
@@ -833,13 +833,14 @@ rule NotifyEpicFinished {
         -- notifies again.
 }
 
--- ran_out(epic): the epic is ongoing, not done, and has at least one child,
+-- ran_out(epic): the epic is ongoing, has no feed, is not done, and has at least one child,
 -- every one of them done (epics.allium: RecalculateEpicStatus's all_done).
 -- next_step_about(epic) is "epic <id> (<title>) is ongoing and has no open
 -- task: what is the next step?".
 
 rule OngoingEpicAsksForTheNextStep {
     when: OngoingEpicRanOutOfWork(epic)
+    requires: not epic.has_feed
 
     -- The orchestration whose session reads the item: the epic's own switch,
     -- or its nearest ancestor's. An ongoing epic no orchestrator covers
@@ -857,7 +858,7 @@ rule OngoingEpicAsksForTheNextStep {
             options: [
                 { label: "Name the next tasks", leads_to: "the orchestrator creates the tasks your answer names in this epic, and starts them when you say so; the epic's purpose is ongoing work", recommended: true },
                 { label: "Nothing for now", leads_to: "the epic stays open and its orchestrator rests until a task is added", recommended: false },
-                { label: "Finish the epic", leads_to: "clear ongoing in the epic's edit form; the epic then finishes and its orchestrator curates it and records its summary", recommended: false }
+                { label: "Finish the epic", leads_to: "clear ongoing via epic_update or the epic editor; the epic then finishes and its orchestrator curates it and records its summary", recommended: false }
             ],
             recommendation: null,
             raised_at: now, answered_at: null, answer_option: null,
@@ -883,7 +884,7 @@ rule OngoingEpicAsksForTheNextStep {
         -- the open item keeps the session wanted (needs_session) before any
         -- board tick can see an epic with no open work and end it. The epic
         -- remembers it (next_step_item), so a later recalculation that finds
-        -- the children still all done raises nothing: a feed poll, a done
+        -- the children still all done raises nothing: a done
         -- task created or deleted, or an answer of "Nothing for now" that
         -- resolved it. It comes back only after the latch is cleared
         -- (NextStepAskEnds) and the children run out again. Each ongoing
@@ -897,8 +898,8 @@ rule OngoingEpicAsksForTheNextStep {
         -- creates the tasks the operator's text names, in the ongoing epic,
         -- marked ready only when the operator says so; then it resolves the
         -- item (dispatch-prompt.allium: OrchestratorSessionPrompt). For
-        -- "Nothing for now" it only resolves the item. It does not clear
-        -- ongoing itself (O2: it never closes an epic).
+        -- "Nothing for now" it only resolves the item. For "Finish the epic" it may
+        -- clear ongoing via epic_update on the operator’s instruction.
 }
 
 rule NextStepAskEnds {
@@ -914,7 +915,7 @@ rule NextStepAskEnds {
 
     @guidance
         -- The epic is no longer one whose tasks ran out: a child that is not
-        -- done arrived or reopened, the operator cleared ongoing, or the
+        -- done arrived or reopened, ongoing was cleared, a feed arrived, or the
         -- epic is done (the flag cleared with its children done, or a hand
         -- close). The store checks it in every write that recalculates the
         -- epic and in every patch of the epic itself (epics.allium:

@@ -2514,6 +2514,88 @@ async fn epic_create_marks_an_epic_ongoing_and_the_read_says_so() {
 }
 
 #[tokio::test]
+async fn both_orchestrators_can_set_and_clear_ongoing_on_a_feed() {
+    let state = test_state().await;
+    let e = epic(&state, "Log Warnings", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let board = board_orchestrator(&state).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id": e, "feed_command": "scan"}),
+        )
+        .await,
+    );
+    for caller in [
+        as_orchestrator(&name),
+        CallerIdentity::BoardOrchestrator(board),
+    ] {
+        for ongoing in [true, false] {
+            let task = task_in(&state, e, json!({})).await;
+            ok_text(
+                &tool_as(
+                    &state,
+                    "epic_update",
+                    json!({"epic_id": e, "ongoing": ongoing}),
+                    caller.clone(),
+                )
+                .await,
+            );
+            assert_eq!(
+                state.db.get_epic(e).await.unwrap().unwrap().ongoing,
+                ongoing
+            );
+            ok_text(
+                &tool(
+                    &state,
+                    "task_update",
+                    json!({"task_ids": [task], "status": "done"}),
+                )
+                .await,
+            );
+            assert_eq!(
+                state.db.get_epic(e).await.unwrap().unwrap().status,
+                TaskStatus::Backlog
+            );
+            assert!(!epic_detail(&state, e)
+                .await
+                .contains("what is the next step?"));
+        }
+    }
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id": e, "status": "done"}),
+        )
+        .await,
+    );
+    assert_eq!(
+        state.db.get_epic(e).await.unwrap().unwrap().status,
+        TaskStatus::Done
+    );
+}
+
+#[tokio::test]
+async fn a_feed_reads_as_ongoing_without_setting_the_flag() {
+    let state = test_state().await;
+    let e = epic(&state, "Log Warnings", None).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id": e, "feed_command": "scan"}),
+        )
+        .await,
+    );
+    assert!(!state.db.get_epic(e).await.unwrap().unwrap().ongoing);
+    assert!(epic_detail(&state, e).await.contains("\nOngoing: yes"));
+    let list = ok_text(&tool(&state, "epic_search", json!({"query":"Warnings"})).await);
+    assert!(list.contains(" [ongoing]"), "{list}");
+}
+
+#[tokio::test]
 async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
     let state = test_state().await;
     let e = epic(&state, "Hexed", None).await;

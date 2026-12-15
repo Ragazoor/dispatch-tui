@@ -1986,7 +1986,7 @@ surface OrchestratorSessionPrompt {
         orchestrator.orchestration.start_rule
         orchestrator.orchestration.limit
         orchestrator.epic.subtree_tasks
-        orchestrator.epic.ongoing
+        orchestrator.epic.is_ongoing
         orchestrator.epic.subtree_epics
         core/EpicNotes where epic = orchestrator.epic
         core/WaitingItems where epic = orchestrator.epic and is_open
@@ -2001,7 +2001,7 @@ surface OrchestratorSessionPrompt {
         --     questions and tells the operator when a person is needed or the
         --     epic is finished; it edits no file, has no worktree, and never
         --     merges, rebases, approves or deletes a task or an epic, or
-        --     closes an epic; and (O19) it may move a task of its epic to done
+        --     sets an epic to done directly; and (O19) it may move a task of its epic to done
         --     when there is a clear reason (the operator scoped it out, its
         --     work landed elsewhere, or it is obsolete), with task_update,
         --     status done and a reason, and names each task it closes, with
@@ -2114,15 +2114,15 @@ surface OrchestratorSessionPrompt {
         --     (orchestrators.allium, O22), the ongoing part: which epics are
         --     ongoing, by id and title; that an ongoing epic does not finish
         --     when its tasks run out, so it neither curates nor records a
-        --     summary then; that the store then raises an item asking the
+        --     summary then; that feeds supply their own next work and only
+        --     without a feed does the store raise an item asking the
         --     operator for the next step. It leaves that item on the board
         --     without raising a second one;
         --     that for "Name the next tasks" it creates the tasks the
         --     operator's answer names, in that epic, marked ready only when
         --     the operator says so, and then resolves the item, and for
-        --     "Nothing for now" only resolves it; and that it does not clear
-        --     ongoing itself: the epic ends when the operator clears it or
-        --     moves it to done by hand.
+        --     "Nothing for now" only resolves it; and that it may set or clear
+        --     ongoing via epic_update. A feed stays ongoing either way.
         -- Under start rule everything, every other backlog task reads ready.
 
     @guarantee ItIsGivenOnEveryStart

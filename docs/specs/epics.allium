@@ -133,12 +133,13 @@ rule EditEpic {
     --
     -- == Ongoing ==
     -- ONGOING (on | off) opens with the epic's core/Epic.ongoing. It is the
-    -- board's control for the flag, which the creation form does not ask.
+    -- board's control for the explicit flag, which the creation form does not ask.
     -- It is one of the fields above: sent with them in the one update, only
     -- when it differs from the opened value, and refused with them. A
     -- missing or empty section leaves the flag as it was, and an unparseable
     -- value is a parse error, which refuses the save. A change has the
-    -- effect UpdateEpicViaMcp gives it: off on an epic whose children are
+    -- effect UpdateEpicViaMcp gives it. A feed keeps the epic ongoing
+    -- with either value and supplies its next work. Without a feed, off on an epic whose children are
     -- all done finishes the epic, and on reopens a done epic and asks the
     -- operator for the next step when its children are all done.
     --
@@ -184,6 +185,8 @@ rule EditEpic {
     requires: not has_parse_errors(EditorSession(epic))
 
     let opened = editor_snapshot(epic)
+    let had_feed = epic.has_feed
+    let was_ongoing = epic.is_ongoing
 
     ensures:
         let edited = EditorSession(epic)
@@ -224,7 +227,8 @@ rule EditEpic {
         -- when the section is missing or empty.
         if accepted and edited.ongoing != opened.ongoing:
             epic.ongoing = edited.ongoing
-            if edited.ongoing and epic.status = done:
+        if accepted and (had_feed != epic.has_feed or was_ongoing != epic.is_ongoing):
+            if ((not had_feed and epic.has_feed) or (not was_ongoing and epic.is_ongoing)) and epic.status = done:
                 epic.status = backlog
             RecalculateEpicStatus(epic)
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
@@ -658,7 +662,7 @@ rule GetEpicViaMcp {
         -- Returns the epic's core fields (title, description,
         -- status, plan_path, sort_order, parent_epic_id, feed_command,
         -- feed_interval_secs, created_at, updated_at), an "Ongoing: yes" line
-        -- after the Status line when the epic is ongoing (none otherwise), plus a "Subtasks: D/T done" line where D counts subtasks with
+        -- after the Status line when epic.is_ongoing (none otherwise), plus a "Subtasks: D/T done" line where D counts subtasks with
         -- status = done and T is the total.
         -- The counts come from EpicService::get_epic_with_progress, which
         -- reuses the same rollup as list_epics_with_progress
@@ -791,6 +795,8 @@ rule ListEpicsViaMcp {
         -- description. A blank query is the same as none. This is the same
         -- rule as task_search (ListTasksViaMcp in mcp-task-tools.allium). The
         -- progress counts of a matching epic are unchanged.
+        -- A row for an epic with is_ongoing carries " [ongoing]" after
+        -- the counts and any hidden mark.
         -- == hidden epics are marked ==
         -- A row for an epic this machine's board hides (GetEpicViaMcp's
         -- Hidden line) carries " [hidden]" after its progress counts. It is
@@ -931,6 +937,8 @@ rule UpdateEpicViaMcp {
             and ancestor_chain(core/Epic{id: parent_epic_id}).count <= core/config.max_ancestor_walk
 
     let prior_status = epic.status
+    let had_feed = epic.has_feed
+    let was_ongoing = epic.is_ongoing
     let was_child_of = epic.parent
 
     -- An auto-created repo-group sub-epic cannot be moved out of its
@@ -953,19 +961,15 @@ rule UpdateEpicViaMcp {
     ensures:
         if sort_order != null: epic.sort_order = sort_order
     ensures:
-        -- ongoing is a plain boolean set (absent = no change). A change of it
-        -- is the one patch that recalculates the epic itself, not only its
-        -- parent chain, so the flag takes effect at once: cleared on an epic
-        -- whose children are all done, the epic finishes (and its
-        -- orchestrator curates and records its summary as for any finished
-        -- epic); set on such an epic, the operator is asked for the next step
-        -- (orch/OngoingEpicAsksForTheNextStep). Set on a done epic with no
-        -- status in the same call, the epic first goes back to backlog: an
-        -- epic marked ongoing is open. Setting the value it already has
-        -- changes nothing and recalculates nothing.
-        if ongoing != null and ongoing != epic.ongoing:
-            epic.ongoing = ongoing
-            if ongoing and prior_status = done and status = null:
+        -- Either orchestrator may set or clear the explicit flag. Apply
+        -- the flag and command together before comparing the two states.
+        -- Adding a feed ends an outstanding ask. Removing the last feed
+        -- restores ordinary completion or, with the flag set, the ask.
+        if ongoing != null: epic.ongoing = ongoing
+        -- Explicit null clears the command, omission leaves it intact.
+        if feed_command != omitted: epic.feed_command = feed_command
+        if had_feed != epic.has_feed or was_ongoing != epic.is_ongoing:
+            if ((not had_feed and epic.has_feed) or (not was_ongoing and epic.is_ongoing)) and prior_status = done and status = null:
                 epic.status = backlog
             RecalculateEpicStatus(epic)
     ensures:
@@ -980,10 +984,6 @@ rule UpdateEpicViaMcp {
         if status != null:
             if status = done and prior_status != done:
                 epic.completed_at = now
-    ensures:
-        -- feed_command supports three states: omitted (no change), a string
-        -- (set), or explicit null (clear to NULL)
-        if feed_command != omitted: epic.feed_command = feed_command
     ensures:
         -- feed_interval_secs supports three states: omitted (no change), an
         -- integer (set), or explicit null (clear to NULL)
@@ -1890,14 +1890,14 @@ rule RecalculateEpicStatus {
     -- All children done: the epic is done, stamped as a task's completion is
     -- (tasks.allium: ConfirmDone). No children is not all done, so a new epic
     -- is never born done. An ongoing epic is never made done here: its tasks
-    -- running out asks the operator for the next step instead.
+    -- running out asks for the next step only without a feed.
     ensures:
-        if readable and all_done and prior != done and not epic.ongoing:
+        if readable and all_done and prior != done and not epic.is_ongoing:
             epic.status = done
             epic.completed_at = now
             epic.updated_at = now
     ensures:
-        if readable and all_done and prior != done and epic.ongoing:
+        if readable and all_done and prior != done and epic.is_ongoing and not epic.has_feed:
             orch/OngoingEpicRanOutOfWork(epic)
     -- An ask raised for an earlier run-out that no longer holds ends.
     ensures:
