@@ -202,7 +202,10 @@ fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
 /// 0 is the board's own group, and glibc sends 1 to every process the user
 /// owns.
 fn signalable_group(pgid: u32) -> Option<libc::pid_t> {
-    libc::pid_t::try_from(pgid).ok().filter(|group| *group > 1)
+    match libc::pid_t::try_from(pgid) {
+        Ok(group) if group > 1 => Some(group),
+        _ => None,
+    }
 }
 
 /// Whether no process is left in the group `pgid`. A zombie still counts as
