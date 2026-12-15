@@ -4,24 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dispatch Guided Tour</title>
-<meta name="description" content="Try dispatch in your browser: a terminal kanban board that runs Claude Code agents, each in its own git worktree and tmux window.">
+<meta name="description" content="Try dispatch in your browser: a terminal kanban board that runs Claude Code and Codex agents, each in its own git worktree and tmux window.">
 <style>
 :root {
-  --page-bg: #f6f7fb;
-  --page-fg: #1f2330;
-  --page-muted: #5d6478;
+  --page-bg: #faf8f1;
+  --page-fg: #192e2a;
+  --page-muted: #53635e;
   --page-card: #ffffff;
-  --page-line: #dfe2ec;
-  --accent: #b5652e;
-  --accent-soft: #f4e3d6;
-  --link: #2f5fb3;
+  --page-line: #dedfd5;
+  --accent: #136653;
+  --accent-soft: #e2eee4;
+  --link: #116452;
 
   /* The terminal stays dark in both themes, like the real TUI. */
   --t-bg: #161821;
   --t-panel: #1e2132;
   --t-panel-hi: #272c42;
   --t-fg: #c6c8d1;
-  --t-dim: #6b7089;
+  --t-dim: #939ab1;
   --t-line: #33374c;
   --t-blue: #84a0c6;
   --t-cyan: #89b8c2;
@@ -56,45 +56,53 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
-  background: var(--page-bg);
-  color: var(--page-fg);
+  background: var(--page-bg); color: var(--page-fg);
   font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-a { color: var(--link); }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
-.mono, .term, kbd, code { font-family: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; }
-
-header.hero { padding: 40px 0 16px; }
-.hero h1 { font-size: clamp(28px, 5vw, 44px); margin: 0 0 8px; letter-spacing: -0.02em; }
-.hero h1 span { color: var(--accent); }
-.hero p { margin: 0; max-width: 720px; color: var(--page-muted); font-size: 18px; }
-
-nav.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 24px 0 12px; }
-.step-tab {
-  border: 1px solid var(--page-line); background: var(--page-card); color: var(--page-fg);
-  border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer;
-}
-.step-tab[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.step-tab b { color: var(--accent); margin-right: 4px; }
-.steps .spacer { flex: 1; }
-.btn {
-  border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 8px;
-  padding: 7px 16px; font: inherit; font-size: 14px; cursor: pointer;
-}
-.btn.ghost { background: transparent; color: var(--page-fg); border-color: var(--page-line); }
-.btn[disabled] { opacity: .4; cursor: default; }
-
-.lede { color: var(--page-muted); margin: 0 0 12px; max-width: 900px; }
-.lede kbd, .prose kbd, .tip kbd {
-  font-size: 0.85em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--page-line);
-  background: var(--page-card); color: var(--page-fg);
-}
-
+a { color: var(--link); text-underline-offset: .22em; }
+.wrap { max-width: 1500px; margin: auto; padding: 0 4%; }
+.mono, .term, kbd, code, .eyebrow, #lessons span { font-family: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; }
+.brand, h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.035em; line-height: 1.08; }
+h1 { font-size: 34px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+header, .brand, .steps, .tools, .actions, #lessons button, #try-key { display: flex; align-items: center; }
+header { gap: 24px; padding: 19px 0; border-bottom: 1px solid var(--page-line); }
+.brand { font-size: 31px; font-weight: bold; gap: 10px; margin-right: auto; }
+.brand svg { color: var(--accent); }
+button, header a, .tools, .actions { font: 600 14px/1.4 system-ui, sans-serif; }
+button { color: inherit; background: none; border: 0; padding: 10px 0; cursor: pointer; }
+button:hover, header a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+header a { color: inherit; text-decoration: none; }
+.steps { background: var(--page-line); padding: 3px; border-radius: 9px; }
+.steps button { padding: 7px 19px; border-radius: 7px; }
+.steps button[aria-pressed=true] { background: var(--page-card); color: var(--accent); box-shadow: 0 1px 3px #0001; }
+#lessons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 12px 0 28px; }
+#lessons button { gap: 10px; color: var(--page-muted); padding: 12px 0; border-bottom: 3px solid var(--page-line); }
+#lessons span { font-size: 12px; }
+#lessons button[aria-current=step], #lessons button:hover { color: var(--accent); border-color: var(--accent); }
+#lessons .done span { color: var(--accent); }
+.workshop { display: grid; grid-template-columns: clamp(270px,24vw,365px) minmax(0,1fr); gap: 3%; }
+aside { padding-top: clamp(8px,3vh,36px); }
+.eyebrow { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); }
+h2 { font-size: clamp(36px,3.35vw,55px); margin: 16px 0; text-wrap: balance; }
+aside p { font-size: clamp(16px,1.22vw,19px); line-height: 1.55; }
+#hint { color: var(--page-muted); font-size: 15px; }
+#try-key, #advance.success, .primary { background: var(--accent); color: var(--page-bg); padding: 12px 16px; border-radius: 8px; }
+#try-key { width: 100%; gap: 10px; justify-content: space-between; font-size: 15px; }
+#try-key:hover, #advance.success:hover { filter: brightness(1.12); }
+kbd { font-size: .88em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--page-line); background: var(--page-card); color: var(--page-fg); box-shadow: 0 2px var(--page-line); }
+#try-key kbd { color: var(--page-fg); background: var(--page-card); }
+.actions { justify-content: space-between; margin-top: 16px; color: var(--page-muted); }
+.tools { margin: 12px 0; gap: 20px; color: var(--page-muted); }
+.tools span { margin-right: auto; font-size: 13px; font-weight: 400; }
+#step-2 { margin-top: 26px; }
+#step-2 h2 { margin-top: 0; }
+.panel, .picture, .mini > div { min-width: 0; }
 /* ---------- terminal ---------- */
-.term-outer { overflow-x: auto; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.term-outer { overflow-x: auto; border-radius: 10px; box-shadow: 0 12px 30px #17282021; }
 .term {
   position: relative; background: var(--t-bg); color: var(--t-fg); font-size: 12.5px; line-height: 1.45;
-  min-width: 860px; height: min(78vh, 760px); min-height: 520px; display: flex; flex-direction: column;
+  height: clamp(470px, calc(100svh - 260px), 760px); display: flex; flex-direction: column;
   border-radius: 10px; outline: none;
 }
 .term:focus-within { box-shadow: 0 0 0 2px var(--t-orange); }
@@ -185,18 +193,11 @@ nav.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margi
 .t-agent .hint b { color: var(--t-cyan); font-weight: 400; }
 .t-agent .hint .pending { color: var(--t-orange); }
 
-.tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0 0 12px; }
-.tip { background: var(--page-card); border: 1px solid var(--page-line); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
-.tip h3 { margin: 0 0 2px; font-size: 14px; }
-.tip p { margin: 0; color: var(--page-muted); }
-.tip.done { border-color: var(--accent); }
-.tip.done h3::after { content: " ✓"; color: var(--accent); }
-
 /* ---------- whole picture ---------- */
 .why { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin: 0 0 14px; }
 .why div { background: var(--page-card); border: 1px solid var(--page-line); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
 .why b { display: block; font-size: 15px; margin-bottom: 2px; }
-.why .ep b { color: #8a7cc4; }
+.why .ep b { color: var(--page-fg); }
 .why .wpk b { color: var(--accent); }
 .pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 14px; color: var(--page-muted); }
 .pick button {
@@ -206,7 +207,7 @@ nav.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margi
 .pick button[aria-pressed="true"] { border-color: var(--pc, var(--accent)); box-shadow: 0 0 0 1px var(--pc, var(--accent)); }
 .pick button i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--pc); }
 .picture { display: grid; grid-template-columns: 1fr; gap: 14px; }
-.panel { background: var(--t-bg); color: var(--t-fg); border-radius: 10px; padding: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 12px/1.4 ui-monospace, Menlo, monospace; }
+.panel { background: var(--t-bg); color: var(--t-fg); border-radius: 10px; padding: 12px; box-shadow: 0 12px 30px #17282021; font: 12px/1.4 ui-monospace, Menlo, monospace; }
 .panel > h3 { margin: 0 0 10px; font: 600 13px ui-monospace, Menlo, monospace; color: var(--t-orange); }
 .panel > h3 span { color: var(--t-dim); font-weight: 400; }
 .graph-scroll { overflow-x: auto; }
@@ -239,13 +240,61 @@ nav.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margi
 .g-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 
 /* ---------- prose ---------- */
-section.prose { margin: 56px 0 40px; max-width: 820px; }
-.prose h2 { font-size: 26px; margin: 0 0 6px; }
-.prose h3 { font-size: 18px; margin: 26px 0 4px; }
-.prose p, .prose li { color: var(--page-fg); }
-.prose .muted { color: var(--page-muted); }
-.install { background: var(--page-card); border: 1px solid var(--page-line); border-radius: 10px; padding: 14px 18px; margin-top: 28px; }
+.t-card.sel { outline: 2px solid var(--t-orange); background: #373043; }
+.t-card.sel .ttl, .t-card.target .ttl { white-space: normal; color: white; }
+.t-card.target { background: #313449; border-color: var(--t-orange); }
+.t-card.target .ttl::before { content: "→ "; color: var(--t-orange); }
+.t-col { min-width: 0; }
+.t-top { margin: 6px 0 14px; }
+.t-board { margin-top: 14px; }
+.t-tmux, .t-trail { overflow: hidden; white-space: nowrap; max-width: 100%; }
+.t-overlay, .log, .t-toast, .t-agent { overflow-wrap: anywhere; }
+.t-status .k { padding: 2px 0; }
+@media (pointer: coarse) {
+  .t-status .k b { display: inline-block; padding: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-toast, #graph g, #graph path { transition: none; }
+}
+section.prose { margin: 64px auto; max-width: 720px; font-size: 17px; }
+.prose h3 { font-size: 26px; margin: 32px 0 4px; }
+.prose p, .prose li { overflow-wrap: anywhere; }
+.install { background: var(--accent-soft); padding: 18px; border-radius: 10px; margin-top: 28px; }
 footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border-top: 1px solid var(--page-line); }
+@media (max-width: 1080px) {
+  .wrap { padding: 0 2%; }
+  .workshop { grid-template-columns: 1fr; gap: 16px; }
+  aside { padding: 0; display: grid; grid-template-columns: 1fr 250px; gap: 0 24px; align-items: center; }
+  aside > div:first-child { grid-row: span 2; }
+  h2 { margin: 6px 0; font-size: 34px; }
+  aside p { margin: 6px 0; }
+  .actions { margin: 0; }
+  #lessons { margin: 4px 0 18px; }
+}
+@media (max-width: 720px) {
+  .wrap { padding: 0 14px; }
+  header { gap: 12px; padding: 12px 0; }
+  header a:first-of-type, .brand svg { display: none; }
+  .brand { font-size: 23px; }
+  .steps button { padding: 6px 9px; }
+  header a, button { font-size: 13px; }
+  #lessons button { flex-direction: column; font-size: 11px; gap: 2px; padding: 7px 0; }
+  aside { display: block; }
+  aside p, #hint { font-size: 14px; margin: 7px 0; }
+  #try-key { padding: 10px 14px; margin-top: 12px; }
+  .workshop { gap: 4px; }
+  .actions { margin: 4px 0; min-height: 42px; }
+  .term { height: 440px; min-height: 0; }
+  .t-col:not(.cur), #t-top-right { display: none; }
+  .t-board { grid-template-columns: 1fr; }
+  .t-heads div { font-size: 10px; letter-spacing: 0; }
+  .t-top { margin: 0 0 6px; }
+  .t-overlay { inset: 20px 4px 80px; }
+  .t-overlay .row, .t-overlay .field { grid-template-columns: 85px 1fr; }
+  .tools { flex-wrap: wrap; gap: 0 18px; }
+  .tools span { width: 100%; }
+  .mini { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -321,29 +370,38 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
 </script>
 
 <div class="wrap">
-  <header class="hero">
-    <h1><span>dispatch</span> — a kanban board that runs your agents</h1>
-    <p>Keep a huge backlog in order with epics and work packages, then send Claude Code agents to do the work. Each agent gets its own git worktree and tmux window. Try it below. Nothing to install.</p>
+  <header>
+    <div class="brand"><svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36" fill="currentColor"><rect x="1" y="5" width="9" height="26" rx="2"/><rect x="13" y="5" width="9" height="17" rx="2"/><rect x="25" y="5" width="9" height="9" rx="2"/></svg>Dispatch</div>
+    <nav class="steps" aria-label="Tour views" hidden>
+      <button id="tab-1" aria-pressed="true">Board</button>
+      <button id="tab-2" aria-pressed="false">Graph</button>
+    </nav>
+    <a href="#tour-text">Read the tour</a>
+    <a href="https://github.com/Ragazoor/dispatch-tui#install">Install ↗</a>
   </header>
-
-  <nav class="steps" aria-label="Tour steps">
-    <button class="step-tab" id="tab-1" aria-selected="true"><b>1</b> Explore a busy board</button>
-    <button class="step-tab" id="tab-2" aria-selected="false"><b>2</b> See the whole picture</button>
-    <span class="spacer"></span>
-    <button class="btn ghost" id="btn-back" disabled>← Back</button>
-    <button class="btn" id="btn-next">Next →</button>
-  </nav>
-
-  <!-- ===================== step 1 ===================== -->
-  <section id="step-1">
-    <p class="lede">A made-up shop team's board, with the real TUI's default keys. Click it and try these five. The bar at the bottom shows what you can press.</p>
-    <div class="tips" id="tips">
-      <div class="tip" data-goal="move"><h3>Move around</h3><p><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd> or arrows. Purple cards are epics, yellow ones work packages.</p></div>
-      <div class="tip" data-goal="epic"><h3>Step into an epic</h3><p><kbd>Space</kbd> on <i>Payments v2</i>. <kbd>q</kbd> goes back.</p></div>
-      <div class="tip" data-goal="agent"><h3>Jump to an agent</h3><p><kbd>Space</kbd> on a Running task. <kbd>Ctrl+b</kbd> then <kbd>Space</kbd> comes back.</p></div>
-      <div class="tip" data-goal="package"><h3>Open a work package</h3><p><kbd>Space</kbd> on <i>Release 2.4</i>: tasks from many epics on one board.</p></div>
-      <div class="tip" data-goal="dispatch"><h3>Send an agent</h3><p><kbd>Space</kbd> on a Backlog task. It moves to Running.</p></div>
-    </div>
+  <h1>A tour of Dispatch</h1>
+  <section id="step-1" hidden>
+    <nav id="lessons" aria-label="Lessons">
+      <button data-lesson="navigate"><span>01</span>Navigate</button>
+      <button data-lesson="dispatch"><span>02</span>Dispatch</button>
+      <button data-lesson="agent"><span>03</span>Agent</button>
+      <button data-lesson="epic"><span>04</span>Epics</button>
+      <button data-lesson="package"><span>05</span>Packages</button>
+    </nav>
+    <div class="workshop">
+      <aside>
+        <div aria-live="polite" aria-atomic="true">
+          <div class="eyebrow" id="progress"></div>
+          <h2 id="title"></h2>
+          <p id="story"></p>
+          <p id="hint"></p>
+        </div>
+        <button id="try-key"></button>
+        <div class="actions">
+          <button id="retry">↺ Retry</button>
+          <button id="advance"></button>
+        </div>
+      </aside>
     <div class="term-outer">
       <div class="term" id="term">
         <!-- Keys are read from a hidden text box: browser add-ons that use h/j/k/l
@@ -363,14 +421,25 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
         </div>
       </div>
     </div>
+    </div>
+    <div class="tools">
+      <span>Practice board · Default keys · No real agents or files</span>
+      <button id="free">Free play</button>
+      <button id="restart">Restart tour</button>
+      <button id="btn-next">Graph →</button>
+    </div>
   </section>
 
-  <!-- ===================== step 2 ===================== -->
   <section id="step-2" hidden>
-    <p class="lede">The same board, all at once, as a graph. There are two ways it organizes work, and they do different jobs.</p>
+    <div class="actions">
+      <button id="btn-back">← Back to board</button>
+      <a href="https://github.com/Ragazoor/dispatch-tui#your-first-task">Your first real task ↗</a>
+    </div>
+    <h2>One task, two ways to find it.</h2>
+    <p>Trace Release 2.4 to Refunds, then switch packages to see which branches light up.</p>
     <div class="why">
-      <div class="ep"><b>Epics: what the work is</b>An epic holds tasks and other epics. Every task lives in exactly one place in this tree, so the backlog never turns into one long list.</div>
-      <div class="wpk"><b>Work packages: what you are doing now</b>A package links to tasks and epics wherever they live, like this week's release. It adds no new work and moves nothing. It is a second board over the same tasks.</div>
+      <div class="ep"><b>Epics: what the work is</b>Payments v2 contains Refunds. Each task has one home in the tree, even if it appears in several releases.</div>
+      <div class="wpk"><b>Work packages: what you are doing now</b>Release 2.4 links to the whole Refunds epic and four individual tasks. Open a package to track them together.</div>
     </div>
     <div class="pick" id="pick"></div>
     <div class="picture" id="picture">
@@ -383,14 +452,21 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
   <!-- ===================== plain-text tour ===================== -->
   <section class="prose" id="tour-text">
     <h2>The tour in words</h2>
-    <p class="muted">Everything the guide above shows, as plain text. It reads the same with or without JavaScript, so an agent reading this file gets the whole story too.</p>
+    <p class="muted">Dispatch runs Claude Code and Codex agents from a terminal kanban board. Here’s how a shop team might use it.</p>
 
+    <ol>
+      <li>Move down with <kbd>j</kbd> to <b>Order emails go out twice on retry</b> in Backlog.</li>
+      <li>Press <kbd>Space</kbd> to dispatch the bug. Follow the card into Running.</li>
+      <li>Press <kbd>Space</kbd> again to visit the agent. Press <kbd>Ctrl+b</kbd>, then <kbd>Space</kbd> to return with the default tmux prefix.</li>
+      <li>Open <b>Payments v2</b> with <kbd>Space</kbd>. Find Refunds inside it. Press <kbd>q</kbd> to return.</li>
+      <li>Open <b>Release 2.4</b> with <kbd>Space</kbd>. The same Refunds epic appears alongside tasks from other projects. The graph traces those links.</li>
+    </ol>
     <h3>One board for all your work</h3>
-    <p>Dispatch is a kanban board in your terminal. Every piece of work is a task card in one of four columns: <b>Backlog</b>, <b>Running</b>, <b>Review</b> and <b>Done</b>. You move with <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> or the arrow keys. <kbd>Enter</kbd> opens a task's details. <kbd>?</kbd> lists every key.</p>
+    <p>Each task sits in one of four columns, <b>Backlog</b>, <b>Running</b>, <b>Review</b> and <b>Done</b>. You move with <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> or the arrow keys. <kbd>Enter</kbd> opens a task's details. <kbd>?</kbd> lists every key.</p>
     <p>The keys in this guide are the defaults. You can change any of them from the board: <kbd>?</kbd>, then <kbd>e</kbd>, opens the key editor. They are kept in a <code>keybindings.json</code> file in dispatch's data directory, and <kbd>?</kbd> on the board always shows the keys you have. The <a href="https://github.com/Ragazoor/dispatch-tui/blob/main/docs/reference.md#changing-keys">reference</a> says how.</p>
 
     <h3>Agents do the work</h3>
-    <p>Press <kbd>Space</kbd> on a Backlog task and dispatch sends a Claude Code agent to do it. The agent gets its own git worktree (<code>&lt;repo&gt;/.worktrees/&lt;id&gt;-&lt;slug&gt;</code>) and its own tmux window, so your checkout stays clean and many agents can run side by side. <kbd>Space</kbd> on a running task jumps to its window. Your tmux prefix then <kbd>Space</kbd> jumps back to the board.</p>
+    <p>Press <kbd>Space</kbd> on a Backlog task and Dispatch sends an agent to do it. The agent gets its own git worktree (<code>&lt;repo&gt;/.worktrees/&lt;id&gt;-&lt;slug&gt;</code>) and its own tmux window, so your checkout stays clean and many agents can run side by side. <kbd>Space</kbd> on a running task jumps to its window. Your tmux prefix then <kbd>Space</kbd> jumps back to the board.</p>
 
     <h3>Cards move themselves</h3>
     <p>You rarely set a status by hand. Hooks tell the board when an agent starts, stops or gets blocked. The Running and Review columns are split into sections, called sub-statuses, so the cards that need you sit at the top:</p>
@@ -402,24 +478,24 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
 
     <h3>Epics keep a huge backlog in order</h3>
     <p>An epic groups tasks, and it can hold other epics. An epic's card shows up in every column where it has work, so you see its spread at a glance. <kbd>Space</kbd> steps into it, <kbd>q</kbd> steps out, <kbd>Q</kbd> goes straight back to the top.</p>
-    <p>An epic can also have an orchestrator: an agent of its own that starts the epic's ready tasks, answers their agents' questions and tells you when a person is needed. <kbd>R</kbd> on a backlog card marks it ready. In the real TUI, <kbd>O</kbd> opens the orchestrator's window (or offers to switch one on), the epic view's header shows what it did and what waits for you, and the epic pane's Decisions view is where you answer an item that waits for you. <kbd>I</kbd> opens the board's inbox, the last stop of <kbd>Tab</kbd>: every item on this machine that waits for you, answered with the same keys, and the status bar's right end counts them.</p>
+    <p>An epic can have an orchestrator. This agent starts ready tasks, answers other agents’ questions and asks you for decisions when needed. <kbd>R</kbd> on a backlog card marks it ready. In the real TUI, <kbd>O</kbd> opens the orchestrator's window (or offers to switch one on), the epic view's header shows what it did and what waits for you, and the epic pane's Decisions view is where you answer an item that waits for you. <kbd>I</kbd> opens the board's inbox, the last stop of <kbd>Tab</kbd>: every item on this machine that waits for you, answered with the same keys, and the status bar's right end counts them.</p>
 
     <h3>Work packages cut across epics</h3>
     <p>An epic says what the work <i>is</i>. A work package says what you are working on <i>now</i>, such as this week's release or an on-call week. It links to tasks and epics wherever they live in the tree. It has no status of its own: an item is done when the item is done. <kbd>Space</kbd> on a package card opens it as its own board.</p>
 
     <h3>Finishing a task</h3>
-    <p>When an agent is done, the card moves to Review. You (or the agent) run the <code>/wrap-up</code> skill in its session. It commits the work and either rebases it onto the base branch or opens a draft pull request. Once a pull request exists, the board follows its review state on GitHub.</p>
+    <p>When the work is ready, ask the agent to use the wrap-up skill. Depending on the task, it can rebase commits onto the base branch, open a draft pull request or mark the task done. Once a pull request exists, the board follows its review state on GitHub.</p>
 
     <h3>What agents use behind the scenes</h3>
     <ul>
       <li><b>MCP tools.</b> Dispatch runs an MCP server, so agents are full users of the board. They can read and create tasks, epics and work packages, and dispatch more agents.</li>
-      <li><b>Skills.</b> Dispatch ships Claude Code skills such as <code>/wrap-up</code> (finish a task), <code>/learnings</code> (the knowledge base) and <code>/retro</code> (what went wrong this session).</li>
+      <li><b>Skills.</b> Dispatch ships skills such as <code>/wrap-up</code> (finish a task), <code>/learnings</code> (the knowledge base) and <code>/retro</code> (what went wrong this session).</li>
       <li><b>Knowledge base.</b> Agents record what they learn. The relevant entries go into the next agent's prompt, so the same mistake is not made twice.</li>
       <li><b>Feeds.</b> A shell command can pull work onto the board on a schedule, such as pull requests waiting for your review.</li>
     </ul>
 
     <div class="install">
-      <b>Try the real thing.</b> You need <code>tmux</code>, <code>git</code>, the <code>claude</code> CLI and the <code>spacetime</code> CLI. Download a prebuilt binary or build from source: the <a href="https://github.com/Ragazoor/dispatch-tui#install">README's Install section</a> has the steps. Then run <code>dispatch tui</code>.
+      <b>Try the real thing.</b> You need <code>tmux</code>, <code>git</code>, an agent CLI and a SpacetimeDB store. Download a prebuilt binary or build from source: the <a href="https://github.com/Ragazoor/dispatch-tui#install">README's Install section</a> has the steps. Then run <code>dispatch tui</code>.
     </div>
   </section>
 
@@ -507,7 +583,7 @@ const TASK_ROWS = [
   [4190, null, "B", "", "bug", "Prices show 2 decimals for JPY", "", "1d"],
   [4191, null, "B", "", "feature", "Wishlist", "", "2d"],
   [4192, null, "B", "", "research", "Is a recommendation engine worth it?", "", "2d"],
-  [4193, null, "B", "", "chore", "Rotate the staging database password", "", "3d"],
+  [4193, null, "B", "", "chore", "Check the mail queue", "", "3d"],
   [4194, null, "B", "", "bug", "Order emails go out twice on retry", "", "4h"],
   [4195, null, "B", "", "feature", "Gift cards", "", "5d"],
   [4196, null, "B", "", "chore", "Write the on-call handbook", "", "1w"],
@@ -608,7 +684,6 @@ const state = {
   zoom: false,
   agent: null,           // task id whose window is open
   prefix: false,         // tmux prefix pressed
-  goals: new Set(),
 };
 
 function viewTop() { return state.stack[state.stack.length - 1] || null; }
@@ -702,10 +777,6 @@ function toast(msg) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => el.classList.remove("show"), 2600);
 }
-function goal(name) {
-  state.goals.add(name);
-  document.querySelector(`.tip[data-goal="${name}"]`)?.classList.add("done");
-}
 // Entering a view starts its cursor on the first column, as on the real board;
 // leaving gives the view below its cursor back.
 function enter(kind, id) { state.stack.push({ kind, id, col: state.col, row: [...state.row] }); state.col = 0; state.row = [0, 0, 0, 0]; }
@@ -714,11 +785,11 @@ function leave(v) { if (v) { state.col = v.col; state.row = v.row; } }
 // Each motion is its own row, so the action alone says which way it goes.
 function moveColumn(d) {
   state.col = Math.max(0, Math.min(3, state.col + d));
-  goal("move");
+
 }
 function moveRow(d) {
   state.row[state.col] += d;
-  goal("move");
+
 }
 
 const ACTIONS = {
@@ -738,7 +809,7 @@ const ACTIONS = {
   exit_epic() { leave(state.stack.pop()); },
   exit_all_epics() { leave(state.stack[0]); state.stack = []; },
   quit() { toast("In the real TUI, q quits dispatch. Your agents keep running in their tmux windows."); },
-  enter_epic() { enter("epic", current().epic.id); goal("epic"); },
+  enter_epic() { enter("epic", current().epic.id); },
   jump_to_deepest_epic() {
     const status = COLUMNS[state.col];
     let e = current().epic;
@@ -758,18 +829,18 @@ const ACTIONS = {
       state.stack[i].row = [0, 0, 0, 0];
     }
     state.col = COLUMNS.indexOf(status);
-    goal("epic");
+
   },
-  enter_work_package() { enter("package", current().pkg.id); goal("package"); },
+  enter_work_package() { enter("package", current().pkg.id); },
   open_task_detail() { state.overlay = "detail"; state.zoom = false; },
-  jump_to_tmux() { openAgent(current().task.id); goal("agent"); },
+  jump_to_tmux() { openAgent(current().task.id); },
   dispatch_task() {
     const t = current().task;
     t.status = "running"; t.sub = "active"; t.window = true; t.worktree = true;
     t.dispatched = Date.now(); t.age = "now";
-    toast(`Dispatched #${t.id}: worktree .worktrees/${t.id}-${slug(t.title)}, tmux window ${agentOf(t)}`);
+    if (freePlay || lesson.id !== "dispatch" || t.id !== bug) toast(`Dispatched #${t.id}: worktree .worktrees/${t.id}-${slug(t.title)}, tmux window ${agentOf(t)}`);
     followTask(t.id);
-    goal("dispatch");
+
   },
   open_retry_dialog() {
     const t = current().task;
@@ -810,7 +881,16 @@ function followTask(id) {
 }
 
 // ------------------------------------------------------------------ fake agent
-const AGENT_SCRIPT = t => [
+const AGENT_SCRIPT = t => t.id === bug ? [
+  ["u", "› Order emails go out twice on retry"],
+  ["say", "I’ll replay the same order twice and count the receipts."],
+  ["tool", "● Read(src/orders.rs)"],
+  ["tool", "● Test retry_sends_one_receipt … expected 1, got 2"],
+  ["say", "The retry queues another email even when the order already exists."],
+  ["tool", "● Edit(src/orders.rs)"],
+  ["tool", "● Test retry_sends_one_receipt … passed"],
+  ["say", "One receipt per order. I’ll check the rest of the suite."],
+] : [
   ["u", `> ${t.title}`],
   ["say", "I'll start by reading the code around this."],
   ["tool", `● Read(src/${slug(t.title).split("-")[0] || "lib"}.rs)`],
@@ -868,12 +948,14 @@ function addAnswer(t) {
 function closeAgent() {
   clearInterval(openAgent.timer);
   const id = state.agent;
+  state.prefix = false;
   state.agent = null;
   followTask(id);
 }
 
 // Dispatched tasks finish on their own after a while, like a real agent would.
 setInterval(() => {
+  if (step === 2) return;
   let moved = false;
   for (const t of tasks.values()) {
     if (t.dispatched && t.status === "running" && Date.now() - t.dispatched > 25000) {
@@ -892,6 +974,7 @@ const SEC_LABEL = s => s.replace(/_/g, " ");
 function cardHtml(r, sel, ci) {
   const cls = ["t-card"];
   if (sel) cls.push("sel");
+  else if (lesson.id === "navigate" && target(r)) cls.push("target");
   if (r.kind === "folded") return `<div class="${cls.join(" ")} folded">▸ ${r.hidden} hidden</div>`;
   if (r.kind === "epic") {
     const [d, n] = epicProgress(r.epic.id);
@@ -944,7 +1027,7 @@ function renderBoard() {
     col.innerHTML = html;
     board.appendChild(col);
     const sel = col.querySelector(".sel");
-    if (sel && ci === state.col) sel.scrollIntoView({ block: "nearest" });
+    if (sel) col.scrollTop = Math.max(0, sel.offsetTop - 62);
   }
   const top = viewTop();
   const running = [...tasks.values()].filter(t => t.window).length;
@@ -971,11 +1054,12 @@ function statusBar(ns) {
     // A motion's two directions are two rows; the bar names them as one pair.
     if (PAIRED[b.action] === null) continue;
     const partner = PAIRED[b.action] && KEYS.find(x => x.namespace === ns && x.action === PAIRED[b.action]);
-    const key = partner ? `${b.keys[0]}/${partner.keys[0]}` : b.keys[0];
+    const key = b.keys[0];
     const id = key + b.label;
     if (seen.has(id)) continue;
     seen.add(id);
-    parts.push(`<span class="k" data-key="${esc(b.keys[0])}" title="${esc(b.description)}">[<b>${esc(key)}</b>] ${esc(b.label)}</span>`);
+    const control = binding => `<b data-key="${esc(binding.keys[0])}" title="${esc(binding.description)}">${esc(binding.keys[0])}</b>`;
+    parts.push(`<span class="k" data-key="${esc(key)}">[${control(b)}${partner ? "/" + control(partner) : ""}] ${esc(b.label)}</span>`);
   }
   return parts.join("");
 }
@@ -1078,6 +1162,7 @@ function render() {
   renderHelp();
   renderAgent();
   renderTmux();
+  renderLesson();
 }
 
 // ------------------------------------------------------------------ input
@@ -1090,7 +1175,7 @@ function press(key) {
   // tmux prefix: Ctrl+b, then the next key is read as Prefix+<key>.
   if (state.agent) {
     if (key === "Ctrl+b") { state.prefix = true; render(); return true; }
-    if (state.prefix) {
+    if (state.prefix && key !== "Prefix+Space") {
       state.prefix = false;
       key = "Prefix+" + key;
     } else if (key !== "Prefix+Space") {
@@ -1100,7 +1185,13 @@ function press(key) {
   const ns = namespace();
   const b = lookup(ns, key);
   if (!b) { render(); return false; }
+  const expected = lesson.id === "agent" ? "jump_to_dispatch" : lesson.action;
+  const matches = !freePlay && !success && expected === b.action && onTarget();
   ACTIONS[b.action](key);
+  if (matches) {
+    completed.add(lesson.id);
+    success = true;
+  }
   render();
   return true;
 }
@@ -1147,18 +1238,168 @@ $("term").addEventListener("dblclick", e => {
   if (e.target.closest("[data-c]") && !state.overlay && !state.agent) press("Space");
 });
 
-// ------------------------------------------------------------------ steps
+// Each lesson is a repeatable scene. Credit belongs to the visit, while
+// success feedback belongs to the current attempt.
+const bug = 4194;
+const lessons = [
+  {
+    id: "navigate", action: "navigate_row_down", label: "Move down",
+    title: "One order, two emails.",
+    story: "Dispatch is a terminal board for coding agents. Your first job at the shop is to find a bug in Backlog: <b>Order emails go out twice on retry</b>.",
+    hint: "Move down one card with <kbd>j</kbd> or <kbd>↓</kbd>. You can also tap the button below.",
+    result: "You found the bug. Backlog holds work that hasn’t started. Use the arrow keys to explore all four columns, or send this task to an agent next."
+  },
+  {
+    id: "dispatch", action: "dispatch_task", label: "Dispatch task",
+    title: "Give the bug to an agent.",
+    story: "The email bug is selected. Press <kbd>Space</kbd> to send it to a coding agent. Watch which column the card lands in.",
+    hint: "Dispatch starts Claude Code or Codex in a separate git worktree. You can keep editing your own checkout.",
+    result: "The card moved to <b>Running</b>. Its agent has a tmux window of its own. You can start another task while this one runs."
+  },
+  {
+    id: "agent", action: "jump_to_tmux", label: "Visit agent",
+    title: "Check in on the fix.",
+    story: "On the running email task, press <kbd>Space</kbd> again. This time you’ll step into the agent’s terminal.",
+    hint: "The same key does different jobs. The bar at the bottom tells you what it does on the selected card.",
+    result: "You’re back on the board. The agent keeps working. Watch <b>needs input</b> for questions and <b>Review</b> for work you can check."
+  },
+  {
+    id: "epic", action: "enter_epic", label: "Open epic",
+    title: "Follow a project.",
+    story: "The shop is rebuilding payments. Press <kbd>Space</kbd> on <b>Payments v2</b> to see what’s still in flight.",
+    hint: "A purple diamond marks an epic. Its card appears in each column where it has work.",
+    result: "Refunds and Stripe Billing migration are epics inside Payments v2. Follow the breadcrumb as you go deeper. Press <kbd>q</kbd> to step back."
+  },
+  {
+    id: "package", action: "enter_work_package", label: "Open package",
+    title: "What ships Thursday?",
+    story: "Refunds is only part of the release. Press <kbd>Space</kbd> on the gold <b>Release 2.4</b> work package to see what else ships.",
+    hint: "A package brings work from different projects onto one board. Each card keeps its home.",
+    result: "There’s Refunds again, alongside individual tasks. Open the graph to trace those links back to their epics."
+  }
+];
+const originalTasks = Array.from(tasks.values(), t => ({ ...t }));
+const completed = new Set();
+let lesson, success, freePlay;
+
+function prepare(next) {
+  lesson = next;
+  success = freePlay = false;
+  clearInterval(openAgent.timer);
+  $("t-toast").classList.remove("show");
+  READY.clear();
+  for (const t of originalTasks) tasks.set(t.id, { ...t });
+  Object.assign(state, { stack: [], col: 0, row: [0,0,0,0], overlay: null, agent: null, prefix: false, zoom: false });
+  state.folded.clear();
+  if (lesson.id === "navigate") followTask(4193);
+  if (lesson.id === "dispatch") followTask(bug);
+  if (lesson.id === "agent") {
+    Object.assign(tasks.get(bug), { status: "running", sub: "active", window: true, worktree: true, age: "now" });
+    followTask(bug);
+  }
+  if (lesson.id === "epic") state.row[0] = columnRows(0).findIndex(r => r.epic?.id === 3101);
+  if (lesson.id === "package") state.row[0] = columnRows(0).findIndex(r => r.pkg?.id === 61);
+  render();
+  focusSink();
+}
+
+function target(r) {
+  if (freePlay || success || viewTop()) return false;
+  switch (lesson.id) {
+    case "navigate":
+    case "dispatch": return r?.task?.id === bug && r.task.status === "backlog";
+    case "agent": return r?.task?.id === bug && r.task.window;
+    case "epic": return r?.epic?.id === 3101;
+    case "package": return r?.pkg?.id === 61;
+  }
+}
+
+function practiceKey() {
+  const action = lesson.id === "agent" && state.agent === bug ? "jump_to_dispatch" : lesson.action;
+  return KEYS.find(b => b.action === action).keys[0];
+}
+
+function onTarget() {
+  if (state.agent) return lesson.id === "agent" && state.agent === bug;
+  if (state.overlay) return false;
+  if (lesson.id === "navigate") return target(columnRows(state.col)[state.row[state.col] + 1]);
+  return target(current());
+}
+
+function renderLesson() {
+  const index = lessons.indexOf(lesson);
+  for (const button of document.querySelectorAll("[data-lesson]")) {
+    const id = button.dataset.lesson;
+    const done = completed.has(id);
+    button.classList.toggle("done", done);
+    button.setAttribute("aria-current", !freePlay && lesson.id === id ? "step" : "false");
+    button.querySelector("span").textContent = done ? "✓" : "0" + (lessons.findIndex(l => l.id === id) + 1);
+  }
+  let title = lesson.title, story = lesson.story, hint = lesson.hint;
+  const returning = lesson.id === "agent" && state.agent === bug;
+  const ready = onTarget();
+  if (freePlay) {
+    title = "Explore the shop.";
+    story = "Try <kbd>Enter</kbd> on a task for details or <kbd>?</kbd> for help. Tap a card to select it and use the keys along the bottom to act.";
+    hint = "Choose any lesson to return to the tour.";
+  } else if (success) {
+    story = lesson.result;
+    hint = "";
+  } else if (returning) {
+    title = "Leave it running.";
+    story = "The agent is testing what happens when an order is retried. Return to the board without closing this window.";
+    hint = state.prefix ? "Prefix received. Now press <kbd>Space</kbd>." : "Press the default tmux prefix <kbd>Ctrl</kbd> + <kbd>b</kbd>, release it, then press <kbd>Space</kbd>.";
+  } else if (!ready) {
+    hint = "You’re off the lesson path. Keep exploring or retry to return to the starting card.";
+  }
+  $("progress").textContent = freePlay ? "Free play" : success ? "✓ Lesson complete" : "Lesson 0" + (index + 1) + " / 05";
+  $("title").textContent = title;
+  $("story").innerHTML = story;
+  $("hint").innerHTML = hint;
+  $("try-key").hidden = freePlay || success || !ready;
+  $("try-key").innerHTML = returning ? 'Return to board <kbd>Ctrl+b → Space</kbd>' : lesson.label + " <kbd>" + practiceKey() + "</kbd>";
+  $("retry").hidden = freePlay;
+  $("advance").classList.toggle("success", success && !freePlay);
+  $("advance").textContent = freePlay ? "Resume lesson →" : index === lessons.length - 1 ? "See graph →" : success ? "Next lesson →" : "Skip lesson →";
+  $("free").textContent = freePlay ? "Resume tour" : "Free play";
+}
+for (const button of document.querySelectorAll("[data-lesson]")) {
+  button.onclick = () => prepare(lessons.find(l => l.id === button.dataset.lesson));
+}
+$("retry").onclick = () => prepare(lesson);
+$("restart").onclick = () => { completed.clear(); prepare(lessons[0]); };
+$("free").onclick = () => {
+  if (freePlay) return prepare(lesson);
+  freePlay = true;
+  render();
+  focusSink();
+};
+$("try-key").onclick = () => {
+  press(practiceKey());
+  focusSink();
+};
+$("advance").onclick = () => {
+  if (freePlay) return prepare(lesson);
+  const next = lessons[lessons.indexOf(lesson) + 1];
+  if (next) return prepare(next);
+  picked = 61;
+  showStep(2);
+};
+
 let step = 1;
 function showStep(n) {
+  if (n === step) return;
   step = n;
   $("step-1").hidden = n !== 1;
   $("step-2").hidden = n !== 2;
-  $("tab-1").setAttribute("aria-selected", n === 1);
-  $("tab-2").setAttribute("aria-selected", n === 2);
+  $("tab-1").setAttribute("aria-pressed", n === 1);
+  $("tab-2").setAttribute("aria-pressed", n === 2);
   $("btn-back").disabled = n === 1;
   $("btn-next").disabled = n === 2;
   $("btn-next").hidden = n === 2;
-  if (n === 2) drawGraph();
+  if (n === 2) { drawGraph(); $("btn-back").focus({ preventScroll: true }); }
+  else focusSink();
+  window.scrollTo(0, 0);
   try { history.replaceState(null, "", n === 2 ? "#whole-picture" : location.pathname); } catch (_) {}
 }
 $("tab-1").onclick = () => showStep(1);
@@ -1169,7 +1410,7 @@ $("btn-back").onclick = () => showStep(Math.max(1, step - 1));
 // ------------------------------------------------------------------ whole picture
 const STATUS_COLOR = { backlog: "#84a0c6", running: "#e2a478", review: "#a093c7", done: "#b4be82" };
 const PKG_COLOR = ["#e2c178", "#e27878", "#89b8c2"];
-let picked = null;
+let picked = 61;
 
 function drawGraph() {
   const svg = $("graph");
@@ -1353,7 +1594,10 @@ $("pick").addEventListener("click", e => {
   if (b) showPackage(b.dataset.pkg ? +b.dataset.pkg : null);
 });
 
-render();
+document.querySelector(".steps").hidden = false;
+document.querySelector("h1").classList.add("sr-only");
+$("step-1").hidden = false;
+prepare(lessons[0]);
 // Deep links: #whole-picture opens step 2, #whole-picture/<package id> with that package shown.
 {
   const m = location.hash.match(/^#whole-picture(?:\/(\d+))?$/);

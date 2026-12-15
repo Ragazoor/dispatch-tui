@@ -41,11 +41,14 @@ fn is_key(span: &str) -> bool {
         || crate::keybindings::NAMED_KEYS.contains(&span)
 }
 
-/// The namespaces the README talks about: the board, the agent-tree pane and
+/// The namespaces the README talks about: the board, task creation pickers, the agent-tree pane and
 /// the tmux keys an agent's window has.
 fn readme_namespace(ns: crate::keybindings::KeyNamespace) -> bool {
     use crate::keybindings::KeyNamespace as N;
-    matches!(ns, N::BoardNormal | N::AgentTreeTree | N::TmuxGlobal)
+    matches!(
+        ns,
+        N::BoardNormal | N::BoardPickerTag | N::BoardPickerModel | N::AgentTreeTree | N::TmuxGlobal
+    )
 }
 
 fn bad_keys(text: &str) -> Vec<String> {
@@ -67,8 +70,11 @@ fn bad_keys(text: &str) -> Vec<String> {
 const README_KEY_ACTIONS: &[(&str, &[&str])] = &[
     ("?", &["toggle_help"]),
     ("D", &["quick_dispatch"]),
+    ("Enter", &["tag_picker_default"]),
+    ("Prefix+Space", &["jump_to_dispatch"]),
     ("Prefix+e", &["toggle_agent_tree"]),
     ("Q", &["exit_all_epics"]),
+    ("R", &["toggle_ready"]),
     (
         "Space",
         &[
@@ -80,9 +86,10 @@ const README_KEY_ACTIONS: &[(&str, &[&str])] = &[
             "toggle_diff",
         ],
     ),
+    ("g", &["model_picker_select_gpt_6_3_astra"]),
     ("n", &["create_task"]),
     ("q", &["exit_epic"]),
-    ("s", &["toggle_split_mode"]),
+    ("s", &["toggle_split_mode", "model_picker_select_sonnet"]),
     ("u", &["set_display_name"]),
     ("v", &["open_in_editor"]),
     ("w", &["link_work_package"]),

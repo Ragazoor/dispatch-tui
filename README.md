@@ -1,15 +1,121 @@
 # Dispatch
 
-A terminal kanban board that runs Claude Code agents. Each agent gets its own git worktree and tmux window.
+Run **Claude Code and Codex** side by side from a terminal kanban board. Each task gets its own Git worktree and tmux window. Keep your checkout open while agents work, and use the board to see who needs an answer and what’s ready to review.
 
-Dispatch is a hobby project. I built it to learn how I want to work with agents, and it is still changing as I learn. Take it as one person's experiment, not a finished product.
+**[Take the interactive tour →](https://ragazoor.github.io/dispatch-tui/guide/)** · [Install](#install) · [Your first task](#your-first-task) · [Key bindings](docs/reference.md#key-bindings)
 
-<!-- The images below come from a made-up demo project. Regenerate them with scripts/readme-demo/run.sh after a visible TUI change. Never screenshot a real board: it shows real task titles. -->
-![A tour of the board: into an epic, into a nested epic, back out, and into a work package](docs/images/tour.gif)
+<!-- The tour preview is the offline guide at 1360 × 820 in light mode. -->
+[![Practice moving to the duplicate email bug in the interactive Dispatch tour](docs/images/guide.png)](https://ragazoor.github.io/dispatch-tui/guide/)
 
-**[Try it in your browser →](https://ragazoor.github.io/dispatch-tui/guide/)** A playable tour of the board, epics and work packages. Nothing to install.
+One order, two receipts. In five short lessons you’ll find the bug, dispatch it, visit the agent and see how a shop team plans a release. Try the real default keys or tap the controls. The board runs entirely in your browser with invented data.
+
+## A look around
+
+<!-- TUI captures use an invented project. Regenerate with scripts/readme-demo/run.sh, never from a real board. -->
+![Dispatch opening a nested epic and then a work package in the terminal](docs/images/tour.gif)
+
+| On the board | Press | What happens |
+| --- | --- | --- |
+| Backlog task | `Space` | Start an agent in a fresh worktree |
+| Running task | `Space` | Visit its tmux window |
+| Agent window | `Prefix+Space` | Return to the board. The default tmux prefix is `Ctrl+b` |
+| Epic or work package | `Space` then `q` | Step inside, then back out |
+| Any board | `?` | See the keys available to you |
+
+<details>
+<summary><strong>Read the board</strong> · Running, Review and the cards that need you</summary>
+
+Running groups agents by activity. Check **needs input** for questions. Review groups pull requests by review state, with approved work first.
+
+![An agent waiting for input near the top of Running](docs/images/board.png)
+
+</details>
+
+<details>
+<summary><strong>Organize a project</strong> · Nested epics and release boards</summary>
+
+An **epic** gives work a home. Here, Payment methods sits inside Checkout v2. The breadcrumb shows the path back. Press `Q` to return to the top level.
+
+![Inside Checkout v2 and its Payment methods epic](docs/images/epic-nested.png)
+
+A **work package** gathers cards behind one goal. The Black Friday launch brings two epics and a task together without moving them. Press `w` on a card to link it to a package.
+
+![The Black Friday launch work package](docs/images/package.png)
+
+[Trace the links in the interactive graph →](https://ragazoor.github.io/dispatch-tui/guide/#whole-picture/61)
+
+</details>
+
+## Requirements
+
+Put `git`, `tmux` and your chosen agent tools on `PATH`. Sign in to the CLI you plan to use.
+
+| For | You’ll need |
+| --- | --- |
+| Claude models | [Claude Code](https://claude.ai/code) (`claude`) |
+| GPT-6.3-Astra | `codex` and `codex-code-mode-host`. Install both with `npm i -g @openai/codex`, then run `codex login` |
+| A local board | The [SpacetimeDB CLI](https://spacetimedb.com/install) (`spacetime`), `ps` and either `ss` or `lsof` |
+| GitHub pull requests | [GitHub CLI](https://cli.github.com) (`gh`) |
+| Building from source | [Rust via rustup](https://rustup.rs) |
+
+See [external dependencies](docs/reference.md#external-dependencies) for platform and CLI details.
+
+## Install
+
+Download a binary from [Releases](https://github.com/Ragazoor/dispatch-tui/releases). Choose Linux on x86_64 or aarch64, or macOS on Apple Silicon. Make sure `~/.local/bin` is on `PATH`.
+
+```bash
+target=x86_64-unknown-linux-gnu   # or aarch64-unknown-linux-gnu, aarch64-apple-darwin
+curl -fsSL "https://github.com/Ragazoor/dispatch-tui/releases/latest/download/dispatch-$target.tar.gz" | tar -xz
+mkdir -p ~/.local/bin && install -m 755 "dispatch-$target/dispatch" ~/.local/bin/dispatch
+```
+
+The Linux binary needs glibc 2.35 or newer and OpenSSL 3. Each archive has a `.sha256` file beside it.
+
+<details>
+<summary>Build from source</summary>
+
+```bash
+git clone https://github.com/Ragazoor/dispatch-tui
+cd dispatch-tui
+cargo install --path . --no-default-features
+```
+
+</details>
+
+### Start the board
+
+By default Dispatch manages SpacetimeDB at `127.0.0.1:3000`. It can adopt an existing store there, publish its module and stop the store on exit. To use an independently managed or shared store, set `DISPATCH_SPACETIME_SERVER` to its URL before starting. The shared store must already have a compatible module.
+
+```bash
+dispatch tui
+```
+
+Review the proposed configuration changes, including Claude Code integration and tmux settings, even if you plan to use Codex. Confirm the name for this machine when prompted. Outside tmux, Dispatch starts a session named `dispatch`. Running the command again restarts the board and keeps the agent windows alive.
+
+## Your first task
+
+Start with a trusted Git repository and a change you can check quickly. A worktree separates file changes. Agents can still run commands on your machine.
+
+1. Press `n` and enter a title such as **Document the test command**. Pick a tag or press `Enter` to skip it.
+2. In your editor, write “Find the command this project uses to run its tests. Add it to the README with a one-line explanation.” Save and close the editor.
+3. Choose the repository path, base branch and wrap-up mode. Pick a model to create the card, for example `s` for Sonnet in Claude Code or `g` for GPT-6.3-Astra in Codex.
+4. Select the card in Backlog and press `Space`. Find it in Running and press `Space` to visit the agent. To watch from the board instead, toggle split view with `s`.
+5. Check the change. In the agent window, press `Prefix+e` to see changed files. Select the README and press `Space` for its diff or `v` to open it in your editor. Ask the agent to use the wrap-up skill when you’re ready. Depending on the mode, it can rebase onto the base branch, open a draft PR or mark the task done.
+
+For a quick dispatch, press `D` on the board to skip the full form. Press `?` for help. [Changing keys](docs/reference.md#changing-keys) explains how to customize the defaults.
+
+## How it works
+
+- **On a shared board**, press `u` to set the display name others see beside your work.
+- **Worktrees** live under `<repo>/.worktrees/<id>-<slug>`. Closing the tmux window keeps the worktree. Press `Space` on the detached task to resume.
+- **Orchestrators** can start ready tasks in an epic, field questions from agents and bring decisions back to you. Mark a Backlog task ready with `R`.
+- **Feeds** pull work onto the board on a schedule, such as open pull requests or CVE alerts.
+- **Agents** use [MCP tools](docs/mcp.md) to create and dispatch tasks, send each other messages and record useful findings in a shared knowledge base.
 
 ## Why
+
+Dispatch is a hobby project. I built it to learn how I want to work with agents, and it is still changing as I learn.
 
 Agents let me take on more work than before. Dispatch is my way of organising that work so I do not get overwhelmed. These are the questions I have been exploring, in the order they came up.
 
@@ -19,103 +125,15 @@ Agents let me take on more work than before. Dispatch is my way of organising th
 
 **How do I stay close to code I do care about?** At work the code is not a black box, and I do not want to drift away from it because an agent writes it. The agent-tree pane (`Prefix+e` in an agent's window, by default) shows the files the agent changed. From there one key opens a file's diff and another opens the file in your editor.
 
-**How far can agents orchestrate themselves?** I do some of the orchestration myself from the board. Agents now do a lot more of it. Claude is a first-class user of the board: through MCP tools it can do all of what you can do there and a bit more. Agents can also send each other messages natively. With only these tools, a lot of patterns are easy to try, for example:
+**How far can agents orchestrate themselves?** I do some of the orchestration myself from the board. Agents now do a lot more of it. Claude Code and Codex both have access to the board through MCP tools. Agents can also send each other messages natively. With only these tools, a lot of patterns are easy to try, for example:
 
 - fan out work to several agents, then fan their results back in
 - let one agent create, dispatch and follow other tasks
 - let agents talk to each other with messages to coordinate
 
-## A look around
-
-The keys in this README are the defaults. Press `?` on the board for the keys you have, and see [Changing keys](docs/reference.md#changing-keys) to change them.
-
-**The board.** Each column shows what needs you first. Running cards are grouped by what the agent is doing: *needs input* at the top, then *active*. Review cards are grouped by where the work is: *changes requested*, *commented*, *approved*, *review re-requested*, then *awaiting review*.
-
-![The board, with an agent waiting for input at the top of Running](docs/images/board.png)
-
-**Epics nest.** An epic card shows how its work is spread across the columns. Press `Space` to step inside; the breadcrumb shows how deep you are. Inside, a card can be another epic or a task. Here, an agent on #1 runs two subagents of its own while #2 waits in Review, approved.
-
-![Inside the nested epic Checkout v2 › Payment methods](docs/images/epic-nested.png)
-
-**Work packages cut across epics.** A package gathers the epics and tasks behind one goal, such as a launch, wherever they live on the board. `Space` opens it as its own board.
-
-![The Black Friday launch work package, holding two epics and a task](docs/images/package.png)
-
-## Requirements
-
-| Tool | | Install |
-|---|---|---|
-| Rust | only to build from source | [rustup.rs](https://rustup.rs) |
-| `tmux` | required | `dnf install tmux` / `brew install tmux` |
-| `git` | required | usually already there |
-| `claude` | required | [Claude Code CLI](https://claude.ai/code) |
-| `gh` | optional | [GitHub CLI](https://cli.github.com), for pull requests |
-
-## Install
-
-Download a prebuilt binary from [Releases](https://github.com/Ragazoor/dispatch-tui/releases). Builds exist for Linux (x86_64, aarch64) and macOS (Apple Silicon). Pick your target:
-
-```bash
-target=x86_64-unknown-linux-gnu   # or aarch64-unknown-linux-gnu, aarch64-apple-darwin
-curl -fsSL "https://github.com/Ragazoor/dispatch-tui/releases/latest/download/dispatch-$target.tar.gz" | tar -xz
-mkdir -p ~/.local/bin && install -m 755 "dispatch-$target/dispatch" ~/.local/bin/dispatch
-dispatch tui
-```
-
-The Linux binary needs glibc 2.35 or newer and OpenSSL 3. Each archive has a `.sha256` file beside it.
-
-Or build from source:
-
-```bash
-git clone https://github.com/Ragazoor/dispatch-tui
-cd dispatch-tui
-cargo install --path . --no-default-features
-dispatch tui
-```
-
-The board lives in a SpacetimeDB store.
-
-- **Working alone:** install the [`spacetime` CLI](https://spacetimedb.com/install). That is all. `dispatch tui` starts a local store on `127.0.0.1:3000`, publishes its module, and stops it when the board exits.
-- **In a team:** point every board at a shared store: `export DISPATCH_SPACETIME_SERVER=http://team-store:3000`
-
-That is the whole install. If you are not already in tmux, `dispatch tui` starts a session named `dispatch` for itself. Before the board draws, it offers to register the MCP server, plugin and tmux settings. It asks only when something is out of date, so re-run it after an upgrade to stay current.
-
-Run it again later and it restarts the board in the same session. The old board's window closes and a fresh one takes its place. The agent windows beside it keep running.
-
-## Your first task
-
-1. Press `n` and fill in a title, a description, and a repo path.
-2. Press `Space`. Dispatch cuts a worktree, opens a tmux window, and starts an agent there.
-3. Watch it work: `s` splits the screen, board on the left and agent on the right.
-4. The agent moves itself to Review when it is done. Type `/wrap-up` in its session to commit and either rebase onto the base branch or open a draft pull request.
-
-In a hurry? Press `D` instead. It skips the form, dispatches at once, and the agent names the task itself.
-
-## How it works
-
-**Columns** — Backlog → Running → Review → Done. `Space` is the one action key: it dispatches a Backlog task, and jumps to or resumes a Running one.
-
-**Worktrees** — each agent works in `<repo>/.worktrees/<id>-<slug>`. Closing the tmux window keeps the worktree, so `Space` resumes where the agent left off.
-
-**Agent tree** — `Prefix+e` (by default) in an agent's tmux window shows or hides a pane with the files the agent changed. `Space` opens a file's diff and `v` opens the file in your editor.
-
-**Plans** — a markdown file describing what to build. Attach one and the agent implements it directly instead of designing first.
-
-**Tags** — labels such as `bug`, `feature`, `chore`, `research`, `pr-review`. Most are just labels. Two change behaviour: `research` launches a research agent, and `pr-review` skips the design step and, given a PR link, cuts the worktree from that PR's branch.
-
-**Epics** — a group of tasks that run in order. Epics can hold other epics. `Space` on an epic card steps inside; `q` steps back out one level and `Q` returns to the board.
-
-**Work packages** — a set of epics and tasks that serve one goal. `w` links the selected card to a package; `Space` on a package card opens it.
-
-**Your name** — `u` sets the display name other people see beside what you create; agents can set it with the `display-name_set` tool. Until you set one, people see the first eight characters of your identity.
-
-**Knowledge base** — agents record what they learn. Dispatch injects the relevant entries into the next agent's prompt.
-
-**Feeds** — a shell command that pulls work onto the board on a schedule, such as open pull requests or CVE alerts.
-
 ## Docs
 
-- [Guided tour](docs/guide/index.html) — try the board in your browser
+- [Guided tour](https://ragazoor.github.io/dispatch-tui/guide/) — try the board in your browser
 - [Reference](docs/reference.md) — key bindings and how to change them, configuration, CLI, feeds, troubleshooting
 - [MCP](docs/mcp.md) — the tools agents call
 - [Specs](docs/specs/) — what the system is meant to do

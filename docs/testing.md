@@ -334,7 +334,17 @@ More traps in key tests:
 - **A mode that takes every press as data is outside two drift tests.** A catch-all row never answers a Ctrl or Alt press, so such a mode handles the unlisted press in the board's no-row fallback, and its namespace is exempted from `a_key_with_no_row_runs_nothing_and_records_nothing` and `a_modified_bare_key_with_no_row_does_nothing`, as `BoardKeyCapture` is (`CaptureTakesThePress`).
 - **An MCP keybinding test needs its own live data directory.** `keybinding_search` reads the override file again on every call to show pending keys. A directory a test helper has already deleted makes every rebound row look pending, and a shared temporary path lets parallel tests see each other's file. Start the board in a per-test `tempdir` (`board_started_in` in `src/mcp/handlers/tests/keybindings.rs`).
 
-The onboarding guide (`docs/guide/index.html`) is checked only on its keys: `src/keybindings/tests.rs::guide_declares_only_real_bindings` compares its `dispatch-keys` block with the keybinding table, so changing a key or its description fails until the guide's block matches word for word. No doc checker reads HTML. Renaming a sub-status, tag, skill or concept leaves the guide's prose and example data wrong, with every gate green; update them in the same change. `docs/specs/onboarding-guide.allium` says what the page must contain.
+The Rust suite checks the onboarding guide (`docs/guide/index.html`) for key parity: `src/keybindings/tests.rs::guide_declares_only_real_bindings` compares its `dispatch-keys` block with the keybinding table, so changing a key or its description fails until the guide's block matches word for word. No doc checker reads HTML. Renaming a sub-status, tag, skill or concept leaves the guide's prose and example data wrong, with every gate green; update them in the same change. `docs/specs/onboarding-guide.allium` says what the page must contain.
+
+For guide changes, also run the standalone browser tests. They exercise the local HTML file offline, including touch controls and the walkthrough with JavaScript disabled. With Node and npm available, install Playwright outside the checkout and run from the repo root.
+
+```bash
+guide_tools=$(mktemp -d)
+npm install --prefix "$guide_tools" playwright
+"$guide_tools/node_modules/.bin/playwright" install chromium
+NODE_PATH="$guide_tools/node_modules" node scripts/test-guide.cjs
+```
+
 
 ## The embedding stub
 
