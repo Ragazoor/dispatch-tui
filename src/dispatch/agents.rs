@@ -572,14 +572,13 @@ fn full_agent_prompt(head: &str, prompt: &str) -> String {
 fn launch_agent(
     task: &Task,
     agent_name: &str,
-    repo_path: &str,
     provision: &super::worktree::ProvisionResult,
     full_prompt: &str,
+    codex_flags: Option<&super::codex::CodexFlags>,
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
 ) -> Result<()> {
     let prompt_file = format!("{}/.claude-prompt", provision.worktree_path);
-    let model = task.launch_model();
     let session = task
         .dispatch_session_id
         .context("missing Dispatch session UUID")?;
@@ -590,28 +589,21 @@ fn launch_agent(
     // reuse path with its weaker fetch guarantee. A reused worktree predates
     // this attempt and is never touched — see rollback_failed_provisioning.
     let launch: Result<()> = (|| {
-        let command = match model.harness() {
-            Harness::ClaudeCode => {
+        let command = match codex_flags {
+            None => {
                 let launch_flags = agent_launch_flags(
                     session,
                     task.tag,
                     agent_name,
-                    model,
+                    task.launch_model(),
                     &provision.worktree_path,
                     runner,
                 )?;
                 prompt_launch_command(&runner.agent_binaries().claude_quoted(), &launch_flags)
             }
-            Harness::Codex => super::codex::launch_command(
-                &runner.agent_binaries().codex_quoted(),
-                &super::codex::codex_flags(
-                    session,
-                    model,
-                    &task.repo_path,
-                    runner.claude_json_path().as_deref(),
-                    runner.codex_home().as_deref(),
-                )?,
-            ),
+            Some(flags) => {
+                super::codex::launch_command(&runner.agent_binaries().codex_quoted(), flags)
+            }
         };
         let agent_cmd = super::in_agent_scope(command, runner);
 
@@ -623,7 +615,7 @@ fn launch_agent(
     })();
     if let Err(e) = launch {
         rollback_failed_provisioning(
-            repo_path,
+            &task.repo_path,
             &provision.worktree_path,
             // Provisioning succeeded, so this attempt owns the window.
             Some(&provision.tmux_window),
@@ -662,12 +654,21 @@ fn dispatch_with_prompt(
                 .to_string(),
         ));
     }
-    anyhow::ensure!(
-        task.dispatch_session_id.is_some(),
-        "missing Dispatch session UUID for task {}",
-        task.id
-    );
+    let session = task
+        .dispatch_session_id
+        .with_context(|| format!("missing Dispatch session UUID for task {}", task.id))?;
     let repo_path = &task.repo_path;
+    let model = task.launch_model();
+    let codex_flags = match model.harness() {
+        Harness::ClaudeCode => None,
+        Harness::Codex => Some(super::codex::codex_flags(
+            session,
+            model,
+            repo_path,
+            runner.claude_json_path().as_deref(),
+            &super::codex::required_home(runner)?,
+        )?),
+    };
 
     // Review tasks (pr-review / dependabot / release-please) that carry a PR URL base
     // their worktree on the PR's head branch so the agent sees the PR's code.
@@ -705,15 +706,13 @@ fn dispatch_with_prompt(
     let head = compose_prompt_head(&preamble, provision.fetch_warning.as_deref());
 
     let mut full_prompt = full_agent_prompt(&head, &make_prompt());
-    if let Some(session) = task.dispatch_session_id {
-        full_prompt.push_str(&format!("\nYour Dispatch session UUID is {session}.\n"));
-    }
+    full_prompt.push_str(&format!("\nYour Dispatch session UUID is {session}.\n"));
     launch_agent(
         task,
         agent_name,
-        repo_path,
         &provision,
         &full_prompt,
+        codex_flags.as_ref(),
         runner,
         teardown,
     )?;
@@ -1081,7 +1080,7 @@ pub fn resume_agent_with_message(
     }
 
     // Resolve before new_window: a failed lookup must leave no window behind.
-    let codex_thread = match model.harness() {
+    let codex_session = match model.harness() {
         Harness::ClaudeCode => {
             if runner.claude_json_path().is_some_and(|json| {
                 !super::holds_a_conversation(&json, std::path::Path::new(worktree_path))
@@ -1091,14 +1090,18 @@ pub fn resume_agent_with_message(
             None
         }
         Harness::Codex => {
-            let home = runner
-                .codex_home()
-                .context("cannot locate Codex home for resume")?;
-            Some(
-                super::codex::resume_thread(&home, worktree_path).map_err(|why| {
-                    anyhow::anyhow!("task {task_id}: {why}. Retry fresh to start a new session.")
-                })?,
-            )
+            let home = super::codex::required_home(runner)?;
+            let thread = super::codex::resume_thread(&home, worktree_path).map_err(|why| {
+                anyhow::anyhow!("task {task_id}: {why}. Retry fresh to start a new session.")
+            })?;
+            let flags = super::codex::codex_flags(
+                session,
+                model,
+                &main_repo_of(worktree_path),
+                runner.claude_json_path().as_deref(),
+                &home,
+            )?;
+            Some((thread, flags))
         }
     };
 
@@ -1110,7 +1113,7 @@ pub fn resume_agent_with_message(
         .flatten();
     let message = combined.as_deref().or(message);
     let launch_env =
-        super::agent_launch_env(runner, task_id, Some(session), worktree_path, choices);
+        super::agent_launch_env(runner, task_id, Some(session), worktree_path, choices)?;
     tmux::new_window(
         &tmux_window,
         worktree_path,
@@ -1138,7 +1141,7 @@ pub fn resume_agent_with_message(
             fs::write(&prompt_file, message)
                 .with_context(|| format!("failed to write {prompt_file}"))?;
         }
-        let launch = match codex_thread {
+        let launch = match codex_session {
             None => {
                 let claude = runner.agent_binaries().claude_quoted();
                 // Below the live-window early return above, deliberately: these flags
@@ -1150,16 +1153,10 @@ pub fn resume_agent_with_message(
                     None => format!("{claude} {} --continue", launch_flags.inline()),
                 }
             }
-            Some(thread) => super::codex::resume_command(
+            Some((thread, flags)) => super::codex::resume_command(
                 &thread,
                 &runner.agent_binaries().codex_quoted(),
-                &super::codex::codex_flags(
-                    session,
-                    model,
-                    &main_repo_of(worktree_path),
-                    runner.claude_json_path().as_deref(),
-                    runner.codex_home().as_deref(),
-                )?,
+                &flags,
                 message.is_some(),
             ),
         };

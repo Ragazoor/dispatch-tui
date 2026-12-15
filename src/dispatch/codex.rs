@@ -5,7 +5,7 @@ use anyhow::Context;
 use std::path::{Path, PathBuf};
 
 use crate::models::{DispatchSessionId, TaskModel};
-use crate::process::shell_quote;
+use crate::process::{shell_quote, ProcessRunner};
 
 /// The variable that moves Codex CLI's home away from `~/.codex`.
 pub const CODEX_HOME_ENV_VAR: &str = "CODEX_HOME";
@@ -27,6 +27,14 @@ const APPROVAL_LEVEL: &[&str] = &[
     "sandbox_workspace_write.network_access=true",
 ];
 
+/// The board's Codex home, or the refusal of a launch without one
+/// (`dispatch.allium: CodexSessionSkills`).
+pub(super) fn required_home(runner: &dyn ProcessRunner) -> anyhow::Result<PathBuf> {
+    runner
+        .codex_home()
+        .context("the board has no Codex home, so it cannot start a Codex agent")
+}
+
 /// A Codex session's flags, each one argument: the server's own, and the
 /// window's on it (`dispatch.allium: CodexSessionServer`).
 pub(super) struct CodexFlags {
@@ -43,12 +51,10 @@ pub(super) fn codex_flags(
     model: TaskModel,
     repo_path: &str,
     config: Option<&Path>,
-    codex_home: Option<&Path>,
+    codex_home: &Path,
 ) -> anyhow::Result<CodexFlags> {
-    if let Some(home) = codex_home {
-        // An older installed launcher could silently skip the server check.
-        crate::setup::codex_skills::preflight(home, config.and_then(Path::parent))?;
-    }
+    // An older installed launcher could silently skip the server check.
+    crate::setup::codex_skills::preflight(codex_home, config.and_then(Path::parent))?;
     let trust = format!(
         "projects={{{}={{trust_level=\"trusted\"}}}}",
         toml_string(repo_path)
@@ -370,6 +376,12 @@ mod tests {
             resume: true,
             model: Some(TaskModel::Gpt63Astra),
         };
+        let homeless = MockProcessRunner::new(vec![]);
+        let why = launch_orchestrator(&launch, &homeless)
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("no Codex home"), "{why}");
+        assert!(homeless.recorded_calls().is_empty());
         let runner = MockProcessRunner::new((0..10).map(|_| MockProcessRunner::ok()).collect())
             .with_codex_home(home.path());
         let bindings = home.path().join(".local/state/dispatch/bindings");

@@ -295,6 +295,52 @@ async fn serve_claims_provisions_and_reports_dispatched() {
     );
 }
 
+/// `dispatch.allium: CodexSessionSkills`: the runner a dispatch provisions
+/// through still knows the board's Codex home.
+#[tokio::test]
+async fn serve_gives_a_codex_window_the_boards_codex_home() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+    let home = tempfile::tempdir().unwrap();
+    crate::setup::codex_skills::install_fixture(home.path());
+    let runner = Arc::new(
+        DispatchScript::dispatch()
+            .runner()
+            .with_codex_home(home.path()),
+    );
+    let svc = fx.svc(runner.clone());
+    svc.update_task(
+        UpdateTaskParams::for_task(task.id).model(Some(crate::models::TaskModel::Gpt63Astra)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    let id = requested(
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
+    );
+
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
+
+    assert!(
+        matches!(outcome, ServedDispatch::Dispatched(_)),
+        "{outcome:?}"
+    );
+    let calls = runner.recorded_calls();
+    let (_, window) = calls
+        .iter()
+        .find(|(_, args)| args.contains(&"new-window".to_string()))
+        .expect("the dispatch opens a window");
+    let want = format!("CODEX_HOME={}", home.path().display());
+    assert!(window.contains(&want), "missing {want}: {window:?}");
+}
+
 /// D3: the mode is read from the row, never re-derived. A plain task whose row
 /// names `research` gets the research agent.
 #[tokio::test]

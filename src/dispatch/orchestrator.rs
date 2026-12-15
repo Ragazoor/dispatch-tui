@@ -261,25 +261,25 @@ fn open_session(
     .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
     let model = launch.model.unwrap_or(TaskModel::DEFAULT);
+    let mut codex_env = None;
     let command = match model.harness() {
         Harness::ClaudeCode => claude_command(launch, runner, &dir, &config)?,
         Harness::Codex => {
+            let codex_home = super::codex::required_home(runner)?;
+            codex_env = Some(format!("CODEX_HOME={}", codex_home.display()));
             let flags = super::codex::codex_flags(
                 launch.session,
                 model,
                 &dir,
                 Some(launch.claude_json),
-                runner.codex_home().as_deref(),
+                &codex_home,
             )?;
             let bin = runner.agent_binaries().codex_quoted();
             if launch.resume {
                 let home = launch.claude_json.parent().context("missing home")?;
                 let thread = crate::models::message::binding(home, launch.session)
                     .map_err(anyhow::Error::msg)?;
-                let codex = runner
-                    .codex_home()
-                    .context("cannot locate Codex home for resume")?;
-                super::codex::bound_thread(&codex, launch.dir, &thread)?;
+                super::codex::bound_thread(&codex_home, launch.dir, &thread)?;
                 super::codex::resume_command(&thread, &bin, &flags, true)
             } else {
                 super::codex::launch_command(&bin, &flags)
@@ -297,13 +297,10 @@ fn open_session(
         orchestrator_env.as_str(),
         session_env.as_str(),
     ];
-    let home;
-    if model.harness() == Harness::ClaudeCode {
-        argv.push("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1");
-    } else if let Some(path) = runner.codex_home() {
-        home = format!("CODEX_HOME={}", path.display());
-        argv.push(&home);
-    }
+    argv.push(match &codex_env {
+        Some(codex_home) => codex_home,
+        None => "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1",
+    });
     argv.extend(["sh", "-c", command.as_str()]);
     // A window left by this orchestrator's last session goes; one under the
     // same name that is not its own is left for new_window_running to refuse

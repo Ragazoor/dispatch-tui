@@ -13,6 +13,12 @@ fn codex_task(repo_path: &str) -> Task {
     task
 }
 
+/// A dispatch script's runner with the Dispatch skills installed in `home`.
+fn codex_runner(home: &std::path::Path) -> MockProcessRunner {
+    crate::setup::codex_skills::install_fixture(home);
+    DispatchScript::dispatch().runner().with_codex_home(home)
+}
+
 fn dispatch_codex(mock: &MockProcessRunner, repo_path: &str) -> String {
     dispatch_agent(&codex_task(repo_path), "atlas", mock, mock, None).unwrap();
     let calls = mock.recorded_calls();
@@ -27,11 +33,8 @@ fn dispatch_codex(mock: &MockProcessRunner, repo_path: &str) -> String {
 fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() {
     let (dir, repo_path, _worktree) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
-    crate::setup::codex_skills::install_fixture(dir.path());
-    let mock = DispatchScript::dispatch()
-        .runner()
-        .with_codex_home(dir.path())
-        .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
+    let mock =
+        codex_runner(dir.path()).with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
     let launch = dispatch_codex(&mock, &repo_path);
     let home = format!("CODEX_HOME={}", dir.path().display());
@@ -69,12 +72,60 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
 }
 
 #[test]
+fn a_codex_launch_that_fails_its_home_check_touches_nothing() {
+    let stale = tempfile::tempdir().unwrap();
+    for (home, reason) in [
+        (None, "no Codex home"),
+        (Some(stale.path()), "missing Codex skills"),
+    ] {
+        for launch in [dispatch_agent, quick_dispatch_agent, research_agent] {
+            let (_dir, repo, _worktree) =
+                make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
+            let mut mock = DispatchScript::dispatch().runner();
+            if let Some(home) = home {
+                mock = mock.with_codex_home(home);
+            }
+
+            let why = launch(&codex_task(&repo), "atlas", &mock, &mock, None)
+                .unwrap_err()
+                .to_string();
+
+            assert!(why.contains(reason), "{why}");
+            assert!(
+                mock.recorded_calls().is_empty(),
+                "{:?}",
+                mock.recorded_calls()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_codex_resume_with_stale_skills_opens_no_window() {
+    let (_dir, worktree_path) = make_test_repo();
+    let home = codex_home_with_a_session_in(&worktree_path);
+    std::fs::remove_dir_all(home.path().join("plugins")).unwrap();
+    let mock = DispatchScript::resume()
+        .runner()
+        .with_codex_home(home.path());
+
+    let why = resume_codex(&mock, &worktree_path, None)
+        .unwrap_err()
+        .to_string();
+
+    assert!(why.contains("missing Codex skills"), "{why}");
+    assert!(!mock
+        .recorded_calls()
+        .iter()
+        .any(|(_, args)| args.contains(&"new-window".to_string())));
+}
+
+#[test]
 fn a_codex_launch_carries_none_of_claude_codes_flags() {
     let (dir, repo_path, _worktree) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
-    let mock = DispatchScript::dispatch()
-        .runner()
-        .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
+    let mock =
+        codex_runner(dir.path()).with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
     let launch = dispatch_codex(&mock, &repo_path);
 
@@ -91,9 +142,9 @@ fn a_codex_launch_carries_none_of_claude_codes_flags() {
 
 #[test]
 fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
-    let (_dir, repo_path, _worktree) =
+    let (dir, repo_path, _worktree) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
-    let mock = DispatchScript::dispatch().runner();
+    let mock = codex_runner(dir.path());
 
     let launch = dispatch_codex(&mock, &repo_path);
 
@@ -106,11 +157,9 @@ fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
 
 #[test]
 fn a_codex_task_launches_the_runners_codex_binary() {
-    let (_dir, repo_path, _worktree) =
+    let (dir, repo_path, _worktree) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
-    let mock = DispatchScript::dispatch()
-        .runner()
-        .with_agent_binaries(AgentBinaries::stub());
+    let mock = codex_runner(dir.path()).with_agent_binaries(AgentBinaries::stub());
 
     let launch = dispatch_codex(&mock, &repo_path);
 
@@ -294,9 +343,9 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
         orchestrator: Some("atlas2".into()),
     };
     for launch in [dispatch_agent, quick_dispatch_agent, research_agent] {
-        let (_dir, repo, worktree) =
+        let (dir, repo, worktree) =
             make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
-        let mock = DispatchScript::dispatch().runner();
+        let mock = codex_runner(dir.path());
         launch(&codex_task(&repo), "atlas", &mock, &mock, Some(&epic)).unwrap();
         let prompt = std::fs::read_to_string(worktree.join(".claude-prompt")).unwrap();
         for forbidden in [
@@ -338,9 +387,9 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
 
 #[test]
 fn codex_trusts_only_the_six_launch_hooks() {
-    let (_dir, repo, _) =
+    let (dir, repo, _) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
-    let launch = dispatch_codex(&DispatchScript::dispatch().runner(), &repo);
+    let launch = dispatch_codex(&codex_runner(dir.path()), &repo);
     for event in [
         "SessionStart",
         "UserPromptSubmit",

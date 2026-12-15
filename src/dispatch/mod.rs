@@ -35,7 +35,7 @@ fn agent_launch_env(
     session: Option<crate::models::DispatchSessionId>,
     worktree_path: &str,
     choices: crate::models::AgentChoices,
-) -> Vec<(&'static str, String)> {
+) -> anyhow::Result<Vec<(&'static str, String)>> {
     let code_mode = if choices.code_mode_off { "0" } else { "1" };
     let mut env = vec![
         ("DISPATCH_TASK_ID", task_id.to_string()),
@@ -45,9 +45,8 @@ fn agent_launch_env(
         env.push(("DISPATCH_SESSION_ID", session.to_string()));
     }
     if choices.model.harness() == crate::models::Harness::Codex {
-        if let Some(path) = runner.codex_home() {
-            env.push((CODEX_HOME_ENV_VAR, path.to_string_lossy().into_owned()));
-        }
+        let home = codex::required_home(runner)?;
+        env.push((CODEX_HOME_ENV_VAR, home.to_string_lossy().into_owned()));
     }
     if runner.sccache_available() {
         runner.start_sccache_server();
@@ -61,7 +60,7 @@ fn agent_launch_env(
             build_jobs::default_build_jobs(runner.available_cores()).to_string(),
         )),
     }
-    env
+    Ok(env)
 }
 
 /// [`agent_launch_env`] in the borrowed form [`crate::tmux::new_window`] takes.

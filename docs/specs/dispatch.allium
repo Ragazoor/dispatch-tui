@@ -1839,6 +1839,9 @@ surface AgentLaunchCommand {
         -- Check the installed copy against this build before use. A missing
         -- or stale copy or launcher stops the start and explains how to
         -- repair it through startup (startup.allium: CodexSkillsFollowStartupConsent).
+        -- The board makes this check before it creates a worktree or opens a
+        -- window. It also refuses there when it has no Codex home to check
+        -- and to pass on as the window's CODEX_HOME: it never skips the check.
         -- Before publishing the socket or opening the client, ask that
         -- server for skills/list in the session directory. Every embedded
         -- Dispatch skill must occur once, enabled at its expected path,

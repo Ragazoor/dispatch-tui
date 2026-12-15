@@ -135,6 +135,10 @@ impl DeadlineRunner {
     }
 }
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a trait default would hide the inner runner's answer"
+)]
 impl ProcessRunner for DeadlineRunner {
     fn run(&self, program: &str, args: &[&str]) -> Result<Output> {
         let left = self.left(program)?;
@@ -147,12 +151,37 @@ impl ProcessRunner for DeadlineRunner {
             .run_with_timeout(program, args, timeout.min(left))
     }
 
+    fn run_with_timeout_capped(
+        &self,
+        program: &str,
+        args: &[&str],
+        timeout: Duration,
+        max_stdout: usize,
+    ) -> Result<Output> {
+        let left = self.left(program)?;
+        self.inner
+            .run_with_timeout_capped(program, args, timeout.min(left), max_stdout)
+    }
+
+    fn launch(
+        &self,
+        program: &str,
+        _args: &[&str],
+        _wait: Duration,
+    ) -> Result<Option<std::process::ExitStatus>> {
+        anyhow::bail!("{program} could outlive the request's deadline")
+    }
+
     fn agent_binaries(&self) -> AgentBinaries {
         self.inner.agent_binaries()
     }
 
     fn claude_json_path(&self) -> Option<std::path::PathBuf> {
         self.inner.claude_json_path()
+    }
+
+    fn codex_home(&self) -> Option<std::path::PathBuf> {
+        self.inner.codex_home()
     }
 
     fn sccache_available(&self) -> bool {
@@ -192,9 +221,17 @@ impl ProcessRunner for DeadlineRunner {
     }
 
     fn start_sccache_server(&self) {
+        self.start_sccache_server_within(Duration::MAX);
+    }
+
+    fn start_sccache_server_within(&self, limit: Duration) {
         if let Ok(left) = self.left("sccache") {
-            self.inner.start_sccache_server_within(left);
+            self.inner.start_sccache_server_within(limit.min(left));
         }
+    }
+
+    fn agent_scope_cached(&self) -> Option<Option<crate::process::AgentScope>> {
+        self.inner.agent_scope_cached()
     }
 }
 

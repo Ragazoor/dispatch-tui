@@ -2061,6 +2061,8 @@ mod tests {
         .await
         .unwrap();
         let window = orchestrator_window(&db, epic.id).await;
+        let tmp = tempfile::tempdir().unwrap();
+        crate::setup::codex_skills::install_fixture(tmp.path());
         let runner = Arc::new(
             MockProcessRunner::new(vec![
                 listing(""),
@@ -2071,9 +2073,9 @@ mod tests {
                 MockProcessRunner::ok_with_stdout(b"%9\n"),
                 MockProcessRunner::ok(),
             ])
+            .with_codex_home(tmp.path())
             .with_windows(&[window.as_str()]),
         );
-        let tmp = tempfile::tempdir().unwrap();
         let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
         let host = OrchestratorRunner::new(
             db.clone(),
