@@ -32,6 +32,8 @@ config {
     -- orchestrator's session held or took without an answer, while the line
     -- stays the same (WakeTheOrchestrator).
     held_wake_retry_wait: Duration = 5.minutes
+    -- Per field, before escaping (AnswerShownInFullOrReadFirst).
+    wake_answer_max_chars: Integer = 120
 }
 
 ------------------------------------------------------------
@@ -1700,8 +1702,8 @@ surface OrchestratorWakeEvents {
         -- orchestrator asked for fails. A ping or a review reminder comes
         -- due. A task agent or the operator writes to it. A WaitingItem of
         -- the epic is answered (orchestrators.allium:
-        -- OperatorAnswersAWaitingItem; the wake names the item, its task and
-        -- the answer), or a WaitingItem of the epic is resolved. The epic
+        -- OperatorAnswersAWaitingItem, AnswerShownInFullOrReadFirst), or a
+        -- WaitingItem of the epic is resolved. The epic
         -- finishes (the summary ask,
         -- orchestrators.allium: BoardWaitsForTheSummary). A task with an
         -- open item of the epic leaves the subtree (its row is deleted or it
@@ -1711,6 +1713,19 @@ surface OrchestratorWakeEvents {
         -- restarts its session once this turn ends and to end the turn now.
         -- It goes once per ask, and not when a turn has already ended since
         -- the ask, as the restart then comes without one.
+
+    @guarantee AnswerShownInFullOrReadFirst
+        -- Whoever answered, the wake names the item and its task, if any.
+        -- When the selected option's label and the typed text each fit
+        -- config.wake_answer_max_chars Unicode characters, it gives the
+        -- option number and label if selected and the text if given, in
+        -- full. It quotes the label and text, escaping line breaks, other
+        -- controls, quotes and backslashes so the wake stays on one line.
+        -- If either field is longer, the wake omits the entire answer,
+        -- including the option number. It says the answer was too long to
+        -- show and directs the orchestrator to read that item's full answer
+        -- with epic_search(epic_id="<epic UUID>"), giving the actual UUID,
+        -- before acting on it or relaying it.
 
     @guarantee ATasksEndNamesItsOpenItems
         -- A task's end resolves none of its items (orchestrators.allium:
@@ -1768,9 +1783,10 @@ rule WakeTheOrchestrator {
         -- The events of one tick go as ONE message, sent to the session's
         -- inbox (WakeGoesToTheInbox) as a single line that starts
         -- "[dispatch] " and names each event
-        -- with its task id and what to do about it. It carries no title and
-        -- no free text of an item, which a feed can bring in from outside;
-        -- a failed start's reason is cleaned of control characters, quoted
+        -- with its task id and what to do about it. It omits titles and
+        -- the question and background of an item, which a feed can bring
+        -- in from outside. Answers follow AnswerShownInFullOrReadFirst.
+        -- A failed start's reason is cleaned of control characters, quoted
         -- and cut short. A trouble event names
         -- orchestrator-trouble_record, and the line says that a refused
         -- record means raising a waiting item (orchestrators.allium:

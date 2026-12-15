@@ -130,9 +130,9 @@ pub(super) fn subtree(reads: &EpicReads) -> Subtree {
     }
 }
 
-/// A store string put into the wake line: control characters gone, one
+/// A failed start's reason in the wake line: control characters gone, one
 /// line, cut short, quoted, so it cannot pass for the board's own words.
-fn quoted(s: &str) -> String {
+fn quoted_reason(s: &str) -> String {
     let clean: String = s
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -257,7 +257,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
         events.push(format!(
             "the start of task #{} failed (reason {}): {RECORD}, mark it ready and start it again",
             request.task_id,
-            quoted(request.reason.as_deref().unwrap_or("none given"))
+            quoted_reason(request.reason.as_deref().unwrap_or("none given"))
         ));
     }
     for item in reads.items.iter().filter(|i| {
@@ -275,28 +275,50 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
     events
 }
 
+/// agent-health.allium: AnswerShownInFullOrReadFirst. A condition in the
+/// text can qualify the selection, so show both fields or neither.
+fn wake_answer(item: &WaitingItem, answer: &crate::models::ItemAnswer) -> String {
+    const WAKE_ANSWER_MAX_CHARS: usize = 120;
+    let label = answer
+        .option
+        .and_then(|n| item.option(n))
+        .map(|o| o.label.as_str());
+    let text = answer.text.as_deref();
+    if [label, text]
+        .into_iter()
+        .flatten()
+        .any(|s| s.chars().nth(WAKE_ANSWER_MAX_CHARS).is_some())
+    {
+        let read = match item.epic_id {
+            Some(epic) => format!(r#"epic_search(epic_id="{epic}")"#),
+            None => "board-orchestrator_read".to_string(),
+        };
+        return format!(
+            "the answer was too long to show. You must read the full answer to item #{} \
+             with {read} before acting or relaying it",
+            item.id
+        );
+    }
+
+    let option = answer.option.map(|n| match label {
+        Some(label) => format!("option {n} {label:?}"),
+        None => format!("option {n}"),
+    });
+    let text = text.map(|t| format!("text {t:?}"));
+    [option, text]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// `orchestrators.allium: ActsOnTheOperatorsAnswer`: the answer, and what to
 /// do with it.
 fn answered_event(item: &WaitingItem, cur: &Subtree) -> String {
     let Some(answer) = &item.answer else {
         return format!("waiting item #{} was answered", item.id);
     };
-    let option = answer.option.map(|n| {
-        let label = item
-            .option(n)
-            .map(|o| format!(" {}", quoted(&o.label)))
-            .unwrap_or_default();
-        format!("option {n}{label}")
-    });
-    let text = answer
-        .text
-        .as_deref()
-        .map(|t| format!("text {}", quoted(t)));
-    let given = [option, text]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(", ");
+    let given = wake_answer(item, answer);
     let Some(task) = item.task_id else {
         return format!(
             "waiting item #{} of the epic was answered: {given}: act on it, then resolve the item",
@@ -913,6 +935,95 @@ mod tests {
         );
     }
 
+    fn answer_wake(task_id: Option<TaskId>, label: &str, text: &str) -> String {
+        let tasks = [task(10, TaskStatus::Running, SubStatus::Active, Some(HOST))];
+        let mut open = item(304, 10, at(0), None);
+        open.epic_id = Some(EpicId(42));
+        open.task_id = task_id;
+        open.options.push(crate::models::ItemOption {
+            label: label.into(),
+            leads_to: "start work".into(),
+            recommended: true,
+        });
+        let mut answered = open.clone();
+        answered.answer = Some(crate::models::ItemAnswer {
+            at: at(1),
+            option: Some(1),
+            text: Some(text.into()),
+            by: crate::models::AnsweredBy::BoardOrchestrator,
+            rule: Some("board.md:3 \"decide while I am away\"".into()),
+        });
+        let events = diff(
+            &reads(&tasks, &[open], &[], &[], &[]),
+            &reads(&tasks, &[answered], &[], &[], &[]),
+        );
+        wake_line(EpicId(42), &events)
+    }
+
+    // obligation: rule-success.WakeTheOrchestrator
+    #[test]
+    fn a_multi_paragraph_answer_requires_reading_the_whole_item_before_relay() {
+        let line = answer_wake(
+            Some(TaskId(10)),
+            "Start now",
+            "Go ahead with the fix. Confirm the cause, add a regression test and verify the \
+             change on your branch. Report the commit when ready.\n\n\
+             Nothing lands on main until the operator is back.",
+        );
+        assert!(line.contains("waiting item #304 of task #"), "{line}");
+        assert!(line.contains("answer was too long to show"), "{line}");
+        assert!(line.contains(
+            r#"read the full answer to item #304 with epic_search(epic_id="00000000-0000-0000-0000-00000000002a") before acting or relaying"#
+        ), "{line}");
+        assert!(
+            !line.contains("option 1") && !line.contains("Start now") && !line.contains("Go ahead"),
+            "{line}"
+        );
+        assert!(line.contains("relay it to the task's agent"), "{line}");
+    }
+
+    // obligation: config-default.wake_answer_max_chars
+    #[test]
+    fn each_field_fits_at_120_characters_and_hides_the_entire_answer_at_121() {
+        let label = "é".repeat(120);
+        let text = "界".repeat(120);
+        let line = answer_wake(None, &label, &text);
+        assert!(
+            line.contains(&format!(r#"option 1 "{label}", text "{text}""#)),
+            "{line}"
+        );
+
+        for line in [
+            answer_wake(None, &format!("{label}!"), &text),
+            answer_wake(None, &label, &format!("{text}!")),
+        ] {
+            assert!(
+                line.contains("waiting item #304 of the epic was answered"),
+                "{line}"
+            );
+            assert!(
+                line.contains("too long to show") && line.contains("epic_search("),
+                "{line}"
+            );
+            assert!(
+                !line.contains("option 1") && !line.contains(['é', '界']),
+                "{line}"
+            );
+            assert!(line.contains("act on it, then resolve the item"), "{line}");
+        }
+    }
+
+    // obligation: rule-success.WakeTheOrchestrator
+    #[test]
+    fn a_short_multiline_answer_keeps_its_spacing_on_one_line() {
+        let line = answer_wake(None, "Go\nslow", "Yes  but\n\nwait for \"OK\".\tA\\B");
+        assert!(
+            line.contains(r#"option 1 "Go\nslow", text "Yes  but\n\nwait for \"OK\".\tA\\B""#),
+            "{line}"
+        );
+        assert!(!line.chars().any(char::is_control), "{line}");
+    }
+
     /// agent-health.allium: ATasksEndNamesItsOpenItems. An answer to an item
     /// of a task that is done, or gone from the subtree, says to act on it
     /// itself: there is no agent to relay it to.
@@ -1096,9 +1207,9 @@ mod tests {
 
     #[test]
     fn a_reason_is_quoted_cleaned_and_cut() {
-        let typed = quoted("bad\u{1b}[2J\nreason \"x\"");
+        let typed = quoted_reason("bad\u{1b}[2J\nreason \"x\"");
         assert_eq!(typed, "\"bad [2J reason \\\"x\\\"\"");
-        assert!(quoted(&"y".repeat(500)).len() < 130);
+        assert!(quoted_reason(&"y".repeat(500)).len() < 130);
     }
 
     #[test]
