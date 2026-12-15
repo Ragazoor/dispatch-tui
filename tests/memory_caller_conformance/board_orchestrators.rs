@@ -110,9 +110,35 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
         wait_for!(board_of(&rows_real).is_some());
         assert_eq!(both!(ensure_board_orchestrator()), None);
 
+        assert!(both!(ask_board_orchestrator_restart()).is_some());
         assert_eq!(both!(start_board_orchestrator_session(false)), None);
+        for _ in 0..2 {
+            assert_eq!(both!(ask_board_orchestrator_restart()), None);
+        }
+        wait_for!(!rows_real
+            .board_orchestrator()
+            .unwrap()
+            .restart_asked_at
+            .is_empty());
+        assert_eq!(
+            log_of(&rows_mem)
+                .iter()
+                .filter(|(_, t)| t == "restart asked")
+                .count(),
+            1
+        );
         assert!(both!(start_board_orchestrator_session(false)).is_some());
         assert_eq!(both!(end_board_orchestrator_session(true)), None);
+        wait_for!(rows_real
+            .board_orchestrator()
+            .unwrap()
+            .restart_asked_at
+            .is_empty());
+        assert!(rows_mem
+            .board_orchestrator()
+            .unwrap()
+            .restart_asked_at
+            .is_empty());
         assert_eq!(both!(start_board_orchestrator_session(true)), None);
         assert_eq!(both!(end_board_orchestrator_session(true)), None);
         assert!(both!(start_board_orchestrator_session(true)).is_some());

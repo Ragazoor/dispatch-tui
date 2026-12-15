@@ -1965,6 +1965,8 @@ surface BoardOrchestratorSessionPrompt {
         --     orchestrator_restart, resolves its keeps-dying item with
         --     waiting-item_resolve after its next turn, and passes the item
         --     on with waiting-item_pass after a second death;
+        --   refreshing its tools after an upgrade (board-orchestrator.allium:
+        --     RefreshesItsTools), including the confirmation and turn end;
         --   the newest lines of its log, newest first, with
         --     board-orchestrator-log_search for the rest;
         --   the first turn (FirstTurnChecksTheInbox): look at what happened

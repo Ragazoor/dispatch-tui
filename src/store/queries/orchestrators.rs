@@ -164,6 +164,13 @@ impl super::super::OrchestratorStore for Store {
             .applied()
     }
 
+    async fn ask_board_orchestrator_restart(&self) -> Result<()> {
+        self.caller
+            .ask_board_orchestrator_restart()
+            .await?
+            .applied()
+    }
+
     async fn open_board_orchestrator(&self) -> Result<()> {
         self.caller.open_board_orchestrator().await?.applied()
     }

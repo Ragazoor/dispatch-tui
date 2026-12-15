@@ -389,6 +389,55 @@ pub(super) async fn handle_log_search(
     text(id, out.join("\n"))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestartArgs {
+    #[serde(default)]
+    confirm: bool,
+}
+
+pub(super) async fn handle_restart(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let args = match parse_args::<RestartArgs>(&id, args) {
+        Ok(args) => args,
+        Err(resp) => return resp,
+    };
+    let board =
+        match state.db.board_orchestrator().await {
+            Ok(Some(b)) if b.is_live() => b,
+            Ok(_) => return JsonRpcResponse::err(
+                id,
+                INVALID_PARAMS,
+                "The board orchestrator is not running. Use board-orchestrator_open to start it."
+                    .to_string(),
+            ),
+            Err(e) => return service_err_to_response(id, e.into()),
+        };
+    let name = board.name;
+    if !args.confirm {
+        return JsonRpcResponse::err(id, INVALID_PARAMS, format!(
+            "Board orchestrator {name} is running. Pass confirm true to restart it after its current turn and resume its conversation with the current tools."
+        ));
+    }
+    let status = if board.restart_asked_at.is_some() {
+        "A restart is already pending"
+    } else {
+        if let Err(e) = state.db.ask_board_orchestrator_restart().await {
+            return write_err(id, e);
+        }
+        "Restart requested"
+    };
+    if matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        text(id, format!("{status} for board orchestrator {name}. Please end your turn now. The board will restart your session and resume this conversation."))
+    } else {
+        text(id, format!("{status} for board orchestrator {name}. The board will restart its session after its current turn and resume its conversation."))
+    }
+}
+
 pub(super) async fn handle_open(
     state: &McpState,
     id: Option<Value>,

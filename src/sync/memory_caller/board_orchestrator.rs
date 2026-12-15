@@ -64,6 +64,25 @@ impl MemoryReducerCaller {
         }
     }
 
+    pub(super) fn apply_ask_board_orchestrator_restart(&self) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        match module::check_ask_board_orchestrator_restart(&*tables) {
+            Ok(Some(row)) => {
+                self.insert_board_log(&mut tables, session_line(module::RESTART_ASKED));
+                self.write_board_orchestrator(
+                    &mut tables,
+                    module::BoardOrchestrator {
+                        restart_asked_at: self.now(),
+                        ..row
+                    },
+                );
+                Ok(ReducerOutcome::Applied(vec![]))
+            }
+            Ok(None) => Ok(ReducerOutcome::Applied(vec![])),
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
     pub(super) fn apply_open_board_orchestrator(&self) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_open_board_orchestrator(&*tables) {

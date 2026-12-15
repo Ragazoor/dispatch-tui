@@ -789,6 +789,19 @@ orchestrator calls it.",
             "required": ["epic_id", "on", "reason"]
         };
 
+    async write "board-orchestrator_restart" => board_orchestrator::handle_restart,
+        "Ask the running board orchestrator to restart after its current turn. It resumes the \
+conversation and loads the tools offered by the current board. Use this after a board upgrade \
+when tools are missing, or board-orchestrator_open for a resting or down session. The reply \
+says whether a restart was already pending.",
+        {
+            "type": "object",
+            "properties": {
+                "confirm": {"type": "boolean", "description": "true to restart the board orchestrator after its current turn"}
+            },
+            "required": ["confirm"]
+        };
+
     async idempotent "board-orchestrator_open" => board_orchestrator::handle_open,
         "Open the board orchestrator, as its board key does: its session starts at \
 the board's next check when it is not running, with a fresh restart allowance, and it stays \
@@ -1478,6 +1491,7 @@ fn negotiate_initialize(id: Option<Value>, params: Option<Value>) -> JsonRpcResp
 /// in the tool's own handler.
 pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "board-orchestrator_open",
+    "board-orchestrator_restart",
     "waiting-item_answer",
     "waiting-item_pass",
     "board-orchestrator-item_create",

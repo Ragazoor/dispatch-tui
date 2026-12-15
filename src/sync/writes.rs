@@ -219,6 +219,9 @@ pub trait ReducerCaller: Send + Sync {
     /// `board-orchestrator.allium: EndBoardOrchestratorSession` (`died`
     /// false) and `BoardOrchestratorWindowGone` (`died` true).
     async fn end_board_orchestrator_session(&self, died: bool) -> Result<ReducerOutcome>;
+    /// `AskToRestartTheBoardOrchestrator`.
+    async fn ask_board_orchestrator_restart(&self) -> Result<ReducerOutcome>;
+
     /// `board-orchestrator.allium: OperatorOpensTheBoardOrchestrator`.
     async fn open_board_orchestrator(&self) -> Result<ReducerOutcome>;
     /// `board-orchestrator.allium: BoardOrchestratorTurnClearsTheRestartFlag`.

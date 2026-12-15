@@ -305,7 +305,8 @@ mirror!(
         restarted_once,
         session_died,
         last_turn_at,
-        operator_opened
+        operator_opened,
+        restart_asked_at
     }
 );
 

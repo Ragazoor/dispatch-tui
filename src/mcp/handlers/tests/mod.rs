@@ -1665,6 +1665,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("board-orchestrator_read", json!({})),
         ("board-orchestrator-log_search", json!({})),
         ("board-orchestrator_open", json!({})),
+        ("board-orchestrator_restart", json!({"confirm":true})),
         (
             "waiting-item_pass",
             json!({"waiting_item_id": 1, "reason": "r"}),

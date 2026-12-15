@@ -389,6 +389,10 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::Named("end_board_orchestrator_session"))
     }
 
+    async fn ask_board_orchestrator_restart(&self) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("ask_board_orchestrator_restart"))
+    }
+
     async fn open_board_orchestrator(&self) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("open_board_orchestrator"))
     }

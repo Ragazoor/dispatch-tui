@@ -649,6 +649,7 @@ fn board(id: i64, host: &str, name: &str) -> BoardOrchestrator {
         session_died: false,
         last_turn_at: String::new(),
         operator_opened: false,
+        restart_asked_at: String::new(),
     }
 }
 

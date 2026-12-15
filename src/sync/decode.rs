@@ -757,6 +757,7 @@ pub fn board_orchestrator(
         session_died: row.session_died,
         last_turn_at: timestamp(T, row.id, "last_turn_at", &row.last_turn_at)?,
         operator_opened: row.operator_opened,
+        restart_asked_at: timestamp(T, row.id, "restart_asked_at", &row.restart_asked_at)?,
     })
 }
 

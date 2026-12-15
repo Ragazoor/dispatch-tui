@@ -22,6 +22,7 @@ pub struct BoardOrchestrator {
     pub session_died: bool,
     pub last_turn_at: Option<DateTime<Utc>>,
     pub operator_opened: bool,
+    pub restart_asked_at: Option<DateTime<Utc>>,
 }
 
 impl BoardOrchestrator {
@@ -132,6 +133,7 @@ mod tests {
             restarted_once: false,
             session_died: false,
             last_turn_at: None,
+            restart_asked_at: None,
             operator_opened: false,
         };
         assert_eq!(row.state(), "resting");

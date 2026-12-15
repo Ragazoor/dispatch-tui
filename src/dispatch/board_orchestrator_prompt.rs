@@ -158,6 +158,12 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          waiting-item_resolve. If it dies again, pass the item on with waiting-item_pass.\n",
     );
     p.push_str(
+        "\nYour session keeps the tools it started with across board upgrades. To load new \
+         tools, call board-orchestrator_restart with confirm true and end your turn. The board \
+         resumes this conversation. If the tool itself is missing, ask the operator to have a \
+         fresh session call it.\n",
+    );
+    p.push_str(
         "\nThe newest lines of your log, newest first (board-orchestrator-log_search reads the \
          rest):\n",
     );

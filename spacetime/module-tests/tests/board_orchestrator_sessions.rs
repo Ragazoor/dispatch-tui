@@ -113,6 +113,7 @@ fn a_row_under_an_old_host_id_is_the_board_orchestrator_for_every_call() {
         session_died: false,
         last_turn_at: String::new(),
         operator_opened: false,
+        restart_asked_at: String::new(),
     });
     let call = |f: &dyn Fn(&spacetimedb::ReducerContext) -> Result<(), String>| {
         store.call("alice", f)
@@ -297,4 +298,24 @@ fn the_first_turn_after_the_operators_open_resolves_the_down_item() {
     turn(&store, &row(&store).name).unwrap();
 
     assert!(!own_items(&store)[0].resolved_at.is_empty());
+}
+
+#[test]
+fn a_rest_or_a_lost_window_clears_the_board_restart_request() {
+    let store = registered();
+    ensure(&store).unwrap();
+    let ask = || store.call("alice", |ctx| ask_board_orchestrator_restart(ctx));
+    assert!(ask().is_err());
+    for died in [false, true] {
+        start(&store, false).unwrap();
+        ask().unwrap();
+        let asked = row(&store).restart_asked_at;
+        assert!(!asked.is_empty());
+        ask().unwrap();
+        assert_eq!(row(&store).restart_asked_at, asked);
+        end(&store, died).unwrap();
+        assert!(row(&store).restart_asked_at.is_empty());
+        assert_eq!(row(&store).session_died, died);
+    }
+    assert_eq!(log(&store).iter().filter(|e| e.text == RESTART_ASKED).count(), 2);
 }

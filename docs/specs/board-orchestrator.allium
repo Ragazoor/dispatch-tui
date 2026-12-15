@@ -348,6 +348,9 @@ rule BoardRunsItsBoardOrchestrator {
                 BoardOrchestratorWindowLost(board_of())
             if wanted_board(board_of()) and not board_of().is_live:
                 BoardOrchestratorSessionWanted(board_of())
+            if wanted_board(board_of()) and board_of().is_live and window_exists(board_of().tmux_window):
+                if board_of().restart_asked_at != null and board_of().last_turn_at != null and board_of().last_turn_at > board_of().restart_asked_at:
+                    BoardRestartDue(board_of())
             if not wanted_board(board_of()) and board_of().is_live:
                 BoardOrchestratorSessionUnwanted(board_of())
 
@@ -369,6 +372,7 @@ rule BoardOrchestratorWindowGone {
     requires: board.is_live
 
     ensures: board.tmux_window = null
+    ensures: board.restart_asked_at = null
     ensures: board.session_died = true
     ensures: board.operator_opened = false
     ensures: core/BoardLogEntry.created(
@@ -460,6 +464,7 @@ rule EndBoardOrchestratorSession {
     requires: not board.operator_opened
 
     ensures: board.tmux_window = null
+    ensures: board.restart_asked_at = null
     ensures: board.session_died = false
     ensures: core/BoardLogEntry.created(
         host: "", at: now, kind: session,
@@ -469,6 +474,50 @@ rule EndBoardOrchestratorSession {
     @guidance
         -- It rests (B11). A session the operator opened stays until it
         -- ends some other way: the operator closes the window or quits it.
+}
+
+rule AskToRestartTheBoardOrchestrator {
+    when: McpBoardOrchestratorRestart(board, confirm?)
+
+    requires: board.is_live
+    requires: confirm = true
+
+    ensures:
+        if board.restart_asked_at = null:
+            board.restart_asked_at = now
+            core/BoardLogEntry.created(
+                host: "", at: now, kind: session,
+                item: null, epic: null, text: "restart asked"
+            )
+
+    @guidance
+        -- board-orchestrator_restart takes any caller. A missing, resting or
+        -- down session directs the caller to board-orchestrator_open. Without
+        -- confirmation explain the turn boundary, resume and confirm true.
+        -- Tell the board orchestrator itself to end its turn now. For another
+        -- caller report the pending restart and wake the session to finish
+        -- a turn. A repeat reports the pending request without another wake
+        -- or a later deadline. The request survives a board restart.
+}
+
+rule RestartTheBoardOrchestratorAfterItsTurn {
+    when: BoardRestartDue(board)
+
+    requires: board.is_live
+
+    ensures: board.tmux_window = null
+    ensures: board.restart_asked_at = null
+    ensures: board.session_died = false
+    ensures: core/BoardLogEntry.created(
+        host: "", at: now, kind: session,
+        item: null, epic: null, text: "session ended"
+    )
+    ensures: BoardOrchestratorSessionWanted(board)
+
+    @guidance
+        -- Close first and retry if the close fails. Resume immediately with
+        -- the current tools, preserving operator_opened and spending no crash
+        -- restart. Rest or window loss takes precedence and clears the ask.
 }
 
 rule OperatorOpensTheBoardOrchestrator {
@@ -970,6 +1019,11 @@ surface BoardOrchestratorPrompt {
         -- (orchestrator-rules.allium: ThePromptAndTheReadAgree, with
         -- general.md and board.md); and the newest lines of its log.
 
+    @guarantee RefreshesItsTools
+        -- Explain that a session keeps its tool list across board upgrades.
+        -- For missing new tools call board-orchestrator_restart with confirm
+        -- true and end the turn. A caller with fresh tools can ask for it too.
+
     @guarantee FirstTurnChecksTheInbox
         -- On a start it looks at what happened while no session ran: items
         -- raised, orchestrators down, candidates with a free slot.
@@ -985,7 +1039,8 @@ surface BoardOrchestratorWakeEvents {
         -- them. An epic orchestrator goes down, or its keeps-dying item
         -- is raised. An epic's closing summary is recorded. A task is marked
         -- ready in an epic no switch covers. A slot frees under the
-        -- limit. Nothing else: task status, task trouble and agent messages
+        -- limit. A pending session restart asks it to end its turn. Nothing else:
+        -- task status, task trouble and agent messages
         -- are the epic orchestrators'.
 
     @guarantee OneLinePerTick
@@ -1087,6 +1142,7 @@ surface BoardOrchestratorMcpTools {
         -- answered item, or the keeps-dying item after its restart worked.
         BoardOrchestratorResolved(board, item)
         BoardOrchestratorResolvedDownItem(board, orchestrator, item)
+        McpBoardOrchestratorRestart(board, confirm?)
         -- board-orchestrator_open: the B key's twin.
         BoardOrchestratorOpened(board)
 
@@ -1103,9 +1159,9 @@ surface BoardOrchestratorMcpTools {
         -- All read-only and from any caller.
 
     @guarantee OwnWritesAreItsOwn
-        -- The pass, the own item, the switch and the restart take the board
+        -- The pass, the own item, the switch and the extra restart of a down epic take the board
         -- orchestrator's caller identity only; any other caller is refused.
-        -- The open takes any caller.
+        -- Opening and restarting the board orchestrator take any caller.
 }
 
 ------------------------------------------------------------

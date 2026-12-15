@@ -253,6 +253,7 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
         slots_taken: 0,
         log: &[],
     });
+    assert!(p.contains("board-orchestrator_restart"));
     let named: Vec<&str> = p
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
         .filter(|w| {
@@ -1151,4 +1152,38 @@ async fn the_board_orchestrator_starts_a_task_on_the_plain_path() {
         .unwrap()
         .expect("task_dispatch writes a request");
     assert_eq!(row.origin, crate::models::DispatchOrigin::Mcp);
+}
+
+// obligation: rule-success.AskToRestartTheBoardOrchestrator
+// obligation: rule-failure.AskToRestartTheBoardOrchestrator.1
+// obligation: rule-failure.AskToRestartTheBoardOrchestrator.2
+#[tokio::test]
+async fn board_restart_requires_a_live_session_and_confirmation() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let tool = "board-orchestrator_restart";
+    let confirmed = json!({"confirm":true});
+    let down = tool_as(&state, tool, confirmed.clone(), CallerIdentity::Session).await;
+    assert!(
+        error_message(&down).contains("board-orchestrator_open"),
+        "{}",
+        error_message(&down)
+    );
+    state
+        .db
+        .start_board_orchestrator_session(false)
+        .await
+        .unwrap();
+    let refused = tool_as(&state, tool, json!({}), CallerIdentity::Session).await;
+    assert!(error_message(&refused).contains("confirm true"));
+    let asked = tool_as(
+        &state,
+        tool,
+        confirmed.clone(),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+    assert!(text_of(&asked).contains("end your turn now"));
+    let again = tool_as(&state, tool, confirmed, CallerIdentity::Session).await;
+    assert!(text_of(&again).contains("already"));
 }

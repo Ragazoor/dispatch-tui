@@ -428,6 +428,7 @@ fn the_segment_opens_with_the_board_orchestrators_name_and_state() {
                 restarted_once: false,
                 session_died: false,
                 last_turn_at: None,
+                restart_asked_at: None,
                 operator_opened: false,
             }),
             ..OrchestrationBoard::default()
@@ -557,6 +558,7 @@ fn the_board_orchestrators_answers_are_listed_last_with_their_rule() {
                 restarted_once: false,
                 session_died: false,
                 last_turn_at: None,
+                restart_asked_at: None,
                 operator_opened: false,
             }),
             ..OrchestrationBoard::default()

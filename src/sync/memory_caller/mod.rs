@@ -554,6 +554,10 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_end_board_orchestrator_session(died)
     }
 
+    async fn ask_board_orchestrator_restart(&self) -> Result<ReducerOutcome> {
+        self.apply_ask_board_orchestrator_restart()
+    }
+
     async fn open_board_orchestrator(&self) -> Result<ReducerOutcome> {
         self.apply_open_board_orchestrator()
     }

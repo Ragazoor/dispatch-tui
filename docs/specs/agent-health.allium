@@ -1669,6 +1669,8 @@ surface BoardOrchestratorWakes {
         -- open completes a turn in its current session, so the board
         -- orchestrator resolves that item after its restart once more
         -- (board-orchestrator.allium: BoardOrchestratorResolvesTheDownItem).
+        -- A pending restart asks it once to end its turn, even on the first
+        -- tick after a start or adoption. This event carries no id.
 
     @guarantee IdsOnly
         -- The line starts "[dispatch] Board: " and names each event by its
@@ -1677,10 +1679,11 @@ surface BoardOrchestratorWakes {
         -- session as the board's.
 
     @guarantee FromItsStart
-        -- The first tick of a session this board started sends nothing:
+        -- Except for a restart request, the first tick of a session this board started sends nothing:
         -- its prompt holds the board as it was. A session this board finds
         -- running, started before it, gets a line that its board restarted
-        -- and to read board-orchestrator_read. A send that fails is an
+        -- and to read board-orchestrator_read. It also learns how to refresh
+        -- its tools, even if it needs a fresh caller for the first refresh. A send that fails is an
         -- error on the board and is tried again at the next tick; one the
         -- session may still take is not sent twice.
 }

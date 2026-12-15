@@ -361,6 +361,7 @@ fn a_board_orchestrator_row_and_its_log_decode_strictly() {
         session_died: false,
         last_turn_at: String::new(),
         operator_opened: true,
+        restart_asked_at: String::new(),
     };
     let error = decode::board_orchestrator(&row).unwrap_err().to_string();
     assert!(error.contains("tmux_window"), "{error}");

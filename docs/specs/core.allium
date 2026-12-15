@@ -762,6 +762,7 @@ entity BoardOrchestrator {
     -- The operator opened it (B11): the session stays though no work wants
     -- it, until the session ends, with no idle timer (B26).
     operator_opened: Boolean = false
+    restart_asked_at: Timestamp? -- pending until a later turn completes or this session ends
 
     is_live: tmux_window != null
 }

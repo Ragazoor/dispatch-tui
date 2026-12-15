@@ -9,6 +9,7 @@ use crate::store::OrchestratorTickInputs;
 /// What one tick saw, for the board orchestrator.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::runtime::orchestrator_runner) struct BoardSeen {
+    pub(super) restart_asked_at: Option<chrono::DateTime<chrono::Utc>>,
     open_items: BTreeSet<i64>,
     answered_own: BTreeSet<i64>,
     down: BTreeSet<EpicId>,
@@ -93,6 +94,10 @@ pub(in crate::runtime::orchestrator_runner) fn board_seen(
         })
         .collect();
     BoardSeen {
+        restart_asked_at: s
+            .board_orchestrator
+            .as_ref()
+            .and_then(|b| b.restart_asked_at),
         open_items,
         answered_own,
         down,
@@ -157,7 +162,7 @@ pub(in crate::runtime::orchestrator_runner) fn board_wake_line(events: &[String]
 
 /// The line to a session this board did not start.
 pub(in crate::runtime::orchestrator_runner) const BOARD_RESTARTED: &str =
-    "[dispatch] Board: the board restarted, so it does not know what changed while it was down; read board-orchestrator_read.";
+    "the board restarted, so read board-orchestrator_read for changes. If you need new tools and no restart is pending, call board-orchestrator_restart with confirm true and end your turn. If that tool is missing, ask the operator to have a fresh session call it";
 
 #[cfg(test)]
 mod tests {
@@ -381,6 +386,7 @@ mod tests {
     #[test]
     fn each_new_thing_is_one_event_naming_ids_only() {
         let now = BoardSeen {
+            restart_asked_at: None,
             open_items: [5].into(),
             answered_own: [6].into(),
             down: [EpicId(7)].into(),

@@ -981,6 +981,8 @@ pub struct BoardOrchestrator {
     pub last_turn_at: String,
     pub operator_opened: bool,
     pub dispatch_session_id: Option<u128>,
+    #[default("")]
+    pub restart_asked_at: String,
 }
 
 /// One line of the board orchestrator's log (`core.allium:

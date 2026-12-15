@@ -15,6 +15,7 @@ fn board() -> BoardOrchestrator {
         restarted_once: false,
         session_died: false,
         last_turn_at: None,
+        restart_asked_at: None,
         operator_opened: false,
     }
 }
@@ -406,7 +407,12 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
     let received = || std::mem::take(&mut *inbox.lock().unwrap());
 
     host.tick().await;
-    assert_eq!(received(), vec![super::wake::BOARD_RESTARTED.to_string()]);
+    assert_eq!(
+        received(),
+        vec![super::wake::board_wake_line(&[
+            super::wake::BOARD_RESTARTED.to_string()
+        ])]
+    );
 
     host.tick().await;
     assert!(received().is_empty(), "nothing changed");
@@ -599,5 +605,115 @@ async fn the_board_reads_the_pass_on_reason_from_the_log() {
     assert_eq!(
         board.passed_on.get(&id).map(String::as_str),
         Some("no rule covers it")
+    );
+}
+
+// obligation: rule-failure.RestartTheBoardOrchestratorAfterItsTurn.1
+#[test]
+fn board_restart_needs_a_later_turn_and_a_wanted_live_window() {
+    let mut b = live();
+    let asked = chrono::DateTime::UNIX_EPOCH;
+    b.restart_asked_at = Some(asked);
+    let shown = windows(&["ines"]);
+    let plan = |b: &BoardOrchestrator| plan_board_orchestrator(Some(b), Some(&shown), false, false);
+    assert!(plan(&b).is_empty());
+    b.last_turn_at = Some(asked);
+    assert!(plan(&b).is_empty());
+    b.last_turn_at = Some(asked + chrono::Duration::seconds(1));
+    assert_eq!(plan(&b), vec![BoardAction::Restart(b.clone())]);
+    assert_eq!(
+        plan_board_orchestrator(Some(&b), Some(&windows(&[])), false, false),
+        vec![BoardAction::WindowLost(b.clone())]
+    );
+    b.operator_opened = false;
+    assert_eq!(plan(&b), vec![BoardAction::End(b.clone())]);
+    b.tmux_window = None;
+    assert!(plan(&b).is_empty());
+}
+
+// obligation: rule-success.RestartTheBoardOrchestratorAfterItsTurn
+// obligation: rule-entity-creation.RestartTheBoardOrchestratorAfterItsTurn.1
+#[tokio::test]
+async fn board_restart_wakes_once_and_resumes_the_open_conversation() {
+    use crate::{claude_inbox::fake, process::MockProcessRunner};
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let clock = Arc::new(crate::clock::FixedClock::new(chrono::DateTime::UNIX_EPOCH));
+    let db = Arc::new(crate::store::Store::in_memory_with_clock(
+        &data,
+        clock.clone(),
+    ));
+    db.ensure_board_orchestrator().await.unwrap();
+    db.open_board_orchestrator().await.unwrap();
+    db.start_board_orchestrator_session(false).await.unwrap();
+    let row = db.board_orchestrator().await.unwrap().unwrap();
+    crate::dispatch::tests::claude_conversation_in(
+        tmp.path(),
+        &crate::dispatch::board_orchestrator_dir(&data).to_string_lossy(),
+    );
+    let sessions = tmp.path().join("sessions");
+    fake::bind(tmp.path(), row.dispatch_session_id.unwrap(), &row.name);
+    let inbox = fake::session(&sessions, &row.name);
+    let listed = || MockProcessRunner::ok_with_stdout(format!("{}\n", row.name).as_bytes());
+    let runner = Arc::new(
+        MockProcessRunner::new(vec![
+            listed(),
+            listed(),
+            listed(),
+            listed(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok_with_stdout(b""),
+            MockProcessRunner::ok_with_stdout(b""),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok_with_stdout(b"%9\n"),
+            MockProcessRunner::ok(),
+        ])
+        .with_windows(&[&row.name]),
+    );
+    let host = OrchestratorRunner::new(
+        db.clone(),
+        runner.clone(),
+        data,
+        crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+        sessions,
+        tmp.path().join("rules"),
+    );
+    db.ask_board_orchestrator_restart().await.unwrap();
+    host.tick().await;
+    clock.advance(chrono::Duration::seconds(1));
+    db.ask_board_orchestrator_restart().await.unwrap();
+    host.tick().await;
+    {
+        let lines = inbox.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("end your turn now"));
+    }
+    assert!(db.end_board_orchestrator_session(false).await.is_err());
+    clock.advance(chrono::Duration::seconds(1));
+    db.board_orchestrator_turn_completed(&row.name)
+        .await
+        .unwrap();
+    host.tick().await;
+    let after = db.board_orchestrator().await.unwrap().unwrap();
+    assert!(
+        after.is_live() && after.operator_opened && !after.session_died && !after.restarted_once
+    );
+    assert_eq!(after.dispatch_session_id, row.dispatch_session_id);
+    assert_eq!(after.restart_asked_at, None);
+    assert!(runner
+        .flattened_calls()
+        .iter()
+        .any(|c| c.contains("kill-window")));
+    let log = db.board_log().await;
+    assert_eq!(
+        log.iter().map(|e| e.text.as_str()).collect::<Vec<_>>(),
+        [
+            "session started",
+            "restart asked",
+            "session ended",
+            "session resumed"
+        ]
     );
 }

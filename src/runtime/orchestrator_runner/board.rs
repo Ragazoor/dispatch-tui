@@ -25,6 +25,7 @@ pub(super) enum BoardAction {
     Start(BoardOrchestrator),
     /// End the session of a board orchestrator that is no longer wanted.
     End(BoardOrchestrator),
+    Restart(BoardOrchestrator),
     /// It died twice in a row and waits for the operator.
     GiveUp(BoardOrchestrator),
 }
@@ -143,6 +144,12 @@ pub(super) fn plan_board_orchestrator(
         }
     } else if !wanted && live && !board.operator_opened {
         actions.push(BoardAction::End(board.clone()));
+    } else if wanted
+        && live
+        && windows.is_some()
+        && matches!((board.restart_asked_at, board.last_turn_at), (Some(asked), Some(turn)) if turn > asked)
+    {
+        actions.push(BoardAction::Restart(board.clone()));
     }
     actions
 }
@@ -223,14 +230,17 @@ impl OrchestratorRunner {
         let current = wake::board_seen(snapshot, hidden);
         let line = {
             let state = self.board_wake.lock_unpoisoned();
-            match &state.seen {
-                Some(prev) => {
-                    let events = wake::board_events(prev, &current);
-                    (!events.is_empty()).then(|| wake::board_wake_line(&events))
-                }
-                None if state.started_here => None,
-                None => Some(wake::BOARD_RESTARTED.to_string()),
+            let restart = b.restart_asked_at.is_some()
+                && b.restart_asked_at != state.seen.as_ref().and_then(|seen| seen.restart_asked_at);
+            let mut events = match &state.seen {
+                Some(prev) => wake::board_events(prev, &current),
+                None if state.started_here => vec![],
+                None => vec![wake::BOARD_RESTARTED.to_string()],
+            };
+            if restart {
+                events.push(super::wake::RESTART_REQUEST.to_string());
             }
+            (!events.is_empty()).then(|| wake::board_wake_line(&events))
         };
         let Some(line) = line else {
             self.board_wake.lock_unpoisoned().seen = Some(current);
@@ -286,7 +296,7 @@ impl OrchestratorRunner {
                 }
             }
             BoardAction::Start(b) => return self.start_board_session(&b, snapshot, hidden).await,
-            BoardAction::End(b) => {
+            BoardAction::End(ref b) | BoardAction::Restart(ref b) => {
                 if let Some(window) = b.tmux_window.clone() {
                     if let Err(e) = self.close_window(window).await {
                         self.failed(format!(
@@ -301,6 +311,8 @@ impl OrchestratorRunner {
                         "Could not end board orchestrator {}'s session: {e:#}",
                         b.name
                     ));
+                } else if matches!(action, BoardAction::Restart(_)) {
+                    return self.start_board_session(b, snapshot, hidden).await;
                 }
             }
             BoardAction::GiveUp(b) => {

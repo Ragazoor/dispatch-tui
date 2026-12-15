@@ -90,6 +90,7 @@ fn board(store: &Store, host: &str, name: &str) {
         session_died: false,
         last_turn_at: String::new(),
         operator_opened: false,
+        restart_asked_at: String::new(),
     });
 }
 

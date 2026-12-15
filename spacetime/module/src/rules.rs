@@ -667,8 +667,11 @@ use super::*;
 /// Bumped: epic orchestrators accept all task models. Older stores
 /// refuse Astra and older boards launch it on the wrong harness.
 ///
+/// Bumped: the board calls `ask_board_orchestrator_restart` and the session
+/// end preserves an operator open during a requested restart.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 116;
+pub const RULES_VERSION: i64 = 117;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

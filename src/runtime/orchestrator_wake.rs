@@ -427,6 +427,10 @@ pub(super) fn restart_event() -> String {
         .to_string()
 }
 
+pub(super) const RESTART_REQUEST: &str =
+    "a restart of your session was asked: end your turn now; the board restarts the session \
+         when the turn ends and resumes this conversation";
+
 /// `WokenByItsSubtreeOnly`: a restart of the session was asked
 /// (`orchestrators.allium: AskToRestartARunningOrchestrator`), once per ask.
 pub(super) fn restart_asked(asked: Option<DateTime<Utc>>, woken: &mut Woken) -> Option<String> {
@@ -435,11 +439,7 @@ pub(super) fn restart_asked(asked: Option<DateTime<Utc>>, woken: &mut Woken) -> 
         return None;
     }
     woken.restart_ask = Some(asked);
-    Some(
-        "a restart of your session was asked: end your turn now; the board restarts the session \
-         when the turn ends and resumes this conversation"
-            .to_string(),
-    )
+    Some(RESTART_REQUEST.to_string())
 }
 
 /// `BoardWaitsForTheSummary`'s ask.

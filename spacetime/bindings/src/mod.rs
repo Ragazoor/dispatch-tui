@@ -11,6 +11,7 @@ pub mod answer_waiting_item_reducer;
 pub mod apply_learning_verdicts_reducer;
 pub mod archive_stale_learnings_reducer;
 pub mod archived_task_type;
+pub mod ask_board_orchestrator_restart_reducer;
 pub mod ask_orchestrator_restart_reducer;
 pub mod backfill_agents_reducer;
 pub mod background_work_type;
@@ -251,6 +252,7 @@ pub use answer_waiting_item_reducer::answer_waiting_item;
 pub use apply_learning_verdicts_reducer::apply_learning_verdicts;
 pub use archive_stale_learnings_reducer::archive_stale_learnings;
 pub use archived_task_type::ArchivedTask;
+pub use ask_board_orchestrator_restart_reducer::ask_board_orchestrator_restart;
 pub use ask_orchestrator_restart_reducer::ask_orchestrator_restart;
 pub use backfill_agents_reducer::backfill_agents;
 pub use background_work_type::BackgroundWork;
@@ -508,6 +510,7 @@ pub enum Reducer {
     ArchiveStaleLearnings {
         cutoff: String,
     },
+    AskBoardOrchestratorRestart,
     AskOrchestratorRestart {
         id: i64,
     },
@@ -1043,6 +1046,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::AnswerWaitingItem { .. } => "answer_waiting_item",
             Reducer::ApplyLearningVerdicts { .. } => "apply_learning_verdicts",
             Reducer::ArchiveStaleLearnings { .. } => "archive_stale_learnings",
+            Reducer::AskBoardOrchestratorRestart => "ask_board_orchestrator_restart",
             Reducer::AskOrchestratorRestart { .. } => "ask_orchestrator_restart",
             Reducer::BackfillAgents => "backfill_agents",
             Reducer::BatchDelete { .. } => "batch_delete",
@@ -1213,7 +1217,9 @@ impl __sdk::Reducer for Reducer {
 }             => __sats::bsatn::to_vec(&archive_stale_learnings_reducer::ArchiveStaleLearningsArgs {
                 cutoff: cutoff.clone(),
 }),
-            Reducer::AskOrchestratorRestart{
+            Reducer::AskBoardOrchestratorRestart => __sats::bsatn::to_vec(&ask_board_orchestrator_restart_reducer::AskBoardOrchestratorRestartArgs {
+                }),
+Reducer::AskOrchestratorRestart{
                 id,
 }             => __sats::bsatn::to_vec(&ask_orchestrator_restart_reducer::AskOrchestratorRestartArgs {
                 id: id.clone(),

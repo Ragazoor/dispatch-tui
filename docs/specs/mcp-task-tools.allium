@@ -1079,6 +1079,7 @@ rule CreateTaskViaMcp {
     -- BoardOrchestratorIdentity, NoEpicNoTask, OwnWritesAreItsOwn). A board
     -- orchestrator caller reaches a tool that only reads, and the writes
     -- named in board_orchestrator_writes: board-orchestrator_open,
+    -- board-orchestrator_restart (AskToRestartTheBoardOrchestrator),
     -- waiting-item_answer, waiting-item_pass, board-orchestrator-item_create,
     -- waiting-item_resolve, orchestrator-rule_propose,
     -- orchestrator-rule_write, orchestrator-switch_set,

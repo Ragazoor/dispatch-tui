@@ -847,6 +847,9 @@ pub trait OrchestratorStore: Send + Sync {
     /// `EndBoardOrchestratorSession` (`died` false) and
     /// `BoardOrchestratorWindowGone` (`died` true) on this machine.
     async fn end_board_orchestrator_session(&self, died: bool) -> Result<()>;
+    /// `AskToRestartTheBoardOrchestrator`.
+    async fn ask_board_orchestrator_restart(&self) -> Result<()>;
+
     /// `OperatorOpensTheBoardOrchestrator`.
     async fn open_board_orchestrator(&self) -> Result<()>;
     /// `BoardOrchestratorTurnClearsTheRestartFlag`.
@@ -1851,9 +1854,16 @@ impl Store {
     /// test wants [`Self::open_in_memory`].
     #[cfg(any(test, feature = "test-support"))]
     pub fn in_memory_with_host_file(data_dir: &Path) -> Self {
+        Self::in_memory_with_clock(data_dir, Arc::new(crate::clock::SystemClock))
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn in_memory_with_clock(
+        data_dir: &Path,
+        clock: Arc<dyn crate::clock::Clock>,
+    ) -> Self {
         use crate::sync as s;
         let rows = Arc::new(s::SharedRows::new());
-        let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
         let memory = Arc::new(
             s::memory_caller::MemoryReducerCaller::new(rows.clone(), clock.clone())
                 .with_sender(MEMORY_USER_ID),

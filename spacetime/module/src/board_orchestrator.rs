@@ -65,6 +65,7 @@ pub fn check_ensure_board_orchestrator(
         session_died: false,
         last_turn_at: String::new(),
         operator_opened: false,
+        restart_asked_at: String::new(),
     }))
 }
 
@@ -95,9 +96,21 @@ pub fn check_start_board_orchestrator_session(
     })
 }
 
+/// `AskToRestartTheBoardOrchestrator`. Only the first request stamps and logs.
+pub fn check_ask_board_orchestrator_restart(
+    r: &impl StoreReads,
+) -> Result<Option<BoardOrchestrator>, String> {
+    let row = board_of(r)?;
+    if row.tmux_window.is_empty() {
+        return Err("the board orchestrator is not running; use board-orchestrator_open".into());
+    }
+    Ok(row.restart_asked_at.is_empty().then_some(row))
+}
+
 /// `EndBoardOrchestratorSession` (`died` false: the board ended it) and
 /// `BoardOrchestratorWindowGone` (`died` true). The board ends no session
-/// the operator opened; a window that went ends that too.
+/// the operator opened except for a requested restart after its turn.
+/// A window that went clears the open as well as the request.
 pub fn check_end_board_orchestrator_session(
     r: &impl StoreReads,
     died: bool,
@@ -106,7 +119,9 @@ pub fn check_end_board_orchestrator_session(
     if row.tmux_window.is_empty() {
         return Err("the board orchestrator is not running".into());
     }
-    if !died && row.operator_opened {
+    // Both stamps use the same fixed-width UTC format.
+    let restart_due = !row.restart_asked_at.is_empty() && row.last_turn_at > row.restart_asked_at;
+    if !died && row.operator_opened && !restart_due {
         return Err(
             "the operator opened the board orchestrator; it stays until its window closes".into(),
         );
@@ -114,7 +129,8 @@ pub fn check_end_board_orchestrator_session(
     Ok(BoardOrchestrator {
         tmux_window: String::new(),
         session_died: died,
-        operator_opened: false,
+        operator_opened: row.operator_opened && !died,
+        restart_asked_at: String::new(),
         ..row
     })
 }
@@ -393,6 +409,18 @@ pub fn end_board_orchestrator_session(ctx: &ReducerContext, died: bool) -> Resul
     let row = check_end_board_orchestrator_session(ctx, died)?;
     insert_board_log(ctx, session_line(end_entry_text(died)));
     ctx.db.board_orchestrators().id().update(row);
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn ask_board_orchestrator_restart(ctx: &ReducerContext) -> Result<(), String> {
+    if let Some(row) = check_ask_board_orchestrator_restart(ctx)? {
+        insert_board_log(ctx, session_line(RESTART_ASKED));
+        ctx.db.board_orchestrators().id().update(BoardOrchestrator {
+            restart_asked_at: now(ctx),
+            ..row
+        });
+    }
     Ok(())
 }
 
