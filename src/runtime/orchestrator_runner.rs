@@ -747,10 +747,7 @@ impl OrchestratorRunner {
                 if let Some(worktree) = crate::dispatch::codex_orchestrator_dir(&data, &row)? {
                     let target = crate::models::MessageDestination::CodexWorktree {
                         worktree,
-                        session: crate::codex_server::CodexSession {
-                            socket: crate::codex_server::socket(home, id),
-                            thread: conversation,
-                        },
+                        session: crate::codex_server::CodexSession::new(home, id, conversation),
                     };
                     if let Some(waiting) =
                         crate::service::tasks::push_message(runner.as_ref(), target, &line)?

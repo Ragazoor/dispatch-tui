@@ -28,6 +28,15 @@ pub struct CodexSession {
     pub(crate) thread: String,
 }
 
+impl CodexSession {
+    pub(crate) fn new(home: &Path, id: DispatchSessionId, thread: String) -> Self {
+        Self {
+            socket: socket(home, id),
+            thread,
+        }
+    }
+}
+
 /// What became of a message the server accepted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Sent {
@@ -84,16 +93,7 @@ fn outcome(
         .as_str()
         .context("Codex named no queued message")?;
     let started = server.start(session)?;
-    let queue = server.call(
-        "thread/queue/list",
-        json!({"threadId": session.thread, "limit": QUEUE_PAGE}),
-    )?;
-    let waiting = queue["data"]
-        .as_array()
-        .context("Codex listed no queue")?
-        .iter()
-        .any(|item| item["id"] == id);
-    if !waiting {
+    if !server.queue(session)?.iter().any(|item| item["id"] == id) {
         return Ok(Ok(Sent::Delivered));
     }
     let Err(why) = started else {
@@ -123,14 +123,10 @@ pub(crate) fn start_queue(session: &CodexSession) -> Result<bool> {
     if server.is_active(session)? {
         return Ok(true);
     }
-    let queue = server.call(
-        "thread/queue/list",
-        json!({"threadId": session.thread, "limit": 1}),
-    )?;
-    match queue["data"].as_array() {
-        Some(items) if items.is_empty() => Ok(false),
-        _ => Err(why.into()),
+    if server.queue(session)?.is_empty() {
+        return Ok(false);
     }
+    Err(why.into())
 }
 
 /// An error the server answered a request with.
@@ -188,6 +184,17 @@ dispatch gave each one a server has none, until the operator closes its window a
         match self.call("thread/queue/start", json!({"threadId": session.thread})) {
             Ok(_) => Ok(Ok(())),
             Err(e) => e.downcast::<Refused>().map(Err),
+        }
+    }
+
+    fn queue(&mut self, session: &CodexSession) -> Result<Vec<Value>> {
+        let mut listed = self.call(
+            "thread/queue/list",
+            json!({"threadId": session.thread, "limit": QUEUE_PAGE}),
+        )?;
+        match listed["data"].take() {
+            Value::Array(items) => Ok(items),
+            _ => bail!("Codex listed no queue"),
         }
     }
 

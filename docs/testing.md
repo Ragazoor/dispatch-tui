@@ -375,6 +375,16 @@ Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads
 
 `plugin/` is embedded with `include_dir!`, so `plugin/evals/` is compiled into the binary too, but the installer skips it (`src/setup/plugins.rs::is_dev_only`) and removes a copy left by an older install. `plugin/evals/results/` is gitignored.
 
+## Live Codex check
+
+`tests/codex_queue.py` drives the real `codex` CLI through `codex-session` against a fake model server: messages to a running, an idle and an interrupted session, then a resume. `cargo test` and CI do not run it. Run it by hand after a change to the Codex launch flags (`src/dispatch/codex.rs`), `plugin/hooks/scripts/codex-session` or `src/codex_server.rs`, and after a Codex upgrade:
+
+```bash
+uv run --no-project --with pexpect python3 tests/codex_queue.py
+```
+
+The Rust tests compare flag strings, so they stay green when Codex ignores a flag. This check found that a session's turns ran read-only until the window, not only the server, got the repository's trust.
+
 ## Plugin mod tests
 
 `plugin/hooks/session-state.ts` is a Claude Code mod, not a shell hook. Its tests are `plugin/tests/*.test.ts`, run by `claude plugin test plugin`; `tests/plugin_mod_tests.rs` runs that command under `cargo test` and prints `skipping` where no `claude` on `PATH` has it (CI has none). `plugin/tests/` is never installed (`DEV_ONLY_DIRS` in `src/setup/plugins.rs`). The test kit runs the mod with no real process, so a test answers `process.run`, `process.hookEnv` and `session.cwd` itself with `on(...)`.

@@ -191,6 +191,15 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
         },
         task,
     };
+    let codex = |worktree, task| Recipient {
+        name: name.to_owned(),
+        session: key,
+        destination: MessageDestination::CodexWorktree {
+            worktree,
+            session: CodexSession::new(&state.home, key, conversation.clone()),
+        },
+        task,
+    };
     if let Some(task_id) = task_id {
         let task = match state.task_svc.get_task(task_id).await {
             Ok(task) => task,
@@ -200,18 +209,7 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
         return match harness {
             Harness::ClaudeCode => Ok(claude(Some(task.id))),
             Harness::Codex => match task.worktree {
-                Some(worktree) => Ok(Recipient {
-                    name: name.to_owned(),
-                    session: key,
-                    destination: MessageDestination::CodexWorktree {
-                        worktree: worktree.into(),
-                        session: CodexSession {
-                            socket: codex_server::socket(&state.home, key),
-                            thread: conversation,
-                        },
-                    },
-                    task: Some(task.id),
-                }),
+                Some(worktree) => Ok(codex(worktree.into(), Some(task.id))),
                 None => Err(format!(
                     "{name}'s task has no worktree, so it has no Codex session"
                 )),
@@ -225,18 +223,7 @@ async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
         if let Some(worktree) = crate::dispatch::codex_orchestrator_dir(&state.data_dir, row)
             .map_err(|e| format!("{e:#}"))?
         {
-            return Ok(Recipient {
-                name: name.to_owned(),
-                session: key,
-                destination: MessageDestination::CodexWorktree {
-                    worktree,
-                    session: CodexSession {
-                        socket: codex_server::socket(&state.home, key),
-                        thread: conversation,
-                    },
-                },
-                task: None,
-            });
+            return Ok(codex(worktree, None));
         }
     }
     Ok(claude(None))

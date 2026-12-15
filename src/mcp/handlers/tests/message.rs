@@ -347,10 +347,7 @@ async fn codex_agent(state: &Arc<McpState>) -> (TaskId, String) {
 
 /// The agent's Codex server, at the socket its Dispatch session names.
 fn codex_server(state: &McpState, session: &str, turn: Turn) -> Shared {
-    let socket = state
-        .home
-        .join(".local/state/dispatch/codex")
-        .join(format!("{session}.sock"));
+    let socket = crate::codex_server::socket(&state.home, session.parse().unwrap());
     serve(&socket, turn, &[])
 }
 
