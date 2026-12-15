@@ -185,7 +185,10 @@ fn no_task_agent_passes_a_permission_mode_flag() {
                 ),
                 None,
                 "atlas",
-                crate::models::TaskModel::DEFAULT,
+                crate::models::AgentChoices {
+                    model: crate::models::TaskModel::DEFAULT,
+                    code_mode_off: false,
+                },
                 &worktree_path,
                 &mock,
             )

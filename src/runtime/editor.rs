@@ -403,6 +403,7 @@ impl TuiRuntime {
             model,
             url,
             resolved_url,
+            code_mode_off,
             phoenix,
         } = applied;
 
@@ -449,6 +450,10 @@ impl TuiRuntime {
         if model != task.model {
             params.model = Some(model);
             edit.model = Some(model);
+        }
+        if code_mode_off != task.code_mode_off {
+            params.code_mode_off = Some(code_mode_off);
+            edit.code_mode_off = Some(code_mode_off);
         }
         if phoenix != task.phoenix {
             params.phoenix = Some(phoenix);

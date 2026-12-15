@@ -108,6 +108,9 @@ impl App {
             if let Some(url) = edit.url {
                 t.url = url;
             }
+            if let Some(off) = edit.code_mode_off {
+                t.code_mode_off = off;
+            }
             if let Some(phoenix) = edit.phoenix {
                 t.phoenix = phoenix;
             }
@@ -169,6 +172,7 @@ impl App {
                     base_branch: DEFAULT_BASE_BRANCH.to_string(),
                     wrap_up_mode: None,
                     model: None,
+                    code_mode_off: false,
                     // Quick dispatch runs no tag picker, so there is nowhere
                     // for the p key that arms phoenix to live — and a quick
                     // task is a one-off by construction anyway. The agent can

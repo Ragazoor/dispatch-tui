@@ -504,6 +504,7 @@ impl TaskService {
             tag: params.tag,
             wrap_up_mode: params.wrap_up_mode,
             model: params.model,
+            code_mode_off: params.code_mode_off,
             auto_run_plan: params.auto_run_plan,
             phoenix: params.phoenix,
             schedule: params.schedule.as_deref(),

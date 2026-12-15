@@ -176,6 +176,7 @@ pub fn task(row: &bindings::Task) -> Decoded<Task> {
         )?,
         wrap_up_mode,
         model,
+        code_mode_off: row.code_mode_off,
         auto_run_plan: row.auto_run_plan,
         phoenix: row.phoenix,
         schedule: text(&row.schedule).map(str::to_owned),

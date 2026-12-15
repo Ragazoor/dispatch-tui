@@ -209,7 +209,10 @@ impl Fixture {
             ),
             None,
             &agent_name(id),
-            dispatch_tui::models::TaskModel::DEFAULT,
+            dispatch_tui::models::AgentChoices {
+                model: dispatch_tui::models::TaskModel::DEFAULT,
+                code_mode_off: false,
+            },
             worktree.to_str().unwrap(),
             &self.server.runner(),
         )

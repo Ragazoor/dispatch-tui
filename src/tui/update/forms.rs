@@ -23,6 +23,7 @@ pub(in crate::tui) fn copy_task(
     let tag = task.tag;
     let wrap_up_mode = task.wrap_up_mode;
     let model = task.model;
+    let code_mode_off = task.code_mode_off;
     // The copy runs the form from InputTag on (CopyTask in
     // docs/specs/tasks.allium): that step is where phoenix is armed, and a
     // copy that skipped it would be the one flow with no way to arm the
@@ -35,6 +36,7 @@ pub(in crate::tui) fn copy_task(
         tag,
         wrap_up_mode,
         model,
+        code_mode_off,
         ..Default::default()
     });
     input.clear_buffer();
@@ -98,6 +100,7 @@ pub(in crate::tui) fn submit_title(
             base_branch: "main".to_string(),
             wrap_up_mode: None,
             model: None,
+            code_mode_off: false,
             phoenix: false,
             work_package: None,
         });

@@ -404,6 +404,8 @@ pub struct TaskDraft {
     pub wrap_up_mode: Option<WrapUpMode>,
     /// `None` launches on the default model (`core.allium: TaskModel`).
     pub model: Option<TaskModel>,
+    /// Seeded from the source by the copy flow; no step of the form sets it.
+    pub code_mode_off: bool,
     pub phoenix: bool,
     /// The package view the task was drafted in: the new task is linked to it
     /// once created (`work-packages.allium: CreateTaskInPackageView`). Set
@@ -421,6 +423,7 @@ impl Default for TaskDraft {
             base_branch: DEFAULT_BASE_BRANCH.to_string(),
             wrap_up_mode: None,
             model: None,
+            code_mode_off: false,
             phoenix: false,
             work_package: None,
         }
@@ -449,6 +452,7 @@ pub struct TaskEdit {
     pub model: Option<Option<crate::models::TaskModel>>,
     /// The resolved post-edit url.
     pub url: Option<Option<crate::models::TaskUrl>>,
+    pub code_mode_off: Option<bool>,
     pub phoenix: Option<bool>,
 }
 
@@ -467,6 +471,7 @@ impl TaskEdit {
             wrap_up_mode: None,
             model: None,
             url: None,
+            code_mode_off: None,
             phoenix: None,
         }
     }

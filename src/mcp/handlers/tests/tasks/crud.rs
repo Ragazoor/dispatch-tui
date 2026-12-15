@@ -938,6 +938,7 @@ pub(super) fn extract_created_task_id(resp: &JsonRpcResponse) -> crate::models::
 mod agent_state;
 mod archived;
 mod base_branch;
+mod code_mode;
 mod epic_tree;
 mod mock_service;
 mod model;

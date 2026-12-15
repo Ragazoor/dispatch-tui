@@ -393,6 +393,9 @@ pub struct Task {
     /// The model the agent launches on; `None` launches on
     /// [`TaskModel::DEFAULT`]. See [`Task::launch_model`].
     pub model: Option<TaskModel>,
+    /// True starts the agent with Code Mode off
+    /// (`dispatch.allium: DispatchedAgentsRunInCodeMode`).
+    pub code_mode_off: bool,
     pub auto_run_plan: bool,
     /// A recurring task. When this task enters Done, a fresh
     /// Backlog copy of it is created and the flag MOVES to that copy — so it
@@ -803,6 +806,7 @@ impl Default for Task {
             last_peer_message_received_at: None,
             wrap_up_mode: None,
             model: None,
+            code_mode_off: false,
             auto_run_plan: false,
             phoenix: false,
             schedule: None,
@@ -1086,10 +1090,25 @@ define_str_enum!(TaskModel, "model" {
     Gpt63Astra => "gpt-6.3-astra",
 });
 
+/// The task's settings a launch or resume of its agent reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AgentChoices {
+    pub model: TaskModel,
+    pub code_mode_off: bool,
+}
+
 impl Task {
     /// The model this task's agent launches on: its own, or the default.
     pub fn launch_model(&self) -> TaskModel {
         self.model.unwrap_or(TaskModel::DEFAULT)
+    }
+
+    /// What this task's agent launches with.
+    pub fn agent_choices(&self) -> AgentChoices {
+        AgentChoices {
+            model: self.launch_model(),
+            code_mode_off: self.code_mode_off,
+        }
     }
 
     /// The window a liveness check looks for, with its launch.

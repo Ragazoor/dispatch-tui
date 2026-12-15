@@ -1902,22 +1902,40 @@ surface AgentLaunchCommand {
         -- claude), which have no such fallback.
 
     @guarantee DispatchedAgentsRunInCodeMode
-        -- Every agent launch sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the
+        -- Every agent launch sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE in the
         -- tmux window's environment, through the same seam as RUSTC_WRAPPER
         -- above, so DispatchTask, DispatchResearchTask, quick dispatch and
-        -- ResumeTask alike carry it. Code Mode lets Claude write one script
-        -- that makes several tool calls and returns only what it needs.
+        -- ResumeTask alike carry it. The value is 1, unless the task's
+        -- code_mode_off is true (core/Task.code_mode_off), when it is 0. Code
+        -- Mode lets Claude write one script that makes several tool calls
+        -- and returns only what it needs; a task whose agent must act turn by
+        -- turn, with one direct tool call at a time, turns it off. A Hexed
+        -- player is one: in Code Mode it wrote a bot that played several
+        -- rounds per script.
         --
-        -- Unconditional: there is no board setting or per-task flag. Claude
-        -- Code reads the variable only from the process environment (project
-        -- settings cannot enable it), which is why the window environment is
-        -- the place. A resumed Code Mode session refuses to resume without
-        -- the variable, so ResumeTask owes it too.
+        -- 0 is set rather than the variable left out, because a tmux window
+        -- inherits the tmux server's environment, which may carry 1. Claude
+        -- Code 2.1.347 starts with the ordinary tools when the variable is 0
+        -- and with Code Mode's when it is 1 (checked on 2026-12-15 with both
+        -- values); Claude Code's own prompt names =0 as the way to turn Code
+        -- Mode off, also for a resumed session.
         --
-        -- Claude Code, not dispatch, decides whether Code Mode starts: it
-        -- needs a recent claude, a supported model and no telemetry export,
-        -- and otherwise runs without it. The variable is experimental and
-        -- may be removed upstream; removing it here is a one-line change.
+        -- The launch reads code_mode_off from the task as it is then, as it
+        -- reads the model (EveryTaskAgentLaunchesOnItsModel), so a change made
+        -- while the agent was stopped takes effect on resume. A running agent
+        -- keeps the mode it started with. Orchestrator launches are not task
+        -- launches and keep 1. A Codex launch sets the variable too, and
+        -- Codex ignores it.
+        --
+        -- Claude Code reads the variable only from the process environment
+        -- (project settings cannot enable it), which is why the window
+        -- environment is the place. A resumed Code Mode session refuses to
+        -- resume without the variable, so ResumeTask owes it too.
+        --
+        -- Claude Code, not dispatch, decides whether Code Mode starts when the
+        -- value is 1: it needs a recent claude, a supported model and no
+        -- telemetry export, and otherwise runs without it. The variable is
+        -- experimental and may be removed upstream.
 
     @guarantee AgentBuildsRunFewerParallelJobs
         -- Every agent launch decides CARGO_BUILD_JOBS in the tmux window's

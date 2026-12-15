@@ -81,6 +81,9 @@ pub struct EditorFields {
     /// `None` is applied as "clear" (back to the default model), like
     /// WRAP_UP_MODE.
     pub model: Option<crate::models::TaskModel>,
+    /// Parsed CODE_MODE_OFF flag, on PHOENIX's terms: `None` is applied as
+    /// `false`, Code Mode on.
+    pub code_mode_off: Option<bool>,
     /// Raw URL string. Empty means "clear the url".
     pub url: String,
     /// Parsed url_type, or `None` if the section was empty/absent or
@@ -147,6 +150,7 @@ const TASK_SECTIONS: &[&str] = &[
     "BASE_BRANCH",
     "WRAP_UP_MODE",
     "MODEL",
+    "CODE_MODE_OFF",
     "PHOENIX",
     "URL",
     "URL_TYPE",
@@ -435,6 +439,7 @@ pub fn format_editor_content(task: &Task) -> String {
     let model = task.model.map(|m| m.as_str()).unwrap_or("");
     let url = task.url.as_ref().map(|u| u.url.as_str()).unwrap_or("");
     let url_type = task.url.as_ref().map(|u| u.url_type.as_str()).unwrap_or("");
+    let code_mode_off = if task.code_mode_off { "true" } else { "false" };
     let phoenix = if task.phoenix { "true" } else { "false" };
     let esc = |v: &str| escape_headers(v, TASK_SECTIONS);
     let (title, description) = (esc(&task.title), esc(&task.description));
@@ -450,6 +455,7 @@ pub fn format_editor_content(task: &Task) -> String {
          --- BASE_BRANCH ---\n{base_branch}\n\
          --- WRAP_UP_MODE ---\n{wrap_up_mode}\n\
          --- MODEL ---\n{model}\n\
+         --- CODE_MODE_OFF ---\n{code_mode_off}\n\
          --- PHOENIX ---\n{phoenix}\n\
          --- URL ---\n{url}\n\
          --- URL_TYPE ---\n{url_type}\n",
@@ -497,6 +503,7 @@ pub struct TaskEditApplied {
     /// prior task to decide whether a DB write is needed), so callers get
     /// the true post-edit value even when `url` itself is `None` (no-op diff).
     pub resolved_url: Option<crate::models::TaskUrl>,
+    pub code_mode_off: bool,
     pub phoenix: bool,
 }
 
@@ -570,6 +577,7 @@ pub fn apply_task_editor_fields(task: &Task, fields: EditorFields) -> TaskEditAp
     // Non-nullable boolean: `None` (an empty section) means false, the
     // same "clear it" tag and wrap_up_mode take from a missing section.
     let phoenix = fields.phoenix.unwrap_or(false);
+    let code_mode_off = fields.code_mode_off.unwrap_or(false);
     let resolved_plan_path = plan_path.as_option().map(str::to_string);
     TaskEditApplied {
         title,
@@ -584,6 +592,7 @@ pub fn apply_task_editor_fields(task: &Task, fields: EditorFields) -> TaskEditAp
         model,
         url,
         resolved_url: desired_url,
+        code_mode_off,
         phoenix,
     }
 }
@@ -702,6 +711,14 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         &mut errors,
     );
 
+    let code_mode_off = parse_section(
+        s.remove("CODE_MODE_OFF").unwrap_or_default(),
+        "CODE_MODE_OFF",
+        parse_editor_bool,
+        |raw| format!("not a yes/no value: {raw:?} (valid: true, false, yes, no, on, off, 1, 0)"),
+        &mut errors,
+    );
+
     let phoenix = parse_section(
         s.remove("PHOENIX").unwrap_or_default(),
         "PHOENIX",
@@ -722,6 +739,7 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         model,
         url: single_line(s.remove("URL")),
         url_type,
+        code_mode_off,
         phoenix,
         errors,
     }

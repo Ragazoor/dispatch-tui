@@ -43,6 +43,8 @@ pub struct UpdateTaskParams {
     /// default model; `Some(Some(m))` = set (`tasks.allium: SetModel`).
     pub model: Option<Option<TaskModel>>,
     /// `None` = leave untouched; `Some(v)` = write `v`.
+    pub code_mode_off: Option<bool>,
+    /// `None` = leave untouched; `Some(v)` = write `v`.
     pub auto_run_plan: Option<bool>,
     /// `None` = leave untouched; `Some(v)` = write `v`. Arms or disarms the
     /// recurrence; see `PhoenixRespawn` in `docs/specs/tasks.allium`.
@@ -89,6 +91,7 @@ impl UpdateTaskParams {
             last_pre_tool_use_at,
             wrap_up_mode,
             model,
+            code_mode_off,
             auto_run_plan,
             phoenix,
             schedule,
@@ -113,6 +116,7 @@ impl UpdateTaskParams {
             ("last_pre_tool_use_at", last_pre_tool_use_at.is_some()),
             ("wrap_up_mode", wrap_up_mode.is_some()),
             ("model", model.is_some()),
+            ("code_mode_off", code_mode_off.is_some()),
             ("auto_run_plan", auto_run_plan.is_some()),
             ("phoenix", phoenix.is_some()),
             ("schedule", schedule.is_some()),
@@ -144,6 +148,7 @@ impl UpdateTaskParams {
             last_pre_tool_use_at: None,
             wrap_up_mode: None,
             model: None,
+            code_mode_off: None,
             auto_run_plan: None,
             phoenix: None,
             schedule: None,
@@ -247,6 +252,11 @@ impl UpdateTaskParams {
         self
     }
 
+    pub fn code_mode_off(mut self, value: bool) -> Self {
+        self.code_mode_off = Some(value);
+        self
+    }
+
     pub fn phoenix(mut self, value: bool) -> Self {
         self.phoenix = Some(value);
         self
@@ -279,6 +289,7 @@ pub struct CreateTaskParams {
     pub wrap_up_mode: Option<WrapUpMode>,
     /// `None` launches on the default model (`core.allium: TaskModel`).
     pub model: Option<TaskModel>,
+    pub code_mode_off: bool,
     pub auto_run_plan: bool,
     /// Arms the recurrence at creation. Defaults to `false` everywhere except
     /// the phoenix respawn itself, which passes `true` so the flag moves to the

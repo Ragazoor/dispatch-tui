@@ -21,6 +21,7 @@ impl TuiRuntime {
             base_branch: Some(draft.base_branch),
             wrap_up_mode: draft.wrap_up_mode,
             model: draft.model,
+            code_mode_off: draft.code_mode_off,
             auto_run_plan: false,
             phoenix: draft.phoenix,
             schedule: None,
@@ -187,6 +188,7 @@ impl TuiRuntime {
                     base_branch: None,
                     wrap_up_mode: None,
                     model: None,
+                    code_mode_off: false,
                     auto_run_plan: false,
                     phoenix: false,
                     schedule: None,
@@ -1389,7 +1391,7 @@ impl TuiRuntime {
                     );
                     return;
                 };
-                (t.launch_model(), t.tag, session)
+                (t.agent_choices(), t.tag, session)
             }
             read => {
                 let why = match read {

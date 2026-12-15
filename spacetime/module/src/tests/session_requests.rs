@@ -780,6 +780,7 @@ fn phoenix_task() -> Task {
         base_branch: "develop".into(),
         wrap_up_mode: "rebase".into(),
         model: "opus".into(),
+        code_mode_off: true,
         auto_run_plan: true,
         phoenix: true,
         ..running_task()
@@ -839,6 +840,7 @@ fn the_successor_inherits_the_configuration_and_none_of_the_run() {
     assert_eq!(next.base_branch, "develop");
     assert_eq!(next.wrap_up_mode, "rebase");
     assert_eq!(next.model, "opus");
+    assert!(next.code_mode_off);
     assert!(next.auto_run_plan);
     assert!(next.phoenix);
     assert_eq!(next.epic_id, 9);

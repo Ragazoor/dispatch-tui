@@ -344,6 +344,7 @@ fn other_update_task_fields_set(parsed: &UpdateTaskArgs) -> Vec<&'static str> {
         base_branch,
         wrap_up_mode,
         model,
+        code_mode_off,
         auto_run_plan,
         phoenix,
         schedule,
@@ -366,6 +367,7 @@ fn other_update_task_fields_set(parsed: &UpdateTaskArgs) -> Vec<&'static str> {
         ("base_branch", base_branch.is_some()),
         ("wrap_up_mode", wrap_up_mode.is_some()),
         ("model", model.is_some()),
+        ("code_mode_off", code_mode_off.is_some()),
         ("auto_run_plan", auto_run_plan.is_some()),
         ("phoenix", phoenix.is_some()),
         ("schedule", schedule.is_some()),
@@ -581,6 +583,7 @@ pub(crate) async fn handle_create_task(
         base_branch: parsed.base_branch,
         wrap_up_mode: parsed.wrap_up_mode,
         model: parsed.model,
+        code_mode_off: parsed.code_mode_off,
         auto_run_plan: parsed.auto_run_plan,
         phoenix: parsed.phoenix,
         schedule: parsed.schedule.filter(|s| !s.is_empty()),
@@ -1056,6 +1059,7 @@ mod tests {
             base_branch: None,
             wrap_up_mode: None,
             model: None,
+            code_mode_off: None,
             auto_run_plan: None,
             phoenix: None,
             schedule: None,
@@ -1165,6 +1169,13 @@ mod tests {
                 "model",
                 UpdateTaskArgs {
                     model: Some(Some(crate::models::TaskModel::Opus)),
+                    ..base_args()
+                },
+            ),
+            (
+                "code_mode_off",
+                UpdateTaskArgs {
+                    code_mode_off: Some(true),
                     ..base_args()
                 },
             ),

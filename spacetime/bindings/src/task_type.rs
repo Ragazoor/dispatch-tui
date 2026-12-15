@@ -50,6 +50,7 @@ pub struct Task {
     pub schedule_error: String,
     pub model: String,
     pub left_feed: bool,
+    pub code_mode_off: bool,
 }
 
 impl __sdk::InModule for Task {
@@ -103,6 +104,7 @@ pub struct TaskCols {
     pub schedule_error: __sdk::__query_builder::Col<Task, String>,
     pub model: __sdk::__query_builder::Col<Task, String>,
     pub left_feed: __sdk::__query_builder::Col<Task, bool>,
+    pub code_mode_off: __sdk::__query_builder::Col<Task, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for Task {
@@ -170,6 +172,7 @@ impl __sdk::__query_builder::HasCols for Task {
             schedule_error: __sdk::__query_builder::Col::new(table_name, "schedule_error"),
             model: __sdk::__query_builder::Col::new(table_name, "model"),
             left_feed: __sdk::__query_builder::Col::new(table_name, "left_feed"),
+            code_mode_off: __sdk::__query_builder::Col::new(table_name, "code_mode_off"),
         }
     }
 }

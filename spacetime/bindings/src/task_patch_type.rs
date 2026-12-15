@@ -38,6 +38,7 @@ pub struct TaskPatch {
     pub completed_at: Option<String>,
     pub schedule: Option<String>,
     pub model: Option<String>,
+    pub code_mode_off: Option<bool>,
 }
 
 impl __sdk::InModule for TaskPatch {

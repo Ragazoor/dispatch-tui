@@ -308,7 +308,7 @@ rule NewTaskTakesItsRepositoryWrapUpDefault {
 }
 
 rule CreateTask {
-    when: CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, auto_run_plan?, phoenix?)
+    when: CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, code_mode_off?, auto_run_plan?, phoenix?)
 
     -- The store refuses an epic that does not exist ("task: epic N does not
     -- exist"; module: check_epic_exists, in create_task and
@@ -329,6 +329,7 @@ rule CreateTask {
         base_branch: base_branch ?? detect_default_branch(repo_path),
         wrap_up_mode: wrap_up_mode,
         model: model,
+        code_mode_off: code_mode_off ?? false,
         auto_run_plan: auto_run_plan ?? false,
         phoenix: phoenix ?? false,
         created_at: now,
@@ -915,6 +916,7 @@ rule PhoenixRespawn {
                 base_branch: task.base_branch,
                 wrap_up_mode: task.wrap_up_mode,
                 model: task.model,
+                code_mode_off: task.code_mode_off,
                 phoenix: true,
                 -- schedules.allium (S3-S5): the schedule repeats with the
                 -- flag, due next at its first match after this respawn.
@@ -974,7 +976,7 @@ rule PhoenixRespawn {
         -- with no "Copy of:" prefix and no run counter — the predecessor sits in
         -- done and the successor in backlog, so the columns disambiguate them),
         -- description, repo_path, tag, labels, base_branch, wrap_up_mode,
-        -- model, epic, plan_path and auto_run_plan.
+        -- model, code_mode_off, epic, plan_path and auto_run_plan.
         --
         -- Deliberately NOT carried: worktree, tmux_window and url, which belong
         -- to the run that just finished; external_id, which the precondition
@@ -2348,6 +2350,7 @@ rule CopyTask {
         base_branch: confirmed_base_branch,  -- picked at InputBaseBranch; never the source's
         wrap_up_mode: confirmed_wrap_up_mode,  -- source.wrap_up_mode seeds it; user re-confirms
         model: confirmed_model,          -- source.model seeds it; user re-confirms
+        code_mode_off: source.code_mode_off,  -- copied outright; no wizard step asks for it
         created_at: now,
         updated_at: now
     )
@@ -2403,6 +2406,9 @@ rule CopyTask {
         -- value (CreateTask: EnterKeepsTheDraft — the tag step follows the
         -- same rule, for the same reason). The source's model seeds the draft
         -- the same way, and InputModel's Enter keeps it.
+        -- code_mode_off is copied outright, with no step of its own: it says
+        -- how the agent works, as the model does, and the editor's
+        -- CODE_MODE_OFF section changes it afterwards.
 }
 
 -- == Editor ==
@@ -2416,10 +2422,10 @@ rule EditTask {
     -- run with no shell, so `EDITOR="vim -p"` works) — with a
     -- structured file containing the task's
     -- title, description, repo_path, status, plan, tag, base_branch,
-    -- wrap_up_mode, model, phoenix, url and url_type.
+    -- wrap_up_mode, model, code_mode_off, phoenix, url and url_type.
     -- The sections are delimited by `--- SECTION ---` markers
     -- (TITLE, DESCRIPTION, REPO_PATH, STATUS, PLAN, TAG, BASE_BRANCH,
-    -- WRAP_UP_MODE, MODEL, PHOENIX, URL, URL_TYPE).
+    -- WRAP_UP_MODE, MODEL, CODE_MODE_OFF, PHOENIX, URL, URL_TYPE).
     -- The user edits the file; on save, fields are parsed back.
     -- Header-shaped text is escaped, so a value never ends its own section:
     -- a line of a written value that is a known header of this file (once any
@@ -2443,6 +2449,9 @@ rule EditTask {
     -- cleared recurrence, something a human has to work at. As with the other
     -- enum-ish sections, unparseable input is a parse error, and a parse error
     -- refuses the whole save (below).
+    -- CODE_MODE_OFF follows PHOENIX's parse rule exactly: the same boolean
+    -- spellings, an empty section meaning false (Code Mode on, the default),
+    -- and unparseable input a parse error.
     -- The enum-ish sections (STATUS, TAG, WRAP_UP_MODE, MODEL, URL_TYPE) all share
     -- one parse rule: an empty section and an unparseable section are
     -- treated identically — the section yields no value. Unparseable input
@@ -2545,6 +2554,9 @@ rule EditTask {
             SetWrapUpMode(task: task, mode: edited.wrap_up_mode)
         if edited.model != opened.model:
             SetModel(task: task, model: edited.model)
+        let code_mode_off = edited.code_mode_off ?? false
+        if code_mode_off != opened.code_mode_off:
+            task.code_mode_off = code_mode_off
         let phoenix = edited.phoenix ?? false
         if phoenix != opened.phoenix:
             task.phoenix = phoenix
@@ -2981,7 +2993,7 @@ surface Board {
     provides:
         -- The new-task form, finished (CreateTask). A form whose draft was
         -- lost creates nothing, and the status bar says so.
-        CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, auto_run_plan?, phoenix?)
+        CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, code_mode_off?, auto_run_plan?, phoenix?)
         -- [c] on a task card, the copy form finished (CopyTask).
         CopyTask(source)
         -- [e] on a task card, confirmed (EditTask).

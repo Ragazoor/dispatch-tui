@@ -100,6 +100,7 @@ patch_struct! {
         nullable last_peer_message_received_at: chrono::DateTime<chrono::Utc>,
         nullable wrap_up_mode: WrapUpMode,
         nullable model:        TaskModel,
+        plain    code_mode_off: bool,
         plain    auto_run_plan: bool,
         plain    phoenix:       bool,
         nullable schedule:      &'a str,
@@ -124,6 +125,7 @@ pub struct CreateTaskRequest<'a> {
     pub tag: Option<TaskTag>,
     pub wrap_up_mode: Option<WrapUpMode>,
     pub model: Option<TaskModel>,
+    pub code_mode_off: bool,
     pub auto_run_plan: bool,
     pub phoenix: bool,
     /// A five-field UTC cron string the store validates and arms

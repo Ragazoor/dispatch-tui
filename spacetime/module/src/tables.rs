@@ -150,6 +150,11 @@ pub struct Task {
     /// is.
     #[default(false)]
     pub left_feed: bool,
+    /// True starts the task's Claude Code agent with Code Mode off
+    /// (`dispatch.allium: DispatchedAgentsRunInCodeMode`). Appended last, as
+    /// every column since `owner` is.
+    #[default(false)]
+    pub code_mode_off: bool,
 }
 
 #[spacetimedb::table(accessor = epics)]

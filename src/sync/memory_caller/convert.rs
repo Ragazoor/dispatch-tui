@@ -119,6 +119,7 @@ mirror!(
         schedule_error,
         model,
         left_feed,
+        code_mode_off,
     }
 );
 
@@ -156,6 +157,7 @@ mirror!(
         completed_at,
         schedule,
         model,
+        code_mode_off,
     }
 );
 

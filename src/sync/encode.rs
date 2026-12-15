@@ -230,6 +230,7 @@ pub fn create_task_row(
         schedule_error: String::new(),
         // Written only by feed ingest (`feeds.allium: KeepWorkedOnFeedTask`).
         left_feed: false,
+        code_mode_off: req.code_mode_off,
     }
 }
 
@@ -297,6 +298,7 @@ pub fn task_patch(patch: &TaskPatch<'_>) -> bindings::TaskPatch {
         schedule: nullable(patch.schedule, str::to_string, String::new()),
         // `""` clears it back to the default (`tasks.allium: SetModel`).
         model: nullable(patch.model, |m| m.as_str().to_string(), String::new()),
+        code_mode_off: patch.code_mode_off,
     }
 }
 

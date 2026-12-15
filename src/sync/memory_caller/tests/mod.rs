@@ -98,6 +98,7 @@ fn blank_task_patch() -> bindings::TaskPatch {
         completed_at: None,
         schedule: None,
         model: None,
+        code_mode_off: None,
     }
 }
 

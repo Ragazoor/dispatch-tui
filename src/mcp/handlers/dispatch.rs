@@ -256,7 +256,7 @@ mcp_tools! {
     async destructive "task_update" => tasks::handle_update_tasks,
         "Update one or many tasks. Pass task_ids (one id updates one task) plus the fields to set: \
 status, sub_status, title, description, repo_path, plan_path, sort_order, url, url_type, tag, \
-epic_id, base_branch, wrap_up_mode, model, auto_run_plan, phoenix, schedule, bookmarked, and ready. At least one field \
+epic_id, base_branch, wrap_up_mode, model, code_mode_off, auto_run_plan, phoenix, schedule, bookmarked, and ready. At least one field \
 must be provided; every field left out is untouched. An epic's orchestrator closes a task of its own epic \
 with status done and reason, one line on why the task is no longer wanted; nobody else passes reason. Every named task is updated whatever its status; \
 pick many ids with task_search (epic_id, recursive, status, base_branch), and check its reply for a last line saying rows were cut (it returns 50 unless limit says otherwise). With one id the reply is \
@@ -315,6 +315,10 @@ usually the right answer.",
                     "type": "string",
                     "description": "The model the task's agent launches on: 'haiku', 'sonnet', 'opus' or 'fable' (Claude Code), or 'gpt-6.3-astra' (Codex CLI). A task with no model runs on opus. Defaults to opus.",
                     "enum": crate::models::TaskModel::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>()
+                },
+                "code_mode_off": {
+                    "type": "boolean",
+                    "description": "When true, the task's Claude Code agent starts without Code Mode, so it calls each tool directly, one per turn, instead of from scripts. Use it for a task whose agent must decide turn by turn, such as a game player. Takes effect at the agent's next launch; a Codex model ignores it. Defaults to false."
                 },
                 "auto_run_plan": {
                     "type": "boolean",

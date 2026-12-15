@@ -894,6 +894,7 @@ fn every_formatted_section_is_a_section_the_parser_reads() {
         formatted,
         vec![
             "BASE_BRANCH",
+            "CODE_MODE_OFF",
             "DESCRIPTION",
             "MODEL",
             "PHOENIX",
@@ -1096,6 +1097,59 @@ fn apply_epic_editor_fields_full_roundtrip() {
         crate::service::FieldUpdate::Set("scripts/fetch-dependabot.sh".into())
     );
     assert_eq!(applied.feed_interval_secs, Some(FEED_INTERVAL_FAST_SECS));
+}
+
+// --- CODE_MODE_OFF (tasks.allium: EditTask) ---
+
+fn task_with_code_mode_off(off: bool) -> Task {
+    let mut t = sample_task();
+    t.code_mode_off = off;
+    t
+}
+
+#[test]
+fn the_code_mode_off_section_round_trips_the_flag() {
+    assert!(format_editor_content(&task_with_code_mode_off(true))
+        .contains("--- CODE_MODE_OFF ---\ntrue"));
+    assert!(format_editor_content(&task_with_code_mode_off(false))
+        .contains("--- CODE_MODE_OFF ---\nfalse"));
+}
+
+#[test]
+fn the_code_mode_off_section_takes_the_phoenix_spellings() {
+    for (raw, want) in [
+        ("on", true),
+        ("YES", true),
+        ("1", true),
+        ("off", false),
+        ("No", false),
+    ] {
+        let fields =
+            parse_editor_content(&format!("--- TITLE ---\nT\n--- CODE_MODE_OFF ---\n{raw}\n"));
+        assert_eq!(fields.code_mode_off, Some(want), "{raw:?}");
+    }
+}
+
+#[test]
+fn an_unparseable_code_mode_off_section_records_an_error() {
+    let fields = parse_editor_content("--- TITLE ---\nT\n--- CODE_MODE_OFF ---\nmaybe\n");
+    assert_eq!(fields.code_mode_off, None);
+    assert_eq!(fields.errors.len(), 1);
+    assert_eq!(fields.errors[0].field, "CODE_MODE_OFF");
+}
+
+#[test]
+fn an_empty_code_mode_off_section_turns_code_mode_back_on() {
+    let applied = apply_task_editor_fields(
+        &task_with_code_mode_off(true),
+        parse_editor_content("--- TITLE ---\nT\n--- CODE_MODE_OFF ---\n\n"),
+    );
+    assert!(!applied.code_mode_off);
+    let applied = apply_task_editor_fields(
+        &task_with_code_mode_off(false),
+        parse_editor_content("--- TITLE ---\nT\n--- CODE_MODE_OFF ---\ntrue\n"),
+    );
+    assert!(applied.code_mode_off);
 }
 
 fn task_with_phoenix(phoenix: bool) -> Task {

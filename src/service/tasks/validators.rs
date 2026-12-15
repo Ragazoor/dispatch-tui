@@ -66,6 +66,9 @@ pub(super) fn build_task_patch<'a>(
     if let Some(inner) = params.model {
         patch = patch.model(inner);
     }
+    if let Some(v) = params.code_mode_off {
+        patch = patch.code_mode_off(v);
+    }
     if let Some(v) = params.auto_run_plan {
         patch = patch.auto_run_plan(v);
     }

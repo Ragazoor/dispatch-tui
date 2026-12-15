@@ -838,6 +838,19 @@ fn finishing_a_copy_clears_the_copy_marker() {
     );
 }
 
+/// tasks.allium: CopyTask — code_mode_off is copied outright; no step asks.
+#[test]
+fn a_copy_carries_code_mode_off() {
+    let mut app = App::new(vec![Task {
+        code_mode_off: true,
+        ..make_task(1, TaskStatus::Backlog)
+    }]);
+
+    app.handle_key(make_key(KeyCode::Char('c')));
+
+    assert!(app.input.task_draft.as_ref().unwrap().code_mode_off);
+}
+
 /// The whole form, end to end, with phoenix armed at the tag step. Guards the
 /// flag surviving the four steps that follow it.
 #[test]

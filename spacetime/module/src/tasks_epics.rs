@@ -367,6 +367,7 @@ pub struct TaskPatch {
     /// A model alias sets it, `""` clears it back to the opus default
     /// (`tasks.allium: SetModel`).
     pub model: Patch<String>,
+    pub code_mode_off: Patch<bool>,
 }
 
 impl EpicPatch {
@@ -473,6 +474,7 @@ fn apply_task_patch_fields(row: &mut Task, patch: TaskPatch) {
         owner,
         completed_at,
         model,
+        code_mode_off,
     );
 }
 

@@ -160,6 +160,7 @@ fn blank_task_in_epic(epic_id: u128) -> bindings::Task {
         schedule_error: String::new(),
         model: String::new(),
         left_feed: false,
+        code_mode_off: false,
     }
 }
 
@@ -196,6 +197,7 @@ fn blank_task_patch() -> bindings::TaskPatch {
         completed_at: None,
         schedule: None,
         model: None,
+        code_mode_off: None,
     }
 }
 
@@ -339,6 +341,7 @@ struct TaskShape {
     last_peer_message_received_at: Option<chrono::DateTime<chrono::Utc>>,
     wrap_up_mode: Option<dispatch_tui::models::WrapUpMode>,
     auto_run_plan: bool,
+    code_mode_off: bool,
     phoenix: bool,
     live_subagents: i64,
     stop_pending: bool,
@@ -375,6 +378,7 @@ fn task_shape(t: &dispatch_tui::models::Task) -> TaskShape {
         last_peer_message_received_at: t.last_peer_message_received_at,
         wrap_up_mode: t.wrap_up_mode,
         auto_run_plan: t.auto_run_plan,
+        code_mode_off: t.code_mode_off,
         phoenix: t.phoenix,
         live_subagents: t.live_subagents,
         stop_pending: t.stop_pending,

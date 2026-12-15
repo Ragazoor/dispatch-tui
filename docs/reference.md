@@ -25,7 +25,7 @@ it. There is no key list in this document to drift out of date:
   and `w` saves them all through `keybinding_set`'s checks. They apply when the board next starts.
 - **By hand**: edit the same file. See [Changing keys](#changing-keys).
 
-**Editing a task's fields.** `e` on a task opens its fields in `$EDITOR` in a separate tmux window, one `--- SECTION ---` per editable field (`src/editor.rs`), `MODEL` included. Check it before building a new way to set a task field: a request to "toggle the model in the edit view" was already met by it. The detail panel (`i` or `Enter` by default) is read-only and does not show the model.
+**Editing a task's fields.** `e` on a task opens its fields in `$EDITOR` in a separate tmux window, one `--- SECTION ---` per editable field (`src/editor.rs`), `MODEL` and `CODE_MODE_OFF` (start the agent without Claude Code's Code Mode) included. Check it before building a new way to set a task field: a request to "toggle the model in the edit view" was already met by it. The detail panel (`i` or `Enter` by default) is read-only and does not show the model.
 
 A Ctrl or Alt press matches only a row that lists the modified form (`Ctrl+D`), never
 the bare key's row. See `docs/specs/keybindings.allium`.

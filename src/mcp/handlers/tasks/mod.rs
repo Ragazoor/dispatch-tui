@@ -162,6 +162,12 @@ mcp_args! {
     };
 
     #[serde(default)]
+    optional code_mode_off: Option<bool> = [set(code_mode_off)] {
+        "type": "boolean",
+        "description": "When true, the task's Claude Code agent starts without Code Mode, so it calls each tool directly, one per turn, instead of from scripts. Use it for a task whose agent must decide turn by turn, such as a game player. Takes effect at the agent's next launch; a Codex model ignores it."
+    };
+
+    #[serde(default)]
     optional phoenix: Option<bool> = [set(phoenix)] {
         "type": "boolean",
         "description": "When true, completing this task automatically recreates it as a fresh backlog copy carrying the same settings, and the flag moves to that copy. Without a schedule nothing dispatches the copy, you do; with one, the copy runs on it."
@@ -307,6 +313,8 @@ pub(super) struct CreateTaskWithEpicArgs {
     pub(super) model: Option<TaskModel>,
     #[serde(default)]
     pub(super) auto_run_plan: bool,
+    #[serde(default)]
+    pub(super) code_mode_off: bool,
     #[serde(default)]
     pub(super) phoenix: bool,
     #[serde(default)]
@@ -733,6 +741,9 @@ fn format_task_detail(
     // Rendered only when set: it tells a wrapping-up agent it is finishing THIS
     // run of a recurring task, not the task itself, so notes for its successor
     // belong in the description and not only in the commit.
+    if task.code_mode_off {
+        text.push_str("\nCode mode: off");
+    }
     if task.phoenix {
         text.push_str("\nPhoenix: yes — completing this task recreates it as a fresh backlog copy");
     }

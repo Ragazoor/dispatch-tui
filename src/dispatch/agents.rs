@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use std::fs;
 
 use crate::models::{
-    DispatchResult, Harness, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow,
-    WindowOwner,
+    AgentChoices, DispatchResult, Harness, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag,
+    TmuxWindow, WindowOwner,
 };
 use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
@@ -1020,7 +1020,7 @@ pub fn resume_agent(
     identity: (TaskId, crate::models::DispatchSessionId),
     tag: Option<TaskTag>,
     agent_name: &str,
-    model: TaskModel,
+    choices: AgentChoices,
     worktree_path: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<ResumeResult> {
@@ -1028,7 +1028,7 @@ pub fn resume_agent(
         identity,
         tag,
         agent_name,
-        model,
+        choices,
         worktree_path,
         None,
         runner,
@@ -1044,11 +1044,12 @@ pub fn resume_agent_with_message(
     (task_id, session): (TaskId, crate::models::DispatchSessionId),
     tag: Option<TaskTag>,
     agent_name: &str,
-    model: TaskModel,
+    choices: AgentChoices,
     worktree_path: &str,
     message: Option<&str>,
     runner: &dyn ProcessRunner,
 ) -> Result<ResumeResult> {
+    let model = choices.model;
     let live = tmux::list_all_window_names(runner)
         .context("failed to check for a live tmux window before resume")?;
     // A window opened before windows took their agent's name keeps it
@@ -1102,7 +1103,13 @@ pub fn resume_agent_with_message(
         .transpose()?
         .flatten();
     let message = combined.as_deref().or(message);
-    let launch_env = super::agent_launch_env(runner, task_id, Some(session), worktree_path);
+    let launch_env = super::agent_launch_env(
+        runner,
+        task_id,
+        Some(session),
+        worktree_path,
+        choices.code_mode_off,
+    );
     tmux::new_window(
         &tmux_window,
         worktree_path,
