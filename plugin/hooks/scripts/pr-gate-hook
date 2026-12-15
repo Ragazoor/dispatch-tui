@@ -154,7 +154,7 @@ EDIT=$(edit_file)
 if [ -z "$EDIT" ]; then
     echo "pr-gate-hook: no session id or data directory; the PR body is let through without the $EDITOR check" >&2
 elif [ ! -e "$EDIT" ]; then
-    echo "Before publishing this PR body, start a fresh \`$EDITOR\` agent as the dispatch \`pull-request\` skill says (the Skill tool's \`dispatch:pull-request\`, or \`context_read\` with \`skill://pull-request/SKILL.md\`), and publish the body it returns. Each publish of a body needs its own run." >&2
+    echo "Before publishing this PR body, start a fresh \`$EDITOR\` agent as the dispatch \`pull-request\` skill says (\`/dispatch:pull-request\` in Claude Code or \`\$dispatch:pull-request\` in Codex), and publish the body it returns. Each publish of a body needs its own run." >&2
     exit 2
 fi
 

@@ -3288,9 +3288,9 @@ surface McpTaskTools {
         -- The same SKILL.md files, and the references/ files beside them, are also
         -- served as MCP resources (see "MCP context resources" in Rules), from the copy
         -- built into dispatch out of plugin/skills — never from the installed copy
-        -- under ~/.claude/plugins/. So a skill's copy reaches an agent by two routes,
-        -- both carry the text in plugin/skills, and a branch that names a references/
-        -- file can be followed over MCP too.
+        -- of either plugin. These resources remain available to MCP clients.
+        -- Dispatched Codex sessions use their native plugin exclusively
+        -- (dispatch.allium: CodexSessionSkills).
         --
         -- The /fix skill files a defect as a task in the repo that owns it. Its
         -- behaviour is specified in its own file (fix-skill.allium: FixSession).

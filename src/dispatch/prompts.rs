@@ -319,17 +319,12 @@ const MESSAGING_GUIDANCE: &str = "To reach another agent or an orchestrator, use
 with its full session UUIDv7. Names are labels only. Messages from others arrive starting \"[message from\"; answer them the same \
 way.";
 
-fn codex_guidance() -> String {
-    let mut names: Vec<_> = crate::setup::built_in_skills_dir()
-        .into_iter()
-        .flat_map(|root| root.dirs())
-        .filter_map(|dir| dir.path().file_name()?.to_str())
-        .collect();
-    names.sort_unstable();
-    format!(
-        "Available Dispatch skills: {}. Use context_read with skill://<name>/SKILL.md \
-         (drop any slash and dispatch: prefix) and skill://<name>/references/<file>.md \
-         for references. Follow the instructions using Codex tools. Ask questions in chat \
+pub(super) const CODEX_SKILLS: &str = "Use native dispatch:<name> skills for Dispatch workflows, \
+including /dispatch:<name> and bare slash names in shared instructions. Read references relative to the skill. \
+If a workflow requires missing Dispatch tools or task context, stop before acting, name what is missing \
+and tell the operator to open the task through Dispatch.";
+
+const CODEX_GUIDANCE: &str = "Follow the instructions using Codex tools. Ask questions in chat \
          and wait for confirmation when required. For delegation use a fresh subagent \
          with the specified instructions. For polling use a timed wait between checks \
          at the stated interval. For other workflows, follow available local skill files \
@@ -342,10 +337,7 @@ fn codex_guidance() -> String {
          If lookup fails, entries are ambiguous or a required file cannot be read, \
          stop and report the exact problem and remedy \
          (install allium@juxt-plugins or repair it to leave one working entry). Never guess \
-         a version or substitute another workflow.",
-        names.join(", ")
-    )
-}
+         a version or substitute another workflow.";
 
 /// Standard task identification block shared by all task agent prompts.
 ///
@@ -367,8 +359,7 @@ pub(super) fn task_block(
                 "{MESSAGING_GUIDANCE} After you send a question with message_send, including \
                 a request for plan confirmation, end your turn immediately. Codex delivers the \
                 reply in a new turn. Wait for it before continuing. Do not poll, search logs \
-                or wrap up while waiting.\n\n{}",
-                codex_guidance()
+                or wrap up while waiting.\n\n{CODEX_SKILLS} {CODEX_GUIDANCE}"
             ),
             "approval review",
         ),

@@ -33,10 +33,9 @@ use crate::service::ServiceError;
 /// need not be the build the board is running. Composed here, revised wording
 /// takes effect with the board that serves it. See `PrLearningsGate` in
 /// `docs/specs/pr-workflow.allium` for why it names a skill, not the
-/// knowledge base, and why it names it by both routes.
-const PR_GATE_REMINDER: &str =
-    "Before creating this PR, load the dispatch `pull-request` skill (the Skill tool's \
-     `dispatch:pull-request`, or `context_read` with `skill://pull-request/SKILL.md`) \
+/// knowledge base, and why it names it in both harnesses.
+const PR_GATE_REMINDER: &str = "Before creating this PR, load the dispatch `pull-request` skill (\
+     `/dispatch:pull-request` in Claude Code or `$dispatch:pull-request` in Codex) \
      and check the PR against it: what the branch holds, and the title and body. If you \
      already wrote it with that skill, run the command again.";
 

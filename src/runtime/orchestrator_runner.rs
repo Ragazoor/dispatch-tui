@@ -2102,7 +2102,9 @@ mod tests {
             )
             .unwrap();
             assert!(
-                prompt.contains("skill://curate-knowledge/SKILL.md")
+                prompt.contains("dispatch:curate-knowledge")
+                    && !prompt.contains("skill://")
+                    && cmd.contains("plugins.dispatch@dispatch-local.enabled=true")
                     && prompt.contains("waiting-item_create")
             );
             return;
@@ -2907,6 +2909,7 @@ mod tests {
             ),
         )
         .unwrap();
+        crate::setup::codex_skills::install_fixture(tmp.path());
         host.runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(tmp.path()));
         let server = crate::codex_server::fake::serve(
             &crate::codex_server::socket(tmp.path(), key),

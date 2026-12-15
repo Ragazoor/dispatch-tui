@@ -762,7 +762,8 @@ contract StartupAbortReport {
 -- enough to consent to.
 enum ConfigArtefact {
     mcp_server_entry   -- the dispatch MCP server in Claude Code's user config
-    | plugin           -- the embedded skills, commands and hooks
+    | plugin           -- Claude Code's embedded skills, commands and hooks
+    | codex_skills     -- the session-only Codex plugin when Codex is installed
     | status_line      -- the dispatch-owned settings files spawned sessions
                        -- are started with: the shared file and one copy per
                        -- review tag (dispatch.allium:
@@ -2630,6 +2631,22 @@ surface ConfigUpdatePrompt {
     @guarantee NamesWhatWillChange
         -- The prompt lists the stale artefacts. The operator is never asked to
         -- approve an unnamed set of writes.
+
+    @guarantee CodexSkillsFollowStartupConsent
+        -- With codex on PATH, include its skills plugin in the same report
+        -- and consent decision as the Claude Code plugin. Both use the same
+        -- embedded plugin/skills tree. Install just those skills, including
+        -- references as regular files, and plugin metadata under
+        -- $CODEX_HOME/plugins/cache/dispatch-local/dispatch/local
+        -- (CODEX_HOME defaults to ~/.codex). Use the explicit startup
+        -- location even for a board with a separate data directory.
+        -- Compare the entire copy. Missing, changed and obsolete files
+        -- require repair. Leave a conflicting installation alone and
+        -- report the conflict. Decline or failure still allows the board
+        -- to start, with another check on next startup.
+        -- Never register a marketplace, edit Codex settings or write
+        -- skills into a worktree. A normal hand-started Codex session
+        -- has no Dispatch skills, even in a dispatched worktree.
 
     @guarantee AppearsBeforeTheBoardTakesTheScreen
         -- The prompt is answered on an ordinary terminal, not over a drawn

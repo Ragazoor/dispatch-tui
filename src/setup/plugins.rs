@@ -54,7 +54,11 @@ pub(super) fn install_plugin_in(base: &Path) -> Result<bool> {
     Ok(changed)
 }
 
-fn install_dir_recursive(dir: &Dir, base: &std::path::Path, changed: &mut bool) -> Result<()> {
+pub(super) fn install_dir_recursive(
+    dir: &Dir,
+    base: &std::path::Path,
+    changed: &mut bool,
+) -> Result<()> {
     for file in dir.files() {
         let path = base.join(file.path());
         let content = file
@@ -68,7 +72,7 @@ fn install_dir_recursive(dir: &Dir, base: &std::path::Path, changed: &mut bool) 
     Ok(())
 }
 
-fn embedded_path_set() -> std::collections::HashSet<PathBuf> {
+pub(super) fn embedded_path_set(root: &Dir) -> std::collections::HashSet<PathBuf> {
     fn collect(dir: &Dir, paths: &mut std::collections::HashSet<PathBuf>) {
         for file in dir.files() {
             paths.insert(file.path().to_path_buf());
@@ -78,7 +82,7 @@ fn embedded_path_set() -> std::collections::HashSet<PathBuf> {
         }
     }
     let mut paths = std::collections::HashSet::new();
-    collect(&PLUGIN_DIR, &mut paths);
+    collect(root, &mut paths);
     paths
 }
 
@@ -86,11 +90,11 @@ fn remove_stale_files(base: &Path, changed: &mut bool) -> Result<()> {
     if !base.exists() {
         return Ok(());
     }
-    let embedded = embedded_path_set();
+    let embedded = embedded_path_set(&PLUGIN_DIR);
     remove_stale_recursive(base, base, &embedded, changed)
 }
 
-fn remove_stale_recursive(
+pub(super) fn remove_stale_recursive(
     base: &Path,
     dir: &Path,
     embedded: &std::collections::HashSet<PathBuf>,
@@ -127,39 +131,37 @@ fn remove_stale_recursive(
 }
 
 pub(super) fn plugin_needs_update_in(base: &std::path::Path) -> Result<bool> {
-    if needs_update_recursive(&PLUGIN_DIR, base)? {
+    if first_changed_file(&PLUGIN_DIR, base).is_some() {
         return Ok(true);
     }
     has_stale_files(base)
 }
 
-fn needs_update_recursive(dir: &Dir, base: &std::path::Path) -> Result<bool> {
+/// Report the first missing or changed file so a refused launch can name it.
+pub(super) fn first_changed_file(dir: &Dir, base: &Path) -> Option<PathBuf> {
     for file in dir.files() {
         let path = base.join(file.path());
-        let content = file.contents_utf8().unwrap_or("");
-        // Same predicate the installer writes by, so "needs an update" and "was
-        // actually written" can never disagree.
-        if !super::file_is_up_to_date(&path, content) {
-            return Ok(true);
+        if !file
+            .contents_utf8()
+            .is_some_and(|text| super::file_is_up_to_date(&path, text))
+        {
+            return Some(path);
         }
     }
-    for subdir in dir.dirs().filter(|d| !is_dev_only(d.path())) {
-        if needs_update_recursive(subdir, base)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    dir.dirs()
+        .filter(|d| !is_dev_only(d.path()))
+        .find_map(|sub| first_changed_file(sub, base))
 }
 
 fn has_stale_files(base: &Path) -> Result<bool> {
     if !base.exists() {
         return Ok(false);
     }
-    let embedded = embedded_path_set();
+    let embedded = embedded_path_set(&PLUGIN_DIR);
     has_stale_recursive(base, base, &embedded)
 }
 
-fn has_stale_recursive(
+pub(super) fn has_stale_recursive(
     base: &Path,
     dir: &Path,
     embedded: &std::collections::HashSet<PathBuf>,

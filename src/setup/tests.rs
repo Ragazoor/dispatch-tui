@@ -412,6 +412,7 @@ fn uninstall_layout(root: &Path) -> UninstallPaths {
     UninstallPaths {
         mcp_path,
         legacy_mcp_path: root.join(".claude").join(".mcp.json"),
+        codex_home: root.join(".codex"),
         plugin_path,
         data_dir: root.join("dispatch"),
         settings_paths,
@@ -559,6 +560,7 @@ fn run_uninstall_in_noop_when_nothing_present() {
     let paths = UninstallPaths {
         mcp_path: dir.path().join(".claude.json"),
         legacy_mcp_path: dir.path().join(".mcp.json"),
+        codex_home: dir.path().join(".codex"),
         plugin_path: dir.path().join("plugin"),
         data_dir: dir.path().join("dispatch"),
         settings_paths: vec![dir.path().join(statusline::SETTINGS_FILE_NAME)],
@@ -578,6 +580,7 @@ fn setup_layout(root: &Path) -> SetupPaths {
     let claude_dir = root.join(".claude");
     SetupPaths {
         home: root.to_path_buf(),
+        codex_home: Some(root.join(".codex")),
         claude_dir: claude_dir.clone(),
         mcp_path: root.join(".claude.json"),
         legacy_mcp_path: claude_dir.join(".mcp.json"),
@@ -787,6 +790,7 @@ fn setup_paths_compose_the_shared_configuration_layout() {
     let paths = SetupPaths::under(
         std::path::Path::new("/h"),
         claude_dir,
+        None,
         std::path::Path::new("/h/.claude.json"),
         std::path::Path::new("/h/.tmux.conf"),
         std::path::Path::new("/h/.local/share/dispatch/rate-limits.json"),
@@ -1235,4 +1239,131 @@ fn write_json_file_keeps_key_order_and_mode() {
     assert_eq!(keys, ["zeta", "alpha", "mid"]);
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
     assert_eq!(mode, 0o640);
+}
+
+// obligation: surface-exposure.ConfigUpdatePrompt
+// obligation: surface-exposure.DispatchCommandLine
+#[test]
+fn codex_skills_follow_startup_consent_and_uninstall() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = setup_layout(root.path());
+    let home = root.path().join(".codex");
+    let base = home.join("plugins/cache/dispatch-local/dispatch/local");
+    let runner = MockProcessRunner::new(
+        (0..5)
+            .map(|_| MockProcessRunner::ok_with_stdout(b"on\n"))
+            .collect(),
+    );
+    let context = ctx(&paths, 3142, &runner, root.path());
+    let drift = inspect_config_drift_in(&context);
+    assert!(!home.exists());
+    assert!(drift.items.iter().any(|a| a.label().contains("Codex")));
+    make_current(&paths, root.path(), 3142);
+    assert!(!home.join("config.toml").exists());
+    assert!(!base.join("hooks").exists());
+    assert!(!base.join("commands").exists());
+    assert!(!base.join("agents").exists());
+    let manifest = read_json_file(&base.join(".codex-plugin/plugin.json"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(manifest["name"], "dispatch");
+    let claude = paths.claude_dir.join("plugins/local/dispatch");
+    for relative in [
+        "skills/allium-loop/references/prompt.md",
+        "skills/pull-request/references/pr-body-editor.md",
+        "skills/wrap-up/SKILL.md",
+    ] {
+        let path = base.join(relative);
+        assert!(path.symlink_metadata().unwrap().is_file());
+        assert_eq!(
+            fs::read(path).unwrap(),
+            fs::read(claude.join(relative)).unwrap()
+        );
+    }
+    let skill = base.join("skills/grill/SKILL.md");
+    let saved = fs::read(&skill).unwrap();
+    let obsolete = base.join("skills/old/SKILL.md");
+    fs::create_dir_all(obsolete.parent().unwrap()).unwrap();
+    fs::write(&obsolete, "old").unwrap();
+    for file in [&obsolete, &skill] {
+        if file == &skill {
+            fs::write(&skill, "changed").unwrap();
+        }
+        let drift = inspect_config_drift_in(&context);
+        assert_eq!(drift.items.len(), 1);
+        assert!(drift.items[0].label().contains("Codex"));
+        assert!(apply_config_update_in(&drift, &context).is_empty());
+        assert!(!obsolete.exists());
+        assert_eq!(fs::read(&skill).unwrap(), saved);
+        assert!(inspect_config_drift_in(&context).is_clean());
+    }
+    let sibling = home.join("plugins/cache/other");
+    fs::create_dir_all(&sibling).unwrap();
+    let uninstall = uninstall_layout(root.path());
+    run_uninstall_in(&uninstall, &FakeConfirmer::new(vec![], vec![]), true, false).unwrap();
+    assert!(!base.exists());
+    assert!(sibling.exists());
+}
+
+// obligation: surface-exposure.ConfigUpdatePrompt
+#[test]
+fn codex_skills_leave_conflicting_installs_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = setup_layout(root.path());
+    let base = root
+        .path()
+        .join(".codex/plugins/cache/dispatch-local/dispatch/local");
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join("mine"), "keep").unwrap();
+    let mut without = setup_layout(root.path());
+    without.codex_home = None;
+    make_current(&without, root.path(), 3142);
+    let runner = focus_events_on();
+    let context = ctx(&paths, 3142, &runner, root.path());
+    let failed = inspect_and_apply(&context);
+    assert!(failed.iter().any(|a| a.label().contains("Codex")));
+    remove_installed_files(&uninstall_layout(root.path()));
+    assert_eq!(fs::read_to_string(base.join("mine")).unwrap(), "keep");
+}
+
+// obligation: CodexAgentLaunch.CodexSessionSkills
+#[test]
+fn codex_skills_preflight_refuses_a_missing_or_stale_copy_or_launcher() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let check = || codex_skills::preflight(home, Some(home));
+    assert!(check().unwrap_err().to_string().contains("launcher"));
+    plugins::install_plugin_in(&plugins::plugin_dir_under(&claude_dir_in(home))).unwrap();
+    assert!(check()
+        .unwrap_err()
+        .to_string()
+        .contains("missing Codex skills"));
+    codex_skills::install(home).unwrap();
+    check().unwrap();
+    fs::write(
+        codex_skills::dir(home).join("skills/wrap-up/SKILL.md"),
+        "old",
+    )
+    .unwrap();
+    assert!(check().unwrap_err().to_string().contains("wrap-up"));
+    fs::write(
+        home.join(".claude/plugins/local/dispatch/hooks/scripts/codex-session"),
+        "old",
+    )
+    .unwrap();
+    assert!(check().unwrap_err().to_string().contains("launcher"));
+}
+
+// obligation: CodexAgentLaunch.CodexSessionSkills
+#[test]
+#[ignore = "real Codex CLI, python3 with pexpect and a built dispatch on PATH (docs/testing.md)"]
+fn live_codex_session() {
+    let home = tempfile::tempdir().unwrap();
+    codex_skills::install_fixture(home.path());
+    let status = std::process::Command::new("python3")
+        .arg("tests/codex_queue.py")
+        .arg(home.path())
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

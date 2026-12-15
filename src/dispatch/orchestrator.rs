@@ -264,8 +264,13 @@ fn open_session(
     let command = match model.harness() {
         Harness::ClaudeCode => claude_command(launch, runner, &dir, &config)?,
         Harness::Codex => {
-            let flags =
-                super::codex::codex_flags(launch.session, model, &dir, Some(launch.claude_json))?;
+            let flags = super::codex::codex_flags(
+                launch.session,
+                model,
+                &dir,
+                Some(launch.claude_json),
+                runner.codex_home().as_deref(),
+            )?;
             let bin = runner.agent_binaries().codex_quoted();
             if launch.resume {
                 let home = launch.claude_json.parent().context("missing home")?;
@@ -292,8 +297,12 @@ fn open_session(
         orchestrator_env.as_str(),
         session_env.as_str(),
     ];
+    let home;
     if model.harness() == Harness::ClaudeCode {
         argv.push("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1");
+    } else if let Some(path) = runner.codex_home() {
+        home = format!("CODEX_HOME={}", path.display());
+        argv.push(&home);
     }
     argv.extend(["sh", "-c", command.as_str()]);
     // A window left by this orchestrator's last session goes; one under the
@@ -539,9 +548,11 @@ pub fn build_orchestrator_prompt(
     {
         p.push_str(
             "After sending a question with message_send, end your turn immediately. Codex delivers \
-             the reply in a new turn. Wait for it before continuing. Read Dispatch skills with \
-             context_read using skill://<name>/SKILL.md and skill://<name>/references/<file>.md. \
-             Use skill://curate-knowledge/SKILL.md for curation. Follow the instructions using \
+             the reply in a new turn. Wait for it before continuing. ",
+        );
+        p.push_str(super::prompts::CODEX_SKILLS);
+        p.push_str(
+            " Use dispatch:curate-knowledge for curation. Follow the instructions using \
              Codex tools and raise questions only on the board.\n",
         );
     }

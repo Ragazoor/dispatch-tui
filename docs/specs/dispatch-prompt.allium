@@ -789,10 +789,12 @@ surface AgentPrompt {
         -- including a plan confirmation, Codex ends its turn immediately.
         -- It resumes work on the reply, without polling or wrapping up while
         -- waiting. It asks the operator in chat, consults
-        -- task_search for sibling context and reads Dispatch skills
-        -- through context_read at skill://<name>/SKILL.md. Codex sees the
-        -- sorted built-in skill names and the reference URI pattern. It
-        -- fetches instructions on demand, without installing a plugin.
+        -- task_search for sibling context and uses native dispatch:<name>
+        -- skills, including for slash names in shared instructions. Read
+        -- references relative to the skill. No second catalogue or skill
+        -- URI fallback. If required Dispatch tools or task context are
+        -- missing, stop before acting and explain how to open the task
+        -- through Dispatch.
         -- In shared instructions Codex asks in chat and waits for confirmation,
         -- uses fresh subagents for delegated work and timed waits for polling.
         -- The PR editor and loop prompt are available as skill references
@@ -2004,8 +2006,9 @@ surface OrchestratorSessionPrompt {
 
     @guarantee CodexEpicOrchestratorPrompt
         -- Fresh and resumed Codex sessions use the same waiting items,
-        -- orchestrator tools, curation and closing summary. Read skills
-        -- via context_read (skill://curate-knowledge/SKILL.md for curation).
+        -- orchestrator tools, curation and closing summary. Use the same
+        -- native Dispatch skills and relative references as task agents
+        -- (dispatch:curate-knowledge for curation).
         -- After sending a question with message_send end the turn and wait
         -- for the reply. Never require a Claude-only tool or dialog.
 

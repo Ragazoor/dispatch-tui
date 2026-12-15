@@ -1784,6 +1784,8 @@ surface AgentLaunchCommand {
         --                                    worktree takes its main
         --                                    repository's trust
         --   -c hooks={...}                   CodexHookTrust
+        --   -c plugins.dispatch@dispatch-local.enabled=true
+        --                                    CodexSessionSkills
         --   -c mcp_servers.dispatch.url="<url>"
         --   -c mcp_servers.dispatch.http_headers={"X-Caller-Session-Id"="<session.uuid>"}
         --                                    the dispatch MCP server with the
@@ -1815,7 +1817,7 @@ surface AgentLaunchCommand {
         -- MessageReachesACodexSessionThroughItsQueue) and no setting leaks
         -- between agents. `codex-session` starts `codex app-server` with
         -- the server's flags on a unix socket of this run's own, waits for
-        -- the socket, links it as
+        -- the socket, checks CodexSessionSkills, then links it as
         -- `~/.local/state/dispatch/codex/<session.uuid>.sock`, in a
         -- directory only the operator can open, then runs the window's
         -- `codex --remote` against it. When the window exits or is closed,
@@ -1828,6 +1830,21 @@ surface AgentLaunchCommand {
         -- The sandbox of CodexApprovalLevel does not keep the agent's
         -- commands from this socket: with network access on, they can
         -- connect to any unix socket of the operator's, tmux's included.
+
+    @guarantee CodexSessionSkills
+        -- Task agents and epic orchestrators enable the Dispatch plugin
+        -- only on their own Codex server, on launch and resume alike.
+        -- The operator can select a skill with /skills or invoke it as
+        -- $dispatch:<name>. Personal skills with bare names remain distinct.
+        -- Check the installed copy against this build before use. A missing
+        -- or stale copy or launcher stops the start and explains how to
+        -- repair it through startup (startup.allium: CodexSkillsFollowStartupConsent).
+        -- Before publishing the socket or opening the client, ask that
+        -- server for skills/list in the session directory. Every embedded
+        -- Dispatch skill must occur once, enabled at its expected path,
+        -- with no other dispatch: skills. On refusal, timeout, malformed
+        -- answer or mismatch, stop and show the reason, naming the affected
+        -- skill when known. Never fall back to MCP for skill discovery.
 
     @guarantee CodexHookTrust
         -- Every launch and resume supplies SessionStart, UserPromptSubmit,

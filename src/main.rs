@@ -256,6 +256,10 @@ enum Commands {
     /// answer, and a dispatched agent's identity comes from its launch
     /// instead.
     CallerHeaders,
+
+    /// Check native skills on a newly started private Codex server.
+    #[command(hide = true)]
+    CheckCodexSkills { socket: PathBuf },
     /// Manage per-repo settings (verify command, etc.).
     Repo {
         #[command(subcommand)]
@@ -387,6 +391,7 @@ fn needs_data_dir(command: &Commands) -> bool {
             command,
             Commands::Statusline { .. }
                 | Commands::CallerHeaders
+                | Commands::CheckCodexSkills { .. }
                 | Commands::VerifyFeed { .. }
                 | Commands::ToggleAgentTreePane { .. }
         )
@@ -1058,6 +1063,11 @@ fn main() -> Result<()> {
     match cli.command {
         Commands::Statusline { snapshot, chain } => cmd_statusline(&snapshot, chain.as_deref()),
         Commands::CallerHeaders => cmd_caller_headers(),
+        Commands::CheckCodexSkills { socket } => {
+            let home = std::env::var_os(dispatch::CODEX_HOME_ENV_VAR)
+                .context("missing CODEX_HOME from the Dispatch launcher")?;
+            dispatch::check_codex_skills(&socket, std::path::Path::new(&home))
+        }
         Commands::VerifyFeed { command } => cmd_verify_feed(command),
         Commands::Uninstall { yes, purge } => {
             dispatch_tui::setup::run_uninstall(yes, purge, &data_dir.unwrap_or_default())
@@ -1211,6 +1221,7 @@ async fn run_async(
         // any runtime exists, so they never reach the async path.
         Commands::Statusline { .. }
         | Commands::CallerHeaders
+        | Commands::CheckCodexSkills { .. }
         | Commands::VerifyFeed { .. }
         | Commands::Uninstall { .. }
         | Commands::ToggleAgentTreePane { .. } => {

@@ -8,6 +8,7 @@ pub(super) struct UninstallPaths {
     pub mcp_path: PathBuf,
     pub legacy_mcp_path: PathBuf,
     pub plugin_path: PathBuf,
+    pub codex_home: PathBuf,
     pub data_dir: PathBuf,
     /// The shared settings file and every review tag's copy.
     pub settings_paths: Vec<PathBuf>,
@@ -24,6 +25,10 @@ impl UninstallPaths {
             mcp_path: user_global_config_path()?,
             legacy_mcp_path: claude_dir.join(".mcp.json"),
             plugin_path: plugins::plugin_dir()?,
+            codex_home: crate::dispatch::codex_home(
+                crate::env::env_var(crate::dispatch::CODEX_HOME_ENV_VAR).as_deref(),
+                &home_dir()?,
+            ),
             data_dir: data_dir.to_path_buf(),
             settings_paths: statusline::settings_files(&claude_dir)
                 .into_iter()
@@ -96,6 +101,7 @@ pub(super) fn print_uninstall_plan(paths: &UninstallPaths, purge: bool) {
         mcp_path,
         legacy_mcp_path,
         plugin_path,
+        codex_home,
         data_dir,
         settings_paths,
     } = paths;
@@ -103,6 +109,10 @@ pub(super) fn print_uninstall_plan(paths: &UninstallPaths, purge: bool) {
     // Show what will be removed
     eprintln!("This will remove:");
     eprintln!("  Plugin:      {}", plugin_path.display());
+    eprintln!(
+        "  Codex skills: {} (if owned by Dispatch)",
+        codex_skills::dir(codex_home).display()
+    );
     eprintln!(
         "  MCP config:  mcpServers.dispatch from {}",
         mcp_path.display()
@@ -130,6 +140,7 @@ pub(super) fn remove_installed_files(paths: &UninstallPaths) -> bool {
         mcp_path,
         legacy_mcp_path,
         plugin_path,
+        codex_home,
         settings_paths,
         data_dir: _,
     } = paths;
@@ -142,6 +153,15 @@ pub(super) fn remove_installed_files(paths: &UninstallPaths) -> bool {
         }
         Ok(false) => println!("Plugin directory not found, skipping"),
         Err(e) => eprintln!("Warning: failed to remove plugin: {e}"),
+    }
+
+    match codex_skills::remove(codex_home) {
+        Ok(true) => {
+            println!("Removed Dispatch skills for Codex");
+            any_removed = true;
+        }
+        Ok(false) => {}
+        Err(e) => eprintln!("Warning: failed to remove Codex skills: {e:#}"),
     }
 
     match remove_mcp_config(mcp_path) {

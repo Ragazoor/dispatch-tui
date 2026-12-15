@@ -66,10 +66,84 @@ pub(crate) fn socket(home: &Path, id: DispatchSessionId) -> PathBuf {
         .join(format!("{id}.sock"))
 }
 
+/// Check the exact socket the window will use. A successful server start
+/// alone does not tell us whether Codex honoured the plugin flag.
+pub fn check_codex_skills(socket: &Path, home: &Path) -> Result<()> {
+    crate::setup::codex_skills::preflight(home, None)?;
+    let root = crate::setup::codex_skills::dir(home)
+        .join("skills")
+        .canonicalize()?;
+    let cwd = std::env::current_dir()?;
+    let mut server = Server::connect(socket).context("could not connect to check Codex skills")?;
+    let listed = server
+        .call("skills/list", json!({"cwds":[cwd],"forceReload":true}))
+        .context("could not list Codex skills")?;
+    let data = listed["data"]
+        .as_array()
+        .context("missing Codex skills/list data")?;
+    let [entry] = data.as_slice() else {
+        bail!(
+            "expected a single Codex skills/list result for {}",
+            cwd.display()
+        )
+    };
+    anyhow::ensure!(
+        entry["cwd"].as_str() == cwd.to_str(),
+        "Codex listed skills for the wrong working directory: {}",
+        entry["cwd"]
+    );
+    let rows = entry["skills"]
+        .as_array()
+        .context("Codex did not return a skills list")?;
+    validate_skills(&root, rows).context(
+        "Codex could not load the Dispatch plugin. Check the Codex version and plugin settings",
+    )
+}
+
+fn validate_skills(root: &Path, rows: &[Value]) -> Result<()> {
+    let mut expected = std::collections::BTreeMap::new();
+    for dir in crate::setup::built_in_skills_dir()
+        .context("missing embedded Dispatch skills")?
+        .dirs()
+    {
+        let name = dir
+            .path()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("invalid embedded skill name")?;
+        expected.insert(format!("dispatch:{name}"), root.join(name).join("SKILL.md"));
+    }
+    for row in rows {
+        let name = row["name"]
+            .as_str()
+            .context("Codex returned a skill without a name")?;
+        if !name.starts_with("dispatch:") {
+            continue;
+        }
+        let path = expected
+            .remove(name)
+            .with_context(|| format!("unexpected or duplicate Codex skill {name}"))?;
+        anyhow::ensure!(row["enabled"] == true, "disabled Codex skill {name}");
+        anyhow::ensure!(
+            row["path"].as_str().map(Path::new) == Some(path.as_path()),
+            "wrong location for {name}: {} (expected {})",
+            row["path"],
+            path.display()
+        );
+    }
+    if !expected.is_empty() {
+        bail!(
+            "missing Codex skills: {}",
+            expected.into_keys().collect::<Vec<_>>().join(", ")
+        );
+    }
+    Ok(())
+}
+
 /// Add `text` to the session's queue and start the queue. The queue decides
 /// the answer: a message that has left it started a turn.
 pub(crate) fn send(session: &CodexSession, text: &str) -> Result<Sent> {
-    let mut server = Server::connect(session)?;
+    let mut server = Server::connect(&session.socket)?;
     let params = json!({
         "threadId": session.thread,
         "clientUserMessageId": uuid::Uuid::now_v7().to_string(),
@@ -116,7 +190,7 @@ fn outcome(
 /// Start the session's queue after an interrupted turn paused it. `false`
 /// means an idle session whose queue is empty.
 pub(crate) fn start_queue(session: &CodexSession) -> Result<bool> {
-    let mut server = Server::connect(session)?;
+    let mut server = Server::connect(&session.socket)?;
     let Err(why) = server.start(session)? else {
         return Ok(true);
     };
@@ -151,9 +225,9 @@ struct Server {
 }
 
 impl Server {
-    fn connect(session: &CodexSession) -> Result<Self> {
-        let path = session.socket.display();
-        let stream = UnixStream::connect(&session.socket).with_context(|| {
+    fn connect(socket: &Path) -> Result<Self> {
+        let path = socket.display();
+        let stream = UnixStream::connect(socket).with_context(|| {
             format!(
                 "the session's Codex server does not answer on {path}. A session from before \
 dispatch gave each one a server has none, until the operator closes its window and resumes it"
@@ -487,5 +561,45 @@ mod tests {
         state.refuse_start = Some("broken");
         drop(state);
         assert!(start_queue(&session).is_err());
+    }
+}
+
+#[cfg(test)]
+mod skill_tests {
+    use super::*;
+
+    // obligation: CodexAgentLaunch.CodexSessionSkills
+    #[test]
+    fn codex_skills_must_match_by_name_path_and_enabled_state() {
+        let root = Path::new("/cache/local/skills");
+        let mut skills: Vec<_> = crate::setup::built_in_skills_dir()
+            .unwrap()
+            .dirs()
+            .map(|dir| {
+                let name = dir.path().file_name().unwrap().to_str().unwrap();
+                json!({
+                    "name": format!("dispatch:{name}"),
+                    "enabled": true,
+                    "path": root.join(name).join("SKILL.md")
+                })
+            })
+            .collect();
+        skills.push(json!({"name":"grill","enabled":true,"path":"/personal/grill/SKILL.md"}));
+        let check = |rows: &[Value]| validate_skills(root, rows);
+        check(&skills).unwrap();
+        let name = skills[0]["name"].as_str().unwrap();
+        assert!(check(&skills[1..]).unwrap_err().to_string().contains(name));
+        for (field, value) in [
+            ("path", json!("/other")),
+            ("enabled", json!(false)),
+            ("name", json!("dispatch:extra")),
+        ] {
+            let mut rows = skills.clone();
+            rows[0][field] = value;
+            let err = check(&rows).unwrap_err().to_string();
+            assert!(err.contains(rows[0]["name"].as_str().unwrap()), "{err}");
+        }
+        skills.push(skills[0].clone());
+        assert!(check(&skills).is_err());
     }
 }

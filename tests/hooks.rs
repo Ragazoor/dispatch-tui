@@ -500,19 +500,19 @@ async fn pr_gate_with_no_board_fails_open() {
 }
 
 /// See `PrLearningsGate` in `docs/specs/pr-workflow.allium`: the reminder
-/// sends the agent to the /pull-request skill, by the plugin name and by the
-/// MCP resource the board itself serves, and that skill must exist.
+/// sends the agent to the native pull-request skill in each harness.
+// obligation: rule-success.PrLearningsGate
 #[tokio::test]
-async fn pr_gate_reminder_names_the_pull_request_skill_by_both_routes() {
+async fn pr_gate_reminder_names_the_pull_request_skill_in_both_harnesses() {
     let board = spawn_board().await;
     let (_, stderr) = pr_gate_first_reminder(&board).await;
     assert!(
-        stderr.contains("dispatch:pull-request"),
+        stderr.contains("/dispatch:pull-request"),
         "reminder must name the plugin skill, got: {stderr}"
     );
     assert!(
-        stderr.contains("skill://pull-request/skill.md"),
-        "reminder must name the MCP resource, got: {stderr}"
+        stderr.contains("$dispatch:pull-request") && !stderr.contains("skill://"),
+        "reminder must name the native Codex skill, got: {stderr}"
     );
     let skill = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("plugin/skills/pull-request/SKILL.md");

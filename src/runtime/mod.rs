@@ -432,6 +432,7 @@ impl StartupPaths {
         crate::setup::SetupPaths::under(
             &self.home,
             &self.claude_dir,
+            crate::process::program_on_path("codex").then(|| self.codex_home.clone()),
             &self.claude_json_path,
             &self.tmux_conf_path,
             &self.budget_snapshot_path,

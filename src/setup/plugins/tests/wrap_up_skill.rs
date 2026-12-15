@@ -193,15 +193,17 @@ fn wrap_up_skill_does_not_record_the_pr_url_via_update_task() {
 }
 
 /// pr.md carries no copy of the PR rules; it sends the agent to the
-/// /pull-request skill, by both routes, so the rules have one source.
+/// /pull-request skill, in both harnesses, so the rules have one source.
 ///
 /// Pins PrFollowsThePullRequestSkill of `WrapUpSession` in `docs/specs/wrap-up-skill.allium`.
 #[test]
 fn wrap_up_pr_path_points_to_the_pull_request_skill() {
     let refs = references_text("wrap-up");
     assert!(
-        refs.contains("dispatch:pull-request") && refs.contains("skill://pull-request/SKILL.md"),
-        "references/pr.md must name the pull-request skill by both routes"
+        refs.contains("/dispatch:pull-request")
+            && refs.contains("$dispatch:pull-request")
+            && !refs.contains("skill://"),
+        "references/pr.md must name the pull-request skill in both harnesses"
     );
     for copied in ["500 characters", "under a minute", "Implements #"] {
         assert!(

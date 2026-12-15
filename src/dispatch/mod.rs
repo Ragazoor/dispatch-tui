@@ -44,6 +44,11 @@ fn agent_launch_env(
     if let Some(session) = session {
         env.push(("DISPATCH_SESSION_ID", session.to_string()));
     }
+    if choices.model.harness() == crate::models::Harness::Codex {
+        if let Some(path) = runner.codex_home() {
+            env.push((CODEX_HOME_ENV_VAR, path.to_string_lossy().into_owned()));
+        }
+    }
     if runner.sccache_available() {
         runner.start_sccache_server();
         env.push(("RUSTC_WRAPPER", "sccache".to_string()));
@@ -98,6 +103,7 @@ mod split_panes;
 mod trust;
 mod worktree;
 
+pub use crate::codex_server::check_codex_skills;
 pub use agents::{
     agent_tree_pane_id, companion_pane_ids, current_agent_name, dispatch_agent,
     fetch_verify_command, prepare_inputs, quick_dispatch_agent, research_agent, resume_agent,

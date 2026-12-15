@@ -273,6 +273,7 @@ async fn purge_states_no_task_count_and_never_opens_the_legacy_database() {
     let before = footprint(&data_dir);
 
     let mut child = binary()
+        .env_remove("CODEX_HOME")
         .env("HOME", home.path())
         .env("XDG_DATA_HOME", &xdg)
         .env_remove("DISPATCH_DATA_DIR")

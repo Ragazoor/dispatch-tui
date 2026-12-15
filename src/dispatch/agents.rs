@@ -609,6 +609,7 @@ fn launch_agent(
                     model,
                     &task.repo_path,
                     runner.claude_json_path().as_deref(),
+                    runner.codex_home().as_deref(),
                 )?,
             ),
         };
@@ -1157,6 +1158,7 @@ pub fn resume_agent_with_message(
                     model,
                     &main_repo_of(worktree_path),
                     runner.claude_json_path().as_deref(),
+                    runner.codex_home().as_deref(),
                 )?,
                 message.is_some(),
             ),

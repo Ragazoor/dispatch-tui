@@ -43,7 +43,12 @@ pub(super) fn codex_flags(
     model: TaskModel,
     repo_path: &str,
     config: Option<&Path>,
+    codex_home: Option<&Path>,
 ) -> anyhow::Result<CodexFlags> {
+    if let Some(home) = codex_home {
+        // An older installed launcher could silently skip the server check.
+        crate::setup::codex_skills::preflight(home, config.and_then(Path::parent))?;
+    }
     let trust = format!(
         "projects={{{}={{trust_level=\"trusted\"}}}}",
         toml_string(repo_path)
@@ -61,6 +66,10 @@ pub(super) fn codex_flags(
     let mut server: Vec<String> = APPROVAL_LEVEL.iter().map(|f| f.to_string()).collect();
     server.extend(["-c".to_owned(), trust]);
     server.extend(["-c".to_owned(), hook_config()]);
+    server.extend([
+        "-c".to_owned(),
+        "plugins.dispatch@dispatch-local.enabled=true".to_owned(),
+    ]);
     if let Some(json) = config {
         let url = crate::setup::dispatch_entry_url(json)?
             .context("missing dispatch MCP URL for the session")?;
@@ -345,6 +354,7 @@ mod tests {
         use crate::models::{EpicId, TmuxWindow};
         use crate::process::MockProcessRunner;
         let home = tempfile::tempdir().unwrap();
+        crate::setup::codex_skills::install_fixture(home.path());
         let config = crate::dispatch::tests::claude_json_with_dispatch_entry(home.path());
         let epic = EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200001);
         let dir = crate::dispatch::orchestrator_dir(home.path(), epic);
@@ -379,7 +389,8 @@ mod tests {
             .find(|line| line.contains("new-window"))
             .unwrap();
         assert!(
-            command.contains("/codex-session codex 11 ")
+            command.contains("/codex-session codex 13 ")
+                && command.contains("plugins.dispatch@dispatch-local.enabled=true")
                 && command.contains(" resume bound -m gpt-6.3-astra"),
             "{command}"
         );

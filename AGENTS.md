@@ -87,7 +87,7 @@ The `dispatch` MCP server's tool descriptions say what each tool does; call `too
 
 ## Agent-Facing Skill Copy
 
-`plugin/skills/*/SKILL.md` is the source of truth for Dispatch skills. Edit the source. Claude Code uses an installed copy under `~/.claude/plugins/`. Codex reads them through `context_read` with `skill://<name>/SKILL.md`. A skill must be a directory containing `SKILL.md` (a bare `.md` is never loaded). Install path, test gates and frontmatter contract: [docs/reference.md](docs/reference.md) ("Agent-Facing Skill Copy").
+`plugin/skills/*/SKILL.md` is the source of truth for Dispatch skills. Edit the source. Dispatch enables the installed plugin on launch and resume. Use `/dispatch:wrap-up` in Claude Code and `$dispatch:wrap-up` or `/skills` in Codex. Read references relative to the skill. Codex requires a current plugin and stops if discovery fails. A skill must be a directory containing `SKILL.md` (a bare `.md` is never loaded). Install path, test gates and frontmatter contract: [docs/reference.md](docs/reference.md) ("Agent-Facing Skill Copy").
 
 The repo also has three local skills, `allium-weed-loop`, `brainstorm-features` and `repo-health-review`. Edit each skill under `.claude/skills/<name>/`, where Claude Code finds it. Codex discovers the same directories through relative links in `.agents/skills/`. If a skill is missing from the session list, read its `SKILL.md` directly. Resolve references relative to that skill. In Codex, use fresh subagents for Agent steps and ask questions in chat or through the assigned orchestrator.
 

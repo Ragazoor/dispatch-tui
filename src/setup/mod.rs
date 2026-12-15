@@ -5,6 +5,7 @@
 //! - `plugins` — embedded plugin install (skills, slash commands, hooks, example feed script)
 //! - `hooks` — tests for the embedded hook scripts (the install path lives in `plugins`)
 
+pub(crate) mod codex_skills;
 mod config;
 mod config_update;
 mod confirm;

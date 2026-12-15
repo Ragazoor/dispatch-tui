@@ -65,6 +65,8 @@ pub struct SetupPaths {
     /// The operator's home directory, shortened to `~` in what setup prints.
     pub home: PathBuf,
     pub claude_dir: PathBuf,
+    /// Supplied only when codex is on PATH.
+    pub codex_home: Option<PathBuf>,
     pub mcp_path: PathBuf,
     pub legacy_mcp_path: PathBuf,
     pub tmux_conf_path: PathBuf,
@@ -95,12 +97,14 @@ impl SetupPaths {
     pub fn under(
         home: &Path,
         claude_dir: &Path,
+        codex_home: Option<PathBuf>,
         mcp_path: &Path,
         tmux_conf_path: &Path,
         budget_snapshot_path: &Path,
     ) -> Self {
         Self {
             home: home.to_path_buf(),
+            codex_home,
             legacy_mcp_path: claude_dir.join(".mcp.json"),
             claude_dir: claude_dir.to_path_buf(),
             mcp_path: mcp_path.to_path_buf(),
@@ -126,6 +130,7 @@ pub enum ConfigArtefact {
     McpServerEntry,
     /// The embedded skills, commands and hooks.
     Plugin,
+    CodexSkills,
     /// The dispatch-owned statusLine settings file.
     StatusLine,
     /// The tmux focus-events option and its persisted form in `~/.tmux.conf`.
@@ -171,15 +176,16 @@ pub(crate) struct ConfigContext<'a> {
 }
 
 impl ConfigArtefact {
-    /// The four artefacts, in the order they are checked and applied.
+    /// The artefacts, in the order they are checked and applied.
     ///
     /// The single enumeration. `inspect_config_drift_in` filters it and
     /// `apply_config_update_in` walks it; neither carries a list of its own, so
-    /// a fifth artefact is one variant and two match arms, not four coordinated
+    /// a new artefact is one variant and two match arms, not four coordinated
     /// edits across the module.
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::McpServerEntry,
         Self::Plugin,
+        Self::CodexSkills,
         Self::StatusLine,
         Self::TmuxFocusEvents,
         Self::FeedScripts,
@@ -191,6 +197,7 @@ impl ConfigArtefact {
         match self {
             Self::McpServerEntry => "MCP server entry",
             Self::Plugin => "plugin (skills, commands, hooks)",
+            Self::CodexSkills => "Codex skills (Dispatch sessions only)",
             Self::StatusLine => "status line settings",
             Self::TmuxFocusEvents => "tmux focus-events",
             Self::FeedScripts => "feed scripts",
@@ -230,6 +237,10 @@ impl ConfigArtefact {
                         .unwrap_or(true);
                 !needs_update
             }
+            Self::CodexSkills => paths
+                .codex_home
+                .as_deref()
+                .is_none_or(|home| codex_skills::check(home).is_ok()),
             // `discover_chain` treats a missing directory as "nothing to chain
             // to", so this is safe on a cold machine.
             Self::StatusLine => {
@@ -272,6 +283,15 @@ impl ConfigArtefact {
                 let plugin_base = plugins::plugin_dir_under(&paths.claude_dir);
                 plugins::install_plugin_in(&plugin_base)?;
                 report_plugin_install(&plugin_base);
+                Ok(())
+            }
+            Self::CodexSkills => {
+                let home = paths.codex_home.as_deref().context("missing Codex home")?;
+                codex_skills::install(home)?;
+                println!(
+                    "Codex skills installed at {}",
+                    codex_skills::dir(home).display()
+                );
                 Ok(())
             }
             Self::StatusLine => {

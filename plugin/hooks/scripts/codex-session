@@ -38,5 +38,7 @@ if [[ ! -S "$sock" ]]; then
     echo "codex-session: the Codex server did not start" >&2
     exit 1
 fi
+# Probe this launch's server before making it available for messages.
+dispatch check-codex-skills "$sock" || exit 1
 ln -sfn "$sock" "$link" || exit 1
 "$codex" --remote "unix://$sock" "$@"

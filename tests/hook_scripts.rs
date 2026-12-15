@@ -1059,7 +1059,8 @@ for a in \"$@\"; do if [[ $a == app-server ]]; then echo $$ > '{0}/server.pid'; 
         dir.display()
     );
     dispatch_tui::test_exec::write_executable(&codex, &body);
-    let path = std::env::var("PATH").unwrap();
+    let (bin, _) = fake_dispatch(dir, 0);
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let mut cmd = script_command::plugin_script_command(&script("codex-session"), &path);
     cmd.arg(&codex)
         .args(["2", "-c", "a=\"b c\"", "resume", "t1", "--", "it's on"])
@@ -1127,6 +1128,12 @@ fn a_codex_window_runs_on_its_own_server_which_ends_with_it() {
     let (_listener, sock) = listen_once_started(dir.path());
     let out = child.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(7));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("calls.log"))
+            .unwrap()
+            .trim(),
+        format!("check-codex-skills {}", sock.display())
+    );
     let linked = std::fs::read_to_string(dir.path().join("linked")).unwrap();
     assert_eq!(Path::new(linked.trim()), sock);
     let url = format!("unix://{}", sock.display());
@@ -1206,4 +1213,25 @@ fn a_window_that_ends_late_leaves_the_resumed_session_its_server() {
     kill_window(old);
     assert_eq!(std::fs::read_link(codex_link(dir.path())).unwrap(), sock);
     kill_window(resumed);
+}
+
+// obligation: CodexAgentLaunch.CodexSessionSkills
+#[test]
+fn codex_skills_failure_stops_before_publishing_the_socket_or_opening_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = codex_session(dir.path(), "exec sleep 600", "exit 0");
+    fake_dispatch(dir.path(), 1);
+    let child = command.spawn().unwrap();
+    let (_listener, sock) = listen_once_started(dir.path());
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(!sock.exists());
+    assert!(codex_link(dir.path()).symlink_metadata().is_err());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
 }

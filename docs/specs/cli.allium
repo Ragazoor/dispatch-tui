@@ -76,7 +76,7 @@ enum ProcessExit {
 -- by the subcommand alone, before anything else happens.
 --
 -- synchronous: no asynchronous runtime before the body runs. statusline,
---   caller-headers, verify-feed, uninstall and toggle-agent-tree-pane.
+--   caller-headers, verify-feed, uninstall, check-codex-skills and toggle-agent-tree-pane.
 --   verify-feed's body builds a single-threaded one of its own, only to run
 --   the feed command it checks. The first two run at a
 --   rate (several times a second per session; every MCP session start) where
@@ -847,7 +847,9 @@ surface DispatchCommandLine {
         -- It prints its plan to stderr, then asks one "Continue?" that
         -- defaults to yes and that `--yes` skips. It then removes, each on a
         -- best-effort basis (a failure warns and the rest still run): the
-        -- dispatch plugin directory, the `dispatch` MCP server entry from
+        -- Claude Code plugin directory, the Dispatch-owned Codex skills
+        -- copy even if codex is no longer installed (leave other plugins,
+        -- conflicting installs and config.toml alone), the `dispatch` MCP server entry from
         -- Claude Code's user configuration and from the legacy
         -- `~/.claude/.mcp.json`, and the status line settings files (the
         -- shared one and each review tag's copy). Claude Code's

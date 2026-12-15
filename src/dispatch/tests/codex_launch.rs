@@ -27,16 +27,27 @@ fn dispatch_codex(mock: &MockProcessRunner, repo_path: &str) -> String {
 fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() {
     let (dir, repo_path, _worktree) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
+    crate::setup::codex_skills::install_fixture(dir.path());
     let mock = DispatchScript::dispatch()
         .runner()
+        .with_codex_home(dir.path())
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
     let launch = dispatch_codex(&mock, &repo_path);
+    let home = format!("CODEX_HOME={}", dir.path().display());
+    assert!(mock
+        .recorded_calls()
+        .iter()
+        .any(|(_, args)| args.contains(&home)));
 
-    assert!(launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 11 --approve-for-me -c sandbox_workspace_write.network_access=true -c ")), "got: {launch}");
+    assert!(launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 13 --approve-for-me -c sandbox_workspace_write.network_access=true -c ")), "got: {launch}");
     assert!(
         launch.contains(" -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true -c "),
         "got: {launch}"
+    );
+    assert!(
+        launch.contains("-c plugins.dispatch@dispatch-local.enabled=true"),
+        "{launch}"
     );
     assert!(!launch.contains("daemon"), "got: {launch}");
     let trust = crate::process::shell_quote(&format!(
@@ -88,7 +99,7 @@ fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
 
     assert!(!launch.contains("mcp_servers"), "got: {launch}");
     assert!(
-        launch.contains(" codex 7 --approve-for-me "),
+        launch.contains(" codex 9 --approve-for-me "),
         "got: {launch}"
     );
 }
@@ -104,7 +115,7 @@ fn a_codex_task_launches_the_runners_codex_binary() {
     let launch = dispatch_codex(&mock, &repo_path);
 
     assert!(
-        launch.contains("/codex-session /stub/bin/codex-stub 7 "),
+        launch.contains("/codex-session /stub/bin/codex-stub 9 "),
         "got: {launch}"
     );
 }
@@ -112,6 +123,7 @@ fn a_codex_task_launches_the_runners_codex_binary() {
 /// A Codex session store holding one session that ran in `cwd`.
 fn codex_home_with_a_session_in(cwd: &str) -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
+    crate::setup::codex_skills::install_fixture(home.path());
     let day = home.path().join("sessions/2026/12/14");
     std::fs::create_dir_all(&day).unwrap();
     std::fs::write(
@@ -161,9 +173,11 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
     resume_codex(&mock, &worktree_path, None).unwrap();
 
     let calls = mock.recorded_calls();
+    let home = format!("CODEX_HOME={}", codex_home.path().display());
+    assert!(calls.iter().any(|(_, args)| args.contains(&home)));
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with(&format!("{SESSION} 7 --approve-for-me ")),
+        launch.starts_with(&format!("{SESSION} 9 --approve-for-me ")),
         "got: {launch}"
     );
     assert!(
@@ -171,6 +185,10 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
             " resume 0199aaaa-bbbb -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true -c "
         ),
         "got: {launch}"
+    );
+    assert!(
+        launch.contains("plugins.dispatch@dispatch-local.enabled=true"),
+        "{launch}"
     );
     assert!(!launch.contains("--continue"), "got: {launch}");
 }
@@ -207,7 +225,7 @@ fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 7 ")) && launch.contains(" resume 0199aaaa-bbbb "),
+        launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 9 ")) && launch.contains(" resume 0199aaaa-bbbb "),
         "got: {launch}"
     );
     assert!(!launch.contains("rebase on main"), "got: {launch}");
@@ -288,6 +306,9 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
             "Skill",
             "auto mode",
             "cannot message",
+            "context_read",
+            "skill://",
+            "Available Dispatch skills:",
         ] {
             assert!(!prompt.contains(forbidden), "{prompt}");
         }
@@ -295,9 +316,9 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
             "message_send",
             "Send your questions to atlas2",
             "task_search",
-            "context_read",
-            "skill://<name>/SKILL.md",
-            "skill://<name>/references/<file>.md",
+            "dispatch:<name>",
+            "relative to the skill",
+            "missing Dispatch",
             "~/.claude/plugins/installed_plugins.json",
             "exactly one entry",
             "installPath",
@@ -312,14 +333,6 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
         ] {
             assert!(prompt.contains(required), "missing {required}: {prompt}");
         }
-        let mut names: Vec<_> = crate::setup::built_in_skills_dir()
-            .unwrap()
-            .dirs()
-            .filter(|dir| dir.files().any(|file| file.path().ends_with("SKILL.md")))
-            .map(|dir| dir.path().file_name().unwrap().to_str().unwrap())
-            .collect();
-        names.sort();
-        assert!(prompt.contains(&names.join(", ")), "{prompt}");
     }
 }
 

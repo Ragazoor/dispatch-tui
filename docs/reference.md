@@ -653,7 +653,7 @@ Needed only for a task on a Codex model (`gpt-6.3-astra`):
   its own (`plugin/hooks/scripts/codex-session`; `dispatch.allium:
   CodexSessionServer`), so they work either way. Log in once with
   `codex login`. Dispatch passes the dispatch MCP server, the caller
-  header, the repository's trust and the approval level on each launch, so
+  header, the skills plugin, the repository's trust and the approval level on each launch, so
   `~/.codex/config.toml` needs nothing from dispatch.
 
 Optional: **gnome-session-inhibit** or **systemd-inhibit** (`src/keep_awake.rs`)
@@ -1145,15 +1145,22 @@ and `aarch64-apple-darwin` and uploads `dispatch-<target>.tar.gz` plus a
 
 ## Agent-Facing Skill Copy
 
-`plugin/skills/*/SKILL.md` is the **source of truth** for the skills agents run (`/wrap-up`, `/retro`, `/learnings`, `/grill`, `/decompose-review`, `/allium-loop`, `/fix`, `/preference-review`, `/operator-voice`, `/pull-request`, `/pr-monitoring`, `/curate-knowledge`). The directory is embedded in the binary via `include_dir!` and only reaches `~/.claude/plugins/local/dispatch/` when `dispatch tui`'s startup configuration check reports the plugin stale and the operator accepts (`docs/specs/startup.allium`) — editing the installed copy is editing a build artifact. `plugin/agents/*.md` ships the same way: `pr-body-editor` is the agent the `/pull-request` skill starts before a body is published, and the PR gate counts its runs (`PrBodyPublishGate` in `docs/specs/pr-workflow.allium`).
+In a Dispatch agent window, invoke a skill with `/dispatch:wrap-up` in Claude Code or `$dispatch:wrap-up` in Codex. In Codex, type `$dispatch` to browse or select **List skills** under `/skills`. The picker labels the entry **wrap-up (dispatch)**. Codex CLI 0.177.4 rejects the Claude slash spelling. Its initial model catalogue includes names and paths by default. Use the qualified name to distinguish a Dispatch skill from a personal skill.
 
-**Hand-testing a skill change on dispatched agents.** The change must be on local `main`, and the binary rebuilt and installed, before the TUI restart: a restart alone reinstalls the skill embedded in the old binary. Before dispatching, diff `~/.claude/plugins/local/dispatch/skills/<name>/SKILL.md` against `plugin/skills/<name>/SKILL.md`.
+Dispatch enables its plugin for task agents and orchestrators on launch and resume. A hand-started Codex session has no Dispatch skills, even in a task worktree. A manual resume can still see the conversation history. Open the task through Dispatch to use the plugin and the board's MCP tools.
+
+**Install and update.** Edit `plugin/skills/*/SKILL.md` and the references beside it. Rebuild and install Dispatch, restart the board and accept the startup configuration update. A restart alone uses the skills embedded in the installed binary. The check compares both copies with the embedded files, including deleted files. Declining an update lets the board start. A missing or stale Codex plugin or launcher prevents a new Codex launch or resume until repaired.
+
+- Claude Code loads `~/.claude/plugins/local/dispatch/` through `--plugin-dir`. This includes the hooks and `plugin/agents/*.md`. The pull-request skill starts the PR body editor before publishing (`PrBodyPublishGate` in `docs/specs/pr-workflow.allium`).
+- With `codex` on PATH, Dispatch also installs a skills-only plugin at `$CODEX_HOME/plugins/cache/dispatch-local/dispatch/local/`. The default home is `~/.codex`. Linked references ship as regular files. Dispatch leaves worktrees, marketplaces and `config.toml` alone. `dispatch uninstall` removes both plugins and leaves unrelated Codex files alone. A conflicting directory without Dispatch's ownership marker requires manual inspection.
+
+**Compatibility.** Dispatch passes `-c plugins.dispatch@dispatch-local.enabled=true` to the private Codex app server. Codex CLI 0.177.4 deprecates `-c`. Both this flag and the plugin cache layout can change across releases. Before opening the client, Dispatch checks the enabled skill names and locations returned by that server's `skills/list`. If this fails, inspect the reported skill or server error, check the installed CLI version and run the [live Codex check](testing.md#live-codex-check). The MCP skill resources remain available for other clients. Dispatch does not substitute them for a broken plugin.
 
 A SKILL.md carries the flow every invocation walks; detail only one branch needs lives in a `references/` file beside it, and SKILL.md names that file where the branch is taken (`SkillCopyIsJustInTime` in `docs/specs/mcp-task-tools.allium`). Changes are asserted by the `contains` tests in `src/setup/plugins/tests.rs` (via its `skill_body` and `skill_text` helpers); see [testing.md](testing.md).
 
 **A skill's behaviour is specified in its own Allium file**, not in a prose note: `docs/specs/preference-review.allium` is the model (a surface whose guarantees the skill text holds, one `contains` test naming each guarantee). Skills added before it are being brought in line by follow-up tasks. A new skill also has to name its slash command with the plugin namespace (`/dispatch:<name>`) wherever dispatch stores it, such as the `review_command` setting, because a bare name can be shadowed by a bundled or other plugin skill.
 
-**Frontmatter is gated too, not just bodies** — and for both skill directories at once, in `tests/repo_skills.rs`. Every skill must declare a `name:` matching its directory and a description containing a sentence that starts `Use `, saying *when* to invoke it rather than only what it does; a description with no trigger clause is unreachable except by typing the slash command. A skill that does not fit that convention should gain the clause, not the check gain a branch. Body assertions stay in `src/setup/plugins/tests.rs`, which reads the embedded copy.
+**Frontmatter is gated too, not just bodies** — and for both skill directories at once, in `tests/repo_skills.rs`. Every skill must declare a `name:` matching its directory and a description containing a sentence that starts `Use `, saying *when* to invoke it rather than only what it does; the trigger tells the operator when to pick the skill. A skill that does not fit that convention should gain the clause, not the check gain a branch. Body assertions stay in `src/setup/plugins/tests.rs`, which reads the embedded copy.
 
 `.claude/skills/` is a separate, unrelated path: a plain tracked directory Claude Code auto-discovers for any session inside this repo, with no build or install step, held to the same frontmatter contract by the same code. **A skill in either must be a directory containing `SKILL.md`** — a bare `.md` file directly under the skills directory is never loaded, and nothing about it looks wrong.
 

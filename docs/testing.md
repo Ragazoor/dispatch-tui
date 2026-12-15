@@ -377,13 +377,14 @@ Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads
 
 ## Live Codex check
 
-`tests/codex_queue.py` drives the real `codex` CLI through `codex-session` against a fake model server: messages to a running, an idle and an interrupted session, then a resume. `cargo test` and CI do not run it. Run it by hand after a change to the Codex launch flags (`src/dispatch/codex.rs`), `plugin/hooks/scripts/codex-session` or `src/codex_server.rs`, and after a Codex upgrade:
+Run this check after a Codex upgrade or a change to the launch flags, session script, plugin installer or server client. It needs `codex` and Python 3 with `pexpect`. The regular suite skips it.
 
 ```bash
-uv run --no-project --with pexpect python3 tests/codex_queue.py
+cargo build
+PATH="$PWD/target/debug:$PATH" cargo test --lib setup::tests::live_codex_session -- --ignored --exact --nocapture
 ```
 
-The Rust tests compare flag strings, so they stay green when Codex ignores a flag. This check found that a session's turns ran read-only until the window, not only the server, got the repository's trust.
+The test installs both plugins under a temporary home. `tests/codex_queue.py` starts the real CLI against a local test endpoint. It checks that a manual session lacks the Dispatch skill, that the private server lists it, and that invoking `$dispatch:grill` on resume sends the skill body. It also checks queue delivery, interruption, hooks and sandbox settings. A live model never acts on the test requests.
 
 ## Plugin mod tests
 

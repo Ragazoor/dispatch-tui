@@ -20,6 +20,7 @@ fn layout(root: &Path) -> (UninstallPaths, PathBuf) {
     let paths = UninstallPaths {
         mcp_path: root.join(".claude.json"),
         legacy_mcp_path: root.join(".claude").join(".mcp.json"),
+        codex_home: root.join(".codex"),
         plugin_path: root.join("plugin"),
         data_dir: data_dir.clone(),
         settings_paths: vec![root.join("statusline.json")],

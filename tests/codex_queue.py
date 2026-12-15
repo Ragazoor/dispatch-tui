@@ -1,4 +1,4 @@
-"""Run with python3 tests/codex_queue.py (Codex CLI and pexpect required).
+"""Run through the live_codex_session test (see docs/testing.md).
 
 Exercise a real Codex session under plugin/hooks/scripts/codex-session against
 a local Responses server, with the app server requests the board makes
@@ -13,7 +13,7 @@ import os
 import socket
 import struct
 import subprocess
-import tempfile
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,12 +21,12 @@ from pathlib import Path
 
 import pexpect
 
-SCRIPT = Path(__file__).parent.parent / "plugin/hooks/scripts/codex-session"
+SCRIPT = ".claude/plugins/local/dispatch/hooks/scripts/codex-session"
 SESSION = "0194ed5b-f38a-71a7-93fe-7d246f201bae"
 FIRST = "waiting for plan confirmation"
 WAITING = "[message from orchestrator atlas] go ahead"
 AFTER_INTERRUPT = "[message from orchestrator atlas] still there?"
-RESUMED = "carry on"
+RESUMED = "$dispatch:grill carry on"
 
 
 class Model(BaseHTTPRequestHandler):
@@ -41,6 +41,14 @@ class Model(BaseHTTPRequestHandler):
             if item.get("role") == "user"
             for part in item["content"]
         ]
+        self.server.catalogues.extend(
+            part["text"].split("### Available skills", 1)[1]
+            for item in request.get("input", [])
+            for part in item.get("content", [])
+            if isinstance(part, dict) and "### Available skills" in part.get("text", "")
+        )
+        self.server.skills.extend(text for text in inputs if text.startswith("<skill>"))
+        inputs = [text for text in inputs if not text.startswith("<skill>")]
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -132,15 +140,16 @@ def interrupt(cli, rollout, times):
     wait_for("the interrupt", aborted)
 
 
-def test_messages():
-    with tempfile.TemporaryDirectory() as home, \
-            ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
+def test_messages(home):
+    with ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
+        server.catalogues, server.skills = [], []
         server.daemon_threads = True
         server.seen, server.held, server.release = [], {FIRST, WAITING}, threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         env = dict(HOME=home, CODEX_HOME=home, PATH=os.environ["PATH"], TERM="xterm-256color",
                    DISPATCH_SESSION_ID=SESSION)
-        Path(home, "config.toml").write_text(f'''model_provider="localtest"
+        with Path(home, "config.toml").open("x") as config:
+            config.write(f'''model_provider="localtest"
 check_for_update_on_startup=false
 [model_providers.localtest]
 name="localtest"
@@ -162,16 +171,21 @@ wire_api="responses"
                  f'state={{"/<session-flags>/config.toml:session_start:0:0"='
                  f'{{trusted_hash="sha256:{digest}"}}}}}}')
         flags = ["--approve-for-me", "-c", "sandbox_workspace_write.network_access=true",
-                 "-c", trust, "-c", hooks]
+                 "-c", trust, "-c", hooks, "-c", "plugins.dispatch@dispatch-local.enabled=true"]
+
+        # A normal session in the very same directory must have no Dispatch skills.
+        subprocess.run(["codex", "exec", "--ephemeral", "-m", "gpt-6.3-astra", "hello"],
+                       env=env, check=True, timeout=30, capture_output=True)
+        assert server.catalogues and all("- dispatch:" not in c for c in server.catalogues)
 
         def window(*args):
-            cli = pexpect.spawn(str(SCRIPT), ["codex", str(len(flags)), *flags, *args],
+            cli = pexpect.spawn(str(Path(home, SCRIPT)), ["codex", str(len(flags)), *flags, *args],
                                 env=env, dimensions=(42, 140))
             cli.send(b"\x1b[1;1R")  # Terminal cursor position report.
             threading.Thread(target=pump, args=(cli,), daemon=True).start()
             return cli
 
-        cli = window("-m", "gpt-5", "-c", trust, "--no-alt-screen", "--", FIRST)
+        cli = window("-m", "gpt-6.3-astra", "-c", trust, "--no-alt-screen", "--", FIRST)
         try:
             wait_for("the first turn", lambda: FIRST in server.seen)
             rollout, = Path(home).glob("sessions/**/rollout-*.jsonl")
@@ -179,6 +193,9 @@ wire_api="responses"
                 thread = json.loads(stream.readline())["payload"]["id"]
             board = Board(f"{home}/.local/state/dispatch/codex/{SESSION}.sock")
 
+            listed = board.call("skills/list", cwds=[os.getcwd()], forceReload=True)
+            skills = listed["result"]["data"][0]["skills"]
+            assert any(s["name"] == "dispatch:grill" and s["enabled"] for s in skills)
             refused = board.send(thread, WAITING)
             assert "active" in refused["error"]["message"], refused
             assert board.call("thread/read", threadId=thread)[
@@ -196,8 +213,11 @@ wire_api="responses"
             assert board.call("thread/queue/list", threadId=thread)["result"]["data"] == []
 
             cli.close(force=True)
-            cli = window("resume", thread, "-m", "gpt-5", "-c", trust, "--no-alt-screen", "--", RESUMED)
+            cli = window("resume", thread, "-m", "gpt-6.3-astra", "-c", trust, "--no-alt-screen", "--", RESUMED)
             wait_for("the resumed turn", lambda: RESUMED in server.seen)
+            skill = Path(home, "plugins/cache/dispatch-local/dispatch/local/skills/grill/SKILL.md")
+            assert any("<name>dispatch:grill</name>" in body and
+                       skill.read_text().strip() in body for body in server.skills)
             with rollout.open() as stream:
                 contexts = [e["payload"] for e in map(json.loads, stream)
                             if e["type"] == "turn_context"]
@@ -216,4 +236,4 @@ wire_api="responses"
 
 
 if __name__ == "__main__":
-    test_messages()
+    test_messages(sys.argv[1])

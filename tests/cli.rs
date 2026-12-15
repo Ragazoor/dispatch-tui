@@ -123,6 +123,7 @@ fn uninstall_purge_honours_db() {
     std::fs::write(chosen.join("app.log"), b"log").unwrap();
 
     let mut child = binary()
+        .env_remove("CODEX_HOME")
         .env("HOME", home.path())
         .env("XDG_DATA_HOME", &xdg)
         .env_remove("DISPATCH_DATA_DIR")
