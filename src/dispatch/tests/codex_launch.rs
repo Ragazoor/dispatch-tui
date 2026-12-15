@@ -77,6 +77,10 @@ fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
     let launch = dispatch_codex(&mock, &repo_path);
 
     assert!(!launch.contains("mcp_servers"), "got: {launch}");
+    assert!(
+        launch.contains(" -c notice.hide_rate_limit_model_nudge=true "),
+        "got: {launch}"
+    );
     assert!(launch.contains(" --approve-for-me "), "got: {launch}");
 }
 
@@ -149,6 +153,10 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
         "got: {launch}"
     );
     assert!(!launch.contains("--continue"), "got: {launch}");
+    assert!(
+        launch.contains(" -c notice.hide_rate_limit_model_nudge=true "),
+        "got: {launch}"
+    );
 }
 
 #[test]

@@ -42,6 +42,10 @@ pub(super) fn codex_flags(
     // so Codex does not report a fallback from the shared server.
     flags.push("--no-daemon".to_owned());
     flags.extend(APPROVAL_LEVEL.iter().map(|f| f.to_string()));
+    flags.extend([
+        "-c".to_owned(),
+        "notice.hide_rate_limit_model_nudge=true".to_owned(),
+    ]);
     flags.push("-c".to_string());
     flags.push(format!(
         "projects={{{}={{trust_level=\"trusted\"}}}}",

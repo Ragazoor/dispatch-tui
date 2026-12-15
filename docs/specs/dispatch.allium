@@ -1762,6 +1762,10 @@ surface AgentLaunchCommand {
         --
         --   -m <model>                       the task's model, always named
         --   the approval level               CodexApprovalLevel
+        --   -c notice.hide_rate_limit_model_nudge=true
+        --                                    opt out of the model-switch
+        --                                    reminder on launch and resume
+        --                                    without changing user settings
         --   -c projects={"<repo>"={trust_level="trusted"}}
         --                                    the task's repository, so the
         --                                    agent never stops on Codex's
