@@ -738,12 +738,12 @@ fn format_task_detail(
             crate::service::wrap_up_block_message(task.id, block)
         ));
     }
-    // Rendered only when set: it tells a wrapping-up agent it is finishing THIS
-    // run of a recurring task, not the task itself, so notes for its successor
-    // belong in the description and not only in the commit.
     if task.code_mode_off {
         text.push_str("\nCode mode: off");
     }
+    // Rendered only when set: it tells a wrapping-up agent it is finishing THIS
+    // run of a recurring task, not the task itself, so notes for its successor
+    // belong in the description and not only in the commit.
     if task.phoenix {
         text.push_str("\nPhoenix: yes — completing this task recreates it as a fresh backlog copy");
     }
