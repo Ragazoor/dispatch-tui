@@ -72,7 +72,7 @@
 -- fix-skill.allium: AFailedFixIsNotMarkedReady; retro-skill.allium:
 -- FiledTasksAreNotMarkedReady). OrchestratorAnswerLine is a part of the
 -- orchestrator's prompt (dispatch-prompt.allium: OrchestratorSessionPrompt),
--- AsksOpenItemsWithAQuestionDialog included.
+-- AsksOpenQuestionsOnlyOnTheBoard included.
 -- Built (step 7): the wake events and the trouble reactions. The wake is
 -- agent-health.allium's (OrchestratorWakeEvents, WakeTheOrchestrator); the
 -- trouble rules below, OrchestratorRecordsATroubleAction, the review entry
@@ -1782,14 +1782,11 @@ surface OrchestratorAnswerLine {
         -- An answer is a decision and a one-line reason, not a menu.
 
     @guarantee GivesTheOperatorTheContextToDecide
-        -- An item it raises, and every time it mentions an open item to the
-        -- operator (an AskUserQuestion dialog, a status line, a reply, a
-        -- later reminder), carries what the operator needs to decide without
+        -- Each item it raises carries what the operator needs to decide without
         -- reading anything else: what the thing is, in plain words; why the
         -- question came up; each option and what it leads to; what the answer
         -- blocks; and the option it recommends with its reason. A term an
-        -- agent made up is explained, not just named. A reminder repeats
-        -- that context; it never points back at an earlier message.
+        -- agent made up is explained in the item.
         -- In waiting-item_create the fields carry it: about is the question
         -- in one plain line, since the board shows it as one row; tried
         -- says why it came up, what was already done and what the answer
@@ -1797,9 +1794,7 @@ surface OrchestratorAnswerLine {
         -- choices, each a short label and what it leads to, with exactly one
         -- marked recommended, whose leads_to also gives the reason. The
         -- operator may always type an answer of their own instead of, or
-        -- beside, an option. In an AskUserQuestion dialog the question
-        -- carries what the thing is, why it came up and what it blocks, and
-        -- each option's description says what that option leads to.
+        -- beside, an option.
         -- The short strings in AgentCrashed, StartFailed, WrapUpConflict,
         -- StaleAgentDidNotAnswer and LongWaitInReview name the gist of the
         -- item; the orchestrator raises those items itself and writes them
@@ -1809,28 +1804,16 @@ surface OrchestratorAnswerLine {
         -- orchestrator mentions it to the operator, it gives the same
         -- context from the board.
 
-    @guarantee AsksOpenItemsWithAQuestionDialog
-        -- When an item of the epic waits for the operator and the operator
-        -- is present in the orchestrator's session, the orchestrator asks
-        -- the item with Claude Code's AskUserQuestion, not as a list in its
-        -- reply. A rule proposal is the exception: it is answered on the
-        -- board, whose stored answer the rule write checks
-        -- (orchestrator-rules.allium: WriteNeedsTheOperatorsAnswer). Present means the operator typed a message in this session
-        -- itself. The prompt its session starts with (OrchestratorPrompt), a
-        -- wake from the board and a message from another session are not
-        -- presence. One call asks up to 4 items, each a question with 2-4
-        -- concrete options, one marked as its recommendation, and enough
-        -- context to decide without reading anything else
-        -- (GivesTheOperatorTheContextToDecide); the item's own options are
-        -- the dialog's options. After the answer it acts on it as
-        -- ActsOnTheOperatorsAnswer says. The item is still raised first
-        -- (OrchestratorPassesOnToTheOperator), so the board shows it while
-        -- the operator is away. An item the operator does not settle in the
-        -- dialog stays open. An item already answered is not asked again.
+    @guarantee AsksOpenQuestionsOnlyOnTheBoard
+        -- It raises each open question once with waiting-item_create, even
+        -- when the operator is in the session. In replies and reminders it
+        -- names the item and says it waits on the board. It never asks again
+        -- in chat or with AskUserQuestion, nor reopens an answered item.
+        -- Rule proposals use orchestrator-rule_propose and wait there too.
 
     @guarantee ActsOnTheOperatorsAnswer
         -- An answer reaches it as a wake (an item of the epic was answered),
-        -- in its prompt's open items, or in the dialog. For an item that
+        -- or in its prompt's open items. For an item that
         -- names a task, it relays the answer, the chosen option's label and
         -- what it leads to and any typed text, to the task agent and records
         -- it with orchestrator-answer_record; for an item about the epic as a
@@ -1843,13 +1826,6 @@ surface OrchestratorAnswerLine {
         -- resolves the item with waiting-item_resolve. It acts on the answer
         -- the operator gave, and asks again with a new item when the answer
         -- leaves the question open.
-
-    @guidance
-        -- An open dialog holds the orchestrator's turn until the operator
-        -- answers, and its hooks report no needs input
-        -- (agent-health.allium: OrchestratorHooks), so nothing on the board
-        -- shows it waits. That is why it asks only while the operator is
-        -- present.
 
     @guarantee NeverDoesTheWork
         -- O2. It edits no file of any task, runs no wrap-up, merges,

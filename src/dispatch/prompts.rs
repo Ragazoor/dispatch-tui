@@ -300,6 +300,12 @@ pub(super) fn epic_preamble(epic: Option<&EpicContext>, harness: Harness) -> (St
     (id_line, section)
 }
 
+/// Shared by the epic and board orchestrators after their item-specific instructions.
+pub(super) const BOARD_QUESTIONS: &str =
+    "Ask only on the board, even when the operator is in this session. \
+In your reply, name the item and say it waits on the board. Do not repeat the question in chat \
+or open a question dialog. Do not ask an item that is already answered.\n";
+
 /// How an agent names a task to a person. Shared word for word by the task
 /// block and the orchestrator prompt (`TasksAreNamedByTheirAgentName` in
 /// `docs/specs/dispatch-prompt.allium`).

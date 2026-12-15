@@ -1599,6 +1599,10 @@ surface HookDelivery {
 surface OrchestratorHooks {
     facing _: core/HookRunner
 
+    @guarantee BlocksQuestionDialogs
+        -- For both epic and board orchestrators, PreToolUse blocks
+        -- AskUserQuestion locally and directs the orchestrator to the board.
+        -- Task agents retain their normal question handling.
     @guarantee OnlyAStopIsReported
         -- Its Stop runs `dispatch hook-orchestrator <name> stop`, which the
         -- board applies as orchestrators.allium's

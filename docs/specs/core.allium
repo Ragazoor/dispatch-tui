@@ -1561,9 +1561,7 @@ entity ArchivedTask {
 
 config {
     tick_interval: Duration = 2.seconds
-    -- The most options a WaitingItem carries: the most an AskUserQuestion
-    -- question takes, so the orchestrator can ask the same choices there
-    -- (orchestrators.allium: AsksOpenItemsWithAQuestionDialog). The module's
+    -- The most options a WaitingItem carries. Matches the module's
     -- spacetime/module/src/orchestrator_memory.rs::MAX_ITEM_OPTIONS.
     waiting_item_max_options: Integer = 4
     -- How many changes a task keeps besides its created one

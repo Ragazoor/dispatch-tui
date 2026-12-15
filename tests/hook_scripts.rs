@@ -663,7 +663,7 @@ fn an_orchestrators_other_events_report_nothing() {
     let repo = repo_on_branch(dir.path(), "7-hotfix");
     for (event, extra) in [
         ("PreToolUse", r#","tool_name":"Read""#),
-        ("PreToolUse", r#","tool_name":"AskUserQuestion""#),
+        ("PostToolUse", r#","tool_name":"AskUserQuestion""#),
         (
             "PostToolUse",
             r#","tool_name":"SendMessage","tool_input":{"to":"x","message":"m"}"#,
@@ -685,6 +685,21 @@ fn an_orchestrators_other_events_report_nothing() {
         assert_eq!(code, Some(0), "{event}");
         assert_eq!(calls.trim(), "", "{event} reported something");
     }
+}
+
+// obligation: OrchestratorHooks.BlocksQuestionDialogs
+#[test]
+fn an_orchestrators_question_dialog_is_blocked_locally() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-hotfix");
+    let (code, calls) = run_as_orchestrator(
+        "task-status-hook",
+        &payload(&repo, "PreToolUse", r#","tool_name":"AskUserQuestion""#),
+        &repo,
+        dir.path(),
+    );
+    assert_eq!(code, Some(2));
+    assert!(calls.is_empty());
 }
 
 /// The PR gate does not apply to an orchestrator (`OnlyAStopIsReported`).

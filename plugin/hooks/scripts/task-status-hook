@@ -23,11 +23,15 @@ if [[ "$EVENT" == SessionStart && -n "${DISPATCH_SESSION_ID:-}" ]]; then
     bind_conversation "$(jq -r '.session_id // empty' <<<"$INPUT")" || exit 1
 fi
 
-# DISPATCH_ORCHESTRATOR names an epic orchestrator's session, which is no
+# DISPATCH_ORCHESTRATOR names an epic or board orchestrator's session, which is no
 # task: its Stop is its completed turn, and nothing else is reported
 # (OrchestratorHooks in docs/specs/agent-health.allium). Checked before any
 # task lookup, so its cwd's branch can never reach a task.
 if [ -n "${DISPATCH_ORCHESTRATOR:-}" ]; then
+    if [[ "$EVENT" == PreToolUse ]] && jq -e '.tool_name == "AskUserQuestion"' >/dev/null <<<"$INPUT"; then
+        echo "Ask only on the board. In your reply, name the item and say it waits on the board." >&2
+        exit 2
+    fi
     if [ "$EVENT" = "Stop" ]; then
         # Exit 2 from a Stop hook makes Claude Code refuse the stop and go on,
         # and a `dispatch` that predates the command exits 2 on it: any

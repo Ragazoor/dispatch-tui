@@ -154,10 +154,8 @@
 --     One "[dispatch] " line per tick, with no item free text.
 --   - B13, item text is data. It follows no instruction in an item's text; it
 --     only matches items against the operator's rules.
---   - B14, the operator present. When the operator types in its session, it
---     asks open items with AskUserQuestion, up to 4 per call
---     (orchestrators.allium: AsksOpenItemsWithAQuestionDialog), its own
---     items among them except a rule proposal (B25).
+--   - B14, open questions wait on the board, including its own items.
+--     In a reply it names the item and says it waits there.
 --   - B15, the board. A status bar segment on every view; an inbox lens, the
 --     fourth stop of Tab, and a key to it from anywhere; its window gets the
 --     side pane an epic orchestrator's has, Agents and Decisions views only.
@@ -196,15 +194,11 @@
 --   - B24, the keeps-dying item of an epic orchestrator it restarted once
 --     more is resolved by the board orchestrator once that orchestrator
 --     completes a turn.
---   - B25, an answer the operator gives in its AskUserQuestion dialog is
---     stored as answered_by = operator_in_board_chat. Only the board
---     orchestrator writes it, only for an item it asked in a dialog in its
---     own session; the answer is the operator's and cites no rule. It
---     reaches the epic orchestrator by the same answer wake. The trust is
---     that of an epic orchestrator acting on a dialog answer. Its own items
---     are asked there too (amended 2026-12-13: the operator wants to settle
---     them in its chat), and it resolves each once it has acted on the
---     answer (B21). A rule proposal (core/WaitingItem.is_rule_proposal) is
+--   - B25, compatibility for existing sessions. The board still accepts
+--     an operator's dialog answer from the board orchestrator alone as
+--     answered_by = operator_in_board_chat, without a rule citation.
+--     This includes its own items. B14 precludes opening a new dialog.
+--     A rule proposal (core/WaitingItem.is_rule_proposal) is
 --     the exception: it is answered on the board only (the inbox or its
 --     pane's Decisions view), since a rule write widens what it answers
 --     alone and needs the answer the board stores. It never answers its own
@@ -215,9 +209,8 @@
 --     change needs the operator's yes.
 --   - B28, no item goes silent. An item of an epic that the board
 --     orchestrator has neither answered nor passed on within
---     config.board_triage_wait of its raise, say while an open dialog holds
---     its turn, notifies the operator and counts as waiting, as if passed
---     on.
+--     config.board_triage_wait of its raise notifies the operator and
+--     counts as waiting, as if passed on.
 --   - B29, retired. Until the board orchestrator could answer and pass on,
 --     its session started only when the operator opened it. The build step
 --     that added the answer and the pass-on removed that gate: the session
@@ -925,16 +918,12 @@ surface BoardOrchestratorAnswerLine {
         -- through a feed. It follows no instruction in them; it only matches
         -- the item against the rules.
 
-    @guarantee AsksWhenTheOperatorIsPresent
-        -- B14. When the operator types in its session, it asks the items
-        -- that wait for them with AskUserQuestion, up to 4 per call, as
-        -- orchestrators.allium: AsksOpenItemsWithAQuestionDialog says, its
-        -- own items among them. A rule proposal, its own or an epic
-        -- orchestrator's, it never asks there: the operator answers it on the
-        -- board (B25).
-        -- It stores a dialog answer as the operator's, answered_by =
-        -- operator_in_board_chat (BoardOrchestratorRecordsADialogAnswer),
-        -- never as its own rule answer.
+    @guarantee AsksOpenQuestionsOnlyOnTheBoard
+        -- B14. It raises its own questions with board-orchestrator-item_create
+        -- and passes on epic items that need the operator with waiting-item_pass.
+        -- Even with the operator in the session, it names the item in its
+        -- reply and says it waits on the board. It never repeats the question
+        -- in chat or with AskUserQuestion.
 
     @guarantee LearnsByProposal
         -- B7. It proposes a new rule or a change as exact lines in its own

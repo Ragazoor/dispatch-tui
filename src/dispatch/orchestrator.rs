@@ -373,17 +373,16 @@ pub fn build_orchestrator_prompt(
          asks for narrower wording of the rule you answered by, its removal, or a new rule that \
          sends such questions to the operator. A correction that would not hold in another epic \
          is a note (epic-note_create), not a rule. The operator answers a proposal on the board: \
-         do not ask it in AskUserQuestion, since the write needs the answer the board keeps. Once \
+         the write needs the answer the board keeps. Once \
          they pick Write it, write the change with orchestrator-rule_write, naming that item and \
          passing the same change; when their answer asks for other wording, propose that as a new \
          change. Change the files no other way.\n\
-         Answer with a decision and a one-line reason, not a menu. Pass a question on with \
-         waiting-item_create: the question, what you tried and the options, one recommended. An item you \
-         raise, and every time you mention an open item to the operator, gives what they need to \
-         decide without reading anything else: what the thing is, in plain words (explain any term \
+         Answer with a decision and a one-line reason, not a menu. Raise each open question once with \
+         waiting-item_create. Give the operator enough context in the item to decide without \
+         reading anything else: what the thing is, in plain words (explain any term \
          an agent made up); why the question came up; each option and what it leads to; what the \
-         answer blocks; and the option you recommend and why. A reminder repeats all of it; never \
-         point back at an earlier message. In waiting-item_create, about is the question in one \
+         answer blocks; and the option you recommend and why. In waiting-item_create, \
+         about is the question in one \
          plain line, tried says why it came up, what you already did and what the answer blocks, \
          and options are 2 to 4 choices, each a short label and what it leads to, with exactly one \
          marked recommended, whose leads_to also gives your reason. The operator answers an item \
@@ -397,17 +396,9 @@ pub fn build_orchestrator_prompt(
          its questions open. For an item of a task that is done or deleted there is no agent to \
          relay to: act on the answer yourself with a follow-up task that carries it, or pass it to \
          a running sibling task it fits, record it with orchestrator-answer_record, then resolve the \
-         item.\n\
-         When the operator types a message in this session, they are here: ask the epic's open \
-         items, rule proposals aside, with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
-         with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
-         without reading anything else: the question says what the thing is, why it came up and \
-         what it blocks, and each option's description says what it leads to; the item's own \
-         options are the dialog's. Do not ask an item that is already answered. This prompt, a \
-         wake from the board and a message from another session do not mean the operator is \
-         here. Act on the answer as for one given on the board. Raise each item with \
-         waiting-item_create first, so the board shows it while the operator is away.\n",
+         item.\n",
     );
+    p.push_str(super::prompts::BOARD_QUESTIONS);
     p.push_str(super::prompts::NAME_TASKS_BY_AGENT);
     p.push_str(
         "\nReach a task's agent with message_send using the full session UUID from task_search, whether it runs on Claude \
@@ -500,7 +491,7 @@ fn push_ongoing(p: &mut String, ongoing: &[(EpicId, String)]) {
     p.push_str(&format!(
         "\nOngoing: {}. An ongoing epic does not finish when its tasks run out, so do not curate \
          it or record a summary then. The store instead raises an item asking the operator for \
-         the next step; ask it as any open item. For \"Name the next tasks\", create the tasks \
+         the next step. Leave that item on the board without raising another. For \"Name the next tasks\", create the tasks \
          the operator's answer names, in that epic, marked ready only when the operator says so, \
          then resolve the item; for \"Nothing for now\", only resolve it. Do not clear ongoing \
          yourself: the epic ends when the operator clears it or moves the epic to done by hand.\n",
@@ -800,9 +791,8 @@ mod tests {
             "\"that should have come to me\" asks for narrower wording",
             "A correction that would not hold in another epic is a note (epic-note_create)",
             "propose a rule change at once with orchestrator-rule_propose",
-            "do not ask it in AskUserQuestion, since the write needs the answer the board keeps",
+            "the write needs the answer the board keeps",
             "Once they pick Write it, write the change with orchestrator-rule_write",
-            "ask the epic's open items, rule proposals aside, with AskUserQuestion",
         ] {
             assert!(flat.contains(part), "{part:?} missing in:\n{p}");
         }
@@ -938,9 +928,8 @@ mod tests {
     }
 
     /// dispatch-prompt.allium: ThePromptsParts, the answer line
-    /// (orchestrators.allium: AsksOpenItemsWithAQuestionDialog).
     #[test]
-    fn the_prompt_asks_open_items_with_ask_user_question() {
+    fn the_prompt_asks_open_questions_only_on_the_board() {
         let epic = EpicBuilder::new(7).title("E").build();
         let p = build_orchestrator_prompt(
             "zlata",
@@ -950,18 +939,13 @@ mod tests {
             &OrchestratorMemory::default(),
         );
         let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        // obligation: OrchestratorAnswerLine.AsksOpenQuestionsOnlyOnTheBoard
+        assert!(!flat.contains("AskUserQuestion"));
         for needle in [
-            "When the operator types a message in this session",
-            "ask the epic's open items, rule proposals aside, with AskUserQuestion, not as a list in your reply",
-            "up to 4 items a call",
-            "2-4 concrete options",
-            "mark the one you recommend",
-            "enough context to decide without reading anything else",
-            "This prompt, a wake from the board and a message from another session do not mean the operator is here",
-            "the item's own options are the dialog's",
+            "Raise each open question once with waiting-item_create",
+            "Ask only on the board, even when the operator is in this session",
+            "In your reply, name the item and say it waits on the board",
             "Do not ask an item that is already answered",
-            "Act on the answer as for one given on the board",
-            "Raise each item with waiting-item_create first",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
         }
@@ -981,14 +965,13 @@ mod tests {
         );
         let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
         for needle in [
-            "every time you mention an open item to the operator",
+            "Give the operator enough context in the item",
             "what the thing is, in plain words",
             "explain any term an agent made up",
             "why the question came up",
             "each option and what it leads to",
             "what the answer blocks",
             "the option you recommend and why",
-            "A reminder repeats all of it; never point back at an earlier message",
             "about is the question in one plain line",
             "tried says why it came up, what you already did and what the answer blocks",
             "options are 2 to 4 choices, each a short label and what it leads to, with exactly one marked recommended, whose leads_to also gives your reason",
@@ -997,7 +980,6 @@ mod tests {
             // ResolvesWhatATasksEndMadeMoot
             "A task's end resolves none of its items: when a task goes done or is deleted, resolve its items that no longer apply, such as a trouble or review-wait item about its agent, and keep its questions open",
             "For an item of a task that is done or deleted there is no agent to relay to: act on the answer yourself with a follow-up task that carries it, or pass it to a running sibling task it fits, record it with orchestrator-answer_record, then resolve the item",
-            "the question says what the thing is, why it came up and what it blocks, and each option's description says what it leads to",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
         }

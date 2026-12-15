@@ -76,16 +76,11 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          operator after {triage_wait} minutes anyway.\n\
          For a question of the board as a whole, raise your own item with \
          board-orchestrator-item_create. You never answer your own items; the operator answers \
-         them, on the board or in this session. board-orchestrator_read shows the option they \
+         them on the board. board-orchestrator_read shows the option they \
          picked and what they typed. Once you have acted on the answer, resolve the item with \
          waiting-item_resolve.\n\
-         When the operator types a message in this session, they are here: ask them the items \
-         that wait for them, your own among them, with AskUserQuestion, up to 4 in one call, and \
-         record each answer with waiting-item_answer and in_dialog true. A rule proposal, an item \
-         with a Write it option, you never ask in the dialog, since only the operator's answer on \
-         the board lets the write through: your own waits for them on the board, and an epic \
-         orchestrator's you neither answer nor ask: pass it on. This prompt, a wake from the board \
-         and a message from another session do not mean the operator is here.\n\
+         Pass on an epic orchestrator's rule proposal (an item with a Write it option). \
+         Only the operator's answer on the board lets the write through.\n\
          Learn from the operator. Propose a change to general.md or board.md with \
          orchestrator-rule_propose, as exact lines: when the answered items in the store show a \
          pattern (read them there, not from memory), when the operator says \"make this a rule\", \
@@ -94,6 +89,7 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          orchestrator-rule_write once the operator picks Write it on the board.\n",
         triage_wait = crate::models::board_orchestrator::BOARD_TRIAGE_WAIT.as_secs() / 60,
     ));
+    p.push_str(super::prompts::BOARD_QUESTIONS);
     p.push_str(super::prompts::NAME_TASKS_BY_AGENT);
     p.push('\n');
     p.push_str(
@@ -271,7 +267,12 @@ mod tests {
             slots_taken: 0,
             log: &[],
         });
+        // obligation: BoardOrchestratorAnswerLine.AsksOpenQuestionsOnlyOnTheBoard
+        assert!(p.contains("Ask only on the board, even when the operator is in this session"));
+        assert!(p.contains("In your reply, name the item and say it waits on the board"));
         for write in [
+            "AskUserQuestion",
+            "in_dialog",
             "waiting-item_create",
             "session_wrap-up",
             "work-package_create",
@@ -291,7 +292,6 @@ mod tests {
             "task_update",
             "task_dispatch",
             "task_resume",
-            "AskUserQuestion",
         ] {
             assert!(p.contains(its_own), "{its_own} missing in:\n{p}");
         }
