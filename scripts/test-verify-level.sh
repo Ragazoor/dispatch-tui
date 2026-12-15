@@ -55,7 +55,7 @@ template() {
     echo a >docs/guide/index.html
     echo a >src/lib.rs
     echo a >README.md
-    echo a >CLAUDE.md
+    echo a >AGENTS.md
     echo a >spacetime/module/src/lib.rs
     echo a >spacetime/module/Cargo.lock
     echo a >spacetime/module-tests/Cargo.lock
@@ -131,9 +131,9 @@ commit_all
 expect full "guide: a test reads docs/guide"
 
 fresh
-echo b >>CLAUDE.md
+echo b >>AGENTS.md
 commit_all
-expect full "CLAUDE.md: a test reads it"
+expect full "AGENTS.md: a test reads it"
 
 fresh
 echo b >>docs/conventions.md

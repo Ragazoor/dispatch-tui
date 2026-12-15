@@ -141,10 +141,10 @@ is large but untouched is not a finding.
 
 ## 6. Agent context
 
-Agents read `CLAUDE.md`, `docs/invariants.md` and the skills on every task.
+Agents read `AGENTS.md`, `docs/invariants.md` and the skills on every task.
 Check:
 
-- Size trend: `wc -w CLAUDE.md docs/*.md` against the last report's figures.
+- Size trend: `wc -w AGENTS.md docs/*.md` against the last report's figures.
 - A claim in the docs the code no longer makes true. Check a sample of five
   statements in `docs/invariants.md` against the code.
 - Rules a hook or `check-*.sh` script already enforces, restated in prose.

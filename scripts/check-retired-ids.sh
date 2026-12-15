@@ -7,7 +7,7 @@
 # agent reading "see M4" finds nothing to follow. The old step table survives
 # only in docs/superpowers/specs/2026-10-10-tui-store-split-design.md.
 #
-# Scanned: CLAUDE.md, README.md, docs/*.md, docs/specs/*.allium,
+# Scanned: AGENTS.md, README.md, docs/*.md, docs/specs/*.allium,
 # docs/adr/**/*.md, docs/guide/**/*.md and plugin/skills/**/*.md. Not scanned: docs/plans/, docs/superpowers/ and
 # docs/research/ (dated snapshots), and src/ (its "M2" ids are review finding
 # ids, a different scheme).
@@ -26,7 +26,7 @@ for dir in docs docs/specs; do
     [ -d "$dir" ] || { echo "check-retired-ids: no $dir/ directory; run from the repo root" >&2; exit 1; }
 done
 listed=$(
-    for f in CLAUDE.md README.md; do [ -f "$f" ] && echo "$f"; done
+    for f in AGENTS.md README.md; do [ -f "$f" ] && echo "$f"; done
     find docs -maxdepth 1 -name '*.md' -type f
     find docs/specs -maxdepth 1 -name '*.allium' -type f
     for dir in docs/adr docs/guide plugin/skills; do

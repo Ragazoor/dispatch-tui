@@ -84,7 +84,7 @@ Reverse the steps above, but note that one test does **not** self-heal from the 
 
 1. Delete the `mcp_tools!` entry in `src/mcp/handlers/dispatch.rs` and the handler function/module.
 2. Delete the tool's entry from `every_tool_with_args_rejects_unknown_field`'s `payloads` list.
-3. Delete the tool's dedicated test file/module, and any doc references (`docs/module-map.md`, `CLAUDE.md`, relevant `docs/specs/*.allium`).
+3. Delete the tool's dedicated test file/module, and any doc references (`docs/module-map.md`, `AGENTS.md`, relevant `docs/specs/*.allium`).
 4. Run the full `cargo test` suite — grepping for the tool name is not enough to catch every reference; this hardcoded list is the proof.
 
 ## Adding a New TUI View/Mode
@@ -109,7 +109,7 @@ Adding a fully integrated entity involves five layers. Work through them in orde
    - **A table that snapshots carry** (`SharedTable::ALL` in `src/spacetime/snapshot.rs`) needs its own `seed_<table>` reducer in `spacetime/module/src/seed.rs`; regenerate the bindings after adding it. It also needs an arm in `burn_id_sequence` (`spacetime/module/src/sequence.rs`), even when it generates no ids: those tables share the arm that does nothing. Only the live-store test `every_shared_table_is_a_table_the_burn_accepts` (`tests/spacetime_module/sequence.rs`) catches a missing arm. The snapshot schema test needs the table listed or excluded.
    - **A table served through a view** needs the view's read in `StoreReads` (`spacetime/module/src/views.rs`) and a stub for it in the module crate's own unit-test implementation (`spacetime/module/src/tests/views.rs`), a case in `src/sync/tests/view_updates.rs` (an update arrives as an insert then a delete, see "Read enforcement: views" in [architecture.md](architecture.md)), and an entry in `subscription_queries` (`src/sync/sdk_connector/queries.rs`) and its test.
    - **The board side**: the SDK row wiring, the rows store's upsert, remove and retire, and all three `ReducerCaller` implementations, the recording test caller included.
-   - **The rules version.** `RULES_VERSION` and `BOARD_RULES_VERSION` move together (CLAUDE.md, "Store Layering"). Check the doc comment on `RULES_VERSION` (`spacetime/module/src/rules.rs`) for whether your change warrants a bump: its history shows bumps for a reducer or procedure the board now calls, which an old module lacks.
+   - **The rules version.** `RULES_VERSION` and `BOARD_RULES_VERSION` move together (AGENTS.md, "Store Layering"). Check the doc comment on `RULES_VERSION` (`spacetime/module/src/rules.rs`) for whether your change warrants a bump: its history shows bumps for a reducer or procedure the board now calls, which an old module lacks.
    - **A module procedure cannot share a name with a table accessor**: the wasm build fails with a duplicate describer symbol.
    - **Format, then build.** Run `cargo fmt` at the repo root before `./scripts/build-managed-module.sh`, and rebuild the module and the bindings after the last module edit. Formatting after the build can change module files and stale the wasm's source hash.
 

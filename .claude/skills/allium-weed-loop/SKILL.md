@@ -48,7 +48,7 @@ architecture was replaced.
 
 3. **Resolve the verify command** for this repo — in priority order:
    1. **Task/session context** — a verify command already surfaced this session.
-   2. **Project docs** — a documented test/build command in this repo's `CLAUDE.md`, `AGENTS.md`,
+   2. **Project docs** — a documented test/build command in this repo's `AGENTS.md`,
       `README`, or equivalent.
    3. **Ask** — if none is found, ask the user via AskUserQuestion before starting the loop.
 

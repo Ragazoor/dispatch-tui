@@ -91,7 +91,7 @@ mkdir -p "$DEFAULTS_DIR/src" "$DEFAULTS_DIR/docs/specs" \
     "$DEFAULTS_DIR/docs/plans" "$DEFAULTS_DIR/docs/superpowers" \
     "$DEFAULTS_DIR/docs/research"
 printf 'a real file\n' >"$DEFAULTS_DIR/src/real.rs"
-printf 'Clean: `src/real.rs`.\n' >"$DEFAULTS_DIR/CLAUDE.md"
+printf 'Clean: `src/real.rs`.\n' >"$DEFAULTS_DIR/AGENTS.md"
 # Dated artifacts: broken on purpose, and must never be scanned.
 printf 'Stale: `src/gone-from-plan.rs`.\n' >"$DEFAULTS_DIR/docs/plans/dated.md"
 printf 'Stale: `src/gone-from-sp.rs`.\n' >"$DEFAULTS_DIR/docs/superpowers/dated.md"

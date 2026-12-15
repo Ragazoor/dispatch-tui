@@ -119,7 +119,7 @@ In a hurry? Press `D` instead. It skips the form, dispatches at once, and the ag
 - [Reference](docs/reference.md) — key bindings and how to change them, configuration, CLI, feeds, troubleshooting
 - [MCP](docs/mcp.md) — the tools agents call
 - [Specs](docs/specs/) — what the system is meant to do
-- [CLAUDE.md](CLAUDE.md) — building, testing, and contributing
+- [AGENTS.md](AGENTS.md) — building, testing, and contributing
 
 ## License
 

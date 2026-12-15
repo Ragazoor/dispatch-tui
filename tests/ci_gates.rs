@@ -1,7 +1,7 @@
 //! Parity guard: every gate script the pre-push hook runs must also run in CI.
 //!
 //! The pre-push hook only fires for a clone that has opted into
-//! `core.hooksPath` (see CLAUDE.md's "First-time setup"), so a check that lives
+//! `core.hooksPath` (see AGENTS.md's "First-time setup"), so a check that lives
 //! *only* there is a check nothing enforces on a fresh clone or on a push that
 //! used `--no-verify`. Three of the five gate scripts — the doc-symbol,
 //! no-test-sleep and fetch-reviews checkers — sat in exactly that state until

@@ -22,7 +22,7 @@ fi
 
 # A path is safe when no test reads it and the gates check it themselves.
 # Tests read docs/specs/ (the spec list), docs/guide/ (the key binding guide),
-# CLAUDE.md and README.md (its key, tag, tool and skill names), so those are
+# AGENTS.md and README.md (its key, tag, tool and skill names), so those are
 # code here. A *.allium file anywhere under docs/
 # decides the dispatch prompt's design step (src/dispatch/allium_specs.rs), so
 # it is code too. Anything not listed is code.

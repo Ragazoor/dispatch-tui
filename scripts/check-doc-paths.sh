@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify every `src/…` and `docs/…` path mentioned in our agent-facing docs
 # actually exists, and that every `file:NN` line citation is in range. By
-# default scans README.md and CLAUDE.md plus every docs/*.md and
+# default scans README.md and AGENTS.md plus every docs/*.md and
 # docs/specs/*.allium. The globs are deliberately non-recursive, which
 # excludes docs/plans/,
 # docs/superpowers/, and docs/research/ — those are dated artifacts, so a
@@ -29,7 +29,7 @@ else
     # have not cloned yet, so a dead link there costs the most. It sat outside
     # this list until #4501, which is how three stale docs/images/ references
     # survived a rename.
-    DOCS=(README.md CLAUDE.md)
+    DOCS=(README.md AGENTS.md)
     shopt -s nullglob
     DOCS+=(docs/*.md docs/specs/*.allium)
     shopt -u nullglob

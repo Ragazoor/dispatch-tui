@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check-allium.sh — run `allium check` over every spec and fail on a new problem.
 #
-# The specs in docs/specs/ are the shared source of truth (CLAUDE.md, "Working
+# The specs in docs/specs/ are the shared source of truth (AGENTS.md, "Working
 # With the User"), and nothing checked them structurally before this gate: a
 # broken `use`, an undefined entity or an unreachable rule could land on `main`.
 #

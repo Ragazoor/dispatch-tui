@@ -1,6 +1,6 @@
 # Load-bearing seams and policies
 
-The rules that used to sit in CLAUDE.md as one long block. Each is a place where code that compiles and passes tests can still be wrong. CLAUDE.md names them in one line each; read the one that matches the code you are touching.
+The rules that used to sit in AGENTS.md as one long block. Each is a place where code that compiles and passes tests can still be wrong. AGENTS.md names them in one line each; read the one that matches the code you are touching.
 
 **`FieldUpdate`/`TaskPatch`** (nullable field mutations) is the most-touched pattern here — read [docs/conventions.md](conventions.md) before writing an update handler; it also covers the `OwnedTaskPatch` parity hazard, now compiler-enforced via exhaustive destructuring.
 

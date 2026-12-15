@@ -6,7 +6,7 @@ This reference provides pointers to project files and stable domain context for 
 
 These sources contain the latest project state. Consult them before generating ideas — do not rely on this reference alone for anything that may have changed.
 
-- **`CLAUDE.md`** — Architecture overview, key files, conventions, module structure
+- **`AGENTS.md`** — Architecture overview, key files, conventions, module structure
 - **`TODOS.md`** — Known improvement areas and future phase ideas
 - **`Cargo.toml`** — Dependencies and crate versions
 - **Recent git log** — Run `git log --oneline -20` for current development momentum

@@ -110,7 +110,7 @@ Checked every tool in `mcp_tools!` against the guidance above.
 | Namespacing | **Changing.** Agents see `mcp__dispatch__<tool>`. Names inside it move from verb plus noun to `<noun>_<verb>` ([ADR 0002](adr/0002-mcp-tool-names-are-noun-verb.md)). | Task 99256's follow-up epic |
 | Next step in the response, not the description | Met (`session_wrap-up` → `session_exit`). | None |
 | Tool annotations | **Missing on every tool.** | Added. `mcp_tools!` now takes an access class per tool |
-| Authoring guidance in the repo | **Missing.** `how-to.md` had the mechanics but no design guidance. | This page; linked from `how-to.md` and `CLAUDE.md` |
+| Authoring guidance in the repo | **Missing.** `how-to.md` had the mechanics but no design guidance. | This page; linked from `how-to.md` and `AGENTS.md` |
 | `input_examples` <!-- allow-phantom-symbol: Anthropic API field, not ours --> | Not used. The MCP protocol has no field for it; a worked example in a description is banned by the spec. | None |
 | `response_format` <!-- allow-phantom-symbol: Anthropic guidance, not ours --> (concise/detailed) | Not offered. List tools already return one compact row per item and `get_*` return the full view. | Revisit if trajectories show agents over-fetching |
 | Evaluation against real tasks | Not automated. The trajectory log is the source. | Follow-up if wanted |

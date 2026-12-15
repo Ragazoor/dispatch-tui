@@ -1073,7 +1073,7 @@ async fn dispatch_repo_set_verify_expands_tilde_in_path() {
 
 /// The `doctor` self-diagnosis surface was retired. Its only remediation worth
 /// keeping — pointing git at `.githooks` — is now the documented one-liner
-/// `git config core.hooksPath .githooks` in CLAUDE.md's "First-time setup".
+/// `git config core.hooksPath .githooks` in AGENTS.md's "First-time setup".
 #[test]
 fn doctor_subcommand_removed() {
     let db = NamedTempFile::new().unwrap();

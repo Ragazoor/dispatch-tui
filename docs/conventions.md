@@ -502,7 +502,7 @@ Getting this wrong is not a style problem. `TuiRuntime::bootstrap` resolved `$HO
 
 ## `unsafe`
 
-Any `unsafe` block must have a `// SAFETY:` comment directly above it explaining why the invariant holds. Reviewer sign-off is required before merging. This policy is also stated in `CLAUDE.md`.
+Any `unsafe` block must have a `// SAFETY:` comment directly above it explaining why the invariant holds. Reviewer sign-off is required before merging. This policy is also stated in `AGENTS.md`.
 
 Outside tests the tree has five, each a `libc` call the standard library has no wrapper for:
 
@@ -802,7 +802,7 @@ Two details worth knowing. The walk climbs to the root rather than reading one r
 
 ## No phantom symbol references in docs
 
-`./scripts/check-doc-symbols.sh` (pre-push) rejects a backticked snake_case identifier that occurs **nowhere in the code**. It covers `CLAUDE.md`, the topic files under `docs/`, `docs/specs/*.allium`, and the doc comments (`///`, `//!`) in `src/**/*.rs` — not plain `//` comments. Backticked lowercase module paths (`db::queries::f`) are checked too. It exists because `check-doc-paths.sh` validates paths but never symbol names, which is how two phantom function names survived until #3806 removed them by hand.
+`./scripts/check-doc-symbols.sh` (pre-push) rejects a backticked snake_case identifier that occurs **nowhere in the code**. It covers `AGENTS.md`, the topic files under `docs/`, `docs/specs/*.allium`, and the doc comments (`///`, `//!`) in `src/**/*.rs` — not plain `//` comments. Backticked lowercase module paths (`db::queries::f`) are checked too. It exists because `check-doc-paths.sh` validates paths but never symbol names, which is how two phantom function names survived until #3806 removed them by hand.
 
 It is a **phantom check, not a definition check** — it asks "does this identifier occur in the code at all", not "is this a function". Matching against `fn <name>` definitions drowns in false positives (struct fields, enum variants, config keys, test helpers). The accepted tradeoff is a false negative: a renamed symbol whose old name still occurs somewhere in the code passes.
 
@@ -819,11 +819,11 @@ Bare PascalCase is unscannable for the same reason: an Allium block name and a R
 
 ### Quoted heading citations
 
-`scripts/check-doc-headings.sh` is the third doc gate. It resolves **quoted** citations, which neither sibling could see: `check-doc-paths.sh` confirms a file exists without looking inside it, and `check-doc-symbols.sh` resolves identifiers, not quoted section names. Three shapes are checked, in `README.md`, `CLAUDE.md`, `docs/*.md`, `docs/specs/*.allium`, `plugin/skills/*/SKILL.md`, and `src/**/*.rs` doc comments:
+`scripts/check-doc-headings.sh` is the third doc gate. It resolves **quoted** citations, which neither sibling could see: `check-doc-paths.sh` confirms a file exists without looking inside it, and `check-doc-symbols.sh` resolves identifiers, not quoted section names. Three shapes are checked, in `README.md`, `AGENTS.md`, `docs/*.md`, `docs/specs/*.allium`, `plugin/skills/*/SKILL.md`, and `src/**/*.rs` doc comments:
 
 - `core.allium: "Interval literals"` — resolved against `docs/specs/core.allium`, whatever directory prefix the citation carries.
 - `see "Column Sections" in docs/specs/core.allium` — the largest population in the corpus. A bare name resolves under `docs/specs/` for `.allium` and `docs/` for `.md`.
-- a spec's own `see "Derived review sections" below` — **specs only**. In `CLAUDE.md` the same shape points *out* of the file: "Your task is" above names the dispatch prompt, which is composed at runtime and is nowhere in the repo.
+- a spec's own `see "Derived review sections" below` — **specs only**. In `AGENTS.md` the same shape points *out* of the file: "Your task is" above names the dispatch prompt, which is composed at runtime and is nowhere in the repo.
 
 **Resolution is occurrence, not heading equality**, and it is case-insensitive. Requiring the quoted text to equal a heading was measured against the real corpus at #4760: it flagged 4 citations, of which 1 was real rot. The corpus legitimately cites a heading **prefix**, a heading **substring**, a **bolded list item** that is not a heading at all (`- **Bulk reads skip and warn.**`), and plain **prose** — four different shapes that would all have to be reworded to make a strict gate green. Requiring the text merely to *occur* in the target file flagged 2 across the same 67 citations, both real, none false.
 
@@ -853,7 +853,7 @@ The costliest uncaught shape is the **prose split**: a backticked symbol with it
 
 ### Removing a feature sweeps the prose too
 
-A grep of a feature's identifier spellings (snake_case, CamelCase, SCREAMING_CASE, string literals) finds every line the compiler cares about. It misses the doc comments, test comments, spec prose and `CLAUDE.md` lines that name the feature in plain words, with spaces or hyphens, and no gate here checks those: the doc checkers read backticked symbols and paths only. Run a second sweep for the plain-English name. The survivors are usually lists ("the board, the main session, anything else") that still read as grammatical and are now wrong. Before you delete the removed member, ask what the list's other members are: the honest fix is often a sibling that was always there and went unmentioned. If the sweep finds a spec sentence citing a test the removal deleted, ask: either the property is now unreachable and the citation should say so, or coverage is being dropped and someone should choose that.
+A grep of a feature's identifier spellings (snake_case, CamelCase, SCREAMING_CASE, string literals) finds every line the compiler cares about. It misses the doc comments, test comments, spec prose and `AGENTS.md` lines that name the feature in plain words, with spaces or hyphens, and no gate here checks those: the doc checkers read backticked symbols and paths only. Run a second sweep for the plain-English name. The survivors are usually lists ("the board, the main session, anything else") that still read as grammatical and are now wrong. Before you delete the removed member, ask what the list's other members are: the honest fix is often a sibling that was always there and went unmentioned. If the sweep finds a spec sentence citing a test the removal deleted, ask: either the property is now unreachable and the citation should say so, or coverage is being dropped and someone should choose that.
 
 ## Prompt and skill copy
 
@@ -919,7 +919,7 @@ Before you propose removing a lifecycle guardrail or a skill step, measure what 
 
 Repeatable audits (codebase reviews, prompt and context-engineering audits, spec housekeeping) leave a dated report in `docs/plans/`. Read the previous one before proposing anything. A fresh pass re-derives findings an earlier one declined with reasons it had evidence for, such as where a repeated line sits in the control flow. Reading it also shows the reverse: a change an earlier audit made that later turned a premise false. `repo-health-review` does this for codebase reviews; every other repeat audit should too.
 
-**The context-engineering pass is a drift audit.** Diff the agent-facing prose (`CLAUDE.md`, `plugin/skills/`, the prompt builders and runbooks in `src/dispatch/`, the MCP tool descriptions) against the last pass (`git log --grep context-engineering`, or the task's predecessors) instead of re-reading all of it. Expect most regrowth in `CLAUDE.md`. The prompt strings are pinned by `docs/specs/dispatch-prompt.allium` and snapshots, so a change there is spec-first. `task_update`'s description lists every field on purpose (`docs/specs/mcp-task-tools.allium`); do not trim it. Ask before removing a rule that reads as the operator's preference, even when it looks like over-constraint.
+**The context-engineering pass is a drift audit.** Diff the agent-facing prose (`AGENTS.md`, `plugin/skills/`, the prompt builders and runbooks in `src/dispatch/`, the MCP tool descriptions) against the last pass (`git log --grep context-engineering`, or the task's predecessors) instead of re-reading all of it. Expect most regrowth in `AGENTS.md`. The prompt strings are pinned by `docs/specs/dispatch-prompt.allium` and snapshots, so a change there is spec-first. `task_update`'s description lists every field on purpose (`docs/specs/mcp-task-tools.allium`); do not trim it. Ask before removing a rule that reads as the operator's preference, even when it looks like over-constraint.
 
 ### Planning the Allium housekeeping review
 
@@ -933,7 +933,7 @@ A dispatch config file that an MCP tool or a TUI feature writes, rather than a p
 
 Commit subjects take the form `<type>[(scope)][!]: <description>`, with `<type>` one of `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf`, `ci`, `build`, `style`, `revert`. `!` (or a `BREAKING CHANGE:` footer) marks a breaking change. release-please reads the subjects on `main` to choose the next version and write the changelog, so a subject it cannot parse is a change it ignores.
 
-`.githooks/commit-msg` runs `scripts/check-commit-msg.sh` on every commit once `core.hooksPath` is set (see "First-time setup" in `CLAUDE.md`). Merge commits, `Revert "..."` and `fixup!`/`squash!`/`amend!` subjects pass unchecked. `scripts/test-check-commit-msg.sh` is the checker's self-test and runs in the pre-push hook and in CI. CI does not check the messages themselves: like every hook, `commit-msg` is local and `--no-verify` skips it. Commits made before the hook existed are not rewritten.
+`.githooks/commit-msg` runs `scripts/check-commit-msg.sh` on every commit once `core.hooksPath` is set (see "First-time setup" in `AGENTS.md`). Merge commits, `Revert "..."` and `fixup!`/`squash!`/`amend!` subjects pass unchecked. `scripts/test-check-commit-msg.sh` is the checker's self-test and runs in the pre-push hook and in CI. CI does not check the messages themselves: like every hook, `commit-msg` is local and `--no-verify` skips it. Commits made before the hook existed are not rewritten.
 
 ## `main` moves while you work
 

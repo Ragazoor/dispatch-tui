@@ -2,8 +2,8 @@
 //!
 //! Two surfaces, one contract. `plugin/skills/` is embedded in the binary and
 //! installed into `~/.claude/plugins/local/dispatch/`; `.claude/skills/` is a
-//! plain tracked directory Claude Code auto-discovers for any session inside
-//! this repo. They are different delivery mechanisms for the same file format,
+//! tracked directory discovered directly by Claude Code and through
+//! links in `.agents/skills/` by Codex. They are different delivery mechanisms for the same file format,
 //! held to the same rule, and checked here by the same code — an earlier split
 //! gave them two parsers and two contradictory definitions of "has a trigger
 //! clause", which is exactly the drift these tests exist to catch.
@@ -320,6 +320,29 @@ fn markdown_under(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+#[test]
+fn codex_links_to_the_same_repo_skills_as_claude_code() {
+    for (name, path) in skills_in(".claude/skills") {
+        let link = repo_path(".agents/skills").join(&name);
+        assert_eq!(
+            link.canonicalize().unwrap(),
+            path.parent().unwrap().canonicalize().unwrap(),
+            "Codex must see the whole {name} skill, including references"
+        );
+    }
+}
+
+#[test]
+fn both_harnesses_load_the_same_repo_guide() {
+    assert!(fs::symlink_metadata(repo_path("AGENTS.md"))
+        .unwrap()
+        .is_file());
+    assert_eq!(
+        fs::read_to_string(repo_path("CLAUDE.md")).unwrap().trim(),
+        "@AGENTS.md"
+    );
+}
+
 /// dispatch-prompt.allium: TestFirstHasOneOwner. The test-first rule has one
 /// owner, the dispatch prompt ({tdd_instruction} or the spec-first design
 /// step, with the CVE runbook's stated exception beside it). The repository's
@@ -327,12 +350,12 @@ fn markdown_under(dir: &Path) -> Vec<PathBuf> {
 /// use TDD" with no exception, which the CVE runbook then had to contradict.
 #[test]
 fn the_always_loaded_instructions_do_not_restate_the_test_first_rule() {
-    let path = repo_path("CLAUDE.md");
+    let path = repo_path("AGENTS.md");
     let body = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     for needle in ["TDD", "Test-Driven Development"] {
         assert!(
             !body.contains(needle),
-            "CLAUDE.md must not restate the test-first rule ({needle:?}) — the dispatch \
+            "AGENTS.md must not restate the test-first rule ({needle:?}) — the dispatch \
              prompt is its one owner"
         );
     }

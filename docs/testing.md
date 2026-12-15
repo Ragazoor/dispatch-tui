@@ -1,6 +1,6 @@
 # Testing
 
-Everything about running, writing, and placing tests in this repo. `CLAUDE.md`
+Everything about running, writing, and placing tests in this repo. `AGENTS.md`
 keeps only the facts that change what you type at the prompt or how you wait
 for it (the suite needs `tmux`; never pipe `cargo test` into `tail`; run it in
 the foreground, with an explicit timeout on a fresh worktree's first run);
@@ -38,18 +38,19 @@ The package is named `dispatch-tui` (the binary is `dispatch`), so `cargo test -
 
 **The full suite needs `tmux` on `PATH`.** The `--test tmux_*` targets drive a real tmux server (private `-L` socket, `-f /dev/null`, drop-guard teardown — see `tests/tmux_harness/mod.rs`). Without tmux they print `skipping: tmux not available on PATH` and pass, so a green local run isn't proof they ran; CI hard-fails instead of skipping (tmux is installed in both the `test` and `coverage` jobs). A test that adds a second session must name the harness's windows with their session (`t:task-1`) in oracle calls such as `status_entry`: tmux stops resolving a bare window name to the first session once another exists.
 
-**A sandboxed `cargo test` fails these targets for a reason that isn't your code.** The harness's tmux socket lives under `/tmp/tmux-$UID/`, outside the sandbox's write allowlist, so every `tmux_*` test panics with `error connecting to /tmp/tmux-1000/dispatch-test-… (Operation not permitted)` while the rest of the suite passes. That is the sandbox, not a regression — re-run just those targets with the sandbox disabled (or `/sandbox` to adjust the allowlist) before you go looking for what you broke. Note the skip above only covers a *missing* binary; this is the installed-but-unreachable case.
+**In Claude Code, a sandboxed `cargo test` fails these targets for a reason that isn't your code.** The harness's tmux socket lives under `/tmp/tmux-$UID/`, outside the sandbox's write allowlist, so every `tmux_*` test panics with `error connecting to /tmp/tmux-1000/dispatch-test-… (Operation not permitted)` while the rest of the suite passes. That is the sandbox, not a regression — re-run just those targets with the sandbox disabled (or `/sandbox` to adjust the allowlist) before you go looking for what you broke. Note the skip above only covers a *missing* binary; this is the installed-but-unreachable case.
 
 The sandbox has a second, less legible failure mode: a plain `grep`/`cargo` invocation dying with `apply-seccomp: unshare(CLONE_NEWUSER): Invalid argument` and **no** output. That string names neither the sandbox nor a path, but it is the same diagnosis — re-run the command with the sandbox disabled. It fires intermittently on commands that are otherwise perfectly sandbox-safe, so don't go hunting for which path you touched.
 
 **Don't pipe `cargo test` into `tail`/`head`/`grep`.** A shell pipeline's exit code is the LAST command's, so `cargo test | tail -40` reports `tail`'s exit status (always 0) — combined with a truncation that happens to cut the summary lines, a failing suite reads as a clean pass. Redirect instead: `cargo test > /tmp/t.txt 2>&1; echo $?`, then `grep -E "^(test result|failures:)" /tmp/t.txt`.
 
-Pick that redirect target with care under the sandbox: bare `/tmp` is **not** writable, and neither `$TMPDIR` nor the session scratchpad path is reliably expanded in a sandboxed shell (both fail as `Permission denied` / `No such file or directory` *before* the suite runs, which looks nothing like a sandbox problem). `mkdir -p /tmp/claude-1000/<something>` first and redirect there, or disable the sandbox for the run.
+Pick that redirect target with care under Claude Code's sandbox: bare `/tmp` is **not** writable, and neither `$TMPDIR` nor the session scratchpad path is reliably expanded in a sandboxed shell (both fail as `Permission denied` / `No such file or directory` *before* the suite runs, which looks nothing like a sandbox problem). `mkdir -p /tmp/claude-1000/<something>` first and redirect there, or disable the sandbox for the run.
 
 **Warm, `cargo test --no-fail-fast` takes ~60s — run it in the foreground.** The
 lib target is ~5s (5,926 tests) and `tests/spacetime_module.rs` ~20s (2026-12-04). In a fresh
-worktree the first run, compile included, took ~6 minutes, which passes Claude
-Code's default 120s Bash timeout. (Measured 2026-10-15: 22 cores, other agents
+worktree the first run, compile included, took ~6 minutes. In Claude Code,
+raise the Bash timeout above the default 120s. In Codex, if the shell returns
+a session ID, wait for that session to finish and check its exit status. (Measured 2026-10-15: 22 cores, other agents
 building, warm `sccache`, `spacetime` on `PATH`; without `spacetime` the
 live-store tests skip.) A warm run used to take 5 minutes, which is why so much of the
 advice you may have seen elsewhere is about managing a backgrounded run. Don't

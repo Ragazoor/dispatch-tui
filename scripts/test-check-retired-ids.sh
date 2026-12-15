@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 check() { "$here/check-retired-ids.sh" "$tmp" >/dev/null 2>&1; }
 
 mkdir -p "$tmp/docs/specs" "$tmp/docs/plans" "$tmp/docs/superpowers" "$tmp/plugin/skills/x"
-printf 'See store-split D4 and W2. M1 and M8 and M10 and ROM2 are not retired.\n' >"$tmp/CLAUDE.md"
+printf 'See store-split D4 and W2. M1 and M8 and M10 and ROM2 are not retired.\n' >"$tmp/AGENTS.md"
 check || { echo "FAIL: clean tree rejected" >&2; exit 1; }
 
 expect_caught() {

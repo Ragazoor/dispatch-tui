@@ -33,7 +33,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # comments, so a comment-blind index would wrongly accept it.
 mkdir -p "$WORKDIR/src/store" "$WORKDIR/src/feed" "$WORKDIR/tests" "$WORKDIR/docs/specs" "$WORKDIR/docs/plans"
 
-printf 'Fixture root doc.\n' >"$WORKDIR/CLAUDE.md"
+printf 'Fixture root doc.\n' >"$WORKDIR/AGENTS.md"
 
 cat >"$WORKDIR/src/store/mod.rs" <<'RS'
 /// Calls `ghost_helper` — a name that exists in no code, only in this comment.
@@ -303,7 +303,7 @@ if grep -q 'plans_only_phantom\|docs/plans/' <<<"$out"; then
 fi
 
 # --- The default scan list must cover the surfaces #3806 found phantoms in. --
-for needed in 'docs/specs' 'CLAUDE.md' 'src'; do
+for needed in 'docs/specs' 'AGENTS.md' 'src'; do
     if ! grep -q "$needed" "$CHECKER"; then
         echo "FAIL: check-doc-symbols.sh does not scan $needed" >&2
         failures=$((failures + 1))

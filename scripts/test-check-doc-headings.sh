@@ -23,7 +23,7 @@
 #     scanned as one. Un-wrapping is not cosmetic: quoted prose in these specs
 #     spans lines constantly, and a single-line scan reads the fragments as
 #     unbalanced quotes.
-#   - `above`/`below` is scanned in SPECS ONLY. In CLAUDE.md the same shape
+#   - `above`/`below` is scanned in SPECS ONLY. In AGENTS.md the same shape
 #     points at the dispatch prompt ("Your task is" above), which is not in
 #     the file at all.
 #
@@ -43,7 +43,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # --- Fixture repo -----------------------------------------------------------
 mkdir -p "$WORKDIR/src" "$WORKDIR/docs/specs" "$WORKDIR/docs/plans" "$WORKDIR/plugin/skills/some-skill"
 
-printf 'Fixture root doc.\n' >"$WORKDIR/CLAUDE.md"
+printf 'Fixture root doc.\n' >"$WORKDIR/AGENTS.md"
 printf '# Fixture\n' >"$WORKDIR/README.md"
 
 # A markdown topic doc. Its heading carries a trailing clause, so a citation of
@@ -199,8 +199,8 @@ expect 1 docs/specs/scratch.allium '-- == Something Else ==
     'same-file rot is still caught in a spec with other content'
 expect 1 docs/specs/scratch.allium '-- Handled where it is raised — see "Ghost Heading" below.' \
     'same-file citation of a heading no section declares fails'
-# In CLAUDE.md the same shape names the dispatch prompt, not the file: the
-# "Your task is" block is composed at runtime and is nowhere in the repo. Asserted on a scratch doc rather than on CLAUDE.md
+# In AGENTS.md the same shape names the dispatch prompt, not the file: the
+# "Your task is" block is composed at runtime and is nowhere in the repo. Asserted on a scratch doc rather than on AGENTS.md
 # itself, because expect() removes its target afterwards.
 expect 0 docs/scratch.md 'Do the work — see "Your task is" above.' \
     'above/below is not scanned in markdown'
@@ -323,7 +323,7 @@ fi
 # a scanned surface from a mentioned one.
 scan_surfaces=(
     'README.md'
-    'CLAUDE.md'
+    'AGENTS.md'
     'docs/topic.md'
     'docs/specs/scratch.allium'
     'src/scratch.rs'

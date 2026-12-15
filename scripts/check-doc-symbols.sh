@@ -41,7 +41,7 @@
 # out of reach here; noted so nobody re-derives it if the repo ever vendors it.
 #
 # Scanned surfaces (or the explicit paths given as arguments):
-#   - CLAUDE.md and the topic files under docs/ that CLAUDE.md points at
+#   - AGENTS.md and the topic files under docs/ that AGENTS.md points at
 #   - docs/specs/*.allium
 #   - plugin/skills/*/SKILL.md — agent-facing skill copy
 #   - src/**/*.rs doc comments (`///`, `//!`) — where #3806's phantom lived
@@ -83,7 +83,7 @@ set -euo pipefail
 if [[ $# -gt 0 ]]; then
     TARGETS=("$@")
 else
-    TARGETS=(CLAUDE.md)
+    TARGETS=(AGENTS.md)
     # The prose docs and specs that exist, every agent-facing skill doc, plus
     # every Rust file for its doc comments. Globs that match nothing are
     # dropped rather than passed through.

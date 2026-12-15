@@ -74,7 +74,7 @@
 # out of ordinary prose.
 #
 # Scanned surfaces (or the explicit paths given as arguments):
-#   - README.md, CLAUDE.md and the topic files under docs/
+#   - README.md, AGENTS.md and the topic files under docs/
 #   - docs/specs/*.allium — comment lines only; a quoted Allium string literal
 #     is a value, not a citation
 #   - plugin/skills/*/SKILL.md — agent-facing skill copy
@@ -83,7 +83,7 @@
 # Deliberately NOT scanned:
 #   - docs/plans/, docs/superpowers/, docs/research/ — dated working artifacts
 #     that legitimately describe the docs as they stood then.
-#   - the samefile shape outside docs/specs/. In CLAUDE.md the same words point
+#   - the samefile shape outside docs/specs/. In AGENTS.md the same words point
 #     OUT of the file: "Your task is" above names the dispatch prompt, which
 #     is composed at runtime and is nowhere in the repo. Specs are self-contained prose; the other surfaces are not.
 #   - a directional word with no quoted target ("see the section above"). There
@@ -101,12 +101,12 @@ set -euo pipefail
 if [[ $# -gt 0 ]]; then
     TARGETS=("$@")
 else
-    TARGETS=(README.md CLAUDE.md)
+    TARGETS=(README.md AGENTS.md)
     # Globs that match nothing are dropped rather than passed through.
     shopt -s nullglob
     TARGETS+=(docs/*.md docs/specs/*.allium)
     # Both skill directories: plugin/skills/ is the embedded source of truth and
-    # .claude/skills/ is auto-discovered for sessions in this repo. CLAUDE.md
+    # .claude/skills/ is auto-discovered for sessions in this repo. AGENTS.md
     # holds them to the same contract, so a gate that scans one must scan both.
     TARGETS+=(plugin/skills/*/SKILL.md .claude/skills/*/SKILL.md)
     shopt -u nullglob
