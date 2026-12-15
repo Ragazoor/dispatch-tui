@@ -2246,7 +2246,7 @@ mod tests {
         let runner = Arc::new(MockProcessRunner::new(script).with_windows(&[window.as_str()]));
         let tmp = tempfile::tempdir().unwrap();
         let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
@@ -2348,7 +2348,7 @@ mod tests {
         script.push(listing(&shown));
         let runner = Arc::new(MockProcessRunner::new(script).with_windows(&[window.as_str()]));
         let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorHost::new(
+        let host = OrchestratorRunner::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
