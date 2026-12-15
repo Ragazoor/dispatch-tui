@@ -351,6 +351,8 @@ pub trait ReducerCaller: Send + Sync {
     async fn orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OperatorRestartsADownOrchestrator`.
     async fn restart_orchestrator(&self, id: i64) -> Result<ReducerOutcome>;
+    /// `orchestrators.allium: AskToRestartARunningOrchestrator`.
+    async fn ask_orchestrator_restart(&self, id: i64) -> Result<ReducerOutcome>;
     async fn patch_task(
         &self,
         id: TaskId,

@@ -177,6 +177,7 @@ mod tests {
             restarted_once,
             session_died,
             last_turn_at: None,
+            restart_asked_at: None,
         }
     }
 
@@ -293,6 +294,7 @@ mod tests {
             restarted_once: false,
             session_died: false,
             last_turn_at: turn.map(at),
+            restart_asked_at: None,
         };
         let item = crate::models::WaitingItem {
             id: 3,

@@ -74,6 +74,7 @@ fn orchestrator(store: &Store, epic: u128, host: &str, name: &str) {
         session_died: false,
         last_turn_at: String::new(),
         board_restarted: false,
+        restart_asked_at: String::new(),
     });
 }
 

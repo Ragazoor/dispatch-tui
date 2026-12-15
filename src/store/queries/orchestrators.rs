@@ -433,6 +433,10 @@ impl super::super::OrchestratorStore for Store {
         self.caller.restart_orchestrator(id).await?.applied()
     }
 
+    async fn ask_orchestrator_restart(&self, id: i64) -> Result<()> {
+        self.caller.ask_orchestrator_restart(id).await?.applied()
+    }
+
     async fn orchestrator_turn_completed(&self, name: &str) -> Result<()> {
         self.caller
             .orchestrator_turn_completed(name.to_string())

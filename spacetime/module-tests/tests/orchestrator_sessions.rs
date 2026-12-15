@@ -310,3 +310,68 @@ fn switch_on(store: &Store, epic: u128, host: &str) -> bool {
         .filter(epic)
         .any(|o| o.host == host)
 }
+
+fn ask_restart(store: &Store, id: i64) -> Result<(), String> {
+    store.call("alice", |ctx| ask_orchestrator_restart(ctx, id))
+}
+
+fn session_log(store: &Store, epic: u128) -> Vec<String> {
+    let mut entries: Vec<OrchestratorLogEntry> =
+        store.db().orchestrator_log().epic_id().filter(epic).collect();
+    entries.sort_by_key(|e| e.id);
+    entries.into_iter().map(|e| e.text).collect()
+}
+
+#[test]
+fn a_restart_asked_of_a_running_orchestrator_waits_for_its_turn_once() {
+    let store = Store::new();
+    let epic = orchestrated(&store);
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
+    start(&store, id).unwrap();
+
+    ask_restart(&store, id).expect("ask");
+    let asked = row_on(&store, epic);
+    assert!(!asked.restart_asked_at.is_empty());
+    assert!(!asked.tmux_window.is_empty(), "the session keeps running");
+    assert!(!asked.restarted_once && !asked.session_died && !asked.board_restarted);
+
+    ask_restart(&store, id).expect("a second ask");
+    assert_eq!(row_on(&store, epic).restart_asked_at, asked.restart_asked_at);
+    let asks = session_log(&store, epic)
+        .into_iter()
+        .filter(|t| t == "restart asked")
+        .count();
+    assert_eq!(asks, 1);
+}
+
+#[test]
+fn a_restart_ask_of_an_orchestrator_that_is_not_running_is_refused() {
+    let store = Store::new();
+    let epic = orchestrated(&store);
+    ensure(&store, epic).unwrap();
+    let id = row_on(&store, epic).id;
+
+    let why = ask_restart(&store, id).unwrap_err();
+    assert!(why.contains("is not running"), "{why}");
+    assert!(row_on(&store, epic).restart_asked_at.is_empty());
+}
+
+#[test]
+fn a_session_end_or_death_drops_the_restart_ask() {
+    for died in [false, true] {
+        let store = Store::new();
+        let epic = orchestrated(&store);
+        ensure(&store, epic).unwrap();
+        let id = row_on(&store, epic).id;
+        start(&store, id).unwrap();
+        ask_restart(&store, id).unwrap();
+
+        end(&store, id, died).unwrap();
+
+        let row = row_on(&store, epic);
+        assert!(row.restart_asked_at.is_empty(), "died: {died}");
+        assert_eq!(row.session_died, died);
+        start(&store, id).expect("starts again");
+    }
+}

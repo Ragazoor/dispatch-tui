@@ -286,7 +286,8 @@ mirror!(
         restarted_once,
         session_died,
         last_turn_at,
-        board_restarted
+        board_restarted,
+        restart_asked_at
     }
 );
 

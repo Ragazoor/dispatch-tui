@@ -50,6 +50,7 @@ pub fn check_ensure_orchestrator(
         session_died: false,
         last_turn_at: String::new(),
         board_restarted: false,
+        restart_asked_at: String::new(),
     }))
 }
 
@@ -114,6 +115,7 @@ pub fn check_end_orchestrator_session(
     Ok(Orchestrator {
         tmux_window: String::new(),
         session_died: died,
+        restart_asked_at: String::new(),
         ..row
     })
 }
@@ -152,6 +154,23 @@ pub fn check_restart_orchestrator(
         board_restarted: false,
         ..row
     })
+}
+
+/// `AskToRestartARunningOrchestrator`: the row once a restart of its
+/// running session is asked, its `restart_asked_at` left for the caller, or
+/// `None` when one is already asked.
+pub fn check_ask_orchestrator_restart(
+    r: &impl StoreReads,
+    id: i64,
+) -> Result<Option<Orchestrator>, String> {
+    let row = existing_orchestrator(r, id)?;
+    if row.tmux_window.is_empty() {
+        return Err(format!("the orchestrator of epic {} is not running", spacetimedb::Uuid::from_u128(row.epic_id)));
+    }
+    if !row.restart_asked_at.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(row))
 }
 
 pub fn orchestrators_served(r: &impl StoreReads) -> Vec<Orchestrator> {
@@ -212,6 +231,18 @@ pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result
 pub fn restart_orchestrator(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let row = check_restart_orchestrator(ctx, id)?;
     ctx.db.orchestrators().id().update(row);
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn ask_orchestrator_restart(ctx: &ReducerContext, id: i64) -> Result<(), String> {
+    if let Some(row) = check_ask_orchestrator_restart(ctx, id)? {
+        insert_log_entry(ctx, session_entry(&row, RESTART_ASKED));
+        ctx.db.orchestrators().id().update(Orchestrator {
+            restart_asked_at: now(ctx),
+            ..row
+        });
+    }
     Ok(())
 }
 

@@ -11,6 +11,7 @@ pub mod answer_waiting_item_reducer;
 pub mod apply_learning_verdicts_reducer;
 pub mod archive_stale_learnings_reducer;
 pub mod archived_task_type;
+pub mod ask_orchestrator_restart_reducer;
 pub mod backfill_agents_reducer;
 pub mod background_work_type;
 pub mod batch_delete_reducer;
@@ -250,6 +251,7 @@ pub use answer_waiting_item_reducer::answer_waiting_item;
 pub use apply_learning_verdicts_reducer::apply_learning_verdicts;
 pub use archive_stale_learnings_reducer::archive_stale_learnings;
 pub use archived_task_type::ArchivedTask;
+pub use ask_orchestrator_restart_reducer::ask_orchestrator_restart;
 pub use backfill_agents_reducer::backfill_agents;
 pub use background_work_type::BackgroundWork;
 pub use batch_delete_reducer::batch_delete;
@@ -505,6 +507,9 @@ pub enum Reducer {
     },
     ArchiveStaleLearnings {
         cutoff: String,
+    },
+    AskOrchestratorRestart {
+        id: i64,
     },
     BackfillAgents,
     BatchDelete {
@@ -1038,6 +1043,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::AnswerWaitingItem { .. } => "answer_waiting_item",
             Reducer::ApplyLearningVerdicts { .. } => "apply_learning_verdicts",
             Reducer::ArchiveStaleLearnings { .. } => "archive_stale_learnings",
+            Reducer::AskOrchestratorRestart { .. } => "ask_orchestrator_restart",
             Reducer::BackfillAgents => "backfill_agents",
             Reducer::BatchDelete { .. } => "batch_delete",
             Reducer::BatchPatchSubStatus { .. } => "batch_patch_sub_status",
@@ -1206,6 +1212,11 @@ impl __sdk::Reducer for Reducer {
                 cutoff,
 }             => __sats::bsatn::to_vec(&archive_stale_learnings_reducer::ArchiveStaleLearningsArgs {
                 cutoff: cutoff.clone(),
+}),
+            Reducer::AskOrchestratorRestart{
+                id,
+}             => __sats::bsatn::to_vec(&ask_orchestrator_restart_reducer::AskOrchestratorRestartArgs {
+                id: id.clone(),
 }),
             Reducer::BackfillAgents => __sats::bsatn::to_vec(&backfill_agents_reducer::BackfillAgentsArgs {
                 }),

@@ -916,15 +916,19 @@ nothing. The open items are on the epic's read.",
         };
 
     async write "orchestrator_restart" => orchestrator_memory::handle_orchestrator_restart,
-        "Start an epic's orchestrator on this machine again when its session is down, the same \
-as the board's orchestrator key. Pass the orchestrated epic or any epic it covers. It gives the \
-orchestrator a fresh restart, and the board starts its session at its next check. A running \
-orchestrator, an epic no orchestrator covers and one with no orchestrator on this machine are \
-refused.",
+        "Restart an epic's orchestrator on this machine. Pass the orchestrated epic or any epic it \
+covers. Down: the same as the board's orchestrator key; it gives the orchestrator a fresh restart, \
+and the board starts its session at its next check. Running: the board ends its session once its \
+current turn ends and starts it again on the same conversation, so it loads the tools the board \
+offers now; a session keeps the tool list it started with, so this is how an orchestrator gets \
+tools added since. It needs confirm true. Restart yourself on your own epic, then end your turn; \
+restart another epic's orchestrator only when the operator asks. An epic no orchestrator covers \
+and one with no orchestrator on this machine are refused.",
         {
             "type": "object",
             "properties": {
-                "epic_id": {"type": "string", "description": "The orchestrated epic, or any epic below it"}
+                "epic_id": {"type": "string", "description": "The orchestrated epic, or any epic below it"},
+                "confirm": {"type": "boolean", "description": "true to restart an orchestrator whose session is running; not read for one that is down"}
             },
             "required": ["epic_id"]
         };

@@ -659,8 +659,13 @@ use super::*;
 /// ask (`core.allium: Epic.is_ongoing`). An older store closes feed epics
 /// that the board shows as ongoing.
 ///
+/// Bumped: `ask_orchestrator_restart` asks the board to restart a running
+/// orchestrator once its turn ends (`orchestrators.allium:
+/// AskToRestartARunningOrchestrator`), and an orchestrator session's end
+/// drops the ask. A reducer the board now calls.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 114;
+pub const RULES_VERSION: i64 = 115;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

@@ -912,6 +912,10 @@ pub struct Orchestrator {
     pub board_restarted: bool,
     pub dispatch_session_id: Option<u128>,
     pub migrated_directory: String,
+    /// A restart of its running session was asked and has not happened yet
+    /// (`orchestrators.allium: AskToRestartARunningOrchestrator`).
+    #[default("")]
+    pub restart_asked_at: String,
 }
 
 /// One line of an orchestrated epic's log (`core.allium:

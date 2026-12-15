@@ -43,6 +43,7 @@ fn orchestrated(epics: &[(u128, bool)]) -> OrchestrationBoard {
                 restarted_once: false,
                 session_died: false,
                 last_turn_at: None,
+                restart_asked_at: None,
             })
             .collect(),
         ..Default::default()

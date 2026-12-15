@@ -103,6 +103,26 @@ impl MemoryReducerCaller {
         }
     }
 
+    pub(super) fn apply_ask_orchestrator_restart(&self, id: i64) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        match module::check_ask_orchestrator_restart(&*tables, id) {
+            Ok(Some(row)) => {
+                self.insert_log_entry(
+                    &mut tables,
+                    module::session_entry(&row, module::RESTART_ASKED),
+                );
+                let row = module::Orchestrator {
+                    restart_asked_at: self.now(),
+                    ..row
+                };
+                self.write_orchestrator(&mut tables, row);
+                Ok(ReducerOutcome::Applied(vec![]))
+            }
+            Ok(None) => Ok(ReducerOutcome::Applied(vec![])),
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
     pub(super) fn write_orchestrator(&self, tables: &mut Tables, row: module::Orchestrator) {
         tables.orchestrators.insert(row.id, row.clone());
         self.rows.upsert_orchestrator(&row.mirror());

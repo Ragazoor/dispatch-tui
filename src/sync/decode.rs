@@ -734,6 +734,7 @@ pub fn orchestrator(row: &bindings::Orchestrator) -> Decoded<crate::models::Orch
         restarted_once: row.restarted_once,
         session_died: row.session_died,
         last_turn_at: timestamp(T, row.id, "last_turn_at", &row.last_turn_at)?,
+        restart_asked_at: timestamp(T, row.id, "restart_asked_at", &row.restart_asked_at)?,
     })
 }
 

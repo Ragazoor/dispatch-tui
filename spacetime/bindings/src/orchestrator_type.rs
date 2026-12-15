@@ -19,6 +19,7 @@ pub struct Orchestrator {
     pub board_restarted: bool,
     pub dispatch_session_id: Option<u128>,
     pub migrated_directory: String,
+    pub restart_asked_at: String,
 }
 
 impl __sdk::InModule for Orchestrator {
@@ -41,6 +42,7 @@ pub struct OrchestratorCols {
     pub board_restarted: __sdk::__query_builder::Col<Orchestrator, bool>,
     pub dispatch_session_id: __sdk::__query_builder::Col<Orchestrator, Option<u128>>,
     pub migrated_directory: __sdk::__query_builder::Col<Orchestrator, String>,
+    pub restart_asked_at: __sdk::__query_builder::Col<Orchestrator, String>,
 }
 
 impl __sdk::__query_builder::HasCols for Orchestrator {
@@ -62,6 +64,7 @@ impl __sdk::__query_builder::HasCols for Orchestrator {
                 "dispatch_session_id",
             ),
             migrated_directory: __sdk::__query_builder::Col::new(table_name, "migrated_directory"),
+            restart_asked_at: __sdk::__query_builder::Col::new(table_name, "restart_asked_at"),
         }
     }
 }

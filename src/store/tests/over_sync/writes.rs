@@ -561,6 +561,10 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::Named("restart_orchestrator"))
     }
 
+    async fn ask_orchestrator_restart(&self, _id: i64) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("ask_orchestrator_restart"))
+    }
+
     async fn patch_task(
         &self,
         id: TaskId,

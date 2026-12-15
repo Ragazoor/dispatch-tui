@@ -106,6 +106,9 @@ pub(super) enum OrchestratorAction {
     End(Orchestrator),
     /// A wanted orchestrator died twice in a row and waits for the operator.
     GiveUp(Orchestrator),
+    /// A running session whose asked-for restart is due: end it and start it
+    /// again (`RestartARunningOrchestratorAfterItsTurn`).
+    Restart(Orchestrator),
     /// The window of a row this board saw on this machine that has gone (its
     /// switch went off).
     CloseGone(TmuxWindow),
@@ -189,6 +192,8 @@ pub(super) fn plan_orchestrators(
             }
         } else if !wanted && live {
             actions.push(OrchestratorAction::End(o.clone()));
+        } else if live && o.restart_due() {
+            actions.push(OrchestratorAction::Restart(o.clone()));
         }
     }
     for (epic, window) in seen_here {
@@ -462,7 +467,7 @@ impl OrchestratorRunner {
         let mut acted_on = HashSet::new();
         for action in actions {
             match &action {
-                OrchestratorAction::Start(o) => {
+                OrchestratorAction::Start(o) | OrchestratorAction::Restart(o) => {
                     acted_on.insert(o.epic_id);
                     self.wake_states().insert(
                         o.epic_id,
@@ -630,6 +635,7 @@ impl OrchestratorRunner {
                 };
                 let mut woken = state.woken.clone();
                 events.extend(wake::due(&reads, now, &mut woken));
+                events.extend(wake::restart_asked(o.restart_asked_at, &mut woken));
                 (events, woken)
             };
             let seen = Seen { current, woken };
@@ -799,6 +805,33 @@ impl OrchestratorRunner {
                         crate::tui::messages::EpicMessage::EpicFinished(o.epic_id),
                     ));
                 }
+            }
+            OrchestratorAction::Restart(o) => {
+                if let Some(window) = o.tmux_window.clone() {
+                    if let Err(e) = self.close_window(window).await {
+                        self.failed(format!(
+                            "Could not close orchestrator {}'s window to restart it: {e:#}",
+                            o.name
+                        ));
+                        return;
+                    }
+                }
+                if let Err(e) = db.end_orchestrator_session(o.id, false).await {
+                    self.failed(format!(
+                        "Could not end orchestrator {}'s session to restart it: {e:#}",
+                        o.name
+                    ));
+                    return;
+                }
+                tracing::info!(orchestrator = %o.name, epic = o.epic_id.0, "restarting the orchestrator, as asked");
+                let ended = Orchestrator {
+                    tmux_window: None,
+                    session_died: false,
+                    restart_asked_at: None,
+                    ..o
+                };
+                self.start_session(&ended, epics, orchestrations, tasks, hidden)
+                    .await;
             }
             OrchestratorAction::GiveUp(o) => {
                 // The store raises the item once per bout, and again if it was
@@ -1062,6 +1095,7 @@ mod tests {
             restarted_once: false,
             session_died: false,
             last_turn_at: None,
+            restart_asked_at: None,
         }
     }
 
@@ -1440,6 +1474,54 @@ mod tests {
         let epics = [EpicBuilder::new(1).build()];
         let tasks = [task(10, 1, TaskStatus::Done)];
         let rows = [live(row(5, 1, HOST))];
+
+        let actions = plan(&epics, &[switch(1)], &tasks, &rows, Some(&windows(&["o5"])));
+
+        assert_eq!(actions, vec![End(rows[0].clone())]);
+    }
+
+    fn at(minute: u32) -> chrono::DateTime<chrono::Utc> {
+        use chrono::TimeZone;
+        chrono::Utc
+            .with_ymd_and_hms(2026, 12, 15, 10, minute, 0)
+            .unwrap()
+    }
+
+    fn asked(mut o: Orchestrator, asked: u32, turn: Option<u32>) -> Orchestrator {
+        o.restart_asked_at = Some(at(asked));
+        o.last_turn_at = turn.map(at);
+        o
+    }
+
+    #[test]
+    fn a_session_whose_turn_ended_after_a_restart_ask_is_restarted() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Running)];
+        let rows = [asked(live(row(5, 1, HOST)), 1, Some(2))];
+
+        let actions = plan(&epics, &[switch(1)], &tasks, &rows, Some(&windows(&["o5"])));
+
+        assert_eq!(actions, vec![Restart(rows[0].clone())]);
+    }
+
+    #[test]
+    fn a_restart_ask_waits_for_a_turn_that_ends_after_it() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Running)];
+        for turn in [None, Some(1), Some(2)] {
+            let rows = [asked(live(row(5, 1, HOST)), 2, turn)];
+
+            let actions = plan(&epics, &[switch(1)], &tasks, &rows, Some(&windows(&["o5"])));
+
+            assert!(actions.is_empty(), "turn {turn:?}: {actions:?}");
+        }
+    }
+
+    #[test]
+    fn a_due_restart_of_a_session_no_longer_wanted_only_ends_it() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Done)];
+        let rows = [asked(live(row(5, 1, HOST)), 1, Some(2))];
 
         let actions = plan(&epics, &[switch(1)], &tasks, &rows, Some(&windows(&["o5"])));
 
@@ -2111,6 +2193,101 @@ mod tests {
             db.list_orchestrators().await[0].is_live(),
             "shown again, it starts"
         );
+    }
+
+    /// orchestrators.allium: RestartARunningOrchestratorAfterItsTurn. The
+    /// board closes the window, records an end that is no death, and starts
+    /// the session again at once.
+    #[tokio::test]
+    async fn a_due_restart_closes_the_window_and_starts_the_session_again() {
+        let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        let window = orchestrator_window(&db, epic.id).await;
+        let shown = format!("{}\n", window.as_str());
+        let start = || {
+            vec![
+                listing(""),
+                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok_with_stdout(b"%9\n"),
+                MockProcessRunner::ok(),
+            ]
+        };
+        let mut script = vec![listing("")];
+        script.extend(start());
+        // The restart: the end's window check and the kill, then the start.
+        script.extend([listing(&shown), MockProcessRunner::ok()]);
+        script.extend(start());
+        let runner = Arc::new(MockProcessRunner::new(script).with_windows(&[window.as_str()]));
+        let tmp = tempfile::tempdir().unwrap();
+        let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            claude_json,
+            tmp.path().join("sessions"),
+            tmp.path().join("rules"),
+        );
+        host.tick().await;
+        let id = db.list_orchestrators().await[0].id;
+        db.ask_orchestrator_restart(id).await.unwrap();
+        let asked = db.list_orchestrators().await[0].clone();
+        assert!(asked.is_live() && asked.restart_asked_at.is_some());
+
+        host.apply(
+            OrchestratorAction::Restart(asked),
+            &snapshot(&db).await,
+            &HashSet::new(),
+        )
+        .await;
+
+        let row = &db.list_orchestrators().await[0];
+        assert!(row.is_live(), "started again");
+        assert!(
+            !row.session_died && !row.restarted_once,
+            "a restart is no death"
+        );
+        assert_eq!(row.restart_asked_at, None);
+        assert!(
+            runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("kill-window")),
+            "{:?}",
+            runner.flattened_calls()
+        );
+        let texts: Vec<String> = snapshot(&db)
+            .await
+            .log
+            .get(&epic.id)
+            .into_iter()
+            .flatten()
+            .map(|e| e.text.clone())
+            .collect();
+        let tail: Vec<&str> = texts
+            .iter()
+            .rev()
+            .take(3)
+            .rev()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(tail, ["restart asked", "session ended", "session started"]);
     }
 
     /// The same hold for a task the board cannot decode: its epic would

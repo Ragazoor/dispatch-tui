@@ -2073,6 +2073,14 @@ surface OrchestratorSessionPrompt {
 --     again; a review reminder raises an item; when the board says the epic
 --     is done it curates the epic's knowledge, then records its closing
 --     summary;
+        --   its tools (orchestrators.allium: RestartsItselfForNewTools): its
+        --     dispatch tools are the ones the board offered when its session
+        --     started, so a tool added since is missing until the session
+        --     restarts; when it needs one it calls orchestrator_restart on its
+        --     own epic with confirm true and ends its turn, and the board
+        --     restarts it when the turn ends on the same conversation; it
+        --     restarts another epic's orchestrator only when the operator
+        --     asks;
         --   one line per task of the subtree, in board order: the task named
         --     as the naming line asks, "<agent name> (#<suffix>)", then title,
         --     status, sub-status, ready (backlog only) and "hidden" when this

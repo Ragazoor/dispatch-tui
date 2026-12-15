@@ -974,6 +974,8 @@ pub trait OrchestratorStore: Send + Sync {
     async fn orchestrator_turn_completed(&self, name: &str) -> Result<()>;
     /// `OperatorRestartsADownOrchestrator`.
     async fn restart_orchestrator(&self, id: i64) -> Result<()>;
+    /// `AskToRestartARunningOrchestrator`.
+    async fn ask_orchestrator_restart(&self, id: i64) -> Result<()>;
 }
 
 /// Read-only epic queries. Held (via [`TaskReadStore`]) by non-service consumers.

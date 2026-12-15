@@ -713,6 +713,10 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_restart_orchestrator(id)
     }
 
+    async fn ask_orchestrator_restart(&self, id: i64) -> Result<ReducerOutcome> {
+        self.apply_ask_orchestrator_restart(id)
+    }
+
     async fn patch_task(
         &self,
         id: TaskId,

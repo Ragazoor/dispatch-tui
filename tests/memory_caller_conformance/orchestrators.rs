@@ -454,6 +454,24 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let refused = both!(orchestrator_turn_completed("nobody".to_string())).expect("unknown");
         assert_eq!(refused, "no orchestrator is named nobody");
 
+        // A restart asked of a running session waits for it; its end drops
+        // the ask.
+        let refused = both!(ask_orchestrator_restart(id)).expect("not running");
+        assert!(refused.contains("is not running"), "{refused}");
+        assert_eq!(both!(start_orchestrator_session(id, false)), None);
+        assert_eq!(both!(ask_orchestrator_restart(id)), None);
+        assert_eq!(
+            both!(ask_orchestrator_restart(id)),
+            None,
+            "a second ask is no error"
+        );
+        let asked_of = |rows: &SharedRows| !rows.orchestrators()[0].restart_asked_at.is_empty();
+        assert!(asked_of(&rows_mem));
+        wait_for!(asked_of(&rows_real));
+        assert_eq!(both!(end_orchestrator_session(id, false)), None);
+        assert!(!asked_of(&rows_mem));
+        wait_for!(!asked_of(&rows_real));
+
         // The switch takes the row with it.
         assert_eq!(both!(switch_orchestrator_off(epic)), None);
         assert!(rows_mem.orchestrators().is_empty());

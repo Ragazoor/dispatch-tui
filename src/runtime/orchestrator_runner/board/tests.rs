@@ -479,6 +479,7 @@ fn work_is_an_open_item_a_wanted_orchestrator_or_a_candidate() {
         restarted_once: false,
         session_died: false,
         last_turn_at: None,
+        restart_asked_at: None,
     }];
     with_live.tasks = vec![crate::models::TaskBuilder::new(9).epic(Some(4)).build()];
     assert!(board_has_work(&with_live, &none));

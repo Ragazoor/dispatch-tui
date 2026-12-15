@@ -429,6 +429,14 @@ pub fn build_orchestrator_prompt(
          waiting item. When the board says the epic is done, curate its knowledge, then record your \
          closing summary.\n",
     );
+    p.push_str(
+        "\nYour dispatch tools are the ones the board offered when your session started; a tool \
+         added since, such as after the board restarted on a newer build, is missing until your \
+         session restarts. When you need one, call orchestrator_restart on your own epic with \
+         confirm true and end your turn: the board restarts your session when the turn ends and \
+         resumes this conversation. Restart another epic's orchestrator only when the operator \
+         asks.\n",
+    );
     p.push_str(&format!(
         "\nThe epic's tasks (agent (id), title, status, sub-status, ready). They include the \
          tasks of every epic below it; task_search with epic_id {id} and recursive true lists \
@@ -739,6 +747,7 @@ mod tests {
             "name it by its agent name first, then its collision-checked short UUID suffix",
             "You start only backlog tasks marked ready. At most 2 task agents",
             "act once",
+            "Your dispatch tools are the ones the board offered",
             "- ada (#00000000-0000-0000-0000-000000000001) T1 — backlog/none, ready",
             "- linus (#00000000-0000-0000-0000-000000000002) T2 — backlog/none, not ready",
             "- grace (#00000000-0000-0000-0000-000000000003) T3 — running/none",
@@ -932,6 +941,30 @@ mod tests {
         );
         assert!(
             !p.contains("ListAgents") && !p.contains("SendMessage"),
+            "{p}"
+        );
+    }
+
+    /// orchestrators.allium: RestartsItselfForNewTools.
+    #[test]
+    fn the_prompt_says_how_it_restarts_itself_for_new_tools() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            flat.contains(
+                "call orchestrator_restart on your own epic with confirm true and end your turn"
+            ),
+            "{p}"
+        );
+        assert!(
+            flat.contains("Restart another epic's orchestrator only when the operator asks"),
             "{p}"
         );
     }

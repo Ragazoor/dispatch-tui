@@ -4,7 +4,7 @@
 //! GetEpicViaMcp, the orchestrator arguments).
 
 use super::*;
-use crate::models::{EpicId, ReadyMarker, StartRule, TaskId, TaskModel};
+use crate::models::{EpicId, Orchestrator, ReadyMarker, StartRule, TaskId, TaskModel};
 
 async fn tool(state: &Arc<McpState>, name: &str, arguments: Value) -> JsonRpcResponse {
     call(
@@ -1753,6 +1753,132 @@ async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
     )
     .await;
     assert!(is_error(&refused));
+}
+
+/// An orchestrated epic with open work whose orchestrator's session runs.
+async fn running_orchestrator(state: &Arc<McpState>, title: &str) -> (EpicId, Orchestrator) {
+    let e = epic(state, title, None).await;
+    let db = state.db_write();
+    db.switch_orchestrator_on(e, None, None).await.unwrap();
+    db.create_task(
+        CreateTaskRequest {
+            epic_id: Some(e),
+            ..CreateTaskRequest::fixture("open work", "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.ensure_orchestrator(e).await.unwrap();
+    let id = orchestrator_row(state, e).await.id;
+    db.start_orchestrator_session(id, false).await.unwrap();
+    (e, orchestrator_row(state, e).await)
+}
+
+async fn orchestrator_row(state: &Arc<McpState>, e: EpicId) -> Orchestrator {
+    state
+        .db
+        .list_orchestrators()
+        .await
+        .into_iter()
+        .find(|o| o.epic_id == e)
+        .expect("the epic's orchestrator")
+}
+
+/// mcp-task-tools.allium: RestartOrchestratorViaMcp on a running
+/// orchestrator (orchestrators.allium: AskToRestartARunningOrchestrator).
+#[tokio::test]
+async fn a_running_orchestrators_restart_needs_confirm_and_waits_for_its_turn() {
+    let state = test_state().await;
+    let (e, o) = running_orchestrator(&state, "E").await;
+
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e })).await;
+    let why = error_message(&refused);
+    assert!(
+        why.contains("is running") && why.contains("confirm"),
+        "{why}"
+    );
+    assert!(orchestrator_row(&state, e).await.restart_asked_at.is_none());
+
+    let reply = ok_text(
+        &tool(
+            &state,
+            "orchestrator_restart",
+            json!({ "epic_id": e, "confirm": true }),
+        )
+        .await,
+    );
+    assert!(reply.contains("when its current turn ends"), "{reply}");
+    let asked = orchestrator_row(&state, e).await;
+    assert!(asked.restart_asked_at.is_some());
+    assert!(asked.is_live(), "the session runs until its turn ends");
+
+    let again = ok_text(
+        &tool(
+            &state,
+            "orchestrator_restart",
+            json!({ "epic_id": e, "confirm": true }),
+        )
+        .await,
+    );
+    assert!(again.contains("already asked"), "{again}");
+    assert_eq!(
+        orchestrator_row(&state, e).await.restart_asked_at,
+        asked.restart_asked_at
+    );
+    assert!(o.restart_asked_at.is_none());
+}
+
+/// An orchestrator restarts itself, and one orchestrator another.
+#[tokio::test]
+async fn an_orchestrator_restarts_itself_or_another_with_confirm() {
+    let state = test_state().await;
+    let (mine, me) = running_orchestrator(&state, "Mine").await;
+    let (theirs, _) = running_orchestrator(&state, "Theirs").await;
+
+    let reply = ok_text(
+        &tool_as(
+            &state,
+            "orchestrator_restart",
+            json!({ "epic_id": mine, "confirm": true }),
+            as_orchestrator(&me.name),
+        )
+        .await,
+    );
+    assert!(reply.contains("end your turn now"), "{reply}");
+
+    let refused = tool_as(
+        &state,
+        "orchestrator_restart",
+        json!({ "epic_id": theirs }),
+        as_orchestrator(&me.name),
+    )
+    .await;
+    assert!(
+        error_message(&refused).contains("confirm"),
+        "{}",
+        error_message(&refused)
+    );
+    let reply = ok_text(
+        &tool_as(
+            &state,
+            "orchestrator_restart",
+            json!({ "epic_id": theirs, "confirm": true }),
+            as_orchestrator(&me.name),
+        )
+        .await,
+    );
+    assert!(reply.contains("when its current turn ends"), "{reply}");
+    assert!(orchestrator_row(&state, theirs)
+        .await
+        .restart_asked_at
+        .is_some());
+}
+
+#[test]
+fn orchestrator_restart_advertises_confirm() {
+    let props = &tool_def("orchestrator_restart")["inputSchema"]["properties"];
+    assert_eq!(props["confirm"]["type"], "boolean");
 }
 
 // -- the orchestrator's model (epics.allium: CreateEpicViaMcp, UpdateEpicViaMcp,

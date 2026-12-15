@@ -51,6 +51,7 @@ const RULE_FILES: [&str; 2] = ["general.md", "board.md"];
 pub const SESSION_STARTED: &str = "session started";
 pub const SESSION_RESUMED: &str = "session resumed";
 pub const SESSION_ENDED: &str = "session ended";
+pub const RESTART_ASKED: &str = "restart asked";
 pub const SESSION_DIED: &str = "session died";
 
 /// `OrchestratorThatKeepsDyingWaitsForTheOperator`'s item.

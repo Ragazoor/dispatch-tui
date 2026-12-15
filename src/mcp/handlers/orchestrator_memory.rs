@@ -527,6 +527,8 @@ pub(super) async fn handle_item_resolve(
 #[serde(deny_unknown_fields)]
 struct RestartArgs {
     epic_id: crate::models::EpicId,
+    #[serde(default)]
+    confirm: bool,
 }
 
 /// `mcp-task-tools.allium: RestartOrchestratorViaMcp`.
@@ -580,16 +582,6 @@ pub(super) async fn handle_orchestrator_restart(
             ),
         );
     };
-    if o.is_live() {
-        return JsonRpcResponse::err(
-            id,
-            INVALID_PARAMS,
-            format!(
-                "orchestrator {} of epic {} is running; there is nothing to restart",
-                o.name, covering.id
-            ),
-        );
-    }
     let hidden = super::hidden::HiddenHere::load(state).await;
     if let Some(why) = hidden.start_refusal() {
         return JsonRpcResponse::err(id, INVALID_PARAMS, why);
@@ -603,6 +595,9 @@ pub(super) async fn handle_orchestrator_restart(
                 o.name, covering.id, hider
             ),
         );
+    }
+    if o.is_live() {
+        return ask_restart(state, id, identity, &o, &covering, a.confirm).await;
     }
     if matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
         return match state.db.board_restart_orchestrator(o.id).await {
@@ -634,6 +629,50 @@ pub(super) async fn handle_orchestrator_restart(
         }
         Err(e) => write_err(id, e),
     }
+}
+
+/// `orchestrators.allium: AskToRestartARunningOrchestrator`, asked with
+/// `confirm` (`RestartOrchestratorViaMcp`).
+async fn ask_restart(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    o: &crate::models::Orchestrator,
+    covering: &crate::models::Epic,
+    confirm: bool,
+) -> JsonRpcResponse {
+    let epic = covering.reference();
+    if !confirm {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            format!(
+                "orchestrator {} of {epic} is running: a restart ends its session once its current turn ends and resumes its conversation, so it loads the tools the board offers now; pass confirm true to ask for it",
+                o.name
+            ),
+        );
+    }
+    if let Err(e) = state.db.ask_orchestrator_restart(o.id).await {
+        return write_err(id, e);
+    }
+    state.notify_epic_changed(covering.id);
+    let reply = if o.restart_asked_at.is_some() {
+        format!(
+            "A restart of orchestrator {} of {epic} is already asked: the board restarts its session when its current turn ends.",
+            o.name
+        )
+    } else if matches!(identity, CallerIdentity::Orchestrator(name) if *name == o.name) {
+        format!(
+            "Restart asked for you, orchestrator {} of {epic}: end your turn now. The board restarts your session when the turn ends and resumes this conversation.",
+            o.name
+        )
+    } else {
+        format!(
+            "Asked orchestrator {} of {epic} to restart: the board restarts its session when its current turn ends, and resumes its conversation.",
+            o.name
+        )
+    };
+    text(id, reply)
 }
 
 #[derive(Deserialize)]
@@ -824,6 +863,7 @@ mod tests {
             restarted_once: false,
             session_died: false,
             last_turn_at: None,
+            restart_asked_at: None,
         }
     }
 

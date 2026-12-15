@@ -20,18 +20,18 @@ use crate::models::{
 use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
     answer_waiting_item as _, apply_learning_verdicts as _, archive_stale_learnings as _,
-    batch_delete as _, batch_patch_sub_status as _, board_orchestrator_resolve_item as _,
-    board_orchestrator_turn_completed as _, board_resolve_down_item as _,
-    board_restart_orchestrator as _, board_switch_orchestrator_off as _,
-    board_switch_orchestrator_on as _, change_epic_note as _, change_orchestrator_settings as _,
-    check_deletable as _, claim_dispatch_request as _, claim_feed_request as _,
-    claim_session_request as _, clear_ready_mark as _, clear_setting as _, close_task as _,
-    create_epic as _, create_learning as _, create_task as _, create_task_signalled as _,
-    create_work_package as _, create_work_package_with_links as _, delete_epic as _,
-    delete_learning as _, delete_repo_path as _, delete_task as _, delete_work_package as _,
-    edit_epic as _, end_board_orchestrator_session as _, end_orchestrator_session as _,
-    ensure_board_orchestrator as _, ensure_managed_epics as _, ensure_orchestrator as _,
-    expire_background_wait as _, fail_interrupted_dispatch_requests as _,
+    ask_orchestrator_restart as _, batch_delete as _, batch_patch_sub_status as _,
+    board_orchestrator_resolve_item as _, board_orchestrator_turn_completed as _,
+    board_resolve_down_item as _, board_restart_orchestrator as _,
+    board_switch_orchestrator_off as _, board_switch_orchestrator_on as _, change_epic_note as _,
+    change_orchestrator_settings as _, check_deletable as _, claim_dispatch_request as _,
+    claim_feed_request as _, claim_session_request as _, clear_ready_mark as _, clear_setting as _,
+    close_task as _, create_epic as _, create_learning as _, create_task as _,
+    create_task_signalled as _, create_work_package as _, create_work_package_with_links as _,
+    delete_epic as _, delete_learning as _, delete_repo_path as _, delete_task as _,
+    delete_work_package as _, edit_epic as _, end_board_orchestrator_session as _,
+    end_orchestrator_session as _, ensure_board_orchestrator as _, ensure_managed_epics as _,
+    ensure_orchestrator as _, expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
     link_work_package_item as _, list_archived_tasks as _, mark_agent_crashed as _,
     mark_learnings_sorted as _, mark_pr_learnings_gate_shown as _, mark_task_ready as _,
@@ -698,6 +698,14 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "restarting the orchestrator",
             restart_orchestrator_then(id)
+        )
+    }
+
+    async fn ask_orchestrator_restart(&self, id: i64) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "asking for the orchestrator's restart",
+            ask_orchestrator_restart_then(id)
         )
     }
 

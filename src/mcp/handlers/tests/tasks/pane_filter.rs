@@ -269,6 +269,7 @@ fn an_orchestrator_is_listed_whatever_host_its_row_names() {
         restarted_once: false,
         session_died: false,
         last_turn_at: None,
+        restart_asked_at: None,
     };
     let listed = crate::mcp::handlers::hooks::listed_orchestrators(
         vec![orchestrator("here", 1), orchestrator("there", 2)],

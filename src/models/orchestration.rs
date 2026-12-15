@@ -218,11 +218,17 @@ pub struct Orchestrator {
     pub restarted_once: bool,
     pub session_died: bool,
     pub last_turn_at: Option<DateTime<Utc>>,
+    pub restart_asked_at: Option<DateTime<Utc>>,
 }
 
 impl Orchestrator {
     pub fn is_live(&self) -> bool {
         self.tmux_window.is_some()
+    }
+
+    /// `orchestrators.allium: restart_due`.
+    pub fn restart_due(&self) -> bool {
+        matches!((self.restart_asked_at, self.last_turn_at), (Some(asked), Some(turn)) if turn > asked)
     }
 
     /// Down for good: its one restart is spent, so nothing starts it until

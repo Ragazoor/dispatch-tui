@@ -35,6 +35,7 @@ fn orchestrator(epic: u128, host: &str, live: bool) -> Orchestrator {
         restarted_once: false,
         session_died: false,
         last_turn_at: None,
+        restart_asked_at: None,
     }
 }
 

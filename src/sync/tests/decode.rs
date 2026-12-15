@@ -333,6 +333,7 @@ fn an_orchestrator_with_a_malformed_window_fails() {
         session_died: false,
         last_turn_at: String::new(),
         board_restarted: false,
+        restart_asked_at: String::new(),
     };
     let error = decode::orchestrator(&row).unwrap_err().to_string();
     assert!(error.contains("tmux_window"), "{error}");

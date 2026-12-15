@@ -66,9 +66,10 @@ pub(super) struct Subtree {
     newest_change: i64,
 }
 
-/// The timers already woken for, so each wakes once per entry.
+/// The timers already woken for, so each wakes once per entry, and the
+/// restart ask already woken for, so each ask wakes once.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Woken(BTreeSet<i64>);
+pub(super) struct Woken(BTreeSet<i64>, Option<DateTime<Utc>>);
 
 /// `started_by_orchestrator(request)`: a `started_task` entry for the task
 /// written in the request's own transaction.
@@ -417,7 +418,25 @@ pub(super) fn due(reads: &EpicReads, now: DateTime<Utc>, woken: &mut Woken) -> V
 
 /// The board restarted and adopted a live window.
 pub(super) fn restart_event() -> String {
-    "the board restarted: check the board for what changed while it was away".to_string()
+    "the board restarted: check the board for what changed while it was away. Tools the new \
+     board added reach you only after you restart yourself with orchestrator_restart on your \
+     own epic"
+        .to_string()
+}
+
+/// `WokenByItsSubtreeOnly`: a restart of the session was asked
+/// (`orchestrators.allium: AskToRestartARunningOrchestrator`), once per ask.
+pub(super) fn restart_asked(asked: Option<DateTime<Utc>>, woken: &mut Woken) -> Option<String> {
+    let asked = asked?;
+    if woken.1 == Some(asked) {
+        return None;
+    }
+    woken.1 = Some(asked);
+    Some(
+        "a restart of your session was asked: end your turn now; the board restarts the session \
+         when the turn ends and resumes this conversation"
+            .to_string(),
+    )
 }
 
 /// `BoardWaitsForTheSummary`'s ask.
@@ -1129,5 +1148,17 @@ mod tests {
             summary_event(EpicId(4)),
             "epic #00000000-0000-0000-0000-000000000004 is done: curate its knowledge, then record your closing summary with orchestrator-summary_record"
         );
+    }
+
+    #[test]
+    fn a_restart_ask_wakes_once_and_a_new_ask_wakes_again() {
+        let mut woken = Woken::default();
+        let first = Utc::now();
+
+        assert_eq!(restart_asked(None, &mut woken), None);
+        let line = restart_asked(Some(first), &mut woken).expect("the ask wakes");
+        assert!(line.contains("end your turn now"), "{line}");
+        assert_eq!(restart_asked(Some(first), &mut woken), None);
+        assert!(restart_asked(Some(first + Duration::minutes(1)), &mut woken).is_some());
     }
 }
