@@ -1267,7 +1267,8 @@ entity Epic {
 entity SavedRepoPath {
     path: String             -- filesystem path; one row per path. A store from before may hold several rows of one
                              -- path (one per old host); every read and save takes the lowest-id row of the path
-    last_used: Timestamp     -- updated on each use; drives recency ordering
+    last_used: Timestamp?    -- null until the operator uses a path discovered through MCP.
+                             -- Discovery and startup origin checks preserve a known path's place.
     verify_command: String?  -- single-line shell command agents run before a rebase or pr wrap-up (a done wrap-up runs none; mcp-task-tools.allium: AgentsRunTheVerifyCommand), e.g. "cargo test"
                              -- Belongs to the REPOSITORY, not to the row (VerifyCommandIsPerRepository).
                              -- A store stamped below rules version 43 gives every row the command of the most recently

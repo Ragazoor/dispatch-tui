@@ -16,6 +16,41 @@ use super::{
     UpdateTaskArgs, INVALID_PARAMS,
 };
 
+/// DiscoverRepoPath follows the task write independently of any ready mark.
+async fn discover_repo_path(
+    state: &McpState,
+    task_id: TaskId,
+    path: &str,
+    prior: Option<&str>,
+) -> bool {
+    let path = match crate::models::expand_tilde(path, state.home.to_str()) {
+        Ok(path) => path,
+        Err(e) => {
+            tracing::warn!(%task_id, path, "Expanding an MCP repo path failed: {e}");
+            return false;
+        }
+    };
+    if prior == Some(&path) {
+        return false;
+    }
+    match state.db.discover_repo_path(&path).await {
+        Ok(saved) => saved,
+        Err(e) => {
+            tracing::warn!(%task_id, path, "Saving an MCP repo path failed: {e:#}");
+            false
+        }
+    }
+}
+
+/// Notify once after the ready write too. A single-task reload misses the picker.
+fn notify_task_write(state: &McpState, task_id: TaskId, saved_path: bool) {
+    if saved_path {
+        state.notify();
+    } else {
+        state.notify_task_changed(task_id);
+    }
+}
+
 async fn handle_update_task(
     state: &McpState,
     id: Option<Value>,
@@ -126,6 +161,7 @@ async fn handle_update_task(
     // `updated_at` alone: a person's own mark is not an edit of the shared task
     // (`UpdateTaskViaMcp`). That is `SetBookmark` itself. A call that sets only
     // `ready` writes nothing here.
+    let mut saved_path = false;
     let ready_only = fields.is_empty() && ready_write.is_some();
     if !ready_only {
         if let (true, Some(bookmarked)) = (params.is_bookmark_only(), params.bookmarked) {
@@ -133,10 +169,24 @@ async fn handle_update_task(
                 return service_err_to_response(id, e);
             }
         } else {
+            let path_change = if let Some(path) = &params.repo_path {
+                match state.task_svc.get_task(task_id).await {
+                    Ok(task) => Some((task.repo_path, path.clone())),
+                    Err(e) => {
+                        tracing::warn!(%task_id, path, "Reading the previous repo path failed: {e}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             let result = match state.task_svc.update_task(params, &actor).await {
                 Ok(result) => result,
                 Err(e) => return service_err_to_response(id, e),
             };
+            if let Some((prior, path)) = path_change {
+                saved_path = discover_repo_path(state, task_id, &path, Some(&prior)).await;
+            }
             if result.was_pr_finalisation {
                 match super::reflection_nudge(&*state.db).await {
                     Ok(read) => nudge = read,
@@ -152,7 +202,7 @@ async fn handle_update_task(
             if fields.is_empty() {
                 return service_err_to_response(id, e);
             }
-            state.notify_task_changed(task_id);
+            notify_task_write(state, task_id, saved_path);
             let task_ref = super::super::types::task_ref(state, task_id).await;
             return tool_error(
                 id,
@@ -164,7 +214,7 @@ async fn handle_update_task(
         }
         fields.push("ready".to_string());
     }
-    state.notify_task_changed(task_id);
+    notify_task_write(state, task_id, saved_path);
     let task_ref = super::super::types::task_ref(state, task_id).await;
     if let Some(e) = nudge_error {
         return tool_error(
@@ -539,7 +589,7 @@ pub(crate) async fn handle_create_task(
     let params = CreateTaskParams {
         title: parsed.title,
         description: parsed.description,
-        repo_path: parsed.repo_path,
+        repo_path: parsed.repo_path.clone(),
         plan_path: parsed.plan_path,
         epic_id,
         sort_order: parsed.sort_order,
@@ -565,11 +615,12 @@ pub(crate) async fn handle_create_task(
         Ok(task_id) => task_id,
         Err(e) => return service_err_to_response(id, e),
     };
+    let saved_path = discover_repo_path(state, task_id, &parsed.repo_path, None).await;
     if let Some(marker) = &marker {
         if let Err(e) =
             super::super::orchestration::write_ready(state, task_id, Some(marker), &actor).await
         {
-            state.notify_task_changed(task_id);
+            notify_task_write(state, task_id, saved_path);
             return tool_error(
                 id,
                 format!(
@@ -579,7 +630,7 @@ pub(crate) async fn handle_create_task(
             );
         }
     }
-    state.notify_task_changed(task_id);
+    notify_task_write(state, task_id, saved_path);
     let text = format!(
         "{} created{}",
         super::super::types::task_ref(state, task_id).await,

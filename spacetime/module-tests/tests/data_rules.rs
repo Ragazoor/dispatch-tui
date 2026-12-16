@@ -173,6 +173,27 @@ fn save(store: &Store, path: &str, github: &str) {
         .expect("save");
 }
 
+// obligation: entity-optional.SavedRepoPath.last_used
+#[test]
+fn repo_discovery_keeps_the_operators_last_use() {
+    let store = repo_store();
+    let discover = || {
+        store
+            .call("alice", |ctx| {
+                save_repo_path(ctx, "/api".into(), String::new(), "org/api".into())
+            })
+            .unwrap();
+    };
+    let row = || store.db().repo_paths().iter().next().unwrap();
+    discover();
+    assert!(row().last_used.is_empty());
+    save(&store, "/api", "");
+    discover();
+    assert_eq!(row().last_used, "t");
+    assert_eq!(row().github_path, "org/api");
+    assert_eq!(repo_ids(&store, "/api").len(), 1);
+}
+
 fn set_verify(store: &Store, path: &str, command: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
         set_verify_command(ctx, path.into(), command.into())

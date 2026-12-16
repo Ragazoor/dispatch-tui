@@ -673,8 +673,11 @@ use super::*;
 /// Bumped: epic writes validate default_task_model against MODEL_ALIASES.
 /// New tasks copy the nearest epic default when no model was supplied.
 ///
+/// Bumped: save_repo_path preserves operator recency on discovery.
+/// An older module clears the timestamp on this write.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 118;
+pub const RULES_VERSION: i64 = 119;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

@@ -4,7 +4,7 @@ use super::*;
 
 async fn save_path(caller: &MemoryReducerCaller, path: &str, github: &str) {
     caller
-        .save_repo_path(path.into(), at(TEST_STAMP), github.into())
+        .save_repo_path(path.into(), Some(at(TEST_STAMP)), github.into())
         .await
         .unwrap()
         .applied()
@@ -73,7 +73,7 @@ async fn save_repo_path_touches_the_paths_row_whatever_host_it_names() {
 async fn save_repo_path_refuses_an_empty_path() {
     let (caller, _rows) = caller();
     let outcome = caller
-        .save_repo_path("   ".into(), at(TEST_STAMP), String::new())
+        .save_repo_path("   ".into(), Some(at(TEST_STAMP)), String::new())
         .await
         .unwrap();
     assert!(matches!(outcome, ReducerOutcome::Refused(_)));

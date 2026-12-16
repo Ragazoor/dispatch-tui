@@ -528,6 +528,7 @@ rule UpdateTaskViaMcp {
     -- SubStatus valid for the effective status.
 
     let prior_status = task.status
+    let prior_path = task.repo_path
 
     ensures:
         if status != null: task.status = status
@@ -543,6 +544,9 @@ rule UpdateTaskViaMcp {
         if description != null: task.description = description
     ensures:
         if repo_path != null: task.repo_path = expand_tilde(repo_path)
+    ensures:
+        if repo_path != null and expand_tilde(repo_path) != prior_path:
+            RepoPathDiscovered(task, expand_tilde(repo_path))
     ensures:
         if sort_order != null: task.sort_order = sort_order
     ensures:
@@ -1197,7 +1201,7 @@ rule CreateTaskViaMcp {
       let task = core/Task.created(
         title: title,
         description: description ?? "",
-        repo_path: repo_path,
+        repo_path: expand_tilde(repo_path),
         status: backlog,
         sub_status: default_sub_status(backlog),
         plan_path: plan_path,
@@ -1215,6 +1219,7 @@ rule CreateTaskViaMcp {
         created_at: now,
         updated_at: now
       )
+      RepoPathDiscovered(task, expand_tilde(repo_path))
       -- schedule as on task_update, applied in the same store write as the
       -- creation, so a refused cron creates no task.
       if schedule != null and schedule != "":
@@ -1366,11 +1371,26 @@ rule CreateTaskViaMcp {
         -- "<task ref> created", e.g. `Task 5 (nevena2, "Fix it") created`:
         -- the new task already has its agent (agents.allium: A17), so the
         -- display name is there.
-        -- Unlike the TUI CreateTask rule, this rule does not fire
-        -- RecordRepoPath — MCP task creation skips repo path persistence.
-        -- repo_path is expanded through expand_tilde before being
-        -- stored (so "~/proj" becomes "$HOME/proj"), matching
-        -- UpdateTaskViaMcp.
+}
+
+rule DiscoverRepoPath {
+    when: RepoPathDiscovered(task, path)
+    requires: is_main_checkout_root(path)
+    requires: outside_worktrees(path) and outside_worktrees(real_path(path))
+
+    ensures: core/SavedRepoPath.created_or_updated(path: path)
+
+    @guidance
+        -- After a successful task_create or a task_update that changes the
+        -- expanded path, before any separate ready write, try to save the
+        -- checkout. Refused task writes discover nothing. Skip missing paths,
+        -- non-repositories, subdirectories, linked worktrees and paths with a
+        -- .worktrees component, including symlinks into them.
+        -- Use RecordRepoPath's one row per expanded path and GitHub origin
+        -- rules, including clones without a GitHub origin. Leave last_used
+        -- unset on insert and preserve it on update, even alongside operator
+        -- use. Never record a base branch. A failed save logs a warning with
+        -- task, path and reason and leaves the task and tool reply intact.
 }
 
 rule GetTaskViaMcp {

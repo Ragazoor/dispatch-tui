@@ -162,7 +162,7 @@ impl Store {
             };
             let saved = self
                 .caller
-                .save_repo_path(path, self.clock.now(), github_path)
+                .save_repo_path(path, None, github_path)
                 .await
                 .and_then(|outcome| outcome.applied());
             match saved {
@@ -189,9 +189,31 @@ impl super::super::RepoConfigStore for Store {
             .await?
             .unwrap_or_default();
         self.caller
-            .save_repo_path(path.to_string(), self.clock.now(), github_path)
+            .save_repo_path(path.to_string(), Some(self.clock.now()), github_path)
             .await?
             .applied()
+    }
+
+    async fn discover_repo_path(&self, path: &str) -> Result<bool> {
+        let runner = Arc::clone(&self.runner);
+        let owned = path.to_owned();
+        let origin = tokio::task::spawn_blocking(move || -> Result<_> {
+            if !crate::git::is_main_checkout_root(&owned, &*runner)? {
+                return Ok(None);
+            }
+            Ok(Some(
+                crate::git::origin_github_repo(&owned, &*runner)?.unwrap_or_default(),
+            ))
+        })
+        .await??;
+        let Some(github_path) = origin else {
+            return Ok(false);
+        };
+        self.caller
+            .save_repo_path(path.to_owned(), None, github_path)
+            .await?
+            .applied()?;
+        Ok(true)
     }
 
     async fn delete_repo_path(&self, path: &str) -> Result<()> {

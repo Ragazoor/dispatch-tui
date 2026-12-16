@@ -944,6 +944,7 @@ mod epic_tree;
 mod mock_service;
 mod model;
 mod query;
+mod repo_history;
 mod schedule;
 mod sub_status;
 mod task_search;

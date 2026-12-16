@@ -1013,12 +1013,32 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             "real {real_why:?} vs memory {mem_why:?}"
         );
 
+        // obligation: entity-optional.SavedRepoPath.last_used
+        // Rediscovery may stamp an origin but cannot undo operator use.
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            for (path, used, github) in [
+                ("/agent", None, ""),
+                ("/operator", Some(ts("2026-01-05 00:00:00.000")), ""),
+                ("/operator", None, "org/project"),
+            ] {
+                caller
+                    .save_repo_path(path.into(), used, github.into())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+            }
+        }
+        wait_for!(rows_real.repo_github_paths().contains_key("/operator"));
+        assert_eq!(rows_real.repo_paths(), rows_mem.repo_paths());
+        assert_eq!(rows_real.repo_paths(), ["/operator", "/agent"]);
+
         // -- a repository shares one verify command (VerifyCommandIsPerRepository)
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
                 .save_repo_path(
                     "/home/a/api".into(),
-                    ts("2026-01-05 00:00:00.000"),
+                    Some(ts("2026-01-05 00:00:00.000")),
                     "org/api".into(),
                 )
                 .await
@@ -1030,7 +1050,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             caller
                 .save_repo_path(
                     "/home/b/api".into(),
-                    ts("2026-01-05 00:00:00.000"),
+                    Some(ts("2026-01-05 00:00:00.000")),
                     String::new(),
                 )
                 .await
@@ -1042,7 +1062,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             caller
                 .save_repo_path(
                     "/home/b/api".into(),
-                    ts("2026-01-05 00:00:00.000"),
+                    Some(ts("2026-01-05 00:00:00.000")),
                     "org/api".into(),
                 )
                 .await
@@ -1058,7 +1078,11 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             for (path, github) in [("/home/y/api", ""), ("/home/z/api", "org/z")] {
                 caller
-                    .save_repo_path(path.into(), ts("2026-01-05 00:00:00.000"), github.into())
+                    .save_repo_path(
+                        path.into(),
+                        Some(ts("2026-01-05 00:00:00.000")),
+                        github.into(),
+                    )
                     .await
                     .unwrap();
             }

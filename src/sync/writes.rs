@@ -435,11 +435,12 @@ pub trait ReducerCaller: Send + Sync {
     ) -> Result<ReducerOutcome>;
 
     /// Record `path` with the repository's `github_path` (`""` when unknown).
-    /// One row per path (`core.allium: SavedRepoPath`).
+    /// One row per path (`core.allium: SavedRepoPath`). `None` discovers
+    /// the path without changing its last operator use.
     async fn save_repo_path(
         &self,
         path: String,
-        last_used: DateTime<Utc>,
+        last_used: Option<DateTime<Utc>>,
         github_path: String,
     ) -> Result<ReducerOutcome>;
     /// Remove every row of `path`.

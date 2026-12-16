@@ -236,7 +236,7 @@ fn memory_caller_matches_the_real_reducers() {
         // -- repo configuration ---------------------------------------------------
         real.save_repo_path(
             "/repo".into(),
-            ts("2026-01-01 00:00:00.000"),
+            Some(ts("2026-01-01 00:00:00.000")),
             "org/repo".into(),
         )
         .await
@@ -244,7 +244,7 @@ fn memory_caller_matches_the_real_reducers() {
         wait_for!(!rows_real.repo_paths().is_empty());
         mem.save_repo_path(
             "/repo".into(),
-            ts("2026-01-01 00:00:00.000"),
+            Some(ts("2026-01-01 00:00:00.000")),
             "org/repo".into(),
         )
         .await
@@ -353,7 +353,11 @@ fn memory_caller_matches_the_real_reducers() {
         // A second save of a path touches its one row; delete removes it.
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
-                .save_repo_path("/repo".into(), ts("2026-01-03 00:00:00.000"), String::new())
+                .save_repo_path(
+                    "/repo".into(),
+                    Some(ts("2026-01-03 00:00:00.000")),
+                    String::new(),
+                )
                 .await
                 .unwrap();
         }

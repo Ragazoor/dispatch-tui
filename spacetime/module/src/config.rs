@@ -81,7 +81,10 @@ pub fn row_of_path<'a>(rows: &'a [RepoPath], path: &str) -> Option<&'a RepoPath>
 
 /// Record a repo path, or touch the row it already has (`dispatch.allium:
 /// RecordRepoPath`). The row is [`row_of_path`]'s; a new row writes host
-/// `""`. `github_path` (`org/repo`, `""` when unknown) is stamped when
+/// `""`. An empty `last_used` discovers a path without recording operator
+/// use. It sorts after all timestamps and preserves an existing timestamp
+/// even if the operator saved the path while the caller was reading git.
+/// `github_path` (`org/repo`, `""` when unknown) is stamped when
 /// non-empty. A row that has no verify command, or learns its GitHub path,
 /// joins its repository's (see `resaved_verify_command`).
 #[spacetimedb::reducer]
@@ -106,7 +109,7 @@ pub fn save_repo_path(
             let repository = repository_verify_command(&all, existing.id, &github_path);
             let verify_command = resaved_verify_command(&existing, &github_path, &repository);
             ctx.db.repo_paths().id().update(RepoPath {
-                last_used,
+                last_used: if last_used.is_empty() { existing.last_used } else { last_used },
                 github_path,
                 verify_command,
                 ..existing

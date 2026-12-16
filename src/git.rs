@@ -305,6 +305,39 @@ pub fn detect_default_branch(
     }
 }
 
+/// A task may name any directory, but only a main checkout root belongs in
+/// the picker. Linked worktrees have a private git dir and a shared common
+/// dir. Compare both as absolute paths so a separate git dir still works.
+pub(crate) fn is_main_checkout_root(
+    path: &str,
+    runner: &dyn ProcessRunner,
+) -> anyhow::Result<bool> {
+    use std::path::Path;
+    let in_worktrees = |p: &Path| p.iter().any(|part| part == ".worktrees");
+    let dir = Path::new(path);
+    if path.is_empty() || in_worktrees(dir) || !dir.join(".git").try_exists()? {
+        return Ok(false);
+    }
+    if in_worktrees(&dir.canonicalize()?) {
+        return Ok(false);
+    }
+    let output = run_git(
+        runner,
+        path,
+        &[
+            "rev-parse",
+            "--show-prefix",
+            "--is-inside-work-tree",
+            "--path-format=absolute",
+            "--git-dir",
+            "--git-common-dir",
+        ],
+        SUBPROCESS_TIMEOUT,
+    )?;
+    let fields: Vec<_> = output.lines().collect();
+    Ok(matches!(fields.as_slice(), ["", "true", git, common] if git == common))
+}
+
 /// Why [`origin_github_repo`] has no answer.
 #[derive(Debug)]
 pub(crate) enum OriginReadError {

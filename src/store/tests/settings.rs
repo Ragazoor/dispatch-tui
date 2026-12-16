@@ -259,7 +259,11 @@ async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap().to_string();
     crate::test_git::git(dir.path(), &["init", "-q"]);
-    db.save_repo_path(&path).await.unwrap();
+    assert!(db.discover_repo_path(&path).await.unwrap());
+    let operator = tempfile::tempdir().unwrap();
+    let preferred = operator.path().to_str().unwrap();
+    clone_with_github_origin(operator.path());
+    db.save_repo_path(preferred).await.unwrap();
     assert_eq!(db.stamp_github_paths().await, 0, "no origin yet");
 
     crate::test_git::git(
@@ -268,6 +272,7 @@ async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
     );
     assert_eq!(db.stamp_github_paths().await, 1);
     assert_eq!(db.stamp_github_paths().await, 0, "once");
+    assert_eq!(db.list_repo_paths().await, [preferred, &path]);
 }
 
 /// One machine: the startup re-save stamps a legacy row whatever host it

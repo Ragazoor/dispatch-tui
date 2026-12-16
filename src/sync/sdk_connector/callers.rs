@@ -856,13 +856,17 @@ impl ReducerCaller for SdkReducerCaller {
     async fn save_repo_path(
         &self,
         path: String,
-        last_used: DateTime<Utc>,
+        last_used: Option<DateTime<Utc>>,
         github_path: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the repo path",
-            save_repo_path_then(path, encode::stamp(last_used), github_path)
+            save_repo_path_then(
+                path,
+                last_used.map(encode::stamp).unwrap_or_default(),
+                github_path
+            )
         )
     }
 

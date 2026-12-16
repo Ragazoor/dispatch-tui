@@ -1252,6 +1252,8 @@ pub trait RepoConfigRead: Send + Sync {
 #[async_trait::async_trait]
 pub trait RepoConfigStore: RepoConfigRead {
     async fn save_repo_path(&self, path: &str) -> Result<()>;
+    /// Record a main checkout without promoting it. False for an ineligible path.
+    async fn discover_repo_path(&self, path: &str) -> Result<bool>;
     /// Remove every row of `path`.
     async fn delete_repo_path(&self, path: &str) -> Result<()>;
 
@@ -1909,6 +1911,11 @@ impl Store {
         lagging.caller = caller;
         lagging.memory_caller = Some(memory);
         Ok(lagging)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_next_repo_save(&self) {
+        self.fail_next_unsent("save_repo_path");
     }
 
     /// Make the next delete pre-check fail as a lost connection would.

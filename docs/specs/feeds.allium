@@ -1685,7 +1685,10 @@ rule UpsertFeedTasks {
     --      different owner/repo is rejected (orgA/api is not orgB/api), a
     --      remote equal to org/repo wins, and a clone with no origin or a
     --      non-GitHub one, or one whose remote git could not read for
-    --      another reason (a timeout), keeps the name match. A saved path
+    --      another reason (a timeout), keeps the name match. Among equally
+    --      good matches take the first in RepoPathPicker order (dispatch.allium).
+    --      Discovering a second clone through MCP cannot displace the first.
+    --      A saved path
     --      git refuses as a repository (its clone was deleted, a non-git
     --      directory of the same name, a path stored as "~/x") is no
     --      candidate at all, so

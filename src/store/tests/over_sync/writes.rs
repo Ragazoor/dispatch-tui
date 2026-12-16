@@ -684,10 +684,10 @@ impl ReducerCaller for RecordingCaller {
     async fn save_repo_path(
         &self,
         path: String,
-        last_used: DateTime<Utc>,
+        last_used: Option<DateTime<Utc>>,
         _github_path: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        let last_used = encode::stamp(last_used);
+        let last_used = last_used.map(encode::stamp).unwrap_or_default();
         self.answer(Sent::SaveRepoPath(path, last_used))
     }
 

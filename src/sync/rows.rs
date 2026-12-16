@@ -1881,6 +1881,8 @@ impl SharedRows {
     }
 
     /// The repo paths, most recently used first: `last_used DESC, id ASC`.
+    /// Paths discovered through MCP have an empty stamp until operator use,
+    /// so they follow those with a stamp, in discovery order.
     ///
     /// The ascending tiebreak looks backwards beside `base_branches` below, and
     /// is deliberate: `last_used` has whole-second resolution, so paths saved in

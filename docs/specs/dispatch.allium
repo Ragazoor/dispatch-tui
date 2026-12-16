@@ -791,13 +791,10 @@ rule RecordRepoPath {
     )
 
     @guidance
-        -- RepoPathUsed comes from the board only (RepoPathPicker, and the
-        -- task edit form when it sets a non-empty repo_path): task creation
-        -- through the new-task form, quick dispatch, and an edit, so that
-        -- sibling feed items in the same repo resolve to it on the next feed
-        -- sync (feeds.allium). The path is tilde-expanded first. MCP
-        -- task_create saves no repo path. The number of saved paths is not
-        -- capped.
+        -- The new-task form, quick dispatch and edits setting a non-empty
+        -- repo_path record operator use after tilde expansion. MCP discovers
+        -- paths separately (mcp-task-tools.allium: DiscoverRepoPath).
+        -- The number of saved paths is uncapped.
 }
 
 -- == Base Branch History ==
@@ -2253,9 +2250,7 @@ surface AgentRelaunch {
         RetryFresh(task)
 }
 
--- The two writes the board makes when the operator uses a repo path or a
--- base branch. Nothing else records either: MCP task_create saves no path and
--- records no branch.
+-- Only the operator records use of a path or branch.
 surface RepoHistoryWrites {
     facing _: core/Operator
 
@@ -2273,8 +2268,10 @@ surface RepoPathPicker {
 
     -- Each path once: several rows of one path (a store from before,
     -- core/SavedRepoPath) are listed at the place of the path's most recent
-    -- row.
-    let saved = core/SavedRepoPaths where not (exists o in core/SavedRepoPaths where o.path = path and o.last_used > last_used)
+    -- row. Most recent use first, then paths discovered through MCP in
+    -- discovery order. Ties take the lowest row id first. The next picker
+    -- on a running board includes newly discovered paths without a restart.
+    let saved = core/SavedRepoPaths where not (exists o in core/SavedRepoPaths where o.path = path and o.last_used != null and (last_used = null or o.last_used > last_used))
     let query = ""
     let cursor = 0
 

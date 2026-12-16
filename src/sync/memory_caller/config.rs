@@ -36,10 +36,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_save_repo_path(
         &self,
         path: String,
-        last_used: DateTime<Utc>,
+        last_used: Option<DateTime<Utc>>,
         github_path: String,
     ) -> Result<ReducerOutcome> {
-        let last_used = encode::stamp(last_used);
+        let last_used = last_used.map(encode::stamp).unwrap_or_default();
         if path.trim().is_empty() {
             return Ok(ReducerOutcome::Refused("repo path is empty".into()));
         }
@@ -57,7 +57,11 @@ impl MemoryReducerCaller {
                 let verify_command =
                     module::resaved_verify_command(&row, &github_path, &repository);
                 module::RepoPath {
-                    last_used,
+                    last_used: if last_used.is_empty() {
+                        row.last_used
+                    } else {
+                        last_used
+                    },
                     github_path,
                     verify_command,
                     ..row
