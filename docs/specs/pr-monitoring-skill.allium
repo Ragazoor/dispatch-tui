@@ -24,7 +24,7 @@
 --     ignored, in its rendered text or in a hidden HTML comment, and one
 --     that only praises, which the operator does not answer either
 --     (operator-voice-skill.allium: NoReplyToPraise). The agent's own replies carry the hidden
---     ignore marker, so it never answers itself. An inline thread is
+--     ignore marker, so it never answers itself. An inline comment is
 --     handled when a marked reply follows it in its thread; a review body or a
 --     conversation comment when a marked reply links it. A marked reply
 --     counts only when the operator's login wrote it: anyone can type the
@@ -92,7 +92,9 @@ entity ReviewComment {
     followed_by_marked_reply: Boolean
     -- True when the thread is resolved on GitHub.
     thread_resolved: Boolean
-    outcome: unanswered | fixed | no_change
+    -- A marked question handles this comment but leaves the thread open.
+    -- The author's answer is a new ReviewComment.
+    outcome: unanswered | waiting_for_answer | fixed | no_change
     -- What the agent learnt from the comment once it was answered.
     lesson: unconsidered | nothing | repo_home | recorded | proposed_to_operator
 
@@ -133,15 +135,18 @@ rule ResolveComment {
     requires: comment.needs_answer
 
     ensures: comment.outcome = resolution_for(comment)
-    ensures: LessonConsidered(comment: comment)
+    ensures:
+        if comment.outcome in {fixed, no_change}:
+            LessonConsidered(comment: comment)
 
     @guidance
-        -- The agent checks the claim against the code before it acts
-        -- (CommentsAreClaims). A fix is explained in plain words, committed
-        -- and pushed with a plain push (PlainPushOnly); the reply then says
-        -- what changed. A comment that needs no change gets the reason.
-        -- A request that changes the design or the scope goes to the
-        -- operator first (AsksBeforeADesignChange).
+        -- The agent checks the claim and what the change would take
+        -- (CommentsAreClaims). If it clearly exceeds what the author
+        -- assumes, the agent asks in the thread and changes nothing
+        -- (waiting_for_answer, AsksBeforeADesignChange). Otherwise it
+        -- handles an ordinary fix without asking. It explains the fix,
+        -- commits and pushes it (PlainPushOnly), then replies. A comment
+        -- that needs no change gets the reason.
 }
 
 rule LearnFromAnsweredComment {
@@ -258,9 +263,9 @@ surface PrMonitoringSession {
     @guarantee RepliesAreIgnoreMarked
         -- Every reply the agent posts ends with the hidden marker
         -- <!-- pr-monitoring: ignore -->, so the agent never answers its own
-        -- replies and a restart sees which comments are handled. The agent
-        -- posts as the operator's account, so the author cannot tell them
-        -- apart (ResolveComment).
+        -- replies. A question carries the same marker. Even after a restart
+        -- the agent leaves the thread open without asking again and treats
+        -- the author's answer as a new follow-up (ResolveComment).
 
     @guarantee AnswersInTheCommentsThread
         -- An inline comment is answered with a reply in its review thread,
@@ -269,9 +274,9 @@ surface PrMonitoringSession {
         -- answered with one PR comment that links it (ResolveComment).
 
     @guarantee ReplyNamesTheFixOrTheReason
-        -- A reply says how the comment was resolved: what changed, or why no
-        -- change was made. It names no commit SHA, as the operator's own
-        -- replies do not (ResolveComment).
+        -- A reply asks about the larger change, says what changed (including
+        -- the wider effects of a larger change), or explains why no change
+        -- was made. It names no commit SHA (ResolveComment).
 
     @guarantee RepliesUseTheOperatorsVoice
         -- A reply is posted from the operator's account, so it is worded in
@@ -299,8 +304,12 @@ surface PrMonitoringSession {
         -- when the operator says so (ReviewComment.author_trusted).
 
     @guarantee AsksBeforeADesignChange
-        -- A comment that would change the design or the scope goes to the
-        -- operator before the agent acts on it (ResolveComment).
+        -- If a change clearly takes more than the author seems to assume,
+        -- the agent explains the wider effects in a sentence or two in the
+        -- thread and asks whether the author wants the larger change. It
+        -- waits for agreement even when the operator wrote the comment.
+        -- A change to the PR's design or scope always needs the operator's
+        -- approval before the agent acts (ResolveComment).
 
     @guarantee PlainPushOnly
         -- The agent never force-pushes and never rebases the stack; it
@@ -339,7 +348,8 @@ surface PrMonitoringSession {
 
     @guarantee ReportNamesTheLessons
         -- The report at the end of watching names each lesson and where it
-        -- went, beside what was answered and what is still open.
+        -- went, beside what was answered and what is still open. A thread
+        -- ending in an unanswered question is open, waiting for an answer.
 
     @guarantee MonitoringNeverWrapsUp
         -- Watching stops when the PR is merged or closed, or when the

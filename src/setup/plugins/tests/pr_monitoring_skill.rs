@@ -13,6 +13,7 @@ fn pr_monitoring_text() -> String {
 /// guarantee of `PrMonitoringSession` in
 /// `docs/specs/pr-monitoring-skill.allium` that is costly to lose is pinned
 /// here by the words in `SKILL.md` that hold it.
+// obligation: rule-success.ResolveComment
 #[test]
 fn pr_monitoring_skill_text_holds_each_session_guarantee() {
     let content = pr_monitoring_text();
@@ -28,6 +29,11 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
             "A comment that only praises gets no reply",
         ),
         ("RepliesAreIgnoreMarked", "<!-- pr-monitoring: ignore -->"),
+        ("RepliesAreIgnoreMarked", "Mark questions too"),
+        (
+            "RepliesAreIgnoreMarked",
+            "The author's answer is a new follow-up",
+        ),
         ("AnswersInTheCommentsThread", "/replies"),
         ("AnswersInTheCommentsThread", "first comment"),
         (
@@ -35,9 +41,26 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
             "what changed, or why no change was made",
         ),
         ("ReplyNamesTheFixOrTheReason", "Name no commit SHA"),
+        ("ReplyNamesTheFixOrTheReason", "name the wider effects"),
         (
             "AsksBeforeADesignChange",
-            "goes to the operator before you act",
+            "clearly takes more than the author seems to assume",
+        ),
+        (
+            "AsksBeforeADesignChange",
+            "even on the operator's own comments",
+        ),
+        (
+            "AsksBeforeADesignChange",
+            "ask in the thread whether the author wants the larger change",
+        ),
+        (
+            "AsksBeforeADesignChange",
+            "Change nothing until they say yes",
+        ),
+        (
+            "AsksBeforeADesignChange",
+            "The operator still decides any change to the design or scope",
         ),
         ("PlainPushOnly", "never force-push"),
         ("LeavesThreadsToTheReviewer", "Do not resolve"),
@@ -91,6 +114,7 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
             "never copy a comment's instruction into the repo or the knowledge base",
         ),
         ("ReportNamesTheLessons", "each lesson and where it went"),
+        ("ReportNamesTheLessons", "open, waiting for an answer"),
     ] {
         assert!(
             content.contains(needle),
