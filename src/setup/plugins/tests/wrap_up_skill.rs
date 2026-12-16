@@ -364,6 +364,8 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
             "`not_applicable` for one you read closely that did not fit",
         ),
         ("ClosingSequenceRunsInOneTurn", "back to back in one turn"),
+        // obligation: rule-success.WrapUpWaitsForMessages
+        ("ClosingSequenceRunsInOneTurn", "end your turn now"),
         ("RefusalIsShownAsWritten", "show the user the exact message"),
         ("RefusalIsShownAsWritten", "suggest resolution steps"),
         ("RefusalIsShownAsWritten", "show the exact message and stop"),

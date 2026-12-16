@@ -263,6 +263,10 @@ wire_api="responses"
             refused = board.send(thread, WAITING)
             assert "active" in refused["error"]["message"], refused
             assert board.is_active(thread)
+            # AgentReadsWaitingMessagesBeforeClosing reads this field after a board restart.
+            queued, = board.call("thread/queue/list", threadId=thread)["result"]["data"]
+            part, = queued["input"]
+            assert (part["type"], part["text"]) == ("text", WAITING), queued
             interrupt(cli, rollout, 1)
             wait_for("the waiting message", lambda: (
                 board.call("thread/queue/start", threadId=thread), WAITING in server.seen)[1])

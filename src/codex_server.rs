@@ -218,6 +218,29 @@ fn outcome(
     }
 }
 
+/// A read-only snapshot for an agent about to close. Retry a broken
+/// connection once, without starting or changing the queue.
+pub(crate) fn queued_text(session: &CodexSession) -> Result<Vec<String>> {
+    let read = || Server::connect(&session.socket)?.queue(session);
+    let mut lines = Vec::new();
+    for submission in read().or_else(|_| read())? {
+        let input = submission["input"]
+            .as_array()
+            .context("missing queued input")?;
+        // Every Dispatch send consists of exactly one text input.
+        let [part] = input.as_slice() else { continue };
+        if part["type"].as_str().context("missing queued input type")? == "text" {
+            lines.push(
+                part["text"]
+                    .as_str()
+                    .context("missing queued text")?
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(lines)
+}
+
 /// Start the session's queue after an interrupted turn paused it. `false`
 /// means an idle session whose queue is empty.
 pub(crate) fn start_queue(session: &CodexSession) -> Result<bool> {
@@ -384,7 +407,7 @@ pub(crate) mod fake {
     }
 
     impl State {
-        fn start_oldest(&mut self) {
+        pub(crate) fn start_oldest(&mut self) {
             let (_, text) = self.queue.remove(0);
             self.started.push(text);
             self.turn = Turn::Running;
@@ -432,7 +455,15 @@ pub(crate) mod fake {
                     json!({"turn": {"id": "t"}})
                 }
                 "thread/queue/list" => {
-                    let data: Vec<_> = self.queue.iter().map(|(id, _)| json!({"id": id})).collect();
+                    let data: Vec<_> = self
+                        .queue
+                        .iter()
+                        .map(|(id, text)| {
+                            json!({
+                                "id": id, "input": [{"type": "text", "text": text}]
+                            })
+                        })
+                        .collect();
                     json!({"data": data, "nextCursor": null})
                 }
                 "thread/queue/delete" => {

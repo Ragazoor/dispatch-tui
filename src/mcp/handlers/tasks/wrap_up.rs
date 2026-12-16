@@ -171,10 +171,67 @@ async fn answer_rebase(
     }
 }
 
+/// AgentReadsWaitingMessagesBeforeClosing. Hold the session lock through
+/// the request, never through the rebase. Exit checks again after it lands.
+async fn check_messages(
+    state: &McpState,
+    id: &Option<Value>,
+    identity: &CallerIdentity,
+    task: &Task,
+    exit: Option<WrapUpAction>,
+) -> Result<Option<tokio::sync::OwnedMutexGuard<()>>, JsonRpcResponse> {
+    let Some(key) = task
+        .dispatch_session_id
+        .filter(|_| *identity == CallerIdentity::Task(task.id) && task.is_live_agent())
+    else {
+        return Ok(None);
+    };
+    let guard = state.lock_session(key).await;
+    let home = state.home.clone();
+    let result =
+        tokio::task::spawn_blocking(move || super::super::message::waiting_senders(&home, key))
+            .await
+            .map_err(anyhow::Error::from)
+            .and_then(|r| r);
+    let retry = match exit {
+        None => "retry session_wrap-up",
+        Some(_) => "retry session_exit with the same token and arguments",
+    };
+    let landed = if exit == Some(WrapUpAction::Rebase) {
+        " Only session_exit was refused. The completed rebase has already landed. Do not rebase again."
+    } else {
+        ""
+    };
+    let senders = result.map_err(|e| {
+        JsonRpcResponse::err(
+            id.clone(),
+            INTERNAL_ERROR,
+            format!(
+                "Cannot read your Codex message queue: {e:#}. No request was made.{landed} \
+                 You can {retry} or ask the operator to close from the board."
+            ),
+        )
+    })?;
+    if senders.is_empty() {
+        return Ok(Some(guard));
+    }
+    let count = senders.len();
+    let noun = if count == 1 { "message" } else { "messages" };
+    Err(JsonRpcResponse::err(
+        id.clone(),
+        INVALID_PARAMS,
+        format!(
+            "{count} {noun} waiting from {}.{landed} End your turn now so the messages arrive. \
+             Read and act on them, then {retry}.",
+            senders.join(", ")
+        ),
+    ))
+}
+
 pub(crate) async fn handle_wrap_up(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let seeding = CallSeeding::now(state).await;
@@ -208,6 +265,10 @@ pub(crate) async fn handle_wrap_up(
     if let Err(e) = state.task_svc.check_wrap_up_ready(task.clone()).await {
         return service_err_to_response(id, e);
     }
+    let guard = match check_messages(state, &id, identity, &task, None).await {
+        Ok(guard) => guard,
+        Err(resp) => return resp,
+    };
 
     // Subscribed BEFORE the request is written, so no change to the row can
     // land between writing it and starting to wait on it.
@@ -224,6 +285,7 @@ pub(crate) async fn handle_wrap_up(
         Err(e) => return service_err_to_response(id, e),
     };
 
+    drop(guard);
     match parsed.action {
         // No host work: the module wrote the row already done.
         WrapUpAction::Done | WrapUpAction::Pr => {
@@ -298,6 +360,10 @@ pub(crate) async fn handle_exit_session(
     let actor = match super::super::orchestration::change_actor(state, identity).await {
         Ok(actor) => actor,
         Err(e) => return service_err_to_response(id, e),
+    };
+    let _guard = match check_messages(state, &id, identity, &task, Some(action)).await {
+        Ok(guard) => guard,
+        Err(resp) => return resp,
     };
     match state
         .task_svc

@@ -68,7 +68,7 @@ use "./retro-skill.allium" as retro
 enum ActionSource { argument | preset_mode | operator_choice }
 
 -- Why session_wrap-up refused.
-enum WrapUpRefusal { uncommitted_changes | rebase_conflict | other }
+enum WrapUpRefusal { uncommitted_changes | rebase_conflict | waiting_messages | other }
 
 -- How session_exit answered.
 enum ExitOutcome { closed | no_active_session | not_taken_effect | token_refused | action_mismatch }
@@ -604,6 +604,21 @@ rule WrapUpRefusedOther {
         -- (RefusalIsShownAsWritten, ExitSessionNeedsAToken).
 }
 
+rule WrapUpWaitsForMessages {
+    when: WrapUpRefused(run, reason)
+
+    requires: run.stage = wrap_up_asked
+    requires: reason = waiting_messages
+
+    ensures: run.last_refusal = reason
+    ensures: RefusalShown(run: run, text: exact_message(reason))
+
+    @guidance
+        -- End the turn now. After reading and acting on the messages
+        -- retry session_wrap-up (AgentReadsWaitingMessagesBeforeClosing
+        -- in mcp-task-tools.allium).
+}
+
 rule CloseSession {
     when: run: WrapUp.stage transitions_to closing
 
@@ -660,7 +675,8 @@ rule ExitSessionDidNotTakeEffect {
     @guidance
         -- The close is one all-or-nothing step, so the error changed nothing
         -- and the token is still valid: session_exit is called again with the
-        -- same arguments, and session_wrap-up is not. If it keeps failing the agent
+        -- same arguments, and session_wrap-up is not. For waiting messages
+        -- retry only after ending the turn and acting on them. If it keeps failing the agent
         -- tells the operator the close did not take effect and the window can
         -- be closed by hand from the TUI.
 }
@@ -756,7 +772,7 @@ surface WrapUpToolAnswers {
 
     @guidance
         -- session_wrap-up answers with an exit token or a refusal (reason one of
-        -- uncommitted_changes, rebase_conflict, other); session_exit answers
+        -- uncommitted_changes, rebase_conflict, waiting_messages, other); session_exit answers
         -- closed, no_active_session, not_taken_effect, token_refused or
         -- action_mismatch (mcp-task-tools.allium: WrapUpViaMcp,
         -- ExitSessionViaMcp). The verify and push outcomes are the agent's
@@ -895,13 +911,17 @@ surface WrapUpSession {
         -- Rating, session_wrap-up and session_exit run back to back in one turn. A
         -- pause between them risks going idle with the base branch already
         -- fast-forwarded and the task still in its old status
-        -- (RateKnowledgeAndWrapUp, CloseSession).
+        -- (RateKnowledgeAndWrapUp, CloseSession). The exception is a tool
+        -- telling the agent to end its turn for waiting messages. Act on
+        -- them before retrying that tool (WrapUpWaitsForMessages,
+        -- ExitSessionDidNotTakeEffect).
 
     @guarantee RefusalIsShownAsWritten
         -- A refused session_wrap-up is shown to the operator as the tool wrote it. A
         -- dirty tree is committed and session_wrap-up called again; a rebase conflict
         -- gets suggested resolution steps, and session_wrap-up is called
-        -- again once the cause is fixed; any other refusal (a backlog or
+        -- again once the cause is fixed. Waiting messages defer the retry
+        -- until the agent has acted on them. Any other refusal (a backlog or
         -- review-tagged task, no worktree, the main checkout not on the base
         -- branch) stops the skill (WrapUpRefusedDirty, WrapUpRefusedConflict,
         -- ConflictWasResolved, WrapUpRefusedOther).

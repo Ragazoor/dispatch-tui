@@ -45,6 +45,19 @@ message as user input in the session rollout. If the watch fails,
 `BoardEvent::MessageUnconfirmed` opens a board error without a DB refresh.
 See [Troubleshooting](reference.md#troubleshooting).
 
+Before a Codex task agent can call `session_wrap-up` or `session_exit` on
+its own task, Dispatch checks the bound thread's queue for messages. The
+queue survives a board restart even though the rollout watch ends. A
+waiting message defers the call until the agent ends its turn and acts on
+the message. Ordinary prompts do not block either call. If the queue is
+unreadable, retry the call or close from the board.
+
+The board orders sends to that session with the final queue check and
+close. A message can still arrive during a rebase. In that case the
+rebase lands and only `session_exit` needs to be retried with the same
+token. Once the close succeeds a sender sees an inactive session, even
+before the host tears down the window.
+
 An orchestrator wake (`src/runtime/orchestrator_wake.rs::wake_line`, `WakeGoesToTheInbox` in
 `docs/specs/agent-health.allium`) sends only the `[dispatch] Epic #N: …` line.
 The long "Another Claude session sent a message… permission laundering"

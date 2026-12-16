@@ -2397,6 +2397,7 @@ rule WrapUpViaMcp {
     -- verify command is NOT checked here: the agent runs it itself
     -- (AgentsRunTheVerifyCommand).
     requires: worktree_is_committed(task.worktree)
+    requires: caller_can_close_with_current_queue(task)
 
     -- All three actions leave task.status unchanged (still running/review) and
     -- only issue an exit token whose request row records which action was
@@ -2429,7 +2430,9 @@ rule WrapUpViaMcp {
         -- (ReviewTasksAreNotWrappedUp first, since the tag outranks the
         -- state; then running or review with a worktree), then for
         -- rebase the branch, then WrapUpRefusesUnfinishedWork (commit), the
-        -- same order the module checks (store-split.allium, W2). Only then does it call request_wrap_up. It subscribes to the request rows' changes BEFORE
+        -- same order the module checks (store-split.allium, W2). Last comes
+        -- AgentReadsWaitingMessagesBeforeClosing. Only then does it call
+        -- request_wrap_up. It subscribes to the request rows' changes BEFORE
         -- writing, so no change to the row is missed, and answers:
         --   - refused by the module (not running or review, no worktree, a
         --     review-tagged task, an open session request already exists): an
@@ -2495,6 +2498,7 @@ rule ExitSessionViaMcp {
     -- without them.
     requires: token != null
     requires: action != null
+    requires: caller_can_close_with_current_queue(task)
 
     -- The tool ASKS: one request_exit_session call
     -- (store-split.allium: RequestExitSession). The module checks the token
@@ -2515,7 +2519,8 @@ rule ExitSessionViaMcp {
         --     first"; a token that is not a whole number → "invalid exit
         --     token: <token> is not the number session_wrap-up returned"; a
         --     missing action → "action is required — pass the same
-        --     action used in session_wrap-up".
+        --     action used in session_wrap-up". Then check the queue again
+        --     (AgentReadsWaitingMessagesBeforeClosing).
         --   • in the module (RequestExitSession), carrying its words: no
         --     unconsumed done wrap_up row for the task (whatever the token
         --     names), or the token's row already consumed →
@@ -3392,6 +3397,27 @@ surface McpTaskTools {
         -- The /wrap-up skill does not tell the agent to leave the epic's
         -- next subtask alone: in an orchestrated epic the orchestrator
         -- starts it (orchestrators.allium: OrchestratorStartsATask).
+
+    @guarantee AgentReadsWaitingMessagesBeforeClosing
+        -- Before either tool writes a request, check the calling task
+        -- agent's own bound Codex queue. Count each queued input with the
+        -- Dispatch message header, even after the board restarts and loses
+        -- its rollout watches. Ordinary prompts and messages no longer in
+        -- the queue do not count. Claude inboxes, older sessions without
+        -- a server and operator closes on the board are unaffected.
+        --
+        -- With messages waiting, refuse without changing anything. Give
+        -- the count and sender labels and tell the agent to end its turn
+        -- now, read and act on the messages, then retry the refused call.
+        -- If the queue cannot be read, refuse with the reason, how to retry
+        -- and the option of closing from the board.
+        --
+        -- A message can arrive after the wrap-up check, including during
+        -- rebase. Refusing session_exit leaves the work landed and the
+        -- token valid. Say to retry session_exit without another rebase.
+        -- On this board a send and the final check through exit are ordered
+        -- for that session. Either the check sees the waiting message or
+        -- a successful close leaves the sender an inactive-session error.
 
     @guarantee WrapUpRefusesUnfinishedWork
         -- An agent that skips the commit goes idle with its work stranded on

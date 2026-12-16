@@ -951,9 +951,11 @@ This allows the split-view focus indicator to work: a colored border shows which
 **`delivery unconfirmed (agent exited)`**
 
 Codex queued a message behind a running turn. Dispatch stopped seeing the
-recipient session as live before it saw the message as user input. This can
-happen on a successful wrap-up when the agent calls `session_exit` during
-that turn. Several queued messages can trigger warnings together.
+recipient session as live before it saw the message as user input. Several
+queued messages can trigger warnings together. A Codex task agent's own
+`session_wrap-up` and `session_exit` now refuse while messages wait in its
+queue. Closing from the board or losing the session can still interrupt
+delivery.
 
 Search `app.log` for the recipient session UUID in the warning. Compare
 `message_send accepted` entries with `waiting=true` against the task's

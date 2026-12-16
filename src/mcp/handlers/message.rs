@@ -61,7 +61,13 @@ pub(super) async fn handle_message_send(
             format!("text is {chars} characters; a message carries at most {MESSAGE_MAX_CHARS}"),
         );
     }
-    let recipient = match resolve(state, to).await {
+    let key = match to.parse::<DispatchSessionId>() {
+        Ok(key) => key,
+        Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why),
+    };
+    // Resolve only after a concurrent session_exit has applied its close.
+    let _guard = state.lock_session(key).await;
+    let recipient = match resolve(state, key).await {
         Ok(r) => r,
         Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why),
     };
@@ -148,8 +154,7 @@ it to the epic's orchestrator instead."
 }
 
 /// Resolve one Dispatch conversation before using its harness transport.
-async fn resolve(state: &McpState, address: &str) -> Result<Recipient, String> {
-    let key = address.parse::<crate::models::DispatchSessionId>()?;
+async fn resolve(state: &McpState, key: DispatchSessionId) -> Result<Recipient, String> {
     let ((agents, orchestrators, board), complete) = crate::store::read_whole(&*state.db, async {
         (
             state.db.list_agents().await,
@@ -274,15 +279,41 @@ async fn sender(state: &McpState, identity: &CallerIdentity) -> Result<Sender, S
     })
 }
 
+const MESSAGE_PREFIX: &str = "[message from ";
+const ANSWER_TO: &str = "; answer with message_send to ";
+
 fn message_line(sender: &Sender, text: &str) -> String {
     let text = FAKE_HEADER.replace_all(text, "[quoted $1");
     match &sender.answer_to {
-        Some(name) => format!(
-            "[message from {}; answer with message_send to {name}] {text}",
-            sender.label
-        ),
-        None => format!("[message from {}] {text}", sender.label),
+        Some(name) => format!("{MESSAGE_PREFIX}{}{ANSWER_TO}{name}] {text}", sender.label),
+        None => format!("{MESSAGE_PREFIX}{}] {text}", sender.label),
     }
+}
+
+/// Read the queue itself. A rollout watch can lag behind the next turn or
+/// have ended with a previous board process.
+pub(super) fn waiting_senders(
+    home: &std::path::Path,
+    key: DispatchSessionId,
+) -> anyhow::Result<Vec<String>> {
+    // A Claude session or a Codex window from before per-session servers
+    // has no socket. A dangling socket link is a failed check.
+    match std::fs::symlink_metadata(codex_server::socket(home, key)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        other => other?,
+    };
+    let thread = crate::models::message::binding(home, key).map_err(anyhow::Error::msg)?;
+    let session = CodexSession::new(home, key, thread);
+    Ok(codex_server::queued_text(&session)?
+        .iter()
+        .filter_map(|line| {
+            let (header, _) = line.strip_prefix(MESSAGE_PREFIX)?.split_once("] ")?;
+            let label = header
+                .split_once(ANSWER_TO)
+                .map_or(header, |(label, _)| label);
+            Some(label.to_owned())
+        })
+        .collect())
 }
 
 fn watch_handoff(

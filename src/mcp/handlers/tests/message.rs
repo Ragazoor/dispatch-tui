@@ -9,6 +9,8 @@ use crate::embeddings::EmbeddingService;
 use crate::mcp::McpDeps;
 use crate::models::{TaskId, TaskModel};
 
+mod close;
+
 /// A state whose home is a temp dir, so its Claude session registry is
 /// `<home>/.claude/sessions`.
 fn state_at_home(runner: Arc<dyn ProcessRunner>) -> (Arc<McpState>, tempfile::TempDir) {

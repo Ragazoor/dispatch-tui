@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 
 use crate::board_event::BoardEvent;
 use crate::embeddings::EmbeddingService;
-use crate::models::{EpicId, TaskId};
+use crate::models::{DispatchSessionId, EpicId, TaskId};
 use crate::process::ProcessRunner;
 use crate::service::{EpicServiceApi, LearningServiceApi, Services, TaskServiceApi};
 use crate::store;
@@ -99,6 +99,10 @@ pub const DISPATCH_TASK_WAIT_CAP: std::time::Duration = std::time::Duration::fro
 pub const WRAP_UP_WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(120 + 10);
 
 pub struct McpState {
+    /// Order message delivery and self-close for the same recipient.
+    session_locks: tokio::sync::Mutex<
+        std::collections::HashMap<DispatchSessionId, Arc<tokio::sync::Mutex<()>>>,
+    >,
     /// Read-only DB handle. Task/epic *mutations* must go through `task_svc` /
     /// `epic_svc` — calling a mutating method here is a compile error. See the
     /// mutation-boundary section of `docs/conventions.md`.
@@ -160,6 +164,16 @@ pub(crate) struct TestHooks {
 }
 
 impl McpState {
+    async fn lock_session(&self, id: DispatchSessionId) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut locks = self.session_locks.lock().await;
+            // Only keep locks with a holder or a waiter outside the map.
+            locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+            locks.entry(id).or_default().clone()
+        };
+        lock.lock_owned().await
+    }
+
     /// A state with its own services, built from `deps`. Test-only: the
     /// board shares its own through [`with_services`](Self::with_services),
     /// and gating this keeps a production caller from building a second set.
@@ -193,6 +207,7 @@ impl McpState {
         // consumers are allowed to touch. Mutations go through the services above.
         let db: Arc<dyn store::TaskReadStore> = deps.db.clone();
         Self {
+            session_locks: Default::default(),
             db,
             task_svc,
             epic_svc,
