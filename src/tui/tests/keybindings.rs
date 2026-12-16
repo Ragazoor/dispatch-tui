@@ -544,7 +544,6 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         N::BoardConfirmRetry => one(draft_app(InputMode::ConfirmRetry(TaskId(3)))),
         N::BoardConfirmDetachTmux => one(draft_app(InputMode::ConfirmDetachTmux {
             ids: vec![TaskId(3)],
-            spends_selection: true,
         })),
         N::BoardConfirmMoveToEpic => {
             let mut app = with_move_task_picker();

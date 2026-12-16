@@ -231,7 +231,6 @@ fn render_status_bar_confirm_detach_tmux() {
     let mut app = make_app();
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(1)],
-        spends_selection: true,
     };
     let buf = render_to_buffer(&mut app, 120, 30);
     assert!(

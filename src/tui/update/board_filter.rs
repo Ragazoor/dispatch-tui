@@ -13,7 +13,7 @@ impl App {
         self.input.mode = InputMode::BoardFilter;
         self.input.repo_cursor = 0;
         self.filter_overlay = FilterOverlayState {
-            hidden_epics_at_open: self.filter.hidden_epics.clone(),
+            filter_at_open: self.filter.clone(),
             ..FilterOverlayState::default()
         };
         vec![]
@@ -310,62 +310,58 @@ impl App {
                 self.filter.mode.as_str().to_string(),
             ),
         ]);
-        let cmds = settings
+        let mut cmds: Vec<_> = settings
             .into_iter()
             .flat_map(|(key, value)| Self::persist_setting(key, value))
             .collect();
-        self.ask_to_detach_newly_hidden_agents();
+        cmds.extend(self.detach_newly_hidden_agents());
         cmds
     }
 
-    /// `board-layout.allium: AskToDetachNewlyHiddenAgents`. The hide pauses
-    /// the orchestrators under it whatever the answer, so the
-    /// prompt only names them; with no agent to detach the status line does.
-    fn ask_to_detach_newly_hidden_agents(&mut self) {
-        let epics = &self.board.epics;
-        let now = crate::models::hidden_epic_closure(&self.filter.hidden_epics, epics);
-        let before =
-            crate::models::hidden_epic_closure(&self.filter_overlay.hidden_epics_at_open, epics);
-        let newly: HashSet<EpicId> = now.difference(&before).copied().collect();
-        if newly.is_empty() {
-            return;
-        }
+    /// Compare both filters against the same current tasks and epic tree.
+    /// A move or a resume behind an existing filter is not a new hide.
+    fn detach_newly_hidden_agents(&mut self) -> Vec<Command> {
+        use crate::models::{hidden_epic_closure, task_admitted};
+
+        let before = &self.filter_overlay.filter_at_open;
+        let after = &self.filter;
+        let old_hidden = hidden_epic_closure(&before.hidden_epics, &self.board.epics);
+        let hidden = hidden_epic_closure(&after.hidden_epics, &self.board.epics);
         let detachable: Vec<_> = self
             .board
             .tasks
             .iter()
-            .filter(|t| crate::models::task_hidden_by_epics(&newly, t) && t.tmux_window.is_some())
+            .filter(|t| {
+                t.tmux_window.is_some()
+                    && task_admitted(&before.repos, before.mode, &old_hidden, t)
+                    && !task_admitted(&after.repos, after.mode, &hidden, t)
+            })
             .map(|t| t.id)
             .collect();
+
+        // Only epic hides pause orchestrators, independently of repo visibility.
         let paused = self
             .board
             .orchestration
             .orchestrators
             .iter()
-            .filter(|o| o.is_live() && newly.contains(&o.epic_id))
+            .filter(|o| {
+                o.is_live() && hidden.contains(&o.epic_id) && !old_hidden.contains(&o.epic_id)
+            })
             .count();
-        let orchestrators = |n: usize| format!("{n} orchestrator{}", if n == 1 { "" } else { "s" });
-        if detachable.is_empty() {
-            if paused > 0 {
-                self.status.set(format!("Paused {}", orchestrators(paused)));
-            }
-            return;
-        }
-        let n = detachable.len();
-        let pauses = if paused > 0 {
-            format!(" and pauses {}", orchestrators(paused))
-        } else {
-            String::new()
+        let count = |n, noun| format!("{n} {noun}{}", if n == 1 { "" } else { "s" });
+        let message = match (detachable.len(), paused) {
+            (0, 0) => return vec![],
+            (0, n) => format!("Paused {}", count(n, "orchestrator")),
+            (n, 0) => format!("Detached {}", count(n, "agent")),
+            (n, p) => format!(
+                "Detached {} and paused {}",
+                count(n, "agent"),
+                count(p, "orchestrator")
+            ),
         };
-        let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDetachTmux);
-        self.status.set(format!(
-            "Hiding detaches {n} agent{}{pauses}. {keys}",
-            if n == 1 { "" } else { "s" }
-        ));
-        self.input.mode = InputMode::ConfirmDetachTmux {
-            ids: detachable,
-            spends_selection: false,
-        };
+        self.status.set(message);
+        self.detach_tmux_panels(detachable)
     }
 
     pub(in crate::tui) fn handle_toggle_repo_filter(&mut self, path: String) -> Vec<Command> {

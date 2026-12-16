@@ -1,8 +1,7 @@
-//! Hiding an epic stops its work (`board-layout.allium`,
-//! "Hiding stops the hidden work"; AskToDetachNewlyHiddenAgents,
-//! DetachNewlyHiddenAgents).
+//! Board filter changes (`board-layout.allium`, DetachNewlyHiddenAgents).
 
 use super::*;
+use crate::models::{DispatchSessionId, WorkPackageId, WorkPackageItem};
 use crate::models::{EpicOrchestration, OrchestrationBoard, Orchestrator, StartRule, TmuxWindow};
 use crate::tui::commands::TaskCommand;
 use crate::tui::messages::{BoardFilterMessage, EpicMessage};
@@ -11,6 +10,7 @@ const HERE: &str = "here";
 
 fn live_task(id: u128, epic: u128, status: TaskStatus, host: Option<&str>) -> Task {
     Task {
+        repo_path: format!("/repo-{epic}"),
         tmux_window: Some(TmuxWindow::parse(&format!("task-{id}")).unwrap()),
         host: host.map(str::to_string),
         ..epic_task(id, epic, status)
@@ -116,82 +116,24 @@ fn hide_epic_one_with_keys(app: &mut App) -> Vec<Command> {
     press(app, KeyCode::Char('q'))
 }
 
+// obligation: surface-provides.BoardFilterOverlay
+// obligation: rule-success.DetachNewlyHiddenAgents
 #[test]
-fn through_the_keys_the_status_bar_asks_and_y_detaches() {
+fn closing_detaches_the_whole_subtree_and_shows_the_count_without_a_prompt() {
     let mut app = app();
+    let session = DispatchSessionId(10);
+    app.find_task_mut(TaskId(10)).unwrap().dispatch_session_id = Some(session);
+    let worktree = app.board.find_task(TaskId(10)).unwrap().worktree.clone();
 
-    hide_epic_one_with_keys(&mut app);
+    let cmds = hide_epic_one_with_keys(&mut app);
 
-    let buf = render_to_buffer(&mut app, 160, 40);
-    let bottom = (0..160)
-        .map(|x| buf[(x, 39)].symbol().to_string())
-        .collect::<String>();
-    assert!(
-        bottom.trim_start().starts_with("Hiding detaches 3 agents."),
-        "{bottom}"
-    );
-    let cmds = press(&mut app, crossterm::event::KeyCode::Char('y'));
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
-}
-
-#[test]
-fn through_the_keys_esc_answers_no() {
-    let mut app = app();
-    hide_epic_one_with_keys(&mut app);
-
-    let cmds = press(&mut app, crossterm::event::KeyCode::Esc);
-
-    assert!(killed_windows(&cmds).is_empty(), "{cmds:?}");
+    assert_eq!(killed_windows(&cmds), ["task-10", "task-20", "task-21"]);
     assert_eq!(app.input.mode, InputMode::Normal);
-    assert!(app.filter.hidden_epics.contains(&EpicId(1)));
-}
-
-#[test]
-fn closing_with_a_new_hide_asks_to_detach_every_agent_under_it() {
-    let mut app = app();
-
-    hide_and_close(&mut app, &[1]);
-
-    let InputMode::ConfirmDetachTmux { ids, .. } = &app.input.mode else {
-        panic!("expected the hide prompt, got {:?}", app.input.mode);
-    };
-    let mut ids = ids.clone();
-    ids.sort();
-    assert_eq!(
-        ids,
-        vec![TaskId(10), TaskId(20), TaskId(21)],
-        "every status, the sub-epic's too, whatever host the task names"
-    );
-    assert!(
-        status(&app).starts_with("Hiding detaches 3 agents"),
-        "{}",
-        status(&app)
-    );
-}
-
-#[test]
-fn the_hide_is_saved_before_the_prompt_answers() {
-    let mut app = app();
-
-    let cmds = hide_and_close(&mut app, &[1]);
-
-    assert!(
-        cmds.iter()
-            .any(|c| format!("{c:?}").contains(crate::tui::HIDDEN_EPICS_KEY)),
-        "{cmds:?}"
-    );
-    assert!(app.filter.hidden_epics.contains(&EpicId(1)));
-}
-
-#[test]
-fn yes_detaches_the_newly_hidden_agents() {
-    let mut app = app();
-    hide_and_close(&mut app, &[1]);
-
-    let cmds = app.handle_key_confirm_detach_tmux("y", true);
-
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
-    assert_eq!(app.input.mode, InputMode::Normal);
+    assert!(screen_has(&mut app, "Detached 3 agents"));
+    let task = app.board.find_task(TaskId(10)).unwrap();
+    assert!(task.is_detached());
+    assert_eq!(task.worktree, worktree);
+    assert_eq!(task.dispatch_session_id, Some(session));
     assert!(app
         .board
         .find_task(TaskId(30))
@@ -200,62 +142,140 @@ fn yes_detaches_the_newly_hidden_agents() {
         .is_some());
 }
 
+// obligation: entity-fields.BoardView
+// obligation: rule-success.RememberHidesAtOpen
+// obligation: rule-success.DetachNewlyHiddenAgents
 #[test]
-fn no_keeps_the_hide_and_the_agents() {
+fn repo_inclusion_and_exclusion_detach_only_newly_hidden_windows_on_close() {
+    let mut app = app();
+    app.board.orchestration = orchestrated(&[(1, true), (2, true), (3, true)]);
+    app.find_task_mut(TaskId(30)).unwrap().epic_id = None;
+    filter(&mut app, BoardFilterMessage::Start);
+    let toggle = filter(&mut app, BoardFilterMessage::Toggle("/repo-3".into()));
+    assert!(killed_windows(&toggle).is_empty());
+    let cmds = filter(&mut app, BoardFilterMessage::Close);
+    assert_eq!(killed_windows(&cmds), ["task-10", "task-20", "task-21"]);
+    assert_eq!(status(&app), "Detached 3 agents");
+
+    // Switch the very same selection from include to exclude.
+    filter(&mut app, BoardFilterMessage::Start);
+    filter(&mut app, BoardFilterMessage::ToggleMode);
+    let cmds = filter(&mut app, BoardFilterMessage::Back);
+    assert_eq!(killed_windows(&cmds), ["task-30"]);
+    assert_eq!(status(&app), "Detached 1 agent");
+    assert_eq!(app.input.mode, InputMode::Normal);
+}
+
+// obligation: rule-success.DetachNewlyHiddenAgents
+#[test]
+fn switching_why_a_task_is_hidden_does_not_detach_it() {
+    let mut app = app();
+    app.filter.repos.insert("/repo-3".into());
+    app.filter.hidden_epics.insert(EpicId(3));
+    // Swap the filters. The first subtree stays hidden by epic instead of
+    // repo, and task 30 stays hidden by repo instead of epic.
+    filter(&mut app, BoardFilterMessage::Start);
+    filter(&mut app, BoardFilterMessage::ToggleMode);
+    filter(&mut app, BoardFilterMessage::ToggleEpic(EpicId(3)));
+    filter(&mut app, BoardFilterMessage::ToggleEpic(EpicId(1)));
+    let cmds = filter(&mut app, BoardFilterMessage::Close);
+
+    assert!(killed_windows(&cmds).is_empty());
+    assert_eq!(app.input.mode, InputMode::Normal);
+    assert!(status(&app).is_empty());
+}
+
+// obligation: rule-success.DetachNewlyHiddenAgents
+#[test]
+fn overlapping_hides_detach_once_even_behind_a_search() {
+    let mut app = app();
+    app.search.query = "matches nothing".into();
+    filter(&mut app, BoardFilterMessage::Start);
+    filter(&mut app, BoardFilterMessage::Toggle("/repo-3".into()));
+    filter(&mut app, BoardFilterMessage::ToggleEpic(EpicId(1)));
+    let cmds = filter(&mut app, BoardFilterMessage::Close);
+
+    assert_eq!(killed_windows(&cmds), ["task-10", "task-20", "task-21"]);
+    assert_eq!(status(&app), "Detached 3 agents");
+}
+
+// obligation: rule-success.ToggleHiddenWorkPackage
+// obligation: rule-success.DetachNewlyHiddenAgents
+#[test]
+fn hiding_a_package_keeps_linked_agents_and_orchestrators_running() {
+    let mut app = app();
+    app.board.orchestration = orchestrated(&[(1, true)]);
+    app.board.work_packages = vec![make_package(7, "P7")];
+    app.board.work_package_links = vec![
+        link(7, WorkPackageItem::Epic(EpicId(1))),
+        link(7, WorkPackageItem::Task(TaskId(30))),
+    ];
+    filter(&mut app, BoardFilterMessage::Start);
+    filter(
+        &mut app,
+        BoardFilterMessage::TogglePackage(WorkPackageId(7)),
+    );
+    let cmds = filter(&mut app, BoardFilterMessage::Close);
+
+    assert!(app.filter.package_is_hidden(WorkPackageId(7)));
+    assert!(killed_windows(&cmds).is_empty());
+    assert!(status(&app).is_empty());
+    assert_eq!(app.input.mode, InputMode::Normal);
+}
+
+// obligation: rule-success.RememberHidesAtOpen
+// obligation: rule-success.DetachNewlyHiddenAgents
+#[test]
+fn windows_started_resumed_or_moved_under_an_existing_hide_keep_running() {
     let mut app = app();
     hide_and_close(&mut app, &[1]);
+    filter(&mut app, BoardFilterMessage::Start);
+    app.find_task_mut(TaskId(10)).unwrap().tmux_window =
+        Some(TmuxWindow::parse("resumed").unwrap());
+    *app.find_task_mut(TaskId(11)).unwrap() = live_task(11, 1, TaskStatus::Running, None);
+    app.find_task_mut(TaskId(30)).unwrap().epic_id = Some(EpicId(2));
+    filter(&mut app, BoardFilterMessage::ToggleEpic(EpicId(3)));
+    let cmds = filter(&mut app, BoardFilterMessage::Close);
 
-    let cmds = app.handle_key_confirm_detach_tmux("n", false);
+    assert!(killed_windows(&cmds).is_empty());
+    for id in [10, 11, 30] {
+        assert!(app
+            .board
+            .find_task(TaskId(id))
+            .unwrap()
+            .tmux_window
+            .is_some());
+    }
+}
 
-    assert!(killed_windows(&cmds).is_empty(), "{cmds:?}");
-    assert!(app.filter.hidden_epics.contains(&EpicId(1)));
+// obligation: rule-success.DetachNewlyHiddenAgents
+#[test]
+fn a_temporary_hide_and_a_passing_view_detach_nothing() {
+    let mut app = app();
+    app.filter.lens = crate::tui::types::Lens::Orchestrators;
+    app.search.query = "matches nothing".into();
+    let cmds = hide_and_close(&mut app, &[1, 1]);
+    assert!(killed_windows(&cmds).is_empty());
     assert!(app
         .board
         .find_task(TaskId(10))
         .unwrap()
         .tmux_window
         .is_some());
+    assert!(status(&app).is_empty());
 }
 
+// obligation: rule-success.DetachNewlyHiddenAgents
 #[test]
-fn an_epic_already_hidden_when_the_overlay_opened_detaches_nothing() {
-    let mut app = app();
-    app.filter.hidden_epics.insert(EpicId(1));
-
-    hide_and_close(&mut app, &[3]);
-
-    let InputMode::ConfirmDetachTmux { ids, .. } = &app.input.mode else {
-        panic!("expected the hide prompt, got {:?}", app.input.mode);
-    };
-    assert_eq!(ids, &vec![TaskId(30)]);
-}
-
-#[test]
-fn closing_with_nothing_newly_hidden_asks_nothing() {
-    let mut app = app();
-    app.filter.hidden_epics.insert(EpicId(1));
-
-    hide_and_close(&mut app, &[]);
-
-    assert_eq!(app.input.mode, InputMode::Normal);
-}
-
-#[test]
-fn the_prompt_counts_the_live_orchestrators_the_hide_pauses() {
+fn status_counts_only_the_live_orchestrators_the_epic_hide_pauses() {
     let mut app = app();
     app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
-        Box::new(orchestrated(&[(1, true), (3, true)])),
+        Box::new(orchestrated(&[(1, true), (2, false), (3, true)])),
     )));
 
     hide_and_close(&mut app, &[1]);
 
-    assert_eq!(
-        status(&app),
-        format!(
-            "Hiding detaches 3 agents and pauses 1 orchestrator. {}",
-            app.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDetachTmux)
-        )
-    );
+    assert_eq!(status(&app), "Detached 3 agents and paused 1 orchestrator");
 }
 
 #[test]
@@ -275,32 +295,16 @@ fn a_hide_with_no_agent_but_a_live_orchestrator_says_it_paused_it() {
 /// DetachNewlyHiddenAgents is split-pane.allium's single-task DetachTmux per
 /// agent, which leaves the selection alone.
 #[test]
-fn yes_on_the_hide_prompt_keeps_an_unrelated_selection() {
+fn filter_detach_keeps_an_unrelated_selection() {
     let mut app = app();
     app.select.tasks.insert(TaskId(11));
     app.select.tasks.insert(TaskId(30));
-    hide_epic_one_with_keys(&mut app);
-
-    let cmds = press(&mut app, crossterm::event::KeyCode::Char('y'));
+    let cmds = hide_epic_one_with_keys(&mut app);
 
     assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
     let mut selected: Vec<_> = app.select.tasks.iter().copied().collect();
     selected.sort();
     assert_eq!(selected, vec![TaskId(11), TaskId(30)]);
-}
-
-#[test]
-fn the_confirm_message_on_the_hide_prompt_keeps_an_unrelated_selection() {
-    let mut app = app();
-    app.select.tasks.insert(TaskId(30));
-    hide_and_close(&mut app, &[1]);
-
-    let cmds = app.update(Message::Input(
-        crate::tui::messages::InputMessage::ConfirmDetachTmux,
-    ));
-
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
-    assert!(app.select.tasks.contains(&TaskId(30)));
 }
 
 fn screen_has(app: &mut App, text: &str) -> bool {
@@ -414,7 +418,6 @@ fn an_untouched_close_saves_no_hide_list() {
 fn a_toggle_in_a_later_visit_saves_the_whole_list() {
     let mut app = app();
     hide_and_close(&mut app, &[1]);
-    app.handle_key_confirm_detach_tmux("n", false);
 
     let untouched = hide_and_close(&mut app, &[]);
     let toggled = hide_and_close(&mut app, &[3]);

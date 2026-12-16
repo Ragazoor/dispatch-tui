@@ -3823,10 +3823,10 @@ surface AgentTreeCompanionPane {
         -- filter: under `running` it leaves out the hidden detached agents,
         -- which `running` would not draw with the board's filter cleared
         -- either, so a list of running agents does not report dozens of
-        -- stopped ones as missing. A hidden agent can still be running: the
-        -- repo filter detaches nothing, and an epic hide detaches only on a
-        -- yes, only this machine's agents, and only those running when it is
-        -- made (board-layout.allium, "Hidden Epics and Work Packages"). It plays the part the board's own hidden badge plays
+        -- stopped ones as missing. An agent started, resumed or moved
+        -- behind an existing filter can still be running (board-layout.allium:
+        -- DetachNewlyHiddenAgents). The line serves the same purpose as
+        -- the board's own hidden badge
         -- (board-layout.allium, "Hidden Epics and Work Packages"): a
         -- forgotten hide must not read as agents that are missing. At zero
         -- the line is not drawn. Like the headers and the rule it is

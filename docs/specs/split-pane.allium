@@ -234,10 +234,10 @@ rule DetachTmux {
         -- sub_statuses are reset to the default for the task's
         -- current status; all other sub_statuses are preserved.
         --
-        -- Only the board on the task's host detaches it: the window is that
-        -- machine's. The board refuses a task held elsewhere before the
-        -- prompt, kills no window and writes nothing. The store makes no
-        -- caller check. A task no host holds is detached by any board.
+        -- Closing [f] invokes this rule for each newly hidden live agent
+        -- without a prompt and leaves the selection alone (board-layout.allium:
+        -- DetachNewlyHiddenAgents). The worktree and conversation survive.
+        -- The kept host column does not restrict detach (core/Task.host).
         --
         -- The board's task-row write carries only two fields: the window
         -- release and, when the board's copy was stale or crashed, the
@@ -247,8 +247,8 @@ rule DetachTmux {
         -- board last refreshed would be undone by a whole-snapshot persist.
         -- Allowed for any task with a tmux window: a Running task's
         -- agent process stops; a Review task loses its
-        -- post-completion session. Triggered via the TUI (T key,
-        -- uppercase). Always shows a confirmation prompt
+        -- post-completion session. Manual detach (T key, uppercase)
+        -- always shows a confirmation prompt
         -- ("Detach tmux panel? [y/n]") before detaching, whether the
         -- target is a single task or a batch of multi-selected tasks.
         -- A confirmed batch clears the selection (tasks.allium:

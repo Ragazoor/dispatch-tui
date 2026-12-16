@@ -292,11 +292,9 @@ pub enum InputMode {
     /// `select.pending_done` (one entry for a single move, N for a batch),
     /// which is why the variant carries no payload.
     ConfirmDone,
-    /// `spends_selection`: a yes clears the selection, as a confirmed `T`
-    /// batch does (split-pane.allium: DetachTmux).
+    /// Tasks awaiting confirmation of a manual `T` detach.
     ConfirmDetachTmux {
         ids: Vec<TaskId>,
-        spends_selection: bool,
     },
     // Epic input modes
     InputEpicTitle,

@@ -1547,7 +1547,6 @@ fn detach_respawns_split_pane_for_pinned_task() {
     let mut app = pinned_app(task);
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(1)],
-        spends_selection: true,
     };
 
     let cmds = app.update(Message::Input(

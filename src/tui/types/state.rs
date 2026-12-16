@@ -880,9 +880,9 @@ pub struct FilterOverlayState {
     /// `z` on the Epics tab: epics whose subtree is unfolded. Every other
     /// epic starts folded. Ignored while a query stands.
     pub open_epics: std::collections::HashSet<EpicId>,
-    /// The epic hide-list as it stood when the overlay opened
+    /// The filter as it stood when the overlay opened
     /// (`board-layout.allium: RememberHidesAtOpen`).
-    pub hidden_epics_at_open: std::collections::HashSet<EpicId>,
+    pub filter_at_open: FilterState,
     /// Space was pressed on an epic row since the overlay opened
     /// (`board-layout.allium: SaveBoardFilterOnClose`).
     pub epic_hides_toggled: bool,

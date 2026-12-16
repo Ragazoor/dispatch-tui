@@ -1033,7 +1033,6 @@ fn confirm_detach_tmux_y_detaches() {
     let mut app = App::new(vec![make_task(3, TaskStatus::Review)]);
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(3)],
-        spends_selection: true,
     };
     let cmds = app.handle_key(make_key(KeyCode::Char('y')));
     // Should produce KillTmuxWindow + PatchSubStatus commands
@@ -1046,7 +1045,6 @@ fn confirm_detach_tmux_n_cancels() {
     let mut app = make_app();
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(3)],
-        spends_selection: true,
     };
     app.handle_key(make_key(KeyCode::Char('n')));
     assert_eq!(app.input.mode, InputMode::Normal);
@@ -1688,7 +1686,6 @@ fn handle_key_confirm_detach_tmux_routes_correctly() {
     let mut app = make_app();
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(1)],
-        spends_selection: true,
     };
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('n'))));
     assert!(cmds.is_empty());
