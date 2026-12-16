@@ -1066,11 +1066,15 @@ for a in \"$@\"; do if [[ $a == app-server ]]; then echo $$ > '{0}/server.pid'; 
         .args(["2", "-c", "a=\"b c\"", "resume", "t1", "--", "it's on"])
         .env("HOME", dir)
         .env("DISPATCH_SESSION_ID", CODEX_SESSION)
+        .env("TMUX", "/run/t mux/default,12,0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     cmd
 }
+
+/// The flag that denies the window's tmux server to the agent's commands.
+const TMUX_DENY: &str = r#"<-c><permissions.dispatch.filesystem={"/run/t mux/default"="deny"}>"#;
 
 const CODEX_SESSION: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
 
@@ -1140,12 +1144,61 @@ fn a_codex_window_runs_on_its_own_server_which_ends_with_it() {
     assert_eq!(
         std::fs::read_to_string(dir.path().join("calls")).unwrap(),
         format!(
-            "<-c><a=\"b c\"><app-server><--listen><{url}>\n<--remote><{url}><resume><t1><--><it's on>\n"
+            "<-c><a=\"b c\">{TMUX_DENY}<app-server><--listen><{url}>\n<--remote><{url}><resume><t1><--><it's on>\n"
         )
     );
     assert!(!sock.exists());
     assert!(codex_link(dir.path()).symlink_metadata().is_err());
     wait_for(|| server_is_gone(dir.path()));
+}
+
+// obligation: CodexAgentLaunch.CodexApprovalLevel
+#[test]
+fn a_fresh_codex_window_joins_the_session_opened_on_its_server() {
+    for (opens, status) in [(true, 0), (false, 1)] {
+        let dir = tempfile::tempdir().unwrap();
+        let fresh = codex_session(dir.path(), "exec sleep 600", "exit 0");
+        let mut command = Command::new(fresh.get_program());
+        command
+            .args(fresh.get_args().take_while(|a| *a != "resume"))
+            .args(["-m", "model", "--", "it's on"])
+            .envs(fresh.get_envs().filter_map(|(k, v)| Some((k, v?))))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let answer = if opens { "echo new-thread" } else { "exit 1" };
+        dispatch_tui::test_exec::write_executable(
+            &dir.path().join("bin/dispatch"),
+            &format!("#!/usr/bin/env bash\nif [[ $1 == open-codex-session ]]; then {answer}; fi\n"),
+        );
+        let child = command.spawn().unwrap();
+        let (_listener, sock) = listen_once_started(dir.path());
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(status));
+        let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+        let window = format!(
+            "<--remote><unix://{}><resume><new-thread><-m><model><--><it's on>",
+            sock.display()
+        );
+        assert_eq!(calls.lines().nth(1), opens.then_some(window.as_str()));
+        assert!(codex_link(dir.path()).symlink_metadata().is_err());
+    }
+}
+
+// obligation: CodexAgentLaunch.CodexApprovalLevel
+#[test]
+fn a_codex_window_whose_tmux_socket_cannot_be_denied_starts_no_server() {
+    for tmux in ["", "/run/a\"b,1,0", "/run/a\\b,1,0"] {
+        let dir = tempfile::tempdir().unwrap();
+        let out = codex_session(dir.path(), "exit 0", "exit 0")
+            .env("TMUX", tmux)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        let why = String::from_utf8_lossy(&out.stderr);
+        assert!(why.contains("tmux"), "{why}");
+        assert!(!dir.path().join("calls").exists());
+    }
 }
 
 #[test]

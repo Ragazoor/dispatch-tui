@@ -19,12 +19,21 @@ pub fn codex_home(env_value: Option<&str>, home: &Path) -> PathBuf {
     }
 }
 
+/// The permission profile every Codex session runs under
+/// (`dispatch.allium: CodexApprovalLevel`).
+pub(crate) const PERMISSION_PROFILE: &str = "dispatch";
+
 /// `CodexApprovalLevel`: the one place a Codex agent's approval and sandbox
-/// level is set.
-const APPROVAL_LEVEL: &[&str] = &[
-    "--approve-for-me",
+/// level is set. `codex-session` adds the window's tmux socket to the profile.
+pub(super) const APPROVAL_LEVEL: &[&str] = &[
     "-c",
-    "sandbox_workspace_write.network_access=true",
+    "approval_policy=\"on-request\"",
+    "-c",
+    "approvals_reviewer=\"auto_review\"",
+    "-c",
+    "default_permissions=\"dispatch\"",
+    "-c",
+    "permissions.dispatch={extends=\":workspace\",network={enabled=true}}",
 ];
 
 /// The board's Codex home, or the refusal of a launch without one
@@ -70,6 +79,10 @@ pub(super) fn codex_flags(
     .map(str::to_owned)
     .to_vec();
     let mut server: Vec<String> = APPROVAL_LEVEL.iter().map(|f| f.to_string()).collect();
+    server.extend([
+        "-c".to_owned(),
+        format!("model={}", toml_string(model.as_str())),
+    ]);
     server.extend(["-c".to_owned(), trust]);
     server.extend(["-c".to_owned(), hook_config()]);
     server.extend([
@@ -182,7 +195,8 @@ fn session_command(codex: &str, flags: &CodexFlags, resume: &str) -> String {
     )
 }
 
-/// A prompt-carrying launch: `codex <window flags> -- "$prompt"`.
+/// A prompt-carrying launch: `codex-session` opens the session and joins the
+/// window to it.
 pub(super) fn launch_command(codex: &str, flags: &CodexFlags) -> String {
     format!("{PROMPT_SCRIPT} {}", session_command(codex, flags, ""))
 }
@@ -401,7 +415,7 @@ mod tests {
             .find(|line| line.contains("new-window"))
             .unwrap();
         assert!(
-            command.contains("/codex-session codex 13 ")
+            command.contains("/codex-session codex 20 ")
                 && command.contains("plugins.dispatch@dispatch-local.enabled=true")
                 && command.contains(" resume bound -m gpt-6.3-astra"),
             "{command}"

@@ -140,6 +140,37 @@ fn validate_skills(root: &Path, rows: &[Value]) -> Result<()> {
     Ok(())
 }
 
+/// Open a session for a fresh window to join, and return its id
+/// (`dispatch.allium: CodexApprovalLevel`).
+pub fn open_codex_session(socket: &Path) -> Result<String> {
+    let cwd = std::env::current_dir()?;
+    let mut server = Server::connect(socket)?;
+    let started = server.call(
+        "thread/start",
+        json!({"cwd": cwd, "historyMode": "paginated", "threadSource": "user"}),
+    )?;
+    let profile = &started["activePermissionProfile"]["id"];
+    anyhow::ensure!(
+        profile == crate::dispatch::CODEX_PERMISSION_PROFILE,
+        "Codex did not apply the dispatch permission profile to the session (active: {profile})"
+    );
+    let thread = started["thread"]["id"]
+        .as_str()
+        .context("Codex named no new session")?;
+    // Codex 0.177.4 writes a new session to disk, where a window can join it,
+    // only once it holds an item. A thread name would do too, but shows in the
+    // window's status line.
+    server.call(
+        "thread/inject_items",
+        json!({"threadId": thread, "items": [{
+            "type": "message",
+            "role": "developer",
+            "content": [{"type": "input_text", "text": "Dispatch opened this session."}],
+        }]}),
+    )?;
+    Ok(thread.to_owned())
+}
+
 /// Add `text` to the session's queue and start the queue. The queue decides
 /// the answer: a message that has left it started a turn.
 pub(crate) fn send(session: &CodexSession, text: &str) -> Result<Sent> {
@@ -345,6 +376,10 @@ pub(crate) mod fake {
         pub(crate) refuse_start: Option<&'static str>,
         /// Close the connection instead of answering this method.
         pub(crate) hang_up_on: Option<&'static str>,
+        /// The permission profile a new thread reports.
+        pub(crate) profile: Option<&'static str>,
+        /// New threads Codex has written to disk, so a window can join them.
+        pub(crate) saved: Vec<String>,
         next_id: usize,
     }
 
@@ -365,6 +400,15 @@ pub(crate) mod fake {
         fn answer(&mut self, method: &str, params: &Value) -> Result<Value, String> {
             Ok(match method {
                 "initialize" => json!({}),
+                "thread/start" => json!({
+                    "thread": {"id": "new"},
+                    "activePermissionProfile": self.profile.map(|id| json!({"id": id})),
+                }),
+                "thread/inject_items" => {
+                    let thread = params["threadId"].as_str().unwrap();
+                    self.saved.push(thread.to_owned());
+                    json!({})
+                }
                 "thread/queue/add" => {
                     let thread = params["threadId"].as_str().unwrap();
                     self.threads.push(thread.to_owned());
@@ -424,6 +468,8 @@ pub(crate) mod fake {
             threads: Vec::new(),
             refuse_start: None,
             hang_up_on: None,
+            profile: None,
+            saved: Vec::new(),
             next_id: 0,
         };
         for text in queued {
@@ -561,6 +607,34 @@ mod tests {
         state.refuse_start = Some("broken");
         drop(state);
         assert!(start_queue(&session).is_err());
+    }
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+
+    // obligation: CodexAgentLaunch.CodexApprovalLevel
+    #[test]
+    fn a_new_session_opens_only_under_the_dispatch_permission_profile() {
+        for (profile, opens) in [
+            (Some("dispatch"), true),
+            (Some(":workspace"), false),
+            (None, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let socket = dir.path().join("s.sock");
+            let state = fake::serve(&socket, fake::Turn::Idle, &[]);
+            state.lock().unwrap().profile = profile;
+            let opened = open_codex_session(&socket);
+            if opens {
+                assert_eq!(opened.unwrap(), "new");
+                assert_eq!(state.lock().unwrap().saved, ["new"]);
+            } else {
+                let why = opened.unwrap_err().to_string();
+                assert!(why.contains("permission profile"), "{why}");
+            }
+        }
     }
 }
 

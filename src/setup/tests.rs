@@ -1353,17 +1353,3 @@ fn codex_skills_preflight_refuses_a_missing_or_stale_copy_or_launcher() {
     .unwrap();
     assert!(check().unwrap_err().to_string().contains("launcher"));
 }
-
-// obligation: CodexAgentLaunch.CodexSessionSkills
-#[test]
-#[ignore = "real Codex CLI, python3 with pexpect and a built dispatch on PATH (docs/testing.md)"]
-fn live_codex_session() {
-    let home = tempfile::tempdir().unwrap();
-    codex_skills::install_fixture(home.path());
-    let status = std::process::Command::new("python3")
-        .arg("tests/codex_queue.py")
-        .arg(home.path())
-        .status()
-        .unwrap();
-    assert!(status.success());
-}

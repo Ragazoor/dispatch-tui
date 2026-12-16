@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # codex-session <codex> <count> <count server flags> <window arguments>
 # One Codex session: a server of its own, and the window on it
-# (dispatch.allium: CodexSessionServer).
+# (dispatch.allium: CodexSessionServer, CodexApprovalLevel).
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/hook-common.sh"
 codex=$1 count=$2
@@ -12,6 +12,13 @@ dispatch_uuid "${DISPATCH_SESSION_ID:-}" || {
     echo "codex-session: missing or invalid DISPATCH_SESSION_ID" >&2
     exit 1
 }
+tmux=${TMUX:-}
+tmux=${tmux%,*,*}
+if [[ -z "$tmux" || "$tmux" == *[\"\\]* ]]; then
+    echo "codex-session: cannot deny the agent this window's tmux socket: '$tmux'" >&2
+    exit 1
+fi
+server+=(-c "permissions.dispatch.filesystem={\"$tmux\"=\"deny\"}")
 dir="$HOME/.local/state/dispatch/codex"
 link="$dir/$DISPATCH_SESSION_ID.sock"
 sock="$dir/$DISPATCH_SESSION_ID.$$.sock"
@@ -40,5 +47,9 @@ if [[ ! -S "$sock" ]]; then
 fi
 # Probe this launch's server before making it available for messages.
 dispatch check-codex-skills "$sock" || exit 1
+if [[ "$1" != resume ]]; then
+    thread=$(dispatch open-codex-session "$sock") || exit 1
+    set -- resume "$thread" "$@"
+fi
 ln -sfn "$sock" "$link" || exit 1
 "$codex" --remote "unix://$sock" "$@"

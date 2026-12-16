@@ -76,7 +76,8 @@ enum ProcessExit {
 -- by the subcommand alone, before anything else happens.
 --
 -- synchronous: no asynchronous runtime before the body runs. statusline,
---   caller-headers, verify-feed, uninstall, check-codex-skills and toggle-agent-tree-pane.
+--   caller-headers, verify-feed, uninstall, check-codex-skills,
+--   open-codex-session and toggle-agent-tree-pane.
 --   verify-feed's body builds a single-threaded one of its own, only to run
 --   the feed command it checks. The first two run at a
 --   rate (several times a second per session; every MCP session start) where

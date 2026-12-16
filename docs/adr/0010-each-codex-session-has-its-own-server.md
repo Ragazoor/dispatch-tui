@@ -46,11 +46,16 @@ read-only. `tests/codex_queue.py` checks this against the real CLI.
   window is closed and it is resumed. The sender sees an error that says so.
 - The app server's queue requests are experimental. A Codex update can break
   them; the sender then sees the error.
-- The agent's sandboxed commands can reach the socket, and through it run
-  commands outside the sandbox. That is not new: the approval level turns
-  network access on, which also opens the operator's tmux socket, with the same
-  result (checked on 0.177.4). The operator accepted this on 2026-12-15; task
-  01a27aa4-3903-7000-8000-00000dea0fe5 (ireneo) is to close both ways out.
-- A `sandbox_mode` in the operator's own `~/.codex/config.toml` now beats the
-  approval level's sandbox.
+- The agent's sandboxed commands cannot reach the socket. This ADR first said
+  they could, from a check on a plain socket in the same directory. Codex 0.177.4
+  puts the real one in `/tmp/codex-daemon-<uid>`, which its sandbox always hides.
+- They could reach the operator's tmux server, and through it run commands
+  outside the sandbox. Task 01a27aa4-3903-7000-8000-00000dea0fe5 (ireneo) closed
+  that on 2026-12-16 with a Codex permission profile that denies the tmux socket.
+  A fresh window on a remote server replaces the profile with its own sandbox, so
+  `codex-session` opens the session first and the window joins it.
+- Two ways out stay open by the operator's choice of the same day: the desktop
+  message bus (`systemd-run --user`), because `gh` reads its login from it, and
+  the Docker socket. Codex's network proxy closes every unix socket, but `gh`
+  then has no login and every `sccache` build fails.
 - A message starts an agent the operator interrupted, as it would any idle one.

@@ -1758,8 +1758,10 @@ surface AgentLaunchCommand {
         -- worktree, through the plugin's `codex-session` script
         -- (CodexSessionServer), from the same seams a Claude launch uses: the launch
         -- environment, the prompt file and the window. DispatchTask,
-        -- DispatchResearchTask, quick dispatch and RetryFresh launch it as
-        -- `codex <window flags> -- "$prompt"`; ResumeTask and RetryResume as
+        -- DispatchResearchTask, quick dispatch and RetryFresh open a new
+        -- session on the session's server (CodexApprovalLevel) and join it
+        -- with `codex resume <new session-id> <window flags> -- "$prompt"`;
+        -- ResumeTask and RetryResume run
         -- `codex resume <session-id> <window flags>`, with `-- "$message"`
         -- when the resume carries a message. <window flags> are, in order:
         --
@@ -1777,6 +1779,8 @@ surface AgentLaunchCommand {
         -- The session's server takes the rest, in order:
         --
         --   the approval level               CodexApprovalLevel
+        --   -c model="<model>"               the task's model again, for the
+        --                                    session a fresh launch opens
         --   -c projects={"<repo>"={trust_level="trusted"}}
         --                                    the task's repository, so the
         --                                    agent never stops on Codex's
@@ -1827,9 +1831,9 @@ surface AgentLaunchCommand {
         -- prints the server's own log in the window. The shared Codex daemon
         -- is never used.
         --
-        -- The sandbox of CodexApprovalLevel does not keep the agent's
-        -- commands from this socket: with network access on, they can
-        -- connect to any unix socket of the operator's, tmux's included.
+        -- The agent's sandboxed commands cannot connect to this socket, nor
+        -- to another Codex session's: Codex puts the real socket in a
+        -- directory of its own that its sandbox always hides.
 
     @guarantee CodexSessionSkills
         -- Task agents and epic orchestrators enable the Dispatch plugin
@@ -1857,19 +1861,36 @@ surface AgentLaunchCommand {
         -- trust settings stay untouched. No blanket trust bypass.
 
     @guarantee CodexApprovalLevel
-        -- A Codex agent runs with Codex's approval reviewer: `--approve-for-me`
-        -- (an on-request approval policy, the workspace-write sandbox, and
-        -- Codex's reviewer model deciding each request to step outside it)
-        -- plus `-c sandbox_workspace_write.network_access=true`, so builds,
-        -- `gh` and fetches reach the network. This is the operator's
-        -- choice, the nearest Codex level to the auto mode a Claude agent runs
-        -- in (EveryTaskAgentLaunchesInAutoMode): unattended, with a model
-        -- judging risky steps. Every Codex launch takes these flags from one
-        -- place.
+        -- A Codex agent runs with an on-request approval policy, Codex's
+        -- reviewer model deciding each request to step outside the sandbox,
+        -- and the permission profile `dispatch`: Codex's `:workspace`
+        -- profile with the network on, so builds and `gh` reach it. This is
+        -- the operator's choice, the nearest Codex level to the auto mode a
+        -- Claude agent runs in (EveryTaskAgentLaunchesInAutoMode):
+        -- unattended, with a model judging risky steps. Every Codex launch
+        -- takes these flags from one place.
         --
-        -- A sandbox_mode in the operator's own Codex config beats the level's
-        -- sandbox: the window sends it, and Codex takes no sandbox override
-        -- from the window when it resumes a session.
+        -- The profile also denies the socket of the tmux server the window
+        -- runs in, which `codex-session` adds from the window's own TMUX. A
+        -- sandboxed command cannot connect to the operator's tmux server;
+        -- it can still start a private one. With no TMUX, or a socket path
+        -- it cannot quote, `codex-session` stops before it starts a server.
+        --
+        -- The sandbox does not contain an agent that tries to leave it. The
+        -- operator kept two ways out open on 2026-12-16: the desktop message
+        -- bus, which `gh` reads its login from and `systemd-run --user`
+        -- runs commands through, and the Docker socket.
+        --
+        -- A fresh window on a remote server sends a sandbox of its own, which
+        -- would replace the profile. So `codex-session` opens the session on
+        -- the server first, and the window joins it. The launch stops with
+        -- the reason when the server does not report the profile as active.
+        -- A session the operator starts with /new in the window does not get
+        -- the profile: it runs in the workspace-write sandbox with no network.
+        --
+        -- The level beats a sandbox_mode in the operator's own Codex config,
+        -- on a fresh launch and on a resume. A session from before the
+        -- profile gets it when it is resumed.
         --
         -- The workspace-write sandbox keeps a linked worktree's git
         -- directory read-only, so every git write (a commit, a rebase) asks

@@ -260,6 +260,10 @@ enum Commands {
     /// Check native skills on a newly started private Codex server.
     #[command(hide = true)]
     CheckCodexSkills { socket: PathBuf },
+
+    /// Open a session on a private Codex server and print its id.
+    #[command(hide = true)]
+    OpenCodexSession { socket: PathBuf },
     /// Manage per-repo settings (verify command, etc.).
     Repo {
         #[command(subcommand)]
@@ -392,6 +396,7 @@ fn needs_data_dir(command: &Commands) -> bool {
             Commands::Statusline { .. }
                 | Commands::CallerHeaders
                 | Commands::CheckCodexSkills { .. }
+                | Commands::OpenCodexSession { .. }
                 | Commands::VerifyFeed { .. }
                 | Commands::ToggleAgentTreePane { .. }
         )
@@ -1068,6 +1073,10 @@ fn main() -> Result<()> {
                 .context("missing CODEX_HOME from the Dispatch launcher")?;
             dispatch::check_codex_skills(&socket, std::path::Path::new(&home))
         }
+        Commands::OpenCodexSession { socket } => {
+            println!("{}", dispatch::open_codex_session(&socket)?);
+            Ok(())
+        }
         Commands::VerifyFeed { command } => cmd_verify_feed(command),
         Commands::Uninstall { yes, purge } => {
             dispatch_tui::setup::run_uninstall(yes, purge, &data_dir.unwrap_or_default())
@@ -1222,6 +1231,7 @@ async fn run_async(
         Commands::Statusline { .. }
         | Commands::CallerHeaders
         | Commands::CheckCodexSkills { .. }
+        | Commands::OpenCodexSession { .. }
         | Commands::VerifyFeed { .. }
         | Commands::Uninstall { .. }
         | Commands::ToggleAgentTreePane { .. } => {

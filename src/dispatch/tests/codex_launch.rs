@@ -5,6 +5,8 @@
 use super::*;
 use crate::models::TaskModel;
 
+const LEVEL: &str = r#"-c 'approval_policy="on-request"' -c 'approvals_reviewer="auto_review"' -c 'default_permissions="dispatch"' -c 'permissions.dispatch={extends=":workspace",network={enabled=true}}' -c 'model="gpt-6.3-astra"' -c "#;
+
 const SESSION: &str = "~/.claude/plugins/local/dispatch/hooks/scripts/codex-session codex";
 
 fn codex_task(repo_path: &str) -> Task {
@@ -43,7 +45,7 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
         .iter()
         .any(|(_, args)| args.contains(&home)));
 
-    assert!(launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 13 --approve-for-me -c sandbox_workspace_write.network_access=true -c ")), "got: {launch}");
+    assert!(launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 20 {LEVEL}")), "got: {launch}");
     assert!(
         launch.contains(" -m gpt-6.3-astra -c notice.hide_rate_limit_model_nudge=true -c "),
         "got: {launch}"
@@ -150,7 +152,7 @@ fn a_codex_launch_with_no_dispatch_entry_goes_without_the_mcp_server() {
 
     assert!(!launch.contains("mcp_servers"), "got: {launch}");
     assert!(
-        launch.contains(" codex 9 --approve-for-me "),
+        launch.contains(&format!(" codex 16 {LEVEL}")),
         "got: {launch}"
     );
 }
@@ -164,7 +166,7 @@ fn a_codex_task_launches_the_runners_codex_binary() {
     let launch = dispatch_codex(&mock, &repo_path);
 
     assert!(
-        launch.contains("/codex-session /stub/bin/codex-stub 9 "),
+        launch.contains("/codex-session /stub/bin/codex-stub 16 "),
         "got: {launch}"
     );
 }
@@ -226,7 +228,7 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
     assert!(calls.iter().any(|(_, args)| args.contains(&home)));
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with(&format!("{SESSION} 9 --approve-for-me ")),
+        launch.starts_with(&format!("{SESSION} 16 {LEVEL}")),
         "got: {launch}"
     );
     assert!(
@@ -274,7 +276,7 @@ fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(
-        launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 9 ")) && launch.contains(" resume 0199aaaa-bbbb "),
+        launch.starts_with(&format!("bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt && \"$0\" \"$@\" -- \"$prompt\"' {SESSION} 16 ")) && launch.contains(" resume 0199aaaa-bbbb "),
         "got: {launch}"
     );
     assert!(!launch.contains("rebase on main"), "got: {launch}");
@@ -457,4 +459,22 @@ fn codex_resume_uses_only_a_recorded_session_of_this_worktree() {
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(launch.contains(" resume 0199aaaa-bbbb "));
     assert!(launch.contains("trusted_hash="));
+}
+
+// obligation: CodexAgentLaunch.CodexApprovalLevel
+// obligation: CodexAgentLaunch.CodexSessionServer
+// obligation: CodexAgentLaunch.CodexSessionSkills
+#[test]
+#[ignore = "real Codex CLI, tmux, python3 with pexpect and a built dispatch on PATH (docs/testing.md)"]
+fn live_codex_session() {
+    let home = tempfile::tempdir().unwrap();
+    crate::setup::codex_skills::install_fixture(home.path());
+    let level = serde_json::to_string(crate::dispatch::codex::APPROVAL_LEVEL).unwrap();
+    let status = std::process::Command::new("python3")
+        .arg("tests/codex_queue.py")
+        .arg(home.path())
+        .arg(level)
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

@@ -377,14 +377,14 @@ Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads
 
 ## Live Codex check
 
-Run this check after a Codex upgrade or a change to the launch flags, session script, plugin installer or server client. It needs `codex` and Python 3 with `pexpect`. The regular suite skips it.
+Run this check after a Codex upgrade or a change to the launch flags, session script, plugin installer or server client. It needs `codex`, `tmux` and Python 3 with `pexpect`. The regular suite skips it.
 
 ```bash
 cargo build
-PATH="$PWD/target/debug:$PATH" cargo test --lib setup::tests::live_codex_session -- --ignored --exact --nocapture
+PATH="$PWD/target/debug:$PATH" cargo test --lib dispatch::tests::codex_launch::live_codex_session -- --ignored --exact --nocapture
 ```
 
-The test installs both plugins under a temporary home. `tests/codex_queue.py` starts the real CLI against a local test endpoint. It checks that a manual session lacks the Dispatch skill, that the private server lists it, and that invoking `$dispatch:grill` on resume sends the skill body. It also checks queue delivery, interruption, hooks and sandbox settings. A live model never acts on the test requests.
+The test installs both plugins under a temporary home. `tests/codex_queue.py` starts the real CLI against a local test endpoint. It checks that a manual session lacks the Dispatch skill, that the private server lists it, and that invoking `$dispatch:grill` on resume sends the skill body. It also checks queue delivery, interruption and hooks. On a fresh launch and on a resume, it has the agent run a command that must not reach a private tmux server or the session's own Codex server, and must still reach the network. A live model never acts on the test requests.
 
 ## Plugin mod tests
 

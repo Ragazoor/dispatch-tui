@@ -102,7 +102,7 @@ mod split_panes;
 mod trust;
 mod worktree;
 
-pub use crate::codex_server::check_codex_skills;
+pub use crate::codex_server::{check_codex_skills, open_codex_session};
 pub use agents::{
     agent_tree_pane_id, companion_pane_ids, current_agent_name, dispatch_agent,
     fetch_verify_command, prepare_inputs, quick_dispatch_agent, research_agent, resume_agent,
@@ -117,6 +117,7 @@ pub(crate) use build_jobs::cargo_config_sets_jobs;
 pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGNATURE};
 pub(crate) use codex::bound_thread as bound_codex_thread;
 pub(crate) use codex::rollout_results as codex_rollouts;
+pub(crate) use codex::PERMISSION_PROFILE as CODEX_PERMISSION_PROFILE;
 pub use codex::{codex_home, CODEX_HOME_ENV_VAR};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{
