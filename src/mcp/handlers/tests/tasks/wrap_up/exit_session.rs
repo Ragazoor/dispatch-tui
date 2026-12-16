@@ -614,8 +614,8 @@ async fn exit_session_recalculates_epic_status() {
     let epic_after = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         epic_after.status,
-        TaskStatus::Done,
-        "epic should auto-advance to Done once its only subtask is Done"
+        TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }
 
@@ -792,8 +792,8 @@ async fn wrap_up_then_exit_session_end_to_end() {
     let final_epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         final_epic.status,
-        TaskStatus::Done,
-        "epic auto-advances once its only subtask completes via exit_session"
+        TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }
 

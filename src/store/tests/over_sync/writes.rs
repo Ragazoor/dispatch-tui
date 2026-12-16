@@ -553,6 +553,7 @@ impl ReducerCaller for RecordingCaller {
         &self,
         id: i64,
         died: bool,
+        _closing_request: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::EndOrchestratorSession(id, died))
     }

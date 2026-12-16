@@ -31,7 +31,7 @@ async fn create_epic_refuses_an_unknown_status() {
 }
 
 #[tokio::test]
-async fn epic_flips_to_done_when_every_child_task_is_done_and_back_when_one_regresses() {
+async fn epic_requires_explicit_completion_and_reopens_with_work() {
     let (caller, rows) = caller();
     let epic_id = caller.create_epic(blank_epic()).await.unwrap();
     let task_id = caller
@@ -54,6 +54,20 @@ async fn epic_flips_to_done_when_every_child_task_is_done_and_back_when_one_regr
                 ..blank_task_patch()
             },
             "operator".to_string(),
+        )
+        .await
+        .unwrap();
+    let epic = rows.epic(epic_id).unwrap();
+
+    assert_eq!(epic.status, crate::models::TaskStatus::Backlog);
+    assert!(epic.completed_at.is_none());
+    caller
+        .patch_epic(
+            epic_id,
+            bindings::EpicPatch {
+                status: Some("done".into()),
+                ..blank_epic_patch()
+            },
         )
         .await
         .unwrap();
@@ -97,7 +111,16 @@ async fn set_task_epic_recalculates_both_the_source_and_destination_epic() {
         )
         .await
         .unwrap();
-    // epic_a is now all-done.
+    caller
+        .patch_epic(
+            epic_a,
+            bindings::EpicPatch {
+                status: Some("done".into()),
+                ..blank_epic_patch()
+            },
+        )
+        .await
+        .unwrap();
     assert_eq!(
         rows.epic(epic_a).unwrap().status,
         crate::models::TaskStatus::Done
@@ -108,19 +131,15 @@ async fn set_task_epic_recalculates_both_the_source_and_destination_epic() {
         .await
         .unwrap();
 
-    // epic_a lost its only child. `derive_epic_status`'s "no active
-    // children is NOT all-done" rule only stops a childless epic being
-    // BORN done — with none left to derive from, it returns `None` (no
-    // write) rather than forcing a regression, so epic_a stays exactly
-    // where it was.
+    // Removing the final child leaves the explicit close in place.
     assert_eq!(
         rows.epic(epic_a).unwrap().status,
         crate::models::TaskStatus::Done
     );
-    // epic_b gained a done child and is now all-done.
+    // epic_b gained a done child and stays open.
     assert_eq!(
         rows.epic(epic_b).unwrap().status,
-        crate::models::TaskStatus::Done
+        crate::models::TaskStatus::Backlog
     );
 }
 

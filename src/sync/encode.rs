@@ -359,7 +359,7 @@ pub fn create_epic_row_with(
     feed_interval_secs: Option<i64>,
     orchestrator_model: Option<crate::models::TaskModel>,
     default_task_model: Option<crate::models::TaskModel>,
-    ongoing: bool,
+    ephemeral: bool,
     created_by: &str,
     now: &str,
 ) -> bindings::Epic {
@@ -396,7 +396,8 @@ pub fn create_epic_row_with(
         default_task_model: default_task_model
             .map(|m| m.as_str().to_string())
             .unwrap_or_default(),
-        ongoing,
+        ephemeral,
+        ongoing: false,
         next_step_item_id: 0,
     }
 }
@@ -451,7 +452,8 @@ pub fn epic_patch(patch: &crate::models::EpicPatch<'_>) -> bindings::EpicPatch {
             |m| m.as_str().to_string(),
             String::new(),
         ),
-        ongoing: patch.ongoing,
+        ephemeral: patch.ephemeral,
+        board_close_reason: patch.board_close_reason.map(str::to_string),
     }
 }
 

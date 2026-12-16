@@ -120,6 +120,19 @@ pub fn check_end_orchestrator_session(
     })
 }
 
+/// A late end cannot consume the request of a subsequent close.
+pub fn consume_close(r: &impl StoreReads, epic_id: u128, request: &str) -> Option<HostOrchestration> {
+    if request.is_empty() {
+        return None;
+    }
+    let mut switch = r.orchestration_of(epic_id)?;
+    if !switch.closing_pending || switch.last_closed_at != request {
+        return None;
+    }
+    switch.closing_pending = false;
+    Some(switch)
+}
+
 /// The orchestrator a turn is reported for.
 pub fn orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<Orchestrator, String> {
     r.orchestrator_named(name)
@@ -209,8 +222,12 @@ pub fn end_orchestrator_session(
     ctx: &ReducerContext,
     id: i64,
     died: bool,
+    closing_request: String,
 ) -> Result<(), String> {
     let row = check_end_orchestrator_session(ctx, id, died)?;
+    if let Some(switch) = consume_close(ctx, row.epic_id, &closing_request) {
+        ctx.db.host_orchestrations().id().update(switch);
+    }
     insert_log_entry(ctx, session_entry(&row, end_entry_text(died)));
     ctx.db.orchestrators().id().update(row);
     Ok(())

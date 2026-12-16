@@ -705,8 +705,13 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_remove_epic_note(name, id)
     }
 
-    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<ReducerOutcome> {
-        self.apply_end_orchestrator_session(id, died)
+    async fn end_orchestrator_session(
+        &self,
+        id: i64,
+        died: bool,
+        closing_request: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_end_orchestrator_session(id, died, &closing_request)
     }
 
     async fn orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome> {

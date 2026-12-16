@@ -306,21 +306,16 @@ pub type EpicStatsMap = HashMap<EpicId, SubtaskStats>;
 
 /// Which columns an epic's card appears in.
 ///
-/// An epic card is not placed by `epic.status` but by the *visible* tasks of
-/// its subtree — visible meaning the task survives the same repo, only-active
-/// and search predicates every other card is held to: Backlog when one of
-/// them is in backlog or there are none, Done when every one is done. See
-/// `board-layout.allium`, "Epic Card Placement".
+/// Visible tasks supply the fallback ordering key. Only the epic's
+/// recorded status puts the card in Done.
 ///
 /// Deliberately not part of [`EpicStatsMap`], which counts the whole subtree
 /// unfiltered and is cached against a fingerprint that does not cover the
 /// search query or the only-active filter. The two answer different questions:
 /// stats say what the card *reports*, placement says where the card *is*.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpicPlacement {
-    /// Indexed by [`TaskStatus::column_index`]: does this column hold at least
-    /// one visible subtree task?
-    columns: [bool; TaskStatus::COLUMN_COUNT],
+    column: TaskStatus,
     /// The newest completion in the subtree's *done* slice: the maximum
     /// `completed_at` over the visible done tasks credited here. `None` when
     /// the slice holds none. The derived half of the Done card's ordering key
@@ -334,49 +329,28 @@ impl EpicPlacement {
     /// which is the only caller, so that the predicate has one owner rather
     /// than half of it living here.
     pub(in crate::tui) fn record(&mut self, task: &crate::models::Task) {
-        let Some(slot) = self.columns.get_mut(task.status.column_index()) else {
-            return;
-        };
-        *slot = true;
         self.newest_completion =
             crate::models::fold_newest_completion(self.newest_completion, task);
     }
 
-    /// Turn the columns the walk credited into the columns the card is drawn
-    /// in: Done when every visible task is done, Backlog otherwise. Applied once by `BoardView::compute_epic_placements` after the
-    /// walk, which is what lets every reader below be a plain lookup.
-    pub(in crate::tui) fn settle(&mut self) {
-        let has = |s: TaskStatus| self.columns[s.column_index()];
-        let finished = has(TaskStatus::Done)
-            && !has(TaskStatus::Backlog)
-            && !has(TaskStatus::Running)
-            && !has(TaskStatus::Review);
-        self.columns = [false; TaskStatus::COLUMN_COUNT];
-        self.columns[TaskStatus::Backlog.column_index()] = !finished;
-        self.columns[TaskStatus::Done.column_index()] = finished;
-    }
-
-    /// A placement naming exactly one column. A package card sits in one
-    /// column only (`work-packages.allium: PackageCardPlacement`).
-    pub(in crate::tui) fn only_in(status: TaskStatus) -> Self {
-        let mut placement = Self::default();
-        placement.columns[status.column_index()] = true;
-        placement
+    /// Both epic and package cards appear in a single column.
+    pub(in crate::tui) fn only_in(column: TaskStatus) -> Self {
+        Self {
+            column,
+            newest_completion: None,
+        }
     }
 
     /// Whether the epic's card is drawn in `status`.
     pub fn appears_in(&self, status: TaskStatus) -> bool {
-        self.columns
-            .get(status.column_index())
-            .copied()
-            .unwrap_or(false)
+        self.column == status
     }
 
     /// The substatus the card in `status` carries — both the section it lands
     /// in and the label it renders. Derived from that column's own tasks. The
     /// table is shared with `epic_substatus`; only the inputs narrow.
     pub fn substatus_in(&self, epic: &Epic, status: TaskStatus) -> EpicSubstatus {
-        // A card sits in Backlog or Done only (`Self::settle`), where no
+        // An epic card sits in Backlog or Done only, where no
         // running task can block it.
         crate::models::epic_substatus_for(status, epic.plan_path.is_some(), 0)
     }

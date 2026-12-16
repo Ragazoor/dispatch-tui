@@ -110,6 +110,8 @@ rule EditEpic {
     -- shows the stored flag throughout, never the edited value before the
     -- store accepted it.
     --
+    -- EPHEMERAL opens as on or off. Missing or blank keeps the setting.
+    -- An invalid value refuses the save. Enabling checks the children now.
     -- DEFAULT_TASK_MODEL opens with the local default or blank. It takes
     -- any core/TaskModel. Empty clears, missing preserves, an invalid alias
     -- refuses the entire save. An unchanged section preserves concurrent edits.
@@ -135,18 +137,7 @@ rule EditEpic {
     -- switches an orchestrator off (orchestrators.allium:
     -- SwitchingOffIsNotAKey).
     --
-    -- == Ongoing ==
-    -- ONGOING (on | off) opens with the epic's core/Epic.ongoing. It is the
-    -- board's control for the explicit flag, which the creation form does not ask.
-    -- It is one of the fields above: sent with them in the one update, only
-    -- when it differs from the opened value, and refused with them. A
-    -- missing or empty section leaves the flag as it was, and an unparseable
-    -- value is a parse error, which refuses the save. A change has the
-    -- effect UpdateEpicViaMcp gives it. A feed keeps the epic ongoing
-    -- with either value and supplies its next work. Without a feed, off on an epic whose children are
-    -- all done finishes the epic, and on reopens a done epic and asks the
-    -- operator for the next step when its children are all done.
-    --
+    -- == The orchestrator's model ==
     -- == The orchestrator's model ==
     -- ORCHESTRATOR_MODEL opens with the epic's orchestrator_model, empty
     -- when it is null, whether the switch is on or off. It takes a
@@ -190,7 +181,6 @@ rule EditEpic {
 
     let opened = editor_snapshot(epic)
     let had_feed = epic.has_feed
-    let was_ongoing = epic.is_ongoing
 
     ensures:
         let edited = EditorSession(epic)
@@ -224,19 +214,16 @@ rule EditEpic {
         -- ORCHESTRATOR_MODEL: edited.orchestrator_model is the parsed alias,
         -- null for an empty section, and the opened value when the section
         -- is missing (an unparseable one refuses the save).
+        if accepted and edited.ephemeral != null and edited.ephemeral != opened.ephemeral:
+            epic.ephemeral = edited.ephemeral
+            if edited.ephemeral: RecalculateEpicStatus(epic)
         if accepted and edited.default_task_model != opened.default_task_model:
             epic.default_task_model = edited.default_task_model
         let model = edited.orchestrator_model
         if accepted and model != opened.orchestrator_model:
             epic.orchestrator_model = model
-        -- ONGOING: edited.ongoing is the parsed value, and the opened value
-        -- when the section is missing or empty.
-        if accepted and edited.ongoing != opened.ongoing:
-            epic.ongoing = edited.ongoing
-        if accepted and (had_feed != epic.has_feed or was_ongoing != epic.is_ongoing):
-            if ((not had_feed and epic.has_feed) or (not was_ongoing and epic.is_ongoing)) and epic.status = done:
-                epic.status = backlog
-            RecalculateEpicStatus(epic)
+        if accepted and not had_feed and epic.has_feed and epic.status = done:
+            epic.status = backlog
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
         -- flag is sent, in the same call as the fields above, and it applies
         -- only when the whole call is accepted.
@@ -246,8 +233,7 @@ rule EditEpic {
 
     @guidance
         -- Unlike EditTask, the epic editor does not expose status.
-        -- Epic status is derived from its children by
-        -- RecalculateEpicStatus and is not directly editable by the user.
+        -- The operator moves the card on the board.
         -- updated_at is touched by the store on every update_epic call,
         -- so the rule does not assert it directly.
         -- The editor opens in a separate tmux window; tmux focus
@@ -292,9 +278,8 @@ rule CreateEpic {
         updated_at: now
     )
 
-    -- A new backlog child changes the parent's sub_epics set, so the
-    -- parent is recalculated immediately after the insert (e.g. a Done parent
-    -- with a freshly-attached Backlog child regresses right away).
+    -- Recalculate on insert. An empty child brings no open tasks
+    -- and leaves a closed parent in Done.
     ensures:
         if parent != null: RecalculateEpicStatus(parent)
 
@@ -336,69 +321,36 @@ rule MoveEpicForward {
     when: MoveEpicStatus(epic, forward)
 
     requires: epic.status != done
+    requires: not has_live_direct_agent(epic) or confirmed_stop(epic)
 
-    let next = next_status(epic.status)
-
-    ensures: epic.status = next
+    ensures: epic.status = done
     ensures: epic.updated_at = now
+    ensures: epic.completed_at = now
     ensures:
-        if next = done:
-            epic.completed_at = now
-            for task in epic.subtasks where current_agent(task).tmux_window != null:
-                current_agent(task).tmux_window = null
-    -- The move recalculates the parent chain, never the epic itself
-    -- (RecalculateEpicStatus), so the placement stands.
+        for task in epic.subtasks where current_agent(task).tmux_window != null:
+            current_agent(task).tmux_window = null
     ensures:
         if epic.parent != null: RecalculateEpicStatus(epic.parent)
-    ensures:
-        if epic.next_step_item != null:
-            orch/NextStepAskOutlived(epic)
 
     @guidance
-        -- Uses the same next() progression as tasks:
-        --   backlog -> running -> review -> done.
-        -- Done is terminal for forward movement.
-        -- When moving to done, all subtask tmux windows are killed
-        -- to clean up active agent sessions.
-        -- Cleanup is direct-subtasks only, unlike DeleteEpic which
-        -- recurses into sub-epic descendants.
-        -- Unlike MoveTaskForward (which excludes done from forward
-        -- movement entirely), MoveEpicForward allows manual forward
-        -- movement directly into done. epic.completed_at = now is the same
-        -- completion stamp tasks.allium's ConfirmDone applies, and the Done
-        -- column reads it descending: an epic that has finished sorts by its
-        -- own completion time in preference to the derived subtask key
-        -- (board-layout.allium, "Done Column Ordering").
-        -- A manual move into done with an unfinished child stays in done
-        -- until a child changes; that change's recalculation regresses it.
-        -- This move is how the operator closes an ongoing epic by hand
-        -- (core/Epic.ongoing): it keeps the flag, and the epic is done as
-        -- any other, curated and summarised by its orchestrator.
+        -- A single move from Backlog closes the epic. If any direct
+        -- subtask has a live window, ask first whether to stop those agents
+        -- and close the epic. Only y confirms. n or Esc cancels and every
+        -- other key leaves the question open. Descendants below a sub-epic
+        -- neither trigger confirmation nor lose windows. With no live
+        -- direct agent the move is immediate.
 }
 
 rule MoveEpicBackward {
     when: MoveEpicStatus(epic, backward)
-
-    requires: epic.status != backlog
-
-    let prev = prev_status(epic.status)
-
-    ensures: epic.status = prev
+    requires: epic.status = done
+    ensures: epic.status = backlog
     ensures: epic.updated_at = now
-    -- As for MoveEpicForward: the parent chain is recalculated, the epic is
-    -- not, so a done epic moved back with all children done stays where it
-    -- was put until a child changes.
     ensures:
         if epic.parent != null: RecalculateEpicStatus(epic.parent)
 
     @guidance
-        -- Uses the same prev() progression as tasks:
-        --   done -> review -> running -> backlog.
-        -- Backlog is terminal for backward movement.
-        -- Leaving done clears nothing, mirroring tasks.allium's
-        -- MoveTaskBackward: epic.sort_order is manual ordering that no status
-        -- write touches, and epic.completed_at records the last completion,
-        -- which moving backward does not unmake.
+        -- The single move back preserves sort_order and completed_at.
 }
 
 rule ConfirmDeleteEpic {
@@ -584,7 +536,7 @@ rule DeleteEpicRefused {
 
 rule CreateEpicViaMcp {
     when: McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
-                        orchestrator_model?, default_task_model?, ongoing?)
+                        orchestrator_model?, default_task_model?, ephemeral?)
 
     -- parent_epic_id, when given, must refer to an existing epic.
     requires:
@@ -598,15 +550,12 @@ rule CreateEpicViaMcp {
         parent: if parent_epic_id = null: null else: core/Epic{id: parent_epic_id},
         orchestrator_model: orchestrator_model,
         default_task_model: default_task_model,
-        ongoing: ongoing ?? false,
+        ephemeral: ephemeral ?? false,
         created_at: now,
         updated_at: now
     )
 
     @guidance
-        -- ongoing marks an epic for ongoing iteration (core/Epic.ongoing):
-        -- it does not go to done when its tasks run out
-        -- (RecalculateEpicStatus). Leaving it out makes an ordinary epic.
         -- orchestrator_model is one of the core/TaskModel aliases; any other
         -- value is invalid params (-32602) naming the valid ones. The store
         -- refuses one too, on every create and on a patch that changes it
@@ -676,8 +625,7 @@ rule GetEpicViaMcp {
     @guidance
         -- Returns the epic's core fields (title, description,
         -- status, plan_path, sort_order, parent_epic_id, feed_command,
-        -- feed_interval_secs, created_at, updated_at), an "Ongoing: yes" line
-        -- after the Status line when epic.is_ongoing (none otherwise), plus a "Subtasks: D/T done" line where D counts subtasks with
+        -- feed_interval_secs, created_at, updated_at), plus a "Subtasks: D/T done" line where D counts subtasks with
         -- status = done and T is the total.
         -- The counts come from EpicService::get_epic_with_progress, which
         -- reuses the same rollup as list_epics_with_progress
@@ -729,6 +677,8 @@ rule GetEpicViaMcp {
         -- work is marked"). Its orchestrator then reads hidden
         -- (orchestrators.allium: orchestrator_state).
         --
+        -- epic_search shows "Ephemeral: yes" or "Ephemeral: no" in
+        -- detail and adds " [ephemeral]" to list rows only when enabled.
         -- Epic details show the local default_task_model (or unset)
         -- and the effective default for new tasks (nearest configured
         -- epic including itself, otherwise opus), separately from orchestration.
@@ -814,8 +764,6 @@ rule ListEpicsViaMcp {
         -- description. A blank query is the same as none. This is the same
         -- rule as task_search (ListTasksViaMcp in mcp-task-tools.allium). The
         -- progress counts of a matching epic are unchanged.
-        -- A row for an epic with is_ongoing carries " [ongoing]" after
-        -- the counts and any hidden mark.
         -- == hidden epics are marked ==
         -- A row for an epic this machine's board hides (GetEpicViaMcp's
         -- Hidden line) carries " [hidden]" after its progress counts. It is
@@ -866,16 +814,15 @@ rule UpdateEpicViaMcp {
     when: McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                         feed_command?, feed_interval_secs?, group_by_repo?,
                         feed_append_only?, parent_epic_id?, orchestrator_model?, default_task_model?,
-                        ongoing?, orchestrator?, start_rule?, max_parallel?)
+                        ephemeral?, reason?, orchestrator?, start_rule?, max_parallel?)
 
     requires: title != null or description != null or status != null
               or plan_path != null or sort_order != null
               or feed_command != omitted
               or feed_interval_secs != omitted or group_by_repo != null
-              or feed_append_only != null
+              or feed_append_only != null or ephemeral != null
               or parent_epic_id != omitted
               or orchestrator_model != omitted or default_task_model != omitted
-              or ongoing != null
               or orchestrator != null or start_rule != null
               or max_parallel != null
 
@@ -892,9 +839,8 @@ rule UpdateEpicViaMcp {
             title = null and description = null and status = null
             and plan_path = null and sort_order = null
             and feed_command = omitted and feed_interval_secs = omitted
-            and group_by_repo = null and feed_append_only = null
+            and group_by_repo = null and feed_append_only = null and ephemeral = null
             and parent_epic_id = omitted and orchestrator_model = omitted and default_task_model = omitted
-            and ongoing = null
     -- Switching off takes no settings.
     requires:
         if orchestrator = false: start_rule = null and max_parallel = null
@@ -957,7 +903,6 @@ rule UpdateEpicViaMcp {
 
     let prior_status = epic.status
     let had_feed = epic.has_feed
-    let was_ongoing = epic.is_ongoing
     let was_child_of = epic.parent
 
     -- An auto-created repo-group sub-epic cannot be moved out of its
@@ -975,26 +920,18 @@ rule UpdateEpicViaMcp {
         if description != null: epic.description = description
     ensures:
         if status != null: epic.status = status
+        if ephemeral != null and ephemeral != epic.ephemeral:
+            epic.ephemeral = ephemeral
+            if ephemeral and status = null: RecalculateEpicStatus(epic)
     ensures:
         if plan_path != null: epic.plan_path = plan_path
     ensures:
         if sort_order != null: epic.sort_order = sort_order
     ensures:
-        -- Either orchestrator may set or clear the explicit flag. Apply
-        -- the flag and command together before comparing the two states.
-        -- Adding a feed ends an outstanding ask. Removing the last feed
-        -- restores ordinary completion or, with the flag set, the ask.
-        if ongoing != null: epic.ongoing = ongoing
         -- Explicit null clears the command, omission leaves it intact.
         if feed_command != omitted: epic.feed_command = feed_command
-        if had_feed != epic.has_feed or was_ongoing != epic.is_ongoing:
-            if ((not had_feed and epic.has_feed) or (not was_ongoing and epic.is_ongoing)) and prior_status = done and status = null:
-                epic.status = backlog
-            RecalculateEpicStatus(epic)
-    ensures:
-        -- A status set by hand (a close of an ongoing epic) ends its ask.
-        if epic.next_step_item != null:
-            orch/NextStepAskOutlived(epic)
+        if not had_feed and epic.has_feed and prior_status = done and status = null:
+            epic.status = backlog
     ensures:
         -- Entering done via the status param stamps the completion time,
         -- matching MoveEpicForward. It does not compete with an explicit
@@ -1088,7 +1025,8 @@ rule UpdateEpicViaMcp {
         -- but not with the orchestrator arguments: its switch goes
         -- through orchestrator-switch_set, with its limit, hidden and
         -- open-item checks (board-orchestrator.allium:
-        -- BoardOrchestratorSwitchesOn). Nor does it set status or
+        -- BoardOrchestratorSwitchesOn). Its only status write is a separate
+        -- status done with reason (BoardOrchestratorClosesEpic). It cannot set
         -- feed_command, or make a move that switches an orchestrator off
         -- (mcp-task-tools.allium: BoardOrchestratorToolsOnly refuses each
         -- here).
@@ -1856,22 +1794,12 @@ rule ExitAllEpics {
 
 -- == Epic Status Recalculation ==
 
--- EpicStatusRecalculation. Epic status is persisted, and the store derives it
--- from the epic's children (spacetime/module/src/tasks_epics.rs::recalculate_epic_chain,
--- spacetime/module/src/support.rs::derive_epic_status). The rule below is that
--- derivation.
---
--- WHERE IT IS DERIVED. At the STORE, the one place that holds all of an
--- epic's children. A board holds every row (sync.allium:
--- SubscribeOnceIdentityIsSettled), but only while it is connected and once its
--- rows are complete; two boards deriving from their own copies would give two correct-looking answers
--- (one sees only the done children and writes done, one sees a running child
--- and writes backlog), and the epic flips between them while both are up.
--- That is not a race locking can fix; the only fix is to stop asking the
--- partial question. So the derivation runs once, at the store, over every
--- child, and a board never computes it, not even for its own epics.
---
--- A board TRIGGERS it: the trigger points are mutations, and the store
+-- EpicStatusRecalculation. By default only an explicit move finishes an epic.
+-- A repo_group starts ephemeral. This includes groups made by grouping
+-- existing tasks and those made by feed routing. A later edit persists.
+-- The store sees all tasks and reopens every affected ancestor in the
+-- same write (spacetime/module/src/tasks_epics.rs::recalculate_epic_chain).
+-- A board triggers this by a mutation. The store
 -- recalculates inside the same all-or-nothing change (sync.allium:
 -- EveryMutationIsAtomicAndAnswered). The new status reaches every subscribed
 -- board like any other row. A board never asks for a separate recalculation
@@ -1885,8 +1813,8 @@ rule ExitAllEpics {
 -- the root through the climb below), and sub-epic creation, move or status
 -- change. An epic's own patch (a move, an edit, a reorder, a reparent)
 -- recalculates its parent chain, and its former parent's after a reparent,
--- never the epic itself: its children did not change, and a manual placement
--- must stand (spacetime/module/src/tasks_epics.rs::patch_epic_row).
+-- and leaves the epic itself in place except when enabling ephemeral
+-- without specifying a status. An explicit status in the same edit wins.
 rule RecalculateEpicStatus {
     when: RecalculateEpicStatus(epic, visited?)
 
@@ -1899,66 +1827,34 @@ rule RecalculateEpicStatus {
     let depth = visited ?? 0
     requires: depth < core/config.max_epic_depth
 
-    -- "Children" is core/Epic.children: every subtask and every sub-epic,
-    -- whatever its status. A finished child sits in done or has been deleted.
-    -- status_is_known(c) is a black box: c's stored status is one the store
-    -- knows (spacetime/module/src/support.rs::KNOWN_STATUSES).
-    let children = epic.children
-    let readable = children.all(c => status_is_known(c))
-    let all_done = children.count > 0 and children.all(c => c.status = done)
-    let prior = epic.status
+    let work = if epic.ephemeral: epic.children else: epic.subtree_tasks
+    let readable = work.all(t => status_is_known(t))
+    let open = work.any(t => t.status != done)
 
-    -- All children done: the epic is done, stamped as a task's completion is
-    -- (tasks.allium: ConfirmDone). No children is not all done, so a new epic
-    -- is never born done. An ongoing epic is never made done here: its tasks
-    -- running out asks for the next step only without a feed.
     ensures:
-        if readable and all_done and prior != done and not epic.is_ongoing:
+        if epic.ephemeral and readable and work.count > 0 and not open and epic.status != done:
             epic.status = done
             epic.completed_at = now
             epic.updated_at = now
     ensures:
-        if readable and all_done and prior != done and epic.is_ongoing and not epic.has_feed:
-            orch/OngoingEpicRanOutOfWork(epic)
-    -- An ask raised for an earlier run-out that no longer holds ends.
-    ensures:
-        if epic.next_step_item != null:
-            orch/NextStepAskOutlived(epic)
-    -- The regression: a done epic with an unfinished child goes back to
-    -- backlog. completed_at keeps the last completion.
-    ensures:
-        if readable and children.count > 0 and not all_done and prior = done:
+        if readable and ((epic.status = done and open) or
+            (not epic.ephemeral and not open and (epic.status = running or epic.status = review))):
             epic.status = backlog
             epic.updated_at = now
-    -- The climb runs whether or not this epic changed, and after its write.
     ensures:
         if epic.parent != null:
             RecalculateEpicStatus(epic.parent, depth + 1)
 
     @guidance
-        -- Otherwise nothing is written, not even updated_at: an epic with no
-        -- children, one already done with all children done, one not done
-        -- with an unfinished child, and an ongoing epic whose children are
-        -- all done all keep their row as it is. An ongoing epic the operator
-        -- moved to done by hand stays done while its children stay done, and
-        -- a new unfinished child regresses it as it regresses any done epic. running and
-        -- review are never set here; only MoveEpicForward / MoveEpicBackward
-        -- reach them, and a manual placement stands until a child changes
-        -- and one of the two transitions above overrides it.
-        --
-        -- A child whose status the store does not know stops the derivation
-        -- for this epic: nothing is written, and the climb still goes on. Both
-        -- guesses are wrong in a way nobody can see: treating it as done
-        -- finishes an epic that is not finished, and treating it as unfinished
-        -- holds one open forever with nothing saying why. Declining leaves the
-        -- next recalculation free to get it right.
-        --
-        -- epic.sort_order is untouched by either transition: it is manual
-        -- ordering and nothing else. The transition into done is still the one
-        -- write that can discard a manual Done-column reorder of the epic's
-        -- card, which persists an override into completed_at (tasks.allium,
-        -- ReorderItem). Accepted: the epic genuinely finished at this moment,
-        -- and a real completion outranks an earlier hand-placement.
+        -- An ephemeral epic uses the previous direct-child rule. It
+        -- needs at least one child and counts tasks and sub-epics alike.
+        -- Disabling automatic completion leaves a closed epic closed.
+        -- For all other epics look through every sub-epic, even one left in Backlog with
+        -- no work. A new or reopened task reopens closed ancestors.
+        -- An empty subtree or one with only completed tasks leaves an
+        -- explicit close intact, including on repeated feed refreshes.
+        -- A child change never writes sort_order.
+        -- Unknown task statuses leave this row untouched.
 }
 
 ------------------------------------------------------------
@@ -2059,7 +1955,7 @@ surface EpicMcpTools {
     provides:
         -- epic_create (CreateEpicViaMcp).
         McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
-                      orchestrator_model?, default_task_model?, ongoing?)
+                      orchestrator_model?, default_task_model?, ephemeral?)
         -- epic_search: one epic with epic_id (GetEpicViaMcp), else a list
         -- (ListEpicsViaMcp).
         McpEpicSearch(epic_id?, parent_epic_id?, recursive?, query?, limit?,
@@ -2069,7 +1965,7 @@ surface EpicMcpTools {
         McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                       feed_command?, feed_interval_secs?, group_by_repo?,
                       feed_append_only?, parent_epic_id?, orchestrator_model?, default_task_model?,
-                      ongoing?, orchestrator?, start_rule?, max_parallel?)
+                      ephemeral?, reason?, orchestrator?, start_rule?, max_parallel?)
         -- feed-config_read (ReadFeedConfigViaMcp). Read-only.
         McpFeedConfigRead()
         -- feed-config_set (ManagedFeedConfigViaMcp). Idempotent.

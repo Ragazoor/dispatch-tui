@@ -41,7 +41,7 @@ fn start(store: &Store, id: i64) -> Result<(), String> {
 }
 
 fn end(store: &Store, id: i64, died: bool) -> Result<(), String> {
-    store.call("alice", |ctx| end_orchestrator_session(ctx, id, died))
+    store.call("alice", |ctx| end_orchestrator_session(ctx, id, died, String::new()))
 }
 
 fn turn(store: &Store, name: &str) -> Result<(), String> {

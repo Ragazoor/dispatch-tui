@@ -228,18 +228,18 @@ pub struct Epic {
     /// a default.
     #[default("")]
     pub orchestrator_model: String,
-    /// `core.allium: Epic.ongoing`: its children running out does not make
-    /// it done (`derive_epic_status`). Appended last, with a default.
+    /// Retired column retained for non-destructive upgrades.
     #[default(false)]
     pub ongoing: bool,
-    /// The next-step item raised since this ongoing epic's tasks last ran
-    /// out, or `0` for none (`core.allium: Epic.next_step_item`). Written
-    /// only by the store. Appended last, with a default.
+    /// Retired reference cleared by the rules upgrade.
     #[default(0)]
     pub next_step_item_id: i64,
     /// Local task model alias, empty when unset. Append for automigration.
     #[default("")]
     pub default_task_model: String,
+    /// Append for non-destructive migration. Only repository groups default on.
+    #[default(false)]
+    pub ephemeral: bool,
 }
 
 /// DEAD TABLE, kept for the same reason `TaskShell` is: this store's
@@ -887,6 +887,11 @@ pub struct HostOrchestration {
     /// 0 follows the default limit.
     pub max_parallel: i64,
     pub switched_on_at: String,
+    /// ExplicitCloseRequestsOneSession. Empty until an explicit close.
+    #[default("")]
+    pub last_closed_at: String,
+    #[default(false)]
+    pub closing_pending: bool,
 }
 
 /// An orchestrated epic's orchestrator (`core.allium: Orchestrator`), one

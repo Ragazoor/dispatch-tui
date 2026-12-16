@@ -165,10 +165,12 @@ fn an_epic_moved_to_done_releases_subtask_windows_without_a_status() {
     epic.status = TaskStatus::Review;
     app.board.epics.push(epic);
 
-    let cmds = app.handle_move_epic_status(
+    let ask = app.handle_move_epic_status(
         crate::models::EpicId(1),
         crate::tui::types::MoveDirection::Forward,
     );
+    assert!(ask.is_empty());
+    let cmds = app.handle_key(make_key(KeyCode::Char('y')));
     let fields = cmds
         .iter()
         .find_map(|c| match c {

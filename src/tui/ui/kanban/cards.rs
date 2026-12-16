@@ -915,12 +915,6 @@ pub(super) fn render_epic_item(
             Span::styled("no subtasks", Style::default().fg(MUTED)),
         ])
     };
-    let mut line2 = line2;
-    if epic.is_ongoing() {
-        line2
-            .spans
-            .push(Span::styled(" ongoing", Style::default().fg(MUTED)));
-    }
 
     // The cursor white applies to epic cards too, so "white frame" means cursor
     // everywhere rather than on task cards only. An epic's own PURPLE identity
@@ -1009,11 +1003,6 @@ pub(super) fn render_orchestrator_item(
             format!("{}/{}", summary.running, on.limit()),
             Style::default().fg(MUTED),
         ));
-    }
-
-    if epic.is_ongoing() {
-        state.push(dot());
-        state.push(Span::styled("ongoing", Style::default().fg(MUTED)));
     }
 
     let stats = epic_stats.get(&epic.id);

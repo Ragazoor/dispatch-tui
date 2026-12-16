@@ -51,7 +51,7 @@ fn an_epics_status_is_derived_from_every_hosts_children() {
             patch_task(ctx, b, status_patch("done"), "operator".to_string())
         })
         .expect("patch_task");
-    assert_eq!(store.epic(epic).status, "done");
+    assert_eq!(store.epic(epic).status, "backlog");
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn deleting_an_undone_task_is_refused_at_the_reducer() {
 }
 
 #[test]
-fn deleting_the_last_unfinished_child_lets_the_epic_finish() {
+fn deleting_the_last_unfinished_child_leaves_the_epic_open() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     let done = store.create("alice", epic_task("done", epic, "done"));
@@ -131,7 +131,7 @@ fn deleting_the_last_unfinished_child_lets_the_epic_finish() {
         .call("alice", |ctx| delete_task(ctx, open))
         .expect("delete_task");
     assert_eq!(store.task(done).status, "done");
-    assert_eq!(store.epic(epic).status, "done");
+    assert_eq!(store.epic(epic).status, "backlog");
 }
 
 #[test]
@@ -216,6 +216,8 @@ fn finishing_an_epic_stamps_a_completion_and_reopening_keeps_it() {
             patch_task(ctx, id, status_patch("done"), "operator".to_string())
         })
         .expect("patch_task");
+    assert!(store.epic(epic).completed_at.is_empty());
+    set_epic(&store, epic, epic_status_patch("done"));
     let stamped = store.epic(epic).completed_at;
     assert_eq!(stamped, "2026-10-10 12:00:30.000");
 
@@ -515,6 +517,7 @@ fn a_done_epic_moved_back_with_every_child_done_stays_where_it_was_put() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     store.create("alice", epic_task("finished", epic, "done"));
+    set_epic(&store, epic, epic_status_patch("done"));
     assert_eq!(store.epic(epic).status, "done");
     let finished_at = store.epic(epic).completed_at;
 
@@ -551,7 +554,7 @@ fn a_sub_epics_status_move_still_recalculates_its_parent() {
     assert_eq!(store.epic(parent).status, "backlog");
 
     set_epic(&store, sub, epic_status_patch("done"));
-    assert_eq!(store.epic(parent).status, "done", "its only child is done");
+    assert_eq!(store.epic(parent).status, "backlog", "closing a child does not close its parent");
 }
 
 #[test]
@@ -565,6 +568,8 @@ fn reparenting_an_epic_recalculates_both_parents() {
 
     let to = store.create_epic("alice", "To");
     store.create("alice", epic_task("done in to", to, "done"));
+    store.create("alice", epic_task("work", moved, "running"));
+    set_epic(&store, to, epic_status_patch("done"));
     assert_eq!(store.epic(to).status, "done");
 
     set_epic(
@@ -575,7 +580,7 @@ fn reparenting_an_epic_recalculates_both_parents() {
             ..EpicPatch::default()
         },
     );
-    assert_eq!(store.epic(from).status, "done", "only its done task is left");
+    assert_eq!(store.epic(from).status, "backlog", "only its done task is left");
     assert_eq!(store.epic(to).status, "backlog", "a running child arrived");
     assert_eq!(store.epic(moved).status, "running", "the moved epic is untouched");
 }

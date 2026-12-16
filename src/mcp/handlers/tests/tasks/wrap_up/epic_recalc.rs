@@ -6,9 +6,8 @@ use super::*;
 
 #[tokio::test]
 async fn wrap_up_done_recalculates_epic_status() {
-    // wrap_up(done) on an epic's only running subtask must NOT advance the
-    // epic yet (status is deferred to exit_session); the closing call is
-    // what auto-advances the epic to Done.
+    // Neither wrap-up nor exit closes the epic.
+
     let (state, db) = wrap_up_state_with_db().await;
 
     let epic = db.create_epic("E", "", None).await.unwrap();
@@ -73,8 +72,8 @@ async fn wrap_up_done_recalculates_epic_status() {
     let epic_after_close = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         epic_after_close.status,
-        TaskStatus::Done,
-        "epic must auto-advance to Done once its only subtask is marked Done via exit_session"
+        TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }
 

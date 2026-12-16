@@ -71,51 +71,52 @@ pub fn validate_status(kind: &str, id: u128, status: &str) -> Result<(), String>
     }
 }
 
-/// Derive an epic's status from its children's, or `None` for "leave it alone".
-///
-/// The whole of `epics.allium: EpicStatusRecalculation`'s derivation, as a pure
-/// function over the child statuses. It is pure on purpose: this is the one
-/// piece of logic the migration moved server-side, and the argument for moving
-/// it is about WHICH children are visible rather than about how the answer is
-/// computed — so the computation is testable without a store, and the
-/// visibility is what the reducer below supplies.
-///
-/// `children` carries every child's status, tasks and sub-epics alike.
-///
-/// `None` means no write. That is distinct from writing the same value back: a
-/// write stamps `updated_at`, and on the forward arm `completed_at` too.
-pub fn derive_epic_status(
-    current: &str,
-    ongoing: bool,
-    children: &[String],
-) -> Option<&'static str> {
-    // An unknown status anywhere is a refusal, not a guess. The realistic
-    // producer is a board running a newer binary than this module, and both
-    // guesses are wrong in a way nobody can see: treating it as done finishes
-    // an epic that is not finished, and treating it as unfinished holds one
-    // open forever. Declining to write leaves the epic where it is and leaves
-    // the next recalculation — by then perhaps against an updated module — free
-    // to get it right.
-    if children
-        .iter()
-        .any(|s| !KNOWN_STATUSES.contains(&s.as_str()))
-    {
+/// Only ephemeral epics can finish automatically. An empty epic is
+/// never born done, and a status we cannot read leaves the row alone.
+pub fn derive_epic_status(current: &str, ephemeral: bool, children: &[String]) -> Option<&'static str> {
+    if children.iter().any(|s| !KNOWN_STATUSES.contains(&s.as_str())) {
         return None;
     }
+    let open = children.iter().any(|s| s != DONE);
+    match current {
+        DONE if open => Some(BACKLOG),
+        DONE => None,
+        _ if ephemeral && !children.is_empty() && !open => Some(DONE),
+        RUNNING | REVIEW if !ephemeral && !open => Some(BACKLOG),
+        _ => None,
+    }
+}
 
-    // No children is NOT all-done. A freshly created epic has none and must
-    // not be born done.
-    if children.is_empty() {
+pub fn recalculated_status(r: &impl StoreReads, epic: &Epic) -> Option<&'static str> {
+    if epic.ephemeral {
+        let children = r.tasks_in_epic(epic.id).into_iter().map(|t| t.status)
+            .chain(r.epics_under(epic.id).into_iter().map(|e| e.status))
+            .collect::<Vec<_>>();
+        return derive_epic_status(&epic.status, true, &children);
+    }
+    // An ordinary sub-epic stays in backlog when idle, so look through
+    // it for open tasks. A parent already in backlog cannot change.
+    if epic.status == BACKLOG {
         return None;
     }
-    if children.iter().all(|s| s == DONE) {
-        return (current != DONE && !ongoing).then_some(DONE);
+    let tasks = std::iter::once(epic.id)
+        .chain(crate::orchestration::descendant_epic_ids(r, epic.id))
+        .flat_map(|id| r.tasks_in_epic(id))
+        .map(|task| task.status)
+        .collect::<Vec<_>>();
+    derive_epic_status(&epic.status, false, &tasks)
+}
+
+pub fn recalculated_row(epic: &Epic, target: &str, stamp: String) -> Epic {
+    let mut updated = Epic {
+        status: target.into(),
+        updated_at: stamp,
+        ..epic.clone()
+    };
+    if stamps_completion(&epic.status, target) {
+        updated.completed_at.clone_from(&updated.updated_at);
     }
-    // The regression: a done epic with an unfinished child is not done.
-    if current == DONE {
-        return Some(BACKLOG);
-    }
-    None
+    updated
 }
 
 /// Whether moving from `prior` to `next` stamps a fresh completion.

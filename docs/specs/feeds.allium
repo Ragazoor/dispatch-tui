@@ -8,10 +8,10 @@
 --        raw parsed items (IngestFeedEmission); the SpacetimeDB module
 --        applies every rule below that decides what the items do to the
 --        store (store-split.allium, S1).
--- A command or a routing role makes its epic ongoing (core/Epic.is_ongoing).
--- The feed supplies the next work even when a poll yields nothing. A repo
--- group with neither has the ordinary lifecycle. Poll eligibility is unchanged.
--- Existing done epics stay done until reopened or given unfinished work.
+-- Feed roots and routing roles default to explicit completion. A new
+-- repository group starts ephemeral and retains its own setting across
+-- refreshes (epics.allium: RecalculateEpicStatus).
+-- Adding a feed reopens a done epic. Poll eligibility is unchanged.
 -- Includes: FeedItem schema, upsert semantics, status preservation, polling
 --           cadence, error handling, the verify-feed
 --           validator CLI, the role-routed reconcile path that splits a
@@ -2182,7 +2182,7 @@ rule GroupedFeedUpsert {
             let group_items = admitted where repo_name(url) = name
             if not exists core/Epic{parent: epic, title: name}:
                 core/Epic.created(title: name, parent: epic, description: "",
-                                  origin: repo_group)
+                                  origin: repo_group, ephemeral: true)
             let target = core/Epic{parent: epic, title: name}
             -- Migration by move: the parent is searched first, then the
             -- sub-epics.

@@ -984,3 +984,30 @@ fn a_feed_insert_without_a_mode_takes_its_repositorys_default() {
     assert_eq!(mode_of("plain").as_deref(), Some("rebase"));
     assert_eq!(mode_of("named").as_deref(), Some("pr"));
 }
+
+// obligation: rule-success.RecalculateEpicStatus
+#[test]
+fn flat_and_grouped_feeds_keep_the_root_open_and_only_the_repo_group_auto_closes() {
+    for grouped in [false, true] {
+        let store = Store::new();
+        let root = feed_epic(&store, "Parent", 0);
+        store.db().epics().id().update(Epic {group_by_repo:grouped, ..store.epic(root)});
+        let run = |external: &str| {
+            let mut item = feed_item(external, external, "backlog");
+            item.url = "https://github.com/org/repo/pull/1".into();
+            ingest(&store, root, vec![item], CREATOR);
+        };
+        run("one");
+        let task = &by_external_id(&store, "one")[0];
+        assert_eq!(task.epic_id != root, grouped);
+        store.call("alice", |ctx| patch_task(ctx, task.id, status_patch("done"), "operator".into())).unwrap();
+        assert_eq!(store.epic(task.epic_id).ephemeral, grouped);
+        assert_eq!(store.epic(task.epic_id).status, if grouped { "done" } else { "backlog" });
+        assert_eq!(store.epic(root).status, "backlog");
+        store.call("alice", |ctx| patch_epic(ctx, root, epic_status_patch("done"))).unwrap();
+        run("one");
+        assert_eq!(store.epic(root).status, "done");
+        run("two");
+        assert_eq!(store.epic(root).status, "backlog");
+    }
+}

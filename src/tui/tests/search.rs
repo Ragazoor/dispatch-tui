@@ -643,11 +643,13 @@ fn multi_column_searchable_board() -> App {
         done(epic_child(10, 1, "Fix login bug")),
         done(epic_child(11, 2, "Update invoices")),
     ]);
-    let mut running = make_epic_with_title(1, "Login redesign");
-    running.status = TaskStatus::Running;
-    let mut review = make_epic_with_title(2, "Billing rework");
-    review.status = TaskStatus::Review;
-    app.board.epics = vec![running, review];
+    app.board.epics = vec![
+        make_epic_with_title(1, "Login redesign"),
+        make_epic_with_title(2, "Billing rework"),
+    ];
+    for epic in &mut app.board.epics {
+        epic.status = TaskStatus::Done;
+    }
     app.search.query = "login".to_string();
     app
 }

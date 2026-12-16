@@ -104,6 +104,7 @@ fn blank_epic() -> bindings::Epic {
         feed_command_set_by: String::new(),
         orchestrator_model: String::new(),
         default_task_model: String::new(),
+        ephemeral: false,
         ongoing: false,
         next_step_item_id: 0,
     }
@@ -219,7 +220,8 @@ fn blank_epic_patch() -> bindings::EpicPatch {
         completed_at: None,
         orchestrator_model: None,
         default_task_model: None,
-        ongoing: None,
+        ephemeral: None,
+        board_close_reason: None,
     }
 }
 
@@ -406,6 +408,7 @@ fn task_shape(t: &dispatch_tui::models::Task) -> TaskShape {
 #[derive(Debug, PartialEq)]
 struct EpicShape {
     default_task_model: Option<dispatch_tui::models::TaskModel>,
+    ephemeral: bool,
     title: String,
     description: String,
     status: TaskStatus,
@@ -425,6 +428,7 @@ struct EpicShape {
 fn epic_shape(e: &dispatch_tui::models::Epic) -> EpicShape {
     EpicShape {
         default_task_model: e.default_task_model,
+        ephemeral: e.ephemeral,
         title: e.title.clone(),
         description: e.description.clone(),
         status: e.status,

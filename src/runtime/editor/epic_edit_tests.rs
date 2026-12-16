@@ -576,25 +576,27 @@ async fn the_edit_form_sets_and_clears_the_orchestrator_model() {
     );
 }
 
-fn saved_with_ongoing(ongoing: &str) -> EditorOutcome {
-    EditorOutcome::Saved(format!("--- TITLE ---\nE\n--- ONGOING ---\n{ongoing}\n"))
+fn saved_with_ephemeral(ephemeral: &str) -> EditorOutcome {
+    EditorOutcome::Saved(format!(
+        "--- TITLE ---\nE\n--- EPHEMERAL ---\n{ephemeral}\n"
+    ))
 }
 
-/// epics.allium: EditEpic, "Ongoing": the form sets the flag and clears it,
+/// epics.allium: EditEpic, "Ephemeral": the form sets the flag and clears it,
 /// each written to the store.
 #[tokio::test]
-async fn the_edit_form_sets_and_clears_ongoing() {
+async fn the_edit_form_sets_and_clears_ephemeral() {
     let (db, rt, mut app) = runtime_and_app().await;
     let epic = db.create_epic("E", "", None).await.unwrap();
 
-    rt.finalize_epic_edit(&mut app, epic.clone(), None, saved_with_ongoing("on"))
+    rt.finalize_epic_edit(&mut app, epic.clone(), None, saved_with_ephemeral("on"))
         .await;
     let after = db.get_epic(epic.id).await.unwrap().unwrap();
-    assert!(after.ongoing);
+    assert!(after.ephemeral);
 
-    rt.finalize_epic_edit(&mut app, after, None, saved_with_ongoing("off"))
+    rt.finalize_epic_edit(&mut app, after, None, saved_with_ephemeral("off"))
         .await;
-    assert!(!db.get_epic(epic.id).await.unwrap().unwrap().ongoing);
+    assert!(!db.get_epic(epic.id).await.unwrap().unwrap().ephemeral);
 }
 
 // obligation: rule-success.EditEpicIsOneTransaction

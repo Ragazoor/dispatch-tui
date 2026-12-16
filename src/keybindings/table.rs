@@ -1246,6 +1246,9 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "confirm_delete_epic_no",
         "Keep the epic",
     ),
+    // ---- BoardConfirmCloseEpic ----
+    r(N::BoardConfirmCloseEpic, &["y"], "confirm_close_epic_yes", "Stop direct subtask agents and close the epic"),
+    r(N::BoardConfirmCloseEpic, &["n", "Esc"], "confirm_close_epic_no", "Leave the epic and its agents alone"),
     // ---- BoardConfirmDone ----
     r(
         N::BoardConfirmDone,

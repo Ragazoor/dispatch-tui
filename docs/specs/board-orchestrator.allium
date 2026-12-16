@@ -274,7 +274,8 @@ config {
 -- orchestrator is live or orch/wanted, with a switch that has no
 -- orchestrator row yet counted while its epic needs a session
 -- (orch/needs_session) and is not epic_hidden. The limit counts these,
--- so a switch-on takes its slot at once.
+-- so a switch-on takes its slot at once. A visible pending closing run
+-- counts once. An idle backlog epic with no open items counts zero.
 -- down_orchestrators(): the core/Orchestrators whose orch/orchestrator_state is down.
 -- epic_hidden(epic): epic or an ancestor is on the board's saved epic
 -- hide-list (board-layout.allium: "Hiding stops the hidden work"). The setting itself is unchanged.
@@ -307,7 +308,8 @@ config {
 -- restart is spent (restarted_once and session_died), so nothing starts it
 -- until the operator opens it.
 -- summary_recorded(epic): the epic is done and orch's log holds a summary
--- entry for it newer than the epic's last move to done
+-- entry at or after the switch’s last_closed_at, independent of card
+-- reordering. For pre-upgrade rows use the existing completion date
 -- (orchestrators.allium: OrchestratorRecordsItsSummary).
 -- cites_a_rule(text): text names general.md or board.md, a line number, and
 -- quotes that line's text (orchestrator-rules.allium:
@@ -788,6 +790,29 @@ rule BoardOrchestratorSwitchesOn {
         -- answer (B21).
 }
 
+rule BoardOrchestratorClosesEpic {
+    when: BoardCloseEpic(epic, reason)
+    requires: nonblank(reason)
+    requires: epic.status != done
+    requires: epic.subtree_tasks.all(t => t.status = done)
+    requires: not subtree_has_live_agent(epic)
+    requires: not subtree_has_open_item(epic)
+
+    ensures: epic.status = done
+    ensures: epic.completed_at = now
+    ensures: epic.updated_at = now
+    ensures: core/BoardLogEntry.created(
+        host: "", at: now, kind: closed_epic, item: null, epic: epic, text: reason
+    )
+
+    @guidance
+        -- A deliberate decision that the epic is no longer wanted.
+        -- Through epic_update with only status done and a reason. Check
+        -- every descendant for live agents and unresolved items in the
+        -- same transaction as the close and log. An empty backlog alone
+        -- never triggers this. B9 and B20 wait for any pending closing run.
+}
+
 rule BoardOrchestratorSwitchesOff {
     when: BoardOrchestratorSwitchOff(board, epic, restructure, reason)
 
@@ -796,7 +821,7 @@ rule BoardOrchestratorSwitchesOff {
     requires: epic.status = done or restructure = true
     -- For a finished epic: the summary is recorded, or none can come, as no
     -- session of the epic's orchestrator is live to record it.
-    requires: epic.status != done or summary_recorded(epic) or not orchestrator_live(epic)
+    requires: epic.status != done or summary_recorded(epic) or (not orchestrator_live(epic) and not orch/orchestration_of(epic).closing_pending)
     requires: reason != ""
 
     ensures:
@@ -934,8 +959,9 @@ surface BoardOrchestratorIdentity {
         -- and no task or worktree. It creates and edits epics and tasks,
         -- and starts and resumes tasks, as the operator does (epic_create,
         -- epic_update, task_create, task_update, task_dispatch,
-        -- task_resume). It edits no file, closes no task, changes no epic's
-        -- status, sets no feed command, switches an epic's orchestrator only through
+        -- task_resume). It edits no file, closes no task and sets no feed
+        -- command. Its only status move is BoardOrchestratorClosesEpic.
+        -- It switches an epic's orchestrator only through
         -- orchestrator-switch_set, and messages no task agent: it talks to
         -- the epic orchestrators and to the operator. Where each tool draws
         -- the line: mcp-task-tools.allium: BoardOrchestratorToolsOnly.
@@ -1132,6 +1158,7 @@ surface BoardOrchestratorMcpTools {
         BoardItemRaised(about, tried, options, recommendation?)
         -- orchestrator-switch_set: on with a reason, or off with a reason and
         -- whether it is a restructuring move.
+        BoardCloseEpic(epic, reason)
         BoardOrchestratorSwitchOn(board, epic, reason)
         BoardOrchestratorSwitchOff(board, epic, restructure, reason)
         -- orchestrator_restart from the board orchestrator, on a down

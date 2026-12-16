@@ -58,7 +58,7 @@ fn done_task_cards_sort_most_recently_completed_first() {
     );
 }
 
-/// Epic #10 is still Backlog, so it carries no completion of its own, but its
+/// Epic #10 is closed without a completion of its own, but its
 /// subtask finished more recently than one of the loose cards. It must sort by
 /// that subtask, not sink below every dated card.
 #[test]
@@ -68,7 +68,10 @@ fn an_undated_epic_card_sorts_by_its_newest_done_subtask() {
         done_at(2, None, 400),
         done_at(3, Some(10), 300),
     ]);
-    app.board.epics.push(make_epic(10));
+    app.board.epics.push(crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    });
 
     assert_eq!(
         done_cards(&app),
@@ -88,7 +91,10 @@ fn an_epics_own_completion_wins_over_its_subtasks() {
         // is older, and the epic's own stamp is what the column reads.
         done_at(2, Some(10), 500),
     ]);
-    let mut epic = make_epic(10);
+    let mut epic = crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    };
     epic.completed_at = Some(at(100));
     app.board.epics.push(epic);
 
@@ -121,13 +127,16 @@ fn an_epic_with_a_running_task_has_no_done_card() {
     );
 }
 
-/// A sub-epic's work places the parent's card, so it must also date it.
+/// A sub-epic’s work also dates a closed parent’s card.
 #[test]
 fn a_sub_epics_done_task_dates_the_parent_epic_card() {
     let mut app = App::new(vec![done_at(1, None, 100), done_at(2, Some(11), 300)]);
     let mut sub = make_epic(11);
     sub.parent_epic_id = Some(EpicId(10));
-    app.board.epics.push(make_epic(10));
+    app.board.epics.push(crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    });
     app.board.epics.push(sub);
 
     let cards = done_cards(&app);
@@ -152,7 +161,10 @@ fn an_undated_epic_with_no_dated_subtask_sorts_last() {
             ..make_task(2, TaskStatus::Done)
         },
     ]);
-    app.board.epics.push(make_epic(10));
+    app.board.epics.push(crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    });
 
     assert_eq!(
         done_cards(&app),
@@ -324,7 +336,10 @@ fn a_feeds_sort_order_on_a_done_task_does_not_reach_the_done_key() {
             ..done_at(2, Some(10), 300)
         },
     ]);
-    app.board.epics.push(make_epic(10));
+    app.board.epics.push(crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    });
 
     assert_eq!(
         done_cards(&app),
@@ -399,7 +414,10 @@ fn reordering_a_task_card_in_done_sends_only_completed_at() {
 #[test]
 fn reordering_an_epic_card_in_done_writes_its_completed_at() {
     let mut app = App::new(vec![done_at(1, None, 100), done_at(2, Some(10), 300)]);
-    app.board.epics.push(make_epic(10));
+    app.board.epics.push(crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    });
 
     let done_col = TaskStatus::Done.column_index() + 1;
     app.selection_mut().set_column(done_col);
@@ -430,7 +448,10 @@ fn reordering_an_epic_card_in_done_writes_its_completed_at() {
 #[test]
 fn an_epics_reorder_override_survives_its_subtasks_key() {
     let mut app = App::new(vec![done_at(1, None, 100), done_at(2, Some(10), 300)]);
-    app.board.epics.push(make_epic(10));
+    app.board.epics.push(crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    });
 
     let done_col = TaskStatus::Done.column_index() + 1;
     app.selection_mut().set_column(done_col);

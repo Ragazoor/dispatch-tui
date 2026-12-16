@@ -222,6 +222,7 @@ mod tests {
                 start_rule: crate::models::StartRule::MarkedOnly,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),
+                closing_requested_at: String::new(),
             }],
             orchestrators: Vec::new(),
             epics: vec![crate::models::EpicBuilder::new(4).build()],
@@ -364,6 +365,7 @@ mod tests {
                 start_rule: crate::models::StartRule::MarkedOnly,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),
+                closing_requested_at: String::new(),
             });
         }
 

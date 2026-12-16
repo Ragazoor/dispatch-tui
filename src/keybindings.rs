@@ -102,6 +102,7 @@ pub enum KeyNamespace {
     BoardConfirmDeleteTask,
     BoardConfirmBatchDelete,
     BoardConfirmDeleteEpic,
+    BoardConfirmCloseEpic,
     BoardConfirmDone,
     BoardConfirmRetry,
     BoardConfirmDetachTmux,
@@ -132,7 +133,7 @@ pub enum KeyNamespace {
 impl KeyNamespace {
     /// Every namespace, in the order the spec's enum lists them. This is the
     /// order `keybinding_search` and the help overlay group by.
-    pub const ALL: [KeyNamespace; 47] = [
+    pub const ALL: [KeyNamespace; 48] = [
         Self::BoardNormal,
         Self::BoardDetail,
         Self::BoardSearch,
@@ -155,6 +156,7 @@ impl KeyNamespace {
         Self::BoardConfirmDeleteTask,
         Self::BoardConfirmBatchDelete,
         Self::BoardConfirmDeleteEpic,
+        Self::BoardConfirmCloseEpic,
         Self::BoardConfirmDone,
         Self::BoardConfirmRetry,
         Self::BoardConfirmDetachTmux,
@@ -215,6 +217,7 @@ impl KeyNamespace {
             Self::BoardConfirmQuit => "board.confirm.quit",
             Self::BoardConfirmDeleteTask => "board.confirm.delete_task",
             Self::BoardConfirmBatchDelete => "board.confirm.batch_delete",
+            Self::BoardConfirmCloseEpic => "board.confirm.close_epic",
             Self::BoardConfirmDeleteEpic => "board.confirm.delete_epic",
             Self::BoardConfirmDone => "board.confirm.done",
             Self::BoardConfirmRetry => "board.confirm.retry",

@@ -27,6 +27,7 @@ fn orchestrated(epics: &[(u128, bool)]) -> OrchestrationBoard {
                 start_rule: StartRule::MarkedOnly,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),
+                closing_requested_at: String::new(),
             })
             .collect(),
         orchestrators: epics

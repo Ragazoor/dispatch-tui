@@ -13,6 +13,8 @@ pub struct HostOrchestration {
     pub start_rule: String,
     pub max_parallel: i64,
     pub switched_on_at: String,
+    pub last_closed_at: String,
+    pub closing_pending: bool,
 }
 
 impl __sdk::InModule for HostOrchestration {
@@ -29,6 +31,8 @@ pub struct HostOrchestrationCols {
     pub start_rule: __sdk::__query_builder::Col<HostOrchestration, String>,
     pub max_parallel: __sdk::__query_builder::Col<HostOrchestration, i64>,
     pub switched_on_at: __sdk::__query_builder::Col<HostOrchestration, String>,
+    pub last_closed_at: __sdk::__query_builder::Col<HostOrchestration, String>,
+    pub closing_pending: __sdk::__query_builder::Col<HostOrchestration, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for HostOrchestration {
@@ -41,6 +45,8 @@ impl __sdk::__query_builder::HasCols for HostOrchestration {
             start_rule: __sdk::__query_builder::Col::new(table_name, "start_rule"),
             max_parallel: __sdk::__query_builder::Col::new(table_name, "max_parallel"),
             switched_on_at: __sdk::__query_builder::Col::new(table_name, "switched_on_at"),
+            last_closed_at: __sdk::__query_builder::Col::new(table_name, "last_closed_at"),
+            closing_pending: __sdk::__query_builder::Col::new(table_name, "closing_pending"),
         }
     }
 }

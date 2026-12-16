@@ -314,6 +314,7 @@ mod tests {
                 start_rule: crate::models::StartRule::Everything,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),
+                closing_requested_at: String::new(),
             }],
             ..Default::default()
         };

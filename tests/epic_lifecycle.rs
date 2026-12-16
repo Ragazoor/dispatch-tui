@@ -61,8 +61,8 @@ async fn full_epic_lifecycle() {
     let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Running);
 
-    // 5. Move all subtasks to Done. The shared store derives the epic's
-    // status from its subtasks, so the epic follows them to Done on its own.
+    // 5. Finish both tasks, then explicitly close their epic.
+
     db.patch_task(
         sub1,
         &TaskPatch::new().status(TaskStatus::Done),
@@ -77,6 +77,11 @@ async fn full_epic_lifecycle() {
     )
     .await
     .unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
+    assert_eq!(epic.status, TaskStatus::Backlog);
+    db.patch_epic(epic.id, &EpicPatch::new().status(TaskStatus::Done))
+        .await
+        .unwrap();
     let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
 
@@ -153,9 +158,9 @@ async fn delete_epic_with_a_learning_referencing_a_subtask_succeeds() {
 }
 
 /// Verifies the new epic placement behavior: epic stays in backlog while tasks
-/// run/review and auto-moves to done only when all tasks complete.
+/// run, enter review and finish.
 #[tokio::test]
-async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
+async fn epic_stays_in_backlog_while_tasks_run_and_finish() {
     let db = Store::open_in_memory().unwrap();
 
     let epic = db.create_epic("Feature X", "desc", None).await.unwrap();
@@ -231,7 +236,7 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
         "epic should stay backlog while t2 is still backlog"
     );
 
-    // All tasks done → epic auto-moves to done
+    // The last task finishes.
     db.patch_task(
         t2,
         &TaskPatch::new().status(TaskStatus::Done),
@@ -241,7 +246,7 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     .unwrap();
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().unwrap().status,
-        TaskStatus::Done,
-        "epic should auto-move to done when all tasks are done"
+        TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }

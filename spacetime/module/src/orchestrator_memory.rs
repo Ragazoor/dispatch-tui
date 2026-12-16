@@ -58,16 +58,6 @@ pub const SESSION_DIED: &str = "session died";
 pub const DOWN_ABOUT: &str = "the orchestrator's session died twice in a row";
 pub const DOWN_TRIED: &str = "restarted it once";
 pub const DOWN_RECOMMENDATION: &str = "open its window, or start it again from the epic view";
-pub const NEXT_STEP_TRIED: &str = "its tasks are all done";
-
-/// What the next-step item of `OngoingEpicAsksForTheNextStep` is about.
-pub fn next_step_about(epic: &Epic) -> String {
-    format!(
-        "epic {} ({}) is ongoing and has no open task: what is the next step?",
-        epic.id, epic.title
-    )
-}
-
 /// `core.allium: config.waiting_item_max_options`.
 pub const MAX_ITEM_OPTIONS: usize = 4;
 
@@ -436,80 +426,6 @@ pub fn check_orchestrator_down_item(
     )))
 }
 
-/// What a write that recalculates an ongoing epic does about its ask
-/// (`orchestrators.allium: OngoingEpicAsksForTheNextStep`, `NextStepAskEnds`).
-#[derive(Debug)]
-pub enum NextStep {
-    Raise(WaitingItem, OrchestratorLogEntry),
-    /// Clear the latch, resolving the item when it is still open.
-    End(Option<WaitingItem>),
-    Nothing,
-}
-
-fn next_step_options() -> Vec<WaitingItemOption> {
-    use crate::board_switch::option;
-    vec![
-        option(
-            NEXT_STEP_RECOMMENDED,
-            "the orchestrator creates the tasks your answer names in this epic, and starts them when you say so; the epic's purpose is ongoing work",
-            true,
-        ),
-        option(
-            "Nothing for now",
-            "the epic stays open and its orchestrator rests until a task is added",
-            false,
-        ),
-        option(
-            "Finish the epic",
-            "clear ongoing via epic_update or the epic editor; the epic then finishes and its orchestrator curates it and records its summary",
-            false,
-        ),
-    ]
-}
-
-/// The label of the next-step item's recommended option.
-pub const NEXT_STEP_RECOMMENDED: &str = "Name the next tasks";
-
-/// `epic`'s ask, given its children's statuses. A covering chain that
-/// cannot be read raises nothing; the next recalculation tries again.
-pub fn settle_next_step(r: &impl StoreReads, epic: &Epic, children: &[String]) -> NextStep {
-    let ran_out = epic.asks_for_next_step()
-        && epic.status != DONE
-        && !children.is_empty()
-        && children.iter().all(|s| s == DONE);
-    if !ran_out {
-        if epic.next_step_item_id == 0 {
-            return NextStep::Nothing;
-        }
-        let open = r
-            .waiting_item(epic.next_step_item_id)
-            .filter(|i| i.resolved_at.is_empty());
-        return NextStep::End(open);
-    }
-    if epic.next_step_item_id != 0 {
-        return NextStep::Nothing;
-    }
-    let covering = match crate::orchestration::covering_orchestration(r, epic.id) {
-        Ok(Some(covering)) => covering,
-        Ok(None) => return NextStep::Nothing,
-        Err(e) => {
-            spacetimedb::log::warn!("epic {}: no next-step ask, its parent chain is unreadable: {e}", epic.id);
-            return NextStep::Nothing;
-        }
-    };
-    let about = next_step_about(epic);
-    let (item, entry) = raised(
-        covering.epic_id,
-        0,
-        &about,
-        NEXT_STEP_TRIED,
-        Some(next_step_options()),
-        "",
-        NEXT_STEP_RECOMMENDED,
-    );
-    NextStep::Raise(item, entry)
-}
-
 /// `WaitingItemResolved`: the open item to resolve. `resolved_at` is left
 /// for the caller.
 pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<WaitingItem, String> {
@@ -690,27 +606,16 @@ pub(crate) fn insert_raised(
     row.id
 }
 
-/// Apply [`settle_next_step`] to epic `id` in this transaction.
-pub(crate) fn settle_next_step_of(ctx: &ReducerContext, id: u128) {
-    let Some(epic) = ctx.db.epics().id().find(id) else {
-        return;
-    };
-    if !epic.asks_for_next_step() && epic.next_step_item_id == 0 {
-        return;
-    }
-    let children = crate::tasks_epics::child_statuses(ctx, id);
-    let latch = match settle_next_step(ctx, &epic, &children) {
-        NextStep::Nothing => return,
-        NextStep::Raise(item, entry) => insert_raised(ctx, (item, entry)),
-        NextStep::End(open) => {
-            resolve_all(ctx, open.into_iter().collect());
-            0
+/// Only store-generated questions have a saved reference. Resolve them
+/// even when an ancestor owns the item. Keep the answer and log history.
+pub(crate) fn retire_next_step_items(ctx: &ReducerContext) {
+    for mut epic in ctx.db.epics().iter().filter(|e| e.next_step_item_id != 0) {
+        if let Some(item) = ctx.waiting_item(epic.next_step_item_id).filter(|i| i.resolved_at.is_empty()) {
+            resolve_all(ctx, vec![item]);
         }
-    };
-    ctx.db.epics().id().update(Epic {
-        next_step_item_id: latch,
-        ..epic
-    });
+        epic.next_step_item_id = 0;
+        ctx.db.epics().id().update(epic);
+    }
 }
 
 fn resolve_all(ctx: &ReducerContext, items: Vec<WaitingItem>) {

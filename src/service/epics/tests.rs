@@ -511,10 +511,9 @@ async fn create_sub_epic_succeeds() {
 }
 
 #[tokio::test]
-async fn create_sub_epic_recalculates_done_parent() {
-    // Regression guard: attaching a new (backlog) sub-epic to a Done
-    // parent must regress the parent to Backlog immediately, not wait
-    // for some unrelated task write to trigger a recalc.
+async fn an_empty_sub_epic_does_not_reopen_a_closed_parent() {
+    // Only new work reopens the parent.
+
     let db = Arc::new(Store::open_in_memory().unwrap());
     let svc = EpicService::new(db.clone());
     let parent = db.create_epic("Parent", "", None).await.unwrap();
@@ -530,7 +529,7 @@ async fn create_sub_epic_recalculates_done_parent() {
     .unwrap();
 
     let parent = db.get_epic(parent.id).await.unwrap().unwrap();
-    assert_eq!(parent.status, TaskStatus::Backlog);
+    assert_eq!(parent.status, TaskStatus::Done);
 }
 
 #[tokio::test]
@@ -600,9 +599,7 @@ async fn update_epic_parent_id_absent_is_noop() {
 }
 
 #[tokio::test]
-async fn update_epic_reparent_recalculates_old_and_new_parent() {
-    // Regression guard: reparenting a sub-epic changes both parents'
-    // active_sub_epics set, so both must be recalculated immediately.
+async fn reparenting_an_empty_child_preserves_both_closures() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let svc = EpicService::new(db.clone());
     let old_parent = db.create_epic("Old", "", None).await.unwrap();
@@ -611,10 +608,7 @@ async fn update_epic_reparent_recalculates_old_and_new_parent() {
         .create_epic("Child", "", Some(old_parent.id))
         .await
         .unwrap();
-    // A second, still-Running child stays behind on old_parent after the
-    // reparent below, so a correct recalc must regress old_parent from
-    // its manually-forced Done — proving recalc actually ran rather than
-    // old_parent merely keeping an unrelated status.
+
     let sibling = db
         .create_epic("Sibling", "", Some(old_parent.id))
         .await
@@ -640,20 +634,20 @@ async fn update_epic_reparent_recalculates_old_and_new_parent() {
     let new_parent = db.get_epic(new_parent.id).await.unwrap().unwrap();
     assert_eq!(
         old_parent.status,
-        TaskStatus::Backlog,
-        "old parent still has a Running child and should regress from its stale Done"
+        TaskStatus::Done,
+        "an empty sibling carries no open tasks"
     );
     assert_eq!(
         new_parent.status,
-        TaskStatus::Backlog,
-        "new parent gains a backlog child and should regress from done"
+        TaskStatus::Done,
+        "moving an empty child brings no open tasks"
     );
 }
 
 #[tokio::test]
 async fn update_epic_status_change_recalculates_parent() {
-    // Regression guard: explicitly setting a sub-epic's status changes
-    // its parent's active_sub_epics rollup and must recalculate it.
+    // An explicit child close does not close its parent.
+
     let db = Arc::new(Store::open_in_memory().unwrap());
     let svc = EpicService::new(db.clone());
     let parent = db.create_epic("Parent", "", None).await.unwrap();
@@ -666,10 +660,10 @@ async fn update_epic_status_change_recalculates_parent() {
     .await
     .unwrap();
     let parent_after_child_done = db.get_epic(parent.id).await.unwrap().unwrap();
-    assert_eq!(parent_after_child_done.status, TaskStatus::Done);
+    assert_eq!(parent_after_child_done.status, TaskStatus::Backlog);
 
-    // Regress the child back to Running — parent must be recalculated
-    // immediately, not left stale at Done.
+    // A child status edit alone leaves the parent in backlog.
+
     svc.update_epic(UpdateEpicParams {
         status: Some(TaskStatus::Running),
         ..UpdateEpicParams::for_epic(child.id)

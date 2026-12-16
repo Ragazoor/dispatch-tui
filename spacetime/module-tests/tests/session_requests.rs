@@ -593,8 +593,8 @@ fn an_exit_session_applies_the_close_and_writes_the_teardown_row() {
     assert!(!task.completed_at.is_empty());
     assert_eq!(
         store.epic(epic).status,
-        "done",
-        "the epic rolls up in the same transaction"
+        "backlog",
+        "the epic stays open after its last task finishes"
     );
 
     let exit = only_row(&store, id, SESSION_KIND_EXIT_SESSION);

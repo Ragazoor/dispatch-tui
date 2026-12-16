@@ -189,7 +189,7 @@ impl App {
     pub(in crate::tui) fn handle_key_move(&mut self, direction: MoveDirection) -> Vec<Command> {
         if self.has_selection() {
             if self.select.tasks.is_empty() {
-                // Only epics selected — can't move since status is derived
+                // Batch moves apply only to tasks
                 return self.update(Message::System(
                     crate::tui::messages::SystemMessage::StatusInfo(
                         "Epic status is derived from subtasks".to_string(),

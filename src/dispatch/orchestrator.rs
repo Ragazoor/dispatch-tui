@@ -445,9 +445,6 @@ pub struct OrchestratorMemory {
     /// The operator's rules for orchestrators as read at the start
     /// (`orchestrator-rules.allium: WhatAnEpicOrchestratorLoads`).
     pub rules: String,
-    /// The ongoing epics of the subtree, itself included, by id and title
-    /// (`orchestrators.allium`, O22).
-    pub ongoing: Vec<(EpicId, String)>,
 }
 
 /// `dispatch-prompt.allium: OrchestratorSessionPrompt`. `tasks` come in board
@@ -464,7 +461,8 @@ pub fn build_orchestrator_prompt(
          You start the epic's tasks, watch their agents, answer their questions, and tell the \
          operator when a person is needed or the epic is finished. You do none of the work \
          yourself: you edit no file, have no worktree, and never merge, rebase, approve or \
-         delete a task or an epic, or set an epic to done directly. Each task's own \
+         delete a task or an epic. Move your own epic to done with epic_update only when the operator tells you to. \
+         When work runs out, leave it in backlog without asking for more work. An ephemeral epic closes automatically when all its children finish. Each task's own \
          agent finishes its task. \
          You may move a task of this epic to done when there is a clear reason: the operator \
          scoped it out, its work landed elsewhere, or it is obsolete. A task whose agent still \
@@ -628,41 +626,7 @@ pub fn build_orchestrator_prompt(
          operator has answered. Read the board through the dispatch tools; this list is the \
          board as your session started.\n",
     );
-    push_ongoing(&mut p, &memory.ongoing);
     p
-}
-
-/// The ongoing epics of `root`'s subtree, itself included, for
-/// [`OrchestratorMemory::ongoing`].
-pub fn ongoing_in_subtree(root: EpicId, epics: &[Epic]) -> Vec<(EpicId, String)> {
-    let ids = crate::models::epics::descendant_epic_ids(root, epics);
-    epics
-        .iter()
-        .filter(|e| e.is_ongoing() && ids.contains(&e.id))
-        .map(|e| (e.id, e.title.clone()))
-        .collect()
-}
-
-/// The ongoing part (`dispatch-prompt.allium: OrchestratorSessionPrompt`),
-/// only when an epic of the subtree is ongoing.
-fn push_ongoing(p: &mut String, ongoing: &[(EpicId, String)]) {
-    if ongoing.is_empty() {
-        return;
-    }
-    let names: Vec<String> = ongoing
-        .iter()
-        .map(|(id, title)| format!("#{id} ({title})"))
-        .collect();
-    p.push_str(&format!(
-        "\nOngoing: {}. An ongoing epic does not finish when its tasks run out, so do not curate \
-         it or record a summary then. A feed supplies the next work. Without a feed, \
-         the store raises an item asking the operator for \
-         the next step. Leave that item on the board without raising another. For \"Name the next tasks\", create the tasks \
-         the operator's answer names, in that epic, marked ready only when the operator says so, \
-         then resolve the item. For \"Nothing for now\", only resolve it. You may set or clear ongoing \
-         with epic_update. A feed stays ongoing either way. The operator can move it to done by hand.\n",
-        names.join(", ")
-    ));
 }
 
 /// The memory part of the prompt: notes, open items, the newest log entries,
@@ -740,6 +704,7 @@ mod tests {
             start_rule: rule,
             max_parallel: max,
             switched_on_at: chrono::Utc::now(),
+            closing_requested_at: String::new(),
         }
     }
 
@@ -758,60 +723,6 @@ mod tests {
             agent: agent.map(str::to_string),
             hidden: false,
         }
-    }
-
-    /// dispatch-prompt.allium: OrchestratorSessionPrompt, the ongoing part:
-    /// only when an epic of the subtree is ongoing.
-    #[test]
-    fn the_prompt_has_the_ongoing_part_only_for_an_ongoing_subtree() {
-        let mut root = EpicBuilder::new(7).title("Root").build();
-        let mut sub = EpicBuilder::new(8).title("Hexed").build();
-        sub.parent_epic_id = Some(root.id);
-        let elsewhere = EpicBuilder::new(9).title("Other").build();
-        let mut epics = vec![root.clone(), sub, elsewhere];
-        assert!(ongoing_in_subtree(root.id, &epics).is_empty());
-
-        epics[1].feed_command = Some("scan".into());
-        assert_eq!(
-            ongoing_in_subtree(root.id, &epics),
-            vec![(EpicId(8), "Hexed".to_string())]
-        );
-        epics[1].feed_command = None;
-        epics[1].ongoing = true;
-        epics[2].ongoing = true;
-        root.ongoing = false;
-        let ongoing = ongoing_in_subtree(root.id, &epics);
-        assert_eq!(ongoing, vec![(EpicId(8), "Hexed".to_string())]);
-
-        let plain = build_orchestrator_prompt(
-            "zlata",
-            &root,
-            &switch(StartRule::MarkedOnly, None),
-            &[],
-            &OrchestratorMemory::default(),
-        );
-        assert!(!plain.contains("Ongoing:"), "{plain}");
-        let p = build_orchestrator_prompt(
-            "zlata",
-            &root,
-            &switch(StartRule::MarkedOnly, None),
-            &[],
-            &OrchestratorMemory {
-                ongoing,
-                ..OrchestratorMemory::default()
-            },
-        );
-        assert!(
-            p.contains("\nOngoing: #00000000-0000-0000-0000-000000000008 (Hexed). An ongoing epic does not finish"),
-            "{p}"
-        );
-        assert!(p.contains("do not curate"), "{p}");
-        assert!(
-            p.contains("marked ready only when the operator says so"),
-            "{p}"
-        );
-        assert!(p.contains("set or clear ongoing"), "{p}");
-        assert!(p.contains("feed supplies"), "{p}");
     }
 
     /// orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone.
@@ -895,7 +806,9 @@ mod tests {
         let order = [
             "You are zlata, the orchestrator of epic #00000000-0000-0000-0000-000000000007 (Epic orchestrators)",
             "you edit no file, have no worktree, and never merge",
-            "or delete a task or an epic, or set an epic to done directly",
+            "Move your own epic to done with epic_update only when the operator tells you to",
+            "leave it in backlog without asking for more work",
+            "An ephemeral epic closes automatically when all its children finish",
             "You may move a task of this epic to done",
             "Build the orchestrator.",
             "Its plan: docs/plans/p.md",
@@ -1252,7 +1165,6 @@ mod tests {
                 trouble: None,
             }],
             rules: String::new(),
-            ongoing: vec![],
         };
 
         let p = build_orchestrator_prompt(

@@ -70,6 +70,7 @@ impl App {
             InputMode::ConfirmQuit => N::BoardConfirmQuit,
             InputMode::ConfirmDeleteTask(_) => N::BoardConfirmDeleteTask,
             InputMode::ConfirmBatchDelete => N::BoardConfirmBatchDelete,
+            InputMode::ConfirmCloseEpic(_) => N::BoardConfirmCloseEpic,
             InputMode::ConfirmDeleteEpic(_) => N::BoardConfirmDeleteEpic,
             InputMode::ConfirmDone => N::BoardConfirmDone,
             InputMode::ConfirmRetry(_) => N::BoardConfirmRetry,
@@ -444,6 +445,7 @@ impl App {
             N::BoardConfirmQuit
             | N::BoardConfirmDeleteTask
             | N::BoardConfirmBatchDelete
+            | N::BoardConfirmCloseEpic
             | N::BoardConfirmDeleteEpic
             | N::BoardConfirmDone
             | N::BoardConfirmDetachTmux
@@ -648,6 +650,11 @@ impl App {
             InputMode::ConfirmQuit => self.handle_key_confirm_quit(label, yes),
             InputMode::ConfirmDeleteTask(id) => self.handle_key_confirm_delete_task(label, yes, id),
             InputMode::ConfirmBatchDelete => self.handle_key_confirm_batch_delete(label, yes),
+            InputMode::ConfirmCloseEpic(id) => {
+                self.confirm_dialog(label, yes, "confirm_close_epic", |s| {
+                    s.move_epic_card(id, MoveDirection::Forward)
+                })
+            }
             InputMode::ConfirmDeleteEpic(id) => self.handle_key_confirm_delete_epic(label, yes, id),
             InputMode::ConfirmDone => self.handle_key_confirm_done(label, yes),
             InputMode::ConfirmDetachTmux { .. } => self.handle_key_confirm_detach_tmux(label, yes),

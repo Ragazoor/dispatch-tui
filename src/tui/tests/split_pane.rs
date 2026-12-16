@@ -1599,7 +1599,8 @@ fn epic_done_respawns_split_pane_for_pinned_subtask() {
             MoveDirection::Forward,
         ),
     ));
-
+    assert!(cmds.is_empty());
+    let cmds = app.handle_key(make_key(KeyCode::Char('y')));
     assert!(
         respawns_pinned_pane(&cmds),
         "an epic moved to Done must respawn its pinned subtask's pane"

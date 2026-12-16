@@ -1496,6 +1496,14 @@ async fn the_summary_is_recorded_once_the_epic_is_done() {
         .await,
     );
     ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id": e, "status": "done"}),
+        )
+        .await,
+    );
+    ok_text(
         &tool_as(
             &state,
             "orchestrator-summary_record",
@@ -2620,183 +2628,102 @@ async fn a_rule_write_to_the_wrong_file_is_refused_and_writes_nothing() {
     assert!(!rules.path().join("rules").exists());
 }
 
-// -- an ongoing epic (epics.allium: CreateEpicViaMcp, UpdateEpicViaMcp,
-// GetEpicViaMcp; orchestrators.allium: OngoingEpicAsksForTheNextStep) ------
-
 #[test]
-fn epic_create_and_epic_update_advertise_ongoing() {
+fn epic_tools_advertise_only_the_new_completion_setting() {
     for name in ["epic_create", "epic_update"] {
-        let props = &tool_def(name)["inputSchema"]["properties"];
-        assert_eq!(props["ongoing"]["type"], "boolean", "{name}");
+        assert_eq!(
+            tool_def(name)["inputSchema"]["properties"]["ephemeral"]["type"],
+            "boolean"
+        );
+        assert!(tool_def(name)["inputSchema"]["properties"]
+            .get("ongoing")
+            .is_none());
     }
 }
 
+// obligation: rule-success.BoardOrchestratorClosesEpic
+// obligation: rule-entity-creation.BoardOrchestratorClosesEpic.1
+// obligation: rule-failure.BoardOrchestratorClosesEpic.1
+// obligation: rule-failure.BoardOrchestratorClosesEpic.2
+// obligation: rule-failure.BoardOrchestratorClosesEpic.3
 #[tokio::test]
-async fn epic_create_marks_an_epic_ongoing_and_the_read_says_so() {
+async fn explicit_close_by_board_requires_an_idle_subtree_and_logs_the_reason_once() {
     let state = test_state().await;
-    ok_text(
-        &tool(
-            &state,
-            "epic_create",
-            json!({ "title": "Hexed", "ongoing": true }),
-        )
-        .await,
-    );
-    let created = state
-        .db
-        .list_epics()
-        .await
-        .into_iter()
-        .max_by_key(|e| e.id)
-        .unwrap();
-    assert!(created.ongoing);
-    assert!(epic_detail(&state, created.id)
-        .await
-        .contains("\nOngoing: yes"));
-
-    let plain = epic(&state, "Plain", None).await;
-    assert!(!epic_detail(&state, plain).await.contains("Ongoing"));
-}
-
-#[tokio::test]
-async fn both_orchestrators_can_set_and_clear_ongoing_on_a_feed() {
-    let state = test_state().await;
-    let e = epic(&state, "Log Warnings", None).await;
-    let name = orchestrator_of(&state, e).await;
-    let board = board_orchestrator(&state).await;
-    ok_text(
-        &tool(
+    let e = epic(&state, "Owner", None).await;
+    let child = epic(&state, "Below", Some(e)).await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let close = |reason: &str| {
+        tool_as(
             &state,
             "epic_update",
-            json!({"epic_id": e, "feed_command": "scan"}),
+            json!({"epic_id": e, "status":"done", "reason":reason}),
+            board.clone(),
         )
-        .await,
-    );
-    for caller in [
-        as_orchestrator(&name),
-        CallerIdentity::BoardOrchestrator(board),
-    ] {
-        for ongoing in [true, false] {
-            let task = task_in(&state, e, json!({})).await;
-            ok_text(
-                &tool_as(
-                    &state,
-                    "epic_update",
-                    json!({"epic_id": e, "ongoing": ongoing}),
-                    caller.clone(),
-                )
-                .await,
-            );
-            assert_eq!(
-                state.db.get_epic(e).await.unwrap().unwrap().ongoing,
-                ongoing
-            );
-            ok_text(
-                &tool(
-                    &state,
-                    "task_update",
-                    json!({"task_ids": [task], "status": "done"}),
-                )
-                .await,
-            );
-            assert_eq!(
-                state.db.get_epic(e).await.unwrap().unwrap().status,
-                TaskStatus::Backlog
-            );
-            assert!(!epic_detail(&state, e)
-                .await
-                .contains("what is the next step?"));
-        }
-    }
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({"epic_id": e, "status": "done"}),
-        )
-        .await,
-    );
-    assert_eq!(
-        state.db.get_epic(e).await.unwrap().unwrap().status,
-        TaskStatus::Done
-    );
-}
-
-#[tokio::test]
-async fn a_feed_reads_as_ongoing_without_setting_the_flag() {
-    let state = test_state().await;
-    let e = epic(&state, "Log Warnings", None).await;
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({"epic_id": e, "feed_command": "scan"}),
-        )
-        .await,
-    );
-    assert!(!state.db.get_epic(e).await.unwrap().unwrap().ongoing);
-    assert!(epic_detail(&state, e).await.contains("\nOngoing: yes"));
-    let list = ok_text(&tool(&state, "epic_search", json!({"query":"Warnings"})).await);
-    assert!(list.contains(" [ongoing]"), "{list}");
-}
-
-#[tokio::test]
-async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
-    let state = test_state().await;
-    let e = epic(&state, "Hexed", None).await;
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({ "epic_id": e, "orchestrator": true }),
-        )
-        .await,
-    );
-    let t = task_in(&state, e, json!({})).await;
+    };
+    assert!(is_error(&close("   ").await));
+    let t = task_in(&state, child, json!({})).await;
+    assert!(is_error(&close("too early").await));
     ok_text(
         &tool(
             &state,
             "task_update",
-            json!({ "task_ids": [t], "status": "done" }),
+            json!({"task_ids":[t],"status":"done"}),
         )
         .await,
     );
+    for id in [child, e] {
+        assert_eq!(
+            state.db.get_epic(id).await.unwrap().unwrap().status,
+            TaskStatus::Backlog
+        );
+    }
+    ok_text(&close("retiring project").await);
+    assert!(is_error(&close("retiring project").await));
     assert_eq!(
         state.db.get_epic(e).await.unwrap().unwrap().status,
         TaskStatus::Done
     );
-
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({ "epic_id": e, "ongoing": true }),
-        )
-        .await,
-    );
-    let reopened = state.db.get_epic(e).await.unwrap().unwrap();
-    assert!(reopened.ongoing);
-    assert_eq!(reopened.status, TaskStatus::Backlog);
-    let detail = epic_detail(&state, e).await;
-    assert!(
-        detail.contains("is ongoing and has no open task"),
-        "{detail}"
-    );
-
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({ "epic_id": e, "ongoing": false }),
-        )
-        .await,
-    );
-    assert_eq!(
-        state.db.get_epic(e).await.unwrap().unwrap().status,
-        TaskStatus::Done
-    );
+    let log = ok_text(&tool(&state, "board-orchestrator-log_search", json!({})).await);
+    assert_eq!(log.matches("retiring project").count(), 1, "{log}");
+    assert!(!log.contains("too early"));
 }
 
+// obligation: rule-failure.BoardOrchestratorClosesEpic.5
+#[tokio::test]
+async fn explicit_close_by_board_respects_descendant_items() {
+    let state = test_state().await;
+    let e = epic(&state, "Owner", None).await;
+    let child = epic(&state, "Below", Some(e)).await;
+    let name = orchestrator_of(&state, child).await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let option = |label: &str, recommended| crate::models::ItemOption {
+        label: label.into(),
+        leads_to: "x".into(),
+        recommended,
+    };
+    let id = state
+        .db
+        .raise_waiting_item(
+            &name,
+            None,
+            "which?",
+            "asked",
+            &[option("yes", true), option("no", false)],
+        )
+        .await
+        .unwrap();
+    let close = || {
+        tool_as(
+            &state,
+            "epic_update",
+            json!({"epic_id":e,"status":"done","reason":"retire"}),
+            board.clone(),
+        )
+    };
+    assert!(is_error(&close().await));
+    state.db.resolve_waiting_item(id).await.unwrap();
+    ok_text(&close().await);
+}
 #[test]
 fn epic_tools_advertise_the_default_task_model() {
     let aliases =
@@ -2868,4 +2795,52 @@ async fn default_task_model_is_independent_and_clearable() {
     assert!(epic_detail(&state, parent)
         .await
         .contains("Orchestrator: off, model haiku"));
+}
+
+#[tokio::test]
+async fn epic_create_marks_an_epic_ephemeral_and_the_read_says_so() {
+    let state = test_state().await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_create",
+            json!({ "title": "Hexed", "ephemeral": true }),
+        )
+        .await,
+    );
+    let created = state
+        .db
+        .list_epics()
+        .await
+        .into_iter()
+        .max_by_key(|e| e.id)
+        .unwrap();
+    assert!(created.ephemeral);
+    assert!(epic_detail(&state, created.id)
+        .await
+        .contains("\nEphemeral: yes"));
+
+    let plain = epic(&state, "Plain", None).await;
+    assert!(epic_detail(&state, plain).await.contains("Ephemeral: no"));
+    let list = ok_text(&tool(&state, "epic_search", json!({})).await);
+    assert!(list
+        .lines()
+        .any(|l| l.contains("Hexed") && l.contains("[ephemeral]")));
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":created.id,"ephemeral":false}),
+        )
+        .await,
+    );
+    assert!(
+        !state
+            .db
+            .get_epic(created.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .ephemeral
+    );
 }

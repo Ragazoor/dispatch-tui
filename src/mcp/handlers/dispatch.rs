@@ -435,8 +435,7 @@ also moves on later edits.",
 
     async write "epic_create" => epics::handle_epic_create,
         "Create a new epic on the kanban board. Pass parent_epic_id to make it a sub-epic; leave it \
-out for a root epic. An epic groups related tasks and derives its status from theirs, so you do \
-not set an epic's status directly. Epics carry no repo_path — that lives on each subtask, and \
+out for a root epic. By default an epic stays in Backlog until explicitly moved to Done. Set ephemeral to opt into automatic closure. Epics carry no repo_path — that lives on each subtask, and \
 passing it here is rejected.",
         {
             "type": "object",
@@ -446,8 +445,8 @@ passing it here is rejected.",
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
                 "parent_epic_id": { "type": "string", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." },
                 "orchestrator_model": { "type": "string", "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable' (Claude Code), or 'gpt-6.3-astra' (Codex CLI). Left out, the orchestrator runs on Claude Code's own default model. A sub-epic does not take its parent's.", "enum": crate::models::TaskModel::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>() },
+                "ephemeral": { "type": "boolean", "description": "Automatically move to Done when every direct task and sub-epic is done and there is at least one child. Off by default except for repository groups." },
                 "default_task_model": { "type": "string", "description": "Copied to new tasks in this epic and its sub-epics unless a nearer default or task model is set. Existing tasks keep their model. Omit for no local default.", "enum": crate::models::TaskModel::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>() },
-                "ongoing": { "type": "boolean", "description": "Marks the epic for ongoing iteration: it does not go to done when its tasks run out. Without a feed, its orchestrator asks the operator for the next step. A feed keeps it ongoing regardless of this flag. Defaults to false." }
             },
             "required": ["title"]
         };
@@ -496,10 +495,9 @@ epic_id for those. Each row shows the epic's updated and completed times (ISO 86
 
     async idempotent "epic_update" => epics::handle_epic_update,
         "Update an epic in place. Accepts title, description, status, plan_path, sort_order, \
-parent_epic_id, orchestrator_model, default_task_model, ongoing, and the feed settings feed_command, feed_interval_secs, \
+parent_epic_id, orchestrator_model, default_task_model, ephemeral, and the feed settings feed_command, feed_interval_secs, \
 group_by_repo and feed_append_only. Every field left out is untouched; the nullable ones take an explicit null to \
-clear. Setting status by hand is rarely right — an epic's status is recalculated from its \
-subtasks whenever they change. Re-parenting is cycle-checked and rejected if it would create a \
+clear. Set status to done to close the epic. The board orchestrator must supply a reason and may close only idle epics. New or reopened work returns it to backlog. Re-parenting is cycle-checked and rejected if it would create a \
 loop. The orchestrator arguments (orchestrator, start_rule, max_parallel) go in a call of their own: \
 orchestrator true switches the epic's orchestrator on, false switches it off, and start_rule or \
 max_parallel alone change the settings of one that is on. max_parallel 0 sets the limit back to \
@@ -516,14 +514,15 @@ the default.",
                 "status": { "type": "string", "description": "New status: backlog, running, review, or done", "enum": crate::models::TaskStatus::ALL.iter().map(|s| s.as_str()).collect::<Vec<_>>() },
                 "plan_path": { "type": "string", "description": "Path to the plan file" },
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
-                "feed_command": { "type": ["string", "null"], "description": "Shell command that emits JSON FeedItems to populate tasks. Adding a feed reopens a done epic. Pass null to clear the command and restore the ongoing flag’s effect unless a feed role remains." },
+                "feed_command": { "type": ["string", "null"], "description": "Shell command that emits JSON FeedItems to populate tasks. Adding a feed reopens a done epic. Pass null to clear the command." },
                 "feed_interval_secs": { "type": ["integer", "null"], "description": "Polling interval in seconds (overrides the default). Minimum 60; a lower value is rejected. Pass null to clear (falls back to the 60s default)." },
                 "group_by_repo": { "type": "boolean", "description": "When true, group feed tasks by repository path in the TUI. Pass false to disable grouping." },
                 "feed_append_only": { "type": "boolean", "description": "When true, this epic's feed only ever adds tasks: one whose item is missing from a later emission is kept, not removed. For a feed whose source emits events that are never retracted (a log scan), where absence means nothing. Close such a task from the TUI once it is done: deleting it retires its external id under this epic forever, so an append-only feed never recreates it. Pass false to restore the default, where the feed mirrors its source and removes what the emission omits." },
                 "parent_epic_id": { "type": ["string", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." },
                 "orchestrator_model": { "type": ["string", "null"], "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable' (Claude Code), or 'gpt-6.3-astra' (Codex CLI). Pass null to clear it, so the orchestrator runs on Claude Code's own default model. Kept while the orchestrator is off; a change takes effect at the orchestrator's next session start. Not one of the orchestrator arguments: it goes with the other epic fields.", "enum": crate::models::TaskModel::ALL.iter().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() },
+                "ephemeral": { "type": "boolean", "description": "Automatically move to Done when every direct task and sub-epic is done and there is at least one child. Off by default except for repository groups." },
                 "default_task_model": { "type": ["string", "null"], "description": "Copied to new tasks in this epic and its sub-epics unless a nearer default or task model is set. Existing tasks keep their model. Pass null to clear the local default, or omit to keep it.", "enum": crate::models::TaskModel::ALL.iter().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() },
-                "ongoing": { "type": "boolean", "description": "Without a feed, true keeps the epic open, reopens a done epic and asks for the next step through its orchestrator when all children are done. False lets it finish immediately if all children are done. A feed command or role keeps the epic ongoing without asking, regardless of this flag." }
+                "reason": { "type": "string", "description": "Board orchestrator only. Required with status done, in a call with no other edits. The board log records why this idle epic is no longer wanted." }
             },
             "required": ["epic_id"]
         };

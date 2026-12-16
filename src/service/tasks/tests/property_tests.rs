@@ -11,19 +11,16 @@ const RECALC_STATUSES: &[TaskStatus] = TaskStatus::ALL;
 /// current status as the fallback/regression pivot.
 const EPIC_BASELINES: &[TaskStatus] = TaskStatus::ALL;
 
-/// Re-derive the expected rolled-up epic status from the same rule the DB
-/// recalc applies: an all-`Done` set of subtasks rolls the epic to `Done`; a
-/// `Done` epic with any non-`Done` child regresses to `Backlog`; otherwise the
-/// baseline status is preserved.
 fn expected_rollup(baseline: TaskStatus, task_statuses: &[TaskStatus]) -> TaskStatus {
     if task_statuses.is_empty() {
-        baseline
-    } else if task_statuses.iter().all(|s| *s == TaskStatus::Done) {
-        TaskStatus::Done
-    } else if baseline == TaskStatus::Done {
-        TaskStatus::Backlog
-    } else {
-        baseline
+        return baseline;
+    }
+    let open = task_statuses.iter().any(|s| *s != TaskStatus::Done);
+    match (baseline, open) {
+        (TaskStatus::Done, true) | (TaskStatus::Running | TaskStatus::Review, false) => {
+            TaskStatus::Backlog
+        }
+        _ => baseline,
     }
 }
 
@@ -111,8 +108,8 @@ proptest! {
     /// Epic sub-status recalculation over random subtask-status combinations:
     /// for any baseline epic status and any multiset of subtask statuses,
     /// the epic rollup must produce the rolled-up status given by
-    /// `expected_rollup` (all-Done → Done; Done-epic regression → Backlog;
-    /// otherwise baseline preserved).
+    /// `expected_rollup`.
+
     #[test]
     fn epic_recalc_rolls_up_subtask_statuses(
         baseline_idx in 0..EPIC_BASELINES.len(),

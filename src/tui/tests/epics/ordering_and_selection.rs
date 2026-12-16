@@ -302,12 +302,12 @@ fn shift_l_on_epic_moves_status_forward() {
     app.selection_mut().set_row(1, 0);
 
     let cmds = app.handle_key(make_key(KeyCode::Char('L')));
-    assert_eq!(app.board.epics[0].status, TaskStatus::Running);
+    assert_eq!(app.board.epics[0].status, TaskStatus::Done);
     assert!(cmds.iter().any(|c| matches!(
         c,
         Command::Epic(crate::tui::commands::EpicCommand::Persist {
             id: EpicId(10),
-            status: Some(TaskStatus::Running),
+            status: Some(TaskStatus::Done),
             ..
         })
     )));

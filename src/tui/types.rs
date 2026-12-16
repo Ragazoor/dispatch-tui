@@ -302,6 +302,7 @@ pub enum InputMode {
     /// Single-epic permanent delete (`epics.allium: ConfirmDeleteEpic`),
     /// guarded on the epic's whole subtree being done.
     ConfirmDeleteEpic(EpicId),
+    ConfirmCloseEpic(EpicId),
     ReparentEpic(EpicId),
     ConfirmReparentEpic {
         epic_id: EpicId,

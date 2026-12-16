@@ -182,7 +182,7 @@ given {
 ------------------------------------------------------------
 
 -- A task card sits in exactly one column. An epic card sits in Backlog until
--- its work is finished, then in Done, and in no other column.
+-- its recorded status changes to Done, then in Done alone.
 --
 -- Intent: Backlog is the one column read at the epic level, where work is
 -- planned and ordered, and the one column no lens flattens ("Flattened
@@ -190,8 +190,7 @@ given {
 -- "what waits for me", "what finished"), so they show the tasks themselves,
 -- grouped under epic headers. An unfinished epic keeps its Backlog card while
 -- its work runs, so the keys that act on an epic card always have a card to
--- act on; a work package card is placed the same way (work-packages.allium:
--- PackageCardPlacement). The epic-grouped lens, which drew an epic card
+-- act on. The epic-grouped lens, which drew an epic card
 -- in every column its subtree had work in, is gone: the orchestrator view
 -- replaced it (orchestrators.allium, O14).
 --
@@ -201,46 +200,13 @@ given {
 --
 -- When Backlog draws the card (only while no search is active: a query
 -- flattens Backlog and it draws no epic card, see "Flattened Mode"):
---   - When the epic's visible work is not finished: at least one visible task
---     in the epic's subtree is not done. The subtree is the epic's own tasks
---     and those of every descendant sub-epic, recursively: the epic card
---     reports its whole subtree's progress (see epics.allium, "Epic
---     progress"), and a parent whose work all sits one level down would
---     otherwise place no card at all.
---   - That includes an epic whose visible work has all started (its tasks
---     only in Running, Review and Done). Its card stays in Backlog until the
---     work finishes, so the epic-card keys (x, H/L, m, w, e, Space, Enter)
---     keep a board path to it. Decided by the operator. Its label is the
---     Backlog one (planned or unplanned), as for an empty epic, and Enter on
---     it enters the epic itself when no sub-epic holds backlog work
---     (epics.allium: JumpToDeepestEpic).
---   - Visible means the task survives the same predicates every other card on
---     the board is held to: admitted by the repo filter, the
---     only-active filter and the search query, and not under a hidden epic
---     (see "Hidden Epics and Work Packages"). A task the board is hiding
---     cannot place its ancestor's card — the same reasoning that gates the
---     descendant clause in board_search_filter, and for the same reason:
---     entering the card would be a dead end, because the work that justified
---     it is not there to be found.
---   - The epic's own recorded status places no card. That status is a summary
---     of the very same tasks (see epics.allium, EpicStatusRecalculation).
---   - An epic with no visible task anywhere in its subtree draws its card in
---     Backlog, whatever its recorded status. A freshly created epic is empty by
---     definition, and an epic that vanishes until someone gives it a task
---     cannot be given one.
---     The fallback places a card the board draws at all, and that is a
---     separate question (BoardView.epic_is_visible): the operator's own
---     narrowing still applies to the card itself. A hidden epic draws none,
---     an epic whose every task sits in a repo the filter excludes draws none,
---     and under the only-active filter an epic draws none without a live
---     task. An empty epic passes the repo filter, so it stays reachable. An
---     epic the user is finished with is deleted (epics.allium: DeleteEpic),
---     not kept in a hidden state.
---   - Done draws the card when the epic's visible work is finished: it has
---     visible subtree tasks and every one is done. The card sits beside its
---     flattened done tasks, at its own completion time ("Done Column
---     Ordering"), and carries every epic-card key, so a finished epic can be
---     deleted, moved back, reparented or linked from the board.
+--   - A visible epic draws its card in Done exactly when its recorded
+--     status is done. All other statuses put it in Backlog. This includes
+--     empty epics, feeds and parents with work only in sub-epics.
+--   - Repo, search, hidden and only-active filters still determine visibility.
+--     A filtered task never changes the column. No badge or question
+--     appears when the last task finishes. Work packages retain their own
+--     task-based placement (work-packages.allium: PackageCardPlacement).
 --
 -- What the card shows: its progress counts are the whole subtree's. Its
 -- substatus label is derived from the visible subtree tasks in the card's
@@ -251,7 +217,7 @@ given {
 -- With the epic-grouped lens gone, an epic is entered from its card in
 -- Backlog or from one of its task cards. Every epic the board shows any work
 -- of can still be entered:
---   - An epic with no visible task: its Backlog card (the fallback above).
+--   - An epic with no visible task keeps its recorded placement.
 --   - An epic with unstarted work: its Backlog card.
 --   - An epic whose visible work has all started: its Backlog card, and
 --     Enter on any of its task cards in Running, Review or Done jumps to its
@@ -259,8 +225,8 @@ given {
 --     ancestor (epics.allium: JumpToTaskEpic). A finished epic also has its
 --     card in Done, and its done tasks lead to it too. A done task
 --     never ages out of the board: it leaves only by a person's delete
---     (tasks.allium: ArchiveDeletedTask), and an epic left with no task falls
---     back to a Backlog card.
+--     (tasks.allium: ArchiveDeletedTask). Removing it leaves the epic in
+--     its recorded column.
 --   - A sub-epic: the same, inside its parent's epic view.
 --   - An epic whose work a filter hides: the repo filter, a hide and the
 --     search hide the epic's card as they did under the epic-grouped lens, so
@@ -342,8 +308,8 @@ given {
 -- reorder the field no longer says when the work finished — that is the user
 -- explicitly overriding the recorded order, which is the only thing a manual
 -- reorder can mean here. And an epic's override is not permanent:
--- EpicStatusRecalculation (epics.allium) rewrites epic.completed_at when the
--- epic itself transitions into done, discarding an override made earlier.
+-- The next move into Done stamps a fresh completion, whether explicit
+-- or automatic for an ephemeral epic. No badge identifies either policy.
 --
 -- A card with no completed_at at all sorts last, below every dated card, and
 -- is refused a manual reorder — there is no value to swap. It is specified
@@ -1574,12 +1540,7 @@ entity BoardView {
 
     has_placing_tasks(epic): placing_tasks(epic).count > 0
 
-    -- Done draws the epic's card when every placing task is done; Backlog
-    -- draws it otherwise, an epic with no placing task included, so it stays
-    -- reachable. No other column draws an epic card.
-    is_finished(epic):
-        has_placing_tasks(epic)
-            and placing_tasks(epic).all(t => t.status = done)
+    is_finished(epic): epic.status = done
 
     appears_in(epic, status):
         (status = backlog and not is_finished(epic))

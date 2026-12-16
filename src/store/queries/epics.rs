@@ -78,7 +78,7 @@ impl super::super::EpicCrud for Store {
             birth.feed_interval_secs,
             birth.orchestrator_model,
             birth.default_task_model,
-            birth.ongoing,
+            birth.ephemeral,
             &identity,
             &now,
         );

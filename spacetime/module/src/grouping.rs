@@ -60,6 +60,7 @@ pub(crate) fn find_or_create_repo_group(
             title: title.to_string(),
             parent_epic_id: root,
             origin: REPO_GROUP_ORIGIN.to_string(),
+            ephemeral: true,
             created_by,
             created_at: now(ctx),
             updated_at: now(ctx),

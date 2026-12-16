@@ -349,7 +349,12 @@ pub trait ReducerCaller: Send + Sync {
     async fn remove_epic_note(&self, name: String, id: i64) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: EndOrchestratorSession` (`died` false) and
     /// `OrchestratorWindowGone` (`died` true).
-    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<ReducerOutcome>;
+    async fn end_orchestrator_session(
+        &self,
+        id: i64,
+        died: bool,
+        closing_request: String,
+    ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OrchestratorTurnClearsTheRestartFlag`.
     async fn orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OperatorRestartsADownOrchestrator`.

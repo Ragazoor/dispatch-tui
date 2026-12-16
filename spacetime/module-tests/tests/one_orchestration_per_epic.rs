@@ -211,7 +211,7 @@ fn any_host_starts_ends_and_restarts_the_epics_orchestrator() {
         .call("alice", |ctx| start_orchestrator_session(ctx, id, false))
         .expect("start");
     store
-        .call("alice", |ctx| end_orchestrator_session(ctx, id, false))
+        .call("alice", |ctx| end_orchestrator_session(ctx, id, false, String::new()))
         .expect("end");
     store
         .call("alice", |ctx| restart_orchestrator(ctx, id))

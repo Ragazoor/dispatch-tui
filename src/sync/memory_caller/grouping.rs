@@ -68,6 +68,7 @@ impl MemoryReducerCaller {
                 title: title.to_string(),
                 parent_epic_id: root,
                 origin: module::REPO_GROUP_ORIGIN.to_string(),
+                ephemeral: true,
                 created_by,
                 created_at: now.clone(),
                 updated_at: now,
@@ -225,7 +226,8 @@ impl MemoryReducerCaller {
             completed_at: None,
             orchestrator_model: None,
             default_task_model: None,
-            ongoing: None,
+            ephemeral: None,
+            board_close_reason: None,
         };
         let dry = self.patch_epic_row(id, patch(), true)?;
         if matches!(dry, ReducerOutcome::Refused(_)) {

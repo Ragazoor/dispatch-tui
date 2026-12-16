@@ -141,9 +141,15 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
         let refused = both!(board_restart_orchestrator(id)).expect("not down");
         assert!(refused.contains("has not died twice in a row"), "{refused}");
         assert_eq!(both!(start_orchestrator_session(id, false)), None);
-        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, true, String::new())),
+            None
+        );
         assert_eq!(both!(start_orchestrator_session(id, false)), None);
-        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, true, String::new())),
+            None
+        );
         assert_eq!(both!(raise_orchestrator_down_item(id)), None);
         wait_for!(down_item(&rows_real, on).is_some());
         let (item_real, _) = down_item(&rows_real, on).expect("real item");
@@ -191,7 +197,10 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
         assert!(down_item(&rows_mem, on).is_some_and(|(_, open)| !open));
 
         // A restructuring switch-off, and a refused one of an unfinished epic.
-        assert_eq!(both!(end_orchestrator_session(id, false)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, false, String::new())),
+            None
+        );
         let refused =
             both!(board_switch_orchestrator_off(on.0, false, reason)).expect("unfinished");
         assert!(refused.contains("not finished"), "{refused}");

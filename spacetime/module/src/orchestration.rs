@@ -114,7 +114,7 @@ pub fn check_start_limit(r: &impl StoreReads, task: &Task) -> Result<(), String>
 }
 
 /// Every epic id under `root`, `root` itself excluded, ascending.
-fn descendant_epic_ids(r: &impl StoreReads, root: u128) -> Vec<u128> {
+pub(crate) fn descendant_epic_ids(r: &impl StoreReads, root: u128) -> Vec<u128> {
     let mut seen = std::collections::BTreeSet::new();
     let mut pending = vec![root];
     while let Some(id) = pending.pop() {
@@ -173,6 +173,8 @@ pub fn check_switch_orchestrator_on(
         start_rule: start_rule.to_string(),
         max_parallel: max_parallel.unwrap_or(0),
         switched_on_at: String::new(),
+        last_closed_at: String::new(),
+        closing_pending: false,
     })
 }
 

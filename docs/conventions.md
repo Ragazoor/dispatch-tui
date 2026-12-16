@@ -368,7 +368,7 @@ Tests seed fixtures via the `#[cfg(test)]` write accessors `McpState::db_write()
 
 ## Epic recalculation invariant
 
-Any code that changes a task's **status** or its **epic linkage** (`epic_id`) must recalculate the affected epic(s). An epic's status is derived from its subtasks' statuses, so a task change that doesn't trigger a recalc leaves the parent epic showing a stale rollup.
+Any code that changes a task's **status** or its **epic linkage** (`epic_id`) must recalculate the affected epic(s). New or reopened work reopens a closed ancestor. By default, finishing the last task leaves the epic in Backlog. An ephemeral epic closes when all its direct children are done and it has at least one child.
 
 The SpacetimeDB module does this itself (`store-split.allium` X3): `patch_task`, `patch_epic`, `create_epic`, the hook-event reducers, `close_task` and every request reducer recalculate the affected epic chain in their own transaction, so the board calls nothing. A new module reducer that changes a task's status or epic linkage must recalculate in the same transaction, and when a task moves between epics both the old and the new parent.
 

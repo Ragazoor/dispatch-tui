@@ -686,11 +686,12 @@ impl ReducerCaller for SdkReducerCaller {
         &self,
         id: i64,
         died: bool,
+        closing_request: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "ending the orchestrator's session",
-            end_orchestrator_session_then(id, died)
+            end_orchestrator_session_then(id, died, closing_request)
         )
     }
 

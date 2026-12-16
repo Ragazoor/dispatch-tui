@@ -34,7 +34,7 @@ impl EpicBuilder {
                 origin: EpicOrigin::Manual,
                 orchestrator_model: None,
                 default_task_model: None,
-                ongoing: false,
+                ephemeral: false,
                 created_at: now,
                 updated_at: now,
             },

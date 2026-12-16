@@ -629,6 +629,7 @@ pub enum Reducer {
     EndOrchestratorSession {
         id: i64,
         died: bool,
+        closing_request: String,
     },
     EnsureBoardOrchestrator,
     EnsureManagedEpics {
@@ -1421,9 +1422,11 @@ Reducer::ClearReadyMark{
             Reducer::EndOrchestratorSession{
                 id,
                 died,
+                closing_request,
 }             => __sats::bsatn::to_vec(&end_orchestrator_session_reducer::EndOrchestratorSessionArgs {
                 id: id.clone(),
                 died: died.clone(),
+                closing_request: closing_request.clone(),
 }),
             Reducer::EnsureBoardOrchestrator => __sats::bsatn::to_vec(&ensure_board_orchestrator_reducer::EnsureBoardOrchestratorArgs {
                 }),

@@ -59,8 +59,8 @@ async fn close_task_recalculates_the_parent_epic() {
     let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         after.status,
-        TaskStatus::Done,
-        "an epic whose only subtask closed rolls up to Done"
+        TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }
 

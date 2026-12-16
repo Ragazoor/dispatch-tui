@@ -303,6 +303,7 @@ fn ingest_grouped(
                     title: name.clone(),
                     parent_epic_id: epic.id,
                     origin: REPO_GROUP_ORIGIN.to_string(),
+                    ephemeral: true,
                     created_by: identity.clone(),
                     created_at: now.clone(),
                     updated_at: now,

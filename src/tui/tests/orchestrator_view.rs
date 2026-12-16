@@ -21,6 +21,7 @@ pub(super) fn switch(epic: u128) -> EpicOrchestration {
         start_rule: StartRule::MarkedOnly,
         max_parallel: None,
         switched_on_at: chrono::Utc::now(),
+        closing_requested_at: String::new(),
     }
 }
 
@@ -357,13 +358,13 @@ fn a_task_running_on_any_host_does_too() {
 }
 
 #[test]
-fn an_epic_whose_tasks_are_all_done_is_in_done() {
+fn an_epic_whose_tasks_are_all_done_stays_in_backlog() {
     let app = orchestrator_app(
         vec![epic_task(1, 10, TaskStatus::Done)],
         vec![make_epic(10)],
         on_ten(),
     );
-    assert_eq!(cards(&app), vec![vec![], vec![], vec![], vec![10]]);
+    assert_eq!(cards(&app), vec![vec![10], vec![], vec![], vec![]]);
 }
 
 #[test]
@@ -461,12 +462,12 @@ fn the_card_shows_state_waiting_count_limit_and_newest_log_line() {
 }
 
 #[test]
-fn a_role_only_feed_is_ongoing_on_the_orchestrator_card() {
+fn a_role_only_feed_has_no_extra_label() {
     let mut epic = make_epic_with_title(10, "Reviews");
     epic.feed_role = crate::models::FeedRole::MyReviews;
     let mut app = orchestrator_app(vec![], vec![epic], on_ten());
     let buf = render_to_buffer(&mut app, 160, 40);
-    assert!(buffer_contains(&buf, " · ongoing"));
+    assert!(!buffer_contains(&buf, " · ongoing"));
 }
 
 #[test]
@@ -886,6 +887,7 @@ fn a_finished_epic_is_reached_through_a_done_task() {
 fn a_finished_epic_has_its_card_in_done_and_nowhere_else() {
     let mut app = App::new(vec![epic_task(1, 10, TaskStatus::Done)]);
     app.board.epics = vec![make_epic(10)];
+    app.board.epics[0].status = TaskStatus::Done;
     let epic_columns: Vec<TaskStatus> = TaskStatus::ALL
         .iter()
         .copied()
@@ -912,7 +914,10 @@ fn the_cursor_keys_reach_a_finished_epics_card_between_done_tasks() {
         done_at(2, Some(10), 200),
         done_at(3, None, 100),
     ]);
-    app.board.epics = vec![make_epic(10)];
+    app.board.epics = vec![crate::models::Epic {
+        status: TaskStatus::Done,
+        ..make_epic(10)
+    }];
     let done = nav(TaskStatus::Done);
     app.selection_mut().set_column(done);
     app.selection_mut().set_row(done, 0);

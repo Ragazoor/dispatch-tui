@@ -187,6 +187,7 @@ mirror!(
         feed_command_set_by,
         orchestrator_model,
         default_task_model,
+        ephemeral,
         ongoing,
         next_step_item_id,
     }
@@ -210,7 +211,8 @@ mirror!(
         completed_at,
         orchestrator_model,
         default_task_model,
-        ongoing,
+        ephemeral,
+        board_close_reason,
     }
 );
 
@@ -272,7 +274,9 @@ mirror!(
         host,
         start_rule,
         max_parallel,
-        switched_on_at
+        switched_on_at,
+        last_closed_at,
+        closing_pending
     }
 );
 

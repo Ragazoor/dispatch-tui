@@ -97,110 +97,28 @@ fn children(statuses: &[&str]) -> Vec<String> {
     statuses.iter().map(|s| (*s).to_string()).collect()
 }
 
-/// The forward auto-transition. Every active child done means the epic is
-/// done, and this is the only way an epic reaches done without somebody
-/// moving it.
 #[test]
-fn all_active_children_done_makes_the_epic_done() {
-    assert_eq!(
-        derive_epic_status("backlog", false, &children(&["done", "done"])),
-        Some("done")
-    );
+fn only_ephemeral_epics_with_children_can_finish_automatically() {
+    for current in ["backlog", "running", "review", "done"] {
+        assert_eq!(derive_epic_status(current, true, &[]), None);
+        let all_done = children(&["done", "done"]);
+        assert_eq!(derive_epic_status(current, true, &all_done), (current != DONE).then_some(DONE));
+        assert_eq!(derive_epic_status(current, true, &children(&["unknown"])), None);
+        assert_eq!(derive_epic_status(current, true, &children(&["review"])), (current == DONE).then_some(BACKLOG));
+    }
 }
 
-/// The backward one. A done epic that gains an unfinished child is not
-/// done, and saying so is what keeps the column honest when work reopens.
 #[test]
-fn a_done_epic_with_an_unfinished_child_regresses_to_backlog() {
-    assert_eq!(
-        derive_epic_status("done", false, &children(&["done", "running"])),
-        Some("backlog")
-    );
-}
-
-/// Neither transition fires, so nothing is written. The distinction between
-/// "no change" and "write the same value" is not cosmetic here: a write
-/// would stamp `updated_at` and, on the done arm, `completed_at`.
-#[test]
-fn a_running_child_leaves_a_backlog_epic_alone() {
-    assert_eq!(derive_epic_status("backlog", false, &children(&["running"])), None);
-}
-
-/// Manual placements survive. `running` and `review` are never derived, so
-/// an epic a person moved there stays there until they move it back.
-#[test]
-fn a_manual_placement_survives_a_recalculation() {
-    assert_eq!(derive_epic_status("review", false, &children(&["running"])), None);
-    assert_eq!(derive_epic_status("running", false, &children(&["backlog"])), None);
-}
-
-/// ...but the forward transition still overrides one. A review epic whose
-/// children all finished is finished.
-#[test]
-fn all_done_overrides_even_a_manual_placement() {
-    assert_eq!(
-        derive_epic_status("review", false, &children(&["done"])),
-        Some("done")
-    );
-}
-
-/// No children is NOT "all children done". An epic with nothing in it
-/// keeps whatever status it has — a freshly created one is backlog and
-/// must not be born done.
-#[test]
-fn an_epic_with_no_children_keeps_its_status() {
-    assert_eq!(derive_epic_status("backlog", false, &children(&[])), None);
-    assert_eq!(derive_epic_status("running", false, &children(&[])), None);
-}
-
-/// THE TWO-HOST CASE, as a property of the function rather than of a
-/// deployment. Each board sees a subset; the store sees the union. The
-/// subsets disagree and the union is right, which is the whole argument for
-/// deriving this at the store (sync.allium: TheStoreEnforcesTheSharedRules).
-#[test]
-fn two_partial_views_disagree_and_the_whole_view_decides() {
-    let host_a_sees = children(&["done"]);
-    let host_b_sees = children(&["running"]);
-    let the_store_sees = children(&["done", "running"]);
-
-    assert_eq!(derive_epic_status("backlog", false, &host_a_sees), Some("done"));
-    assert_eq!(derive_epic_status("backlog", false, &host_b_sees), None);
-    assert_eq!(derive_epic_status("backlog", false, &the_store_sees), None);
-
-    // And the same disagreement from the other side: a done epic that host
-    // A would leave alone and host B would regress.
-    assert_eq!(derive_epic_status("done", false, &host_a_sees), None);
-    assert_eq!(derive_epic_status("done", false, &host_b_sees), Some("backlog"));
-    assert_eq!(derive_epic_status("done", false, &the_store_sees), Some("backlog"));
-}
-
-/// An ongoing epic is never made done by its children; the regression out of
-/// a hand-placed done still applies.
-#[test]
-fn an_ongoing_epic_is_never_derived_done() {
-    assert_eq!(
-        derive_epic_status("backlog", true, &children(&["done", "done"])),
-        None
-    );
-    assert_eq!(
-        derive_epic_status("done", true, &children(&["done"])),
-        None
-    );
-    assert_eq!(
-        derive_epic_status("done", true, &children(&["running"])),
-        Some("backlog")
-    );
-}
-
-/// An unknown status is not a silent "not done". A board running a newer
-/// binary can write a status this module does not know, and treating it as
-/// unfinished would hold an epic open forever with nothing saying why.
-#[test]
-fn an_unknown_child_status_is_refused_rather_than_guessed() {
-    assert_eq!(
-        derive_epic_status("backlog", false, &children(&["done", "quantum"])),
-        None
-    );
+fn only_backlog_can_be_derived_from_the_entire_subtree() {
+    for current in ["backlog", "running", "review", "done"] {
+        for statuses in [children(&[]), children(&["done", "done"])] {
+            let expected = matches!(current, "running" | "review").then_some("backlog");
+            assert_eq!(derive_epic_status(current, false, &statuses), expected);
+        }
+        let open = children(&["done", "running"]);
+        assert_eq!(derive_epic_status(current, false, &open), (current == "done").then_some("backlog"));
+        assert_eq!(derive_epic_status(current, false, &children(&["done", "quantum"])), None);
+    }
 }
 
 // -----------------------------------------------------------------
@@ -336,7 +254,8 @@ fn every_field_of_an_epic_patch_reaches_the_row() {
             completed_at: Some(MARK.into()),
             orchestrator_model: Some(MARK.into()),
             default_task_model: Some(MARK.into()),
-            ongoing: Some(true),
+            ephemeral: Some(true),
+            board_close_reason: None,
         },
     );
 
@@ -356,7 +275,7 @@ fn every_field_of_an_epic_patch_reaches_the_row() {
     assert_eq!(row.completed_at, MARK);
     assert_eq!(row.orchestrator_model, MARK);
     assert_eq!(row.default_task_model, MARK);
-    assert!(row.ongoing);
+    assert!(row.ephemeral);
 }
 
 /// The other half: an EMPTY patch changes nothing at all. Without this, a

@@ -509,6 +509,8 @@ fn switched_on(epic_id: u128, host: &str) -> HostOrchestration {
         start_rule: START_RULE_MARKED_ONLY.into(),
         max_parallel: 0,
         switched_on_at: String::new(),
+        last_closed_at: String::new(),
+        closing_pending: false,
     }
 }
 
@@ -724,4 +726,29 @@ fn only_the_down_item_counts_as_the_down_item() {
         ..down
     };
     assert!(!is_open_board_down_item(&with_options));
+}
+
+// obligation: rule-failure.BoardOrchestratorClosesEpic.4
+#[test]
+fn a_live_agent_blocks_a_board_close_even_on_a_done_task() {
+    let mut epic = blank_epic();
+    epic.id = 1;
+    let mut t = task(2, 1, "alice", "");
+    t.status = DONE.into();
+    let store = Store {
+        tasks: vec![t],
+        agents: vec![Agent {
+            task_id: 2,
+            state: AGENT_CURRENT.into(),
+            tmux_window: "alice".into(),
+            ..blank_agent()
+        }],
+        ..Store::default()
+    };
+    let patch = EpicPatch {
+        board_close_reason: Some("finished".into()),
+        status: Some(DONE.into()),
+        ..EpicPatch::default()
+    };
+    assert!(board_close_entry(&store, &epic, &patch).unwrap_err().contains("live agents"));
 }

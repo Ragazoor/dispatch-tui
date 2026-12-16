@@ -406,16 +406,41 @@ impl App {
         id: EpicId,
         direction: MoveDirection,
     ) -> Vec<Command> {
+        if direction == MoveDirection::Forward
+            && self
+                .board
+                .epics
+                .iter()
+                .any(|e| e.id == id && e.status != TaskStatus::Done)
+            && self
+                .board
+                .tasks
+                .iter()
+                .any(|t| t.epic_id == Some(id) && t.tmux_window.is_some())
+        {
+            self.input.mode = InputMode::ConfirmCloseEpic(id);
+            let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmCloseEpic);
+            self.status.set(format!(
+                "Stop direct subtask agents and close epic {id}? {keys}"
+            ));
+            return vec![];
+        }
+        self.move_epic_card(id, direction)
+    }
+
+    pub(in crate::tui) fn move_epic_card(
+        &mut self,
+        id: EpicId,
+        direction: MoveDirection,
+    ) -> Vec<Command> {
         let Some(epic) = self.board.epics.iter_mut().find(|e| e.id == id) else {
             return vec![];
         };
-        let new_status = match direction {
-            MoveDirection::Forward => epic.status.next(),
-            MoveDirection::Backward => epic.status.prev(),
+        let new_status = match (direction, epic.status) {
+            (MoveDirection::Backward, TaskStatus::Done) => TaskStatus::Backlog,
+            (MoveDirection::Forward, status) if status != TaskStatus::Done => TaskStatus::Done,
+            _ => return vec![],
         };
-        if new_status == epic.status {
-            return vec![];
-        }
         epic.status = new_status;
         let mut cmds = vec![Command::Epic(crate::tui::commands::EpicCommand::Persist {
             id,

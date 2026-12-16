@@ -58,6 +58,8 @@ fn switch_on(store: &Store, epic: u128, host: &str, rule: &str, max: i64) {
         start_rule: rule.into(),
         max_parallel: max,
         switched_on_at: "2026-12-01 10:00:00.000".into(),
+        last_closed_at: String::new(),
+        closing_pending: false,
     });
 }
 

@@ -196,6 +196,8 @@ pub struct EpicOrchestration {
     /// `None` follows [`DEFAULT_ORCHESTRATOR_LIMIT`].
     pub max_parallel: Option<i64>,
     pub switched_on_at: DateTime<Utc>,
+    /// Opaque request token from the store, empty when no close is pending.
+    pub closing_requested_at: String,
 }
 
 impl EpicOrchestration {
@@ -341,6 +343,7 @@ pub fn holds_slot(task: &super::Task) -> bool {
 /// `orchestrators.allium: EpicCardInOrchestratorView`: the column of an
 /// orchestrated epic's card, first match.
 pub fn orchestrator_column(
+    status: super::TaskStatus,
     has_open_item: bool,
     subtree_tasks: &[&super::Task],
 ) -> super::TaskStatus {
@@ -349,9 +352,7 @@ pub fn orchestrator_column(
         TaskStatus::Review
     } else if subtree_tasks.iter().any(|t| holds_slot(t)) {
         TaskStatus::Running
-    } else if !subtree_tasks.is_empty()
-        && subtree_tasks.iter().all(|t| t.status == TaskStatus::Done)
-    {
+    } else if status == TaskStatus::Done {
         TaskStatus::Done
     } else {
         TaskStatus::Backlog

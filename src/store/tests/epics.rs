@@ -368,11 +368,11 @@ async fn recalculate_epic_status_all_done() {
     .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap().unwrap();
-    assert_eq!(epic.status, TaskStatus::Done);
+    assert_eq!(epic.status, TaskStatus::Backlog);
 }
 
 #[tokio::test]
-async fn recalculate_epic_status_all_done_stamps_completed_at() {
+async fn only_an_explicit_close_stamps_completed_at() {
     let db = in_memory_db().await;
     let epic = db.create_epic("E", "", None).await.unwrap();
     let t1 = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
@@ -392,6 +392,16 @@ async fn recalculate_epic_status_all_done_stamps_completed_at() {
     // Truncated to the second: `completed_at` stores milliseconds, but the
     // bounds only need to bracket the write.
     let before = chrono::Utc::now() - chrono::Duration::seconds(1);
+    assert!(db
+        .get_epic(epic.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .completed_at
+        .is_none());
+    db.patch_epic(epic.id, &EpicPatch::new().status(TaskStatus::Done))
+        .await
+        .unwrap();
     let after = chrono::Utc::now() + chrono::Duration::seconds(1);
 
     let epic = db.get_epic(epic.id).await.unwrap().unwrap();

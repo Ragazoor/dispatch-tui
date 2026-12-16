@@ -130,7 +130,7 @@
 --     into tasks.
 --   - O2, it never does a task's work. It edits no code, has no worktree, and
 --     never merges, rebases, approves or deletes a task or an epic, and never
---     sets an epic to done directly (knowledge-base entries are O18's; closing a task that
+--     closes its epic except on the operator's instruction (knowledge-base entries are O18's; closing a task that
 --     is no longer wanted is O19's). Each task's own
 --     agent finishes its task, by wrap-up on any path, and a review task
 --     approves or merges its PR as it does without an orchestrator. How
@@ -206,19 +206,11 @@
 --     AgentWindowIsNamedAfterItsAgent), and it gets the side pane a task window has,
 --     with its epic's open work in place of the file tree
 --     (epic-pane.allium).
---   - O22, an ongoing epic (core/Epic.is_ongoing), asked for on 2026-12-13
---     after the Hexed epic finished with its first task and its
---     orchestrator closed it. An ongoing epic does not go to done when its
---     tasks run out (epics.allium: RecalculateEpicStatus). Without a feed it raises
---     an item asking the operator for the next step instead
---     (OngoingEpicAsksForTheNextStep), and the orchestrator neither curates
---     nor records a summary then: the epic is not done. It creates the tasks
---     the operator's answer names, marked ready only when the operator says
---     so, and resolves the item; that relays the operator's decision and is
---     not the split O1 rules out. The epic can be moved to done by hand
---     or finish when it ceases to be ongoing, and is then curated and summarised
---     as any finished epic. An ongoing sub-epic keeps its parent from done,
---     and a feed epic always waits for the feed without asking.
+--   - O22, the last task never raises a question. Ephemeral epics close
+--     automatically once every child is done. Others remain open.
+--     A switch with no work or items rests until work arrives or the
+--     epic closes. Only the operator can direct an epic
+--     orchestrator to move its own epic to done.
 --   - O20, orchestration per machine, decided on 2026-12-11, was reversed on
 --     2026-12-13 (docs/adr/0007-one-database-one-user-one-machine.md).
 --     Dispatch assumes one database, one user and one machine, so an epic
@@ -285,9 +277,9 @@ config {
 -- items of its done or deleted tasks as well as epic-wide ones (task null),
 -- the orchestrator-down item among them.
 -- needs_session(epic): has_open_work(epic) or has_open_item(epic). The session stays for an open item so the
--- operator can answer it in the orchestrator's window. An ongoing epic without a feed whose
--- tasks ran out keeps it through the next-step item the store raises
--- (OngoingEpicAsksForTheNextStep).
+-- operator can answer it in the orchestrator's window. A pending close
+-- also needs a session until that session starts. While live it follows
+-- EndOrchestratorSession when work and items are clear.
 -- running_tasks(epic): the tasks in the epic's subtree with status = running
 -- whose current agent, whatever host it names, either is live (has a
 -- window) or is still being started (the task holds an open
@@ -299,6 +291,7 @@ config {
 -- reported seconds later.
 -- counts_as_ready(task): the task has a core/ReadyMark, or covering(task)
 -- has start_rule = everything.
+-- epic_hidden(epic): the board hides this epic or an ancestor.
 -- wanted(orchestrator): needs_session(orchestrator.epic), and the board
 -- does not hide it: neither the epic nor an ancestor is on the board's saved
 -- epic hide-list (board-layout.allium: "Hiding stops the hidden work"). A hide pauses the orchestrator.
@@ -905,95 +898,28 @@ rule NotifyEpicFinished {
         -- notifies again.
 }
 
--- ran_out(epic): the epic is ongoing, has no feed, is not done, and has at least one child,
--- every one of them done (epics.allium: RecalculateEpicStatus's all_done).
--- next_step_about(epic) is "epic <id> (<title>) is ongoing and has no open
--- task: what is the next step?".
-
-rule OngoingEpicAsksForTheNextStep {
-    when: OngoingEpicRanOutOfWork(epic)
-    requires: not epic.has_feed
-
-    -- The orchestration whose session reads the item: the epic's own switch,
-    -- or its nearest ancestor's. An ongoing epic no orchestrator covers
-    -- just stays open, with no item.
-    let orchestration = covering(epic)
-    requires: orchestration != null
-    -- Once per run-out: the epic remembers the item it raised.
-    requires: epic.next_step_item = null
-
-    ensures:
-        let item = core/WaitingItem.created(
-            epic: orchestration.epic, host: "", task: null,
-            about: next_step_about(epic),
-            tried: "its tasks are all done",
-            options: [
-                { label: "Name the next tasks", leads_to: "the orchestrator creates the tasks your answer names in this epic, and starts them when you say so; the epic's purpose is ongoing work", recommended: true },
-                { label: "Nothing for now", leads_to: "the epic stays open and its orchestrator rests until a task is added", recommended: false },
-                { label: "Finish the epic", leads_to: "clear ongoing via epic_update or the epic editor; the epic then finishes and its orchestrator curates it and records its summary", recommended: false }
-            ],
-            recommendation: null,
-            raised_at: now, answered_at: null, answer_option: null,
-            answer_text: null, answered_by: null, answer_rule: null,
-            notified_at: if board_is_down(): now else: null,
-            resolved_at: null
-        )
-        epic.next_step_item = item
-    ensures: core/OrchestratorLogEntry.created(
-        epic: orchestration.epic, host: "", at: now,
-        kind: passed_on, task: null,
-        question: next_step_about(epic),
-        trouble: null,
-        text: "Name the next tasks"
-    )
-    ensures:
-        if board_is_down() and notifications_enabled():
-            DesktopNotification(epic: orchestration.epic, task: null, about: waits_for_operator)
+rule EpicCloseRequestsOneSession {
+    when: epic: core/Epic.status transitions_to done
+    requires: orchestration_of(epic) != null
+    ensures: orchestration_of(epic).closing_pending = true
+    ensures: orchestration_of(epic).last_closed_at = now
 
     @guidance
-        -- O22. The store raises it in the write that finds the ongoing
-        -- epic's children all done (epics.allium: RecalculateEpicStatus), so
-        -- the open item keeps the session wanted (needs_session) before any
-        -- board tick can see an epic with no open work and end it. The epic
-        -- remembers it (next_step_item), so a later recalculation that finds
-        -- the children still all done raises nothing: a done
-        -- task created or deleted, or an answer of "Nothing for now" that
-        -- resolved it. It comes back only after the latch is cleared
-        -- (NextStepAskEnds) and the children run out again. Each ongoing
-        -- epic has its own latch, so two ongoing sub-epics under one
-        -- orchestrator each get an item, and another open epic-wide item
-        -- holds none back.
-        -- It notifies, and goes to the board orchestrator first, on the
-        -- terms OrchestratorPassesOnToTheOperator gives every item (O16).
-        --
-        -- The orchestrator acts on the answer: for "Name the next tasks" it
-        -- creates the tasks the operator's text names, in the ongoing epic,
-        -- marked ready only when the operator says so; then it resolves the
-        -- item (dispatch-prompt.allium: OrchestratorSessionPrompt). For
-        -- "Nothing for now" it only resolves the item. For "Finish the epic" it may
-        -- clear ongoing via epic_update on the operator’s instruction.
+        -- Only a new transition (explicit or ephemeral) requests a closing run. An existing
+        -- done epic starts none on upgrade. Use the live session if any,
+        -- otherwise start one even for a switch that never ran. Hidden
+        -- epics wait until shown. Report a failed start. A pending close
+        -- counts towards the board limit while visible. Once live with
+        -- no open work or items, ask for curation and summary and stop.
+        -- A session end consumes the request, even on summary timeout
+        -- (board-orchestrator.allium, B20). Reopening cancels it.
+        -- A resting Backlog epic takes no slot and raises no question.
 }
 
-rule NextStepAskEnds {
-    when: NextStepAskOutlived(epic)
-
-    requires: epic.next_step_item != null
-    requires: not ran_out(epic)
-
-    ensures:
-        if epic.next_step_item.is_open:
-            epic.next_step_item.resolved_at = now
-    ensures: epic.next_step_item = null
-
-    @guidance
-        -- The epic is no longer one whose tasks ran out: a child that is not
-        -- done arrived or reopened, ongoing was cleared, a feed arrived, or the
-        -- epic is done (the flag cleared with its children done, or a hand
-        -- close). The store checks it in every write that recalculates the
-        -- epic and in every patch of the epic itself (epics.allium:
-        -- RecalculateEpicStatus, UpdateEpicViaMcp, MoveEpicForward), so a stale ask never
-        -- keeps a session wanted or holds a finished epic's summary ask. The
-        -- next run-out raises a fresh item.
+rule ReopeningCancelsTheClosingRun {
+    when: epic: core/Epic.status transitions_to backlog
+    requires: orchestration_of(epic) != null
+    ensures: orchestration_of(epic).closing_pending = false
 }
 
 rule OrchestratorTurnClearsTheRestartFlag {
@@ -1028,7 +954,8 @@ rule EndOrchestratorSession {
         text: "session ended"
     )
     ensures:
-        if orchestrator.epic.status = done:
+        if orchestrator.epic.status = done and not epic_hidden(orchestrator.epic):
+            orchestration_of(orchestrator.epic).closing_pending = false
             OrchestratorAskedForItsSummary(orchestrator)
             EpicFinishedNotified(orchestrator.epic)
 
@@ -1146,12 +1073,9 @@ rule OrchestratorCuratesItsLearnings {
         --   - true only for this epic, stale or wrong: deleted with
         --     learning_delete. A note of that kind is simply not carried on.
         --
-        -- An ongoing epic (O22) is not done while its tasks run out, so it
-        -- is not curated then; it is curated when the operator clears the
-        -- flag on it or moves it to done by hand.
-        --
-        -- An epic that finishes with no live session is not curated here;
-        -- the gardener sorts its entries (learnings.allium: GardenerRun).
+        -- A move to Done requests curation, including automatic completion
+        -- of an ephemeral epic. If the switch is off, the gardener sorts
+        -- the entries (learnings.allium: GardenerRun).
 }
 
 -- == Starting tasks ==
@@ -1906,7 +1830,8 @@ surface OrchestratorAnswerLine {
 
     @guarantee NeverDoesTheWork
         -- O2. It edits no file of any task, runs no wrap-up, merges,
-        -- rebases, approves or deletes nothing, and closes no epic. The one
+        -- rebases, approves or deletes nothing. It closes its own epic
+        -- only at the operator's direction. The one
         -- task it closes is one of its epic's that is no longer wanted
         -- (O19, OrchestratorClosesATask). It talks to agents and uses the
         -- dispatch tools. The one file it changes is the operator's rules
@@ -2156,10 +2081,8 @@ surface OrchestratorView {
         -- The card's column, first match:
         --   review   an item of the epic waits for the operator
         --   running  a task of the epic runs
-        --   done     the epic has tasks and none is open
-        --   backlog  otherwise: on, and nothing is started
-        -- This is how the card is drawn. It is not the epic's stored status,
-        -- which is derived from its children as before.
+        --   done     the epic’s recorded status is Done
+        --   backlog  otherwise, including when all tasks are done
 
     @guarantee CardAnswersDoINeedToLook
         -- Title, and beside it the orchestrator's agent name, so the operator

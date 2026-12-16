@@ -344,7 +344,7 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
         origin,
         orchestrator_model,
         default_task_model,
-        ongoing: row.ongoing,
+        ephemeral: row.ephemeral,
         created_at: required_timestamp(T, row.id, "created_at", &row.created_at)?,
         updated_at: required_timestamp(T, row.id, "updated_at", &row.updated_at)?,
         completed_at: timestamp(T, row.id, "completed_at", &row.completed_at)?,
@@ -718,6 +718,11 @@ pub fn epic_orchestration(
         start_rule,
         max_parallel: id(row.max_parallel),
         switched_on_at: required_timestamp(T, row.id, "switched_on_at", &row.switched_on_at)?,
+        closing_requested_at: if row.closing_pending {
+            row.last_closed_at.clone()
+        } else {
+            String::new()
+        },
     })
 }
 

@@ -85,7 +85,7 @@ fn start(store: &Store, id: i64) -> Result<(), String> {
 }
 
 fn end(store: &Store, id: i64, died: bool) -> Result<(), String> {
-    store.call("alice", |ctx| end_orchestrator_session(ctx, id, died))
+    store.call("alice", |ctx| end_orchestrator_session(ctx, id, died, String::new()))
 }
 
 fn turn(store: &Store, name: &str) -> Result<(), String> {
@@ -240,9 +240,13 @@ fn a_finished_epic_goes_off_once_its_summary_is_recorded() {
 #[test]
 fn a_finished_epic_with_no_summary_goes_to_the_operator() {
     let store = setup();
-    let (epic, _) = orchestrated(&store, "E");
+    let (epic, o) = orchestrated(&store, "E");
     finish(&store, epic);
 
+    assert!(switch_off(&store, epic, false).unwrap_err().contains("closing summary"));
+    start(&store, o.id).unwrap();
+    let request = store.db().host_orchestrations().epic_id().filter(epic).next().unwrap().last_closed_at;
+    store.call("alice", |ctx| end_orchestrator_session(ctx, o.id, false, request)).unwrap();
     switch_off(&store, epic, false).expect("raise");
     switch_off(&store, epic, false).expect("raise again");
 
@@ -433,4 +437,24 @@ fn only_the_keeps_dying_item_is_resolved_this_way() {
 
     let why = resolve_down(&store, own.id).unwrap_err();
     assert!(why.contains("not an orchestrator's keeps-dying item"), "{why}");
+}
+
+#[test]
+fn reordering_a_new_close_cannot_reuse_an_old_summary() {
+    let store = setup();
+    let (epic, o) = orchestrated(&store, "E");
+    start(&store, o.id).unwrap();
+    finish(&store, epic);
+    let old_stamp = store.epic(epic).completed_at;
+    store.advance_secs(1);
+    store.call("alice", |ctx| record_orchestrator_summary(ctx, o.name.clone(), "old".into())).unwrap();
+    store.call("alice", |ctx| patch_epic(ctx, epic, epic_status_patch("backlog"))).unwrap();
+    store.advance_secs(1);
+    finish(&store, epic);
+    store.call("alice", |ctx| patch_epic(ctx, epic, EpicPatch {
+        completed_at: Some(old_stamp),
+        ..EpicPatch::default()
+    })).unwrap();
+    let why = switch_off(&store, epic, false).unwrap_err();
+    assert!(why.contains("wait for its closing summary"), "{why}");
 }

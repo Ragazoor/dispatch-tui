@@ -1143,7 +1143,8 @@ rule CreateTaskViaMcp {
     --   epic_update orchestrator, start_rule or max_parallel: "the board
     --     orchestrator switches an epic's orchestrator with
     --     orchestrator-switch_set";
-    --   epic_update status or feed_command: "the board orchestrator does
+    --   epic_update status except a separate done with a reason
+    --   (BoardOrchestratorClosesEpic), or feed_command: "the board orchestrator does
     --     not set an epic's <field>: the operator does";
     --   epic_update parent_epic_id, when the move would switch an
     --     orchestrator off (epics.allium:

@@ -1032,7 +1032,7 @@ fn apply_epic_feed_command_set() {
         group_by_repo: None,
         orchestrator_model: None,
         default_task_model: None,
-        ongoing: None,
+        ephemeral: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1058,7 +1058,7 @@ fn apply_epic_feed_command_clear() {
         group_by_repo: None,
         orchestrator_model: None,
         default_task_model: None,
-        ongoing: None,
+        ephemeral: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1079,7 +1079,7 @@ fn apply_epic_feed_interval_valid() {
         group_by_repo: None,
         orchestrator_model: None,
         default_task_model: None,
-        ongoing: None,
+        ephemeral: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1273,6 +1273,7 @@ fn orchestration(
         start_rule: rule,
         max_parallel: limit,
         switched_on_at: chrono::Utc::now(),
+        closing_requested_at: String::new(),
     }
 }
 
@@ -1474,43 +1475,43 @@ fn an_unparseable_orchestrator_model_is_a_parse_error_and_keeps_the_model() {
     );
 }
 
-// -- ongoing (epics.allium: EditEpic, "Ongoing") --
+// -- ephemeral (epics.allium: EditEpic, "Ephemeral") --
 
 #[test]
-fn the_editor_opens_with_ongoing_and_reads_it_back() {
+fn the_editor_opens_with_ephemeral_and_reads_it_back() {
     let mut epic = make_epic("T", "D");
     let off = format_epic_for_editor(&epic, None);
-    assert!(off.contains("--- ONGOING ---\noff\n"), "{off}");
+    assert!(off.contains("--- EPHEMERAL ---\noff\n"), "{off}");
 
-    epic.ongoing = true;
+    epic.ephemeral = true;
     let on = format_epic_for_editor(&epic, None);
-    assert!(on.contains("--- ONGOING ---\non\n"), "{on}");
+    assert!(on.contains("--- EPHEMERAL ---\non\n"), "{on}");
     let fields = parse_epic_editor_output(&on);
     assert!(fields.errors.is_empty(), "{:?}", fields.errors);
-    assert!(apply_epic_editor_fields(&epic, fields).ongoing);
+    assert!(apply_epic_editor_fields(&epic, fields).ephemeral);
 }
 
 #[test]
-fn a_missing_or_empty_ongoing_section_keeps_the_flag() {
+fn a_missing_or_empty_ephemeral_section_keeps_the_flag() {
     let mut epic = make_epic("T", "D");
-    epic.ongoing = true;
+    epic.ephemeral = true;
     for text in [
         "--- TITLE ---\nT\n",
-        "--- TITLE ---\nT\n--- ONGOING ---\n\n",
+        "--- TITLE ---\nT\n--- EPHEMERAL ---\n\n",
     ] {
         let fields = parse_epic_editor_output(text);
         assert!(fields.errors.is_empty(), "{:?}", fields.errors);
-        assert!(apply_epic_editor_fields(&epic, fields).ongoing, "{text}");
+        assert!(apply_epic_editor_fields(&epic, fields).ephemeral, "{text}");
     }
 }
 
 #[test]
-fn an_unparseable_ongoing_is_a_parse_error() {
+fn an_unparseable_ephemeral_is_a_parse_error() {
     let epic = make_epic("T", "D");
-    let fields = parse_epic_editor_output("--- TITLE ---\nT\n--- ONGOING ---\nmaybe\n");
+    let fields = parse_epic_editor_output("--- TITLE ---\nT\n--- EPHEMERAL ---\nmaybe\n");
     assert_eq!(fields.errors.len(), 1, "{:?}", fields.errors);
-    assert_eq!(fields.errors[0].field, "ONGOING");
-    assert!(!apply_epic_editor_fields(&epic, fields).ongoing);
+    assert_eq!(fields.errors[0].field, "EPHEMERAL");
+    assert!(!apply_epic_editor_fields(&epic, fields).ephemeral);
 }
 
 // --- Every value the editors write parses back without an error, so the
@@ -1586,6 +1587,7 @@ fn every_epic_value_the_editor_writes_parses_back_cleanly() {
                 start_rule: *rule,
                 max_parallel: limit,
                 switched_on_at: chrono::Utc::now(),
+                closing_requested_at: String::new(),
             };
             cases.push((base.clone(), Some(switch)));
         }

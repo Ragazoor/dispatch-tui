@@ -738,8 +738,8 @@ async fn an_exit_session_recalculates_the_epic() {
 
     assert_eq!(
         rows.epic(epic).unwrap().status,
-        crate::models::TaskStatus::Done,
-        "its only subtask is done"
+        crate::models::TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }
 
@@ -1261,7 +1261,7 @@ async fn close_task_rolls_up_the_epic() {
 
     assert!(close(&caller, task).await.won());
 
-    assert_eq!(rows.epic(epic).unwrap().status, TaskStatus::Done);
+    assert_eq!(rows.epic(epic).unwrap().status, TaskStatus::Backlog);
 }
 
 /// A phoenix task that enters Done is respawned in the same transaction, and

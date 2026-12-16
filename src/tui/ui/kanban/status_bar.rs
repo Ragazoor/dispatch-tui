@@ -190,6 +190,14 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             ),
             PURPLE,
         ),
+        InputMode::ConfirmCloseEpic(_) => hint_text(
+            app,
+            &format!(
+                "Stop direct subtask agents and close epic? {}",
+                yes_no(N::BoardConfirmCloseEpic)
+            ),
+            RED,
+        ),
         InputMode::ConfirmDeleteEpic(_) => hint_text(
             app,
             &format!("Delete epic? {}", yes_no(N::BoardConfirmDeleteEpic)),

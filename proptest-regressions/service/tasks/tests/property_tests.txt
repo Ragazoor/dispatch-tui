@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc df8f827b93efd7be3019fc498924dd05ea743b67c8bfd5d03e99aa6cb56397ae # shrinks to baseline_idx = 1, status_idxs = [3, 0]
+cc 257e54f02ddf481164d33d9b176996cb25e9e971f55b97cee192d3101b874e88 # shrinks to baseline_idx = 0, status_idxs = [3]

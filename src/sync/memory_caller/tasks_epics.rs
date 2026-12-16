@@ -173,82 +173,16 @@ impl MemoryReducerCaller {
         }
     }
 
-    /// Mirrors the module's `recalculate_one`, via the reused
-    /// [`module::derive_epic_status`]/[`module::stamps_completion`].
+    /// Share the complete subtree decision with the reducer.
     pub(super) fn recalculate_one(&self, tables: &mut Tables, epic: &module::Epic) {
-        let children: Vec<String> = tables
-            .tasks
-            .values()
-            .filter(|t| t.epic_id == epic.id)
-            .map(|t| t.status.clone())
-            .chain(
-                tables
-                    .epics
-                    .values()
-                    .filter(|e| e.parent_epic_id == epic.id)
-                    .map(|e| e.status.clone()),
-            )
-            .collect();
-
-        if let Some(target) = module::derive_epic_status(&epic.status, epic.is_ongoing(), &children)
-        {
-            let completed_at = if module::stamps_completion(&epic.status, target) {
-                self.now()
-            } else {
-                epic.completed_at.clone()
-            };
-            let updated = module::Epic {
-                status: target.to_string(),
-                completed_at,
-                updated_at: self.now(),
-                ..epic.clone()
-            };
+        if let Some(target) = module::recalculated_status(tables, epic) {
+            let updated = module::recalculated_row(epic, target, self.now());
+            if let Some(switch) = module::closing_change(tables, &updated, &epic.status) {
+                self.write_switch(tables, module::SwitchWrite::Update(switch));
+            }
             tables.epics.insert(updated.id, updated.clone());
             self.rows.upsert_epic(&updated.mirror());
         }
-        self.settle_next_step_of(tables, epic.id);
-    }
-
-    /// Mirrors the module's `settle_next_step_of`.
-    pub(super) fn settle_next_step_of(&self, tables: &mut Tables, id: u128) {
-        let Some(epic) = tables.epics.get(&id).cloned() else {
-            return;
-        };
-        if !epic.asks_for_next_step() && epic.next_step_item_id == 0 {
-            return;
-        }
-        let children = Self::child_statuses(tables, id);
-        let latch = match module::settle_next_step(&*tables, &epic, &children) {
-            module::NextStep::Nothing => return,
-            module::NextStep::Raise(item, entry) => self.insert_raised(tables, (item, entry)),
-            module::NextStep::End(open) => {
-                self.resolve_all(tables, open.into_iter().collect());
-                0
-            }
-        };
-        let updated = module::Epic {
-            next_step_item_id: latch,
-            ..epic
-        };
-        tables.epics.insert(updated.id, updated.clone());
-        self.rows.upsert_epic(&updated.mirror());
-    }
-
-    /// Mirrors the module's `child_statuses`.
-    fn child_statuses(tables: &Tables, id: u128) -> Vec<String> {
-        tables
-            .tasks
-            .values()
-            .filter(|t| t.epic_id == id)
-            .map(|t| t.status.clone())
-            .chain(
-                tables
-                    .epics
-                    .values()
-                    .filter(|e| e.parent_epic_id == id)
-                    .map(|e| e.status.clone()),
-            )
-            .collect()
     }
 
     /// Mirrors the module's `collect_epic_subtree_ids`: every epic id in
@@ -810,6 +744,10 @@ impl MemoryReducerCaller {
         }) {
             return Ok(ReducerOutcome::Refused(why));
         }
+        let log = match module::board_close_entry(&*tables, &row, &patch) {
+            Ok(log) => log,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        };
         let prior_status = row.status.clone();
         let was_child_of = row.parent_epic_id;
         let caller_named_a_completion = patch.completed_at.is_some();
@@ -821,7 +759,8 @@ impl MemoryReducerCaller {
             .is_some_and(|c| *c != row.feed_command);
         let before = row.clone();
         module::apply_epic_patch(&mut row, patch);
-        let ongoing_changed = module::settle_ongoing_change(&before, &mut row, names_status);
+        module::reopen_on_feed(&before, &mut row, names_status);
+        let enabled = !names_status && !before.ephemeral && row.ephemeral;
         if module::epic_uniqueness_inputs_changed(&before, &row) {
             if let Err(why) = Self::check_epic_unique(&tables, &row) {
                 return Ok(ReducerOutcome::Refused(why));
@@ -841,6 +780,12 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Applied(vec![]));
         }
         let child_of = row.parent_epic_id;
+        if let Some(entry) = log {
+            self.insert_board_log(&mut tables, entry);
+        }
+        if let Some(switch) = module::closing_change(&*tables, &row, &prior_status) {
+            self.write_switch(&mut tables, module::SwitchWrite::Update(switch));
+        }
         self.write_epic(&mut tables, row).map_err(StoreRefusal)?;
         if was_child_of != child_of {
             if let Err(why) = self.switch_off_on_reparent(&mut tables, id, child_of) {
@@ -848,12 +793,7 @@ impl MemoryReducerCaller {
             }
         }
 
-        // The parent chain, and the epic itself only when its ongoing
-        // behaviour changed (the module's `patch_epic_row`).
-        self.recalculate_epic_chain(&mut tables, if ongoing_changed { id } else { child_of });
-        if !ongoing_changed {
-            self.settle_next_step_of(&mut tables, id);
-        }
+        self.recalculate_epic_chain(&mut tables, if enabled { id } else { child_of });
         if was_child_of != child_of {
             self.recalculate_epic_chain(&mut tables, was_child_of);
         }

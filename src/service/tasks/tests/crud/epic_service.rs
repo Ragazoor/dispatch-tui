@@ -45,7 +45,7 @@ async fn move_task_to_epic_detaches_and_recalculates_old_epic() {
         "epic with a non-done active child stays Backlog"
     );
 
-    // Detach the Backlog task → A's only active child is now Done → A is Done.
+    // Detaching the last open task leaves A in backlog.
     task_svc
         .move_task_to_epic(backlog_task, None, &crate::models::ChangeActor::Operator)
         .await
@@ -54,8 +54,8 @@ async fn move_task_to_epic_detaches_and_recalculates_old_epic() {
     assert_eq!(task_svc.get_task(backlog_task).await.unwrap().epic_id, None);
     assert_eq!(
         epic_svc.get_epic(epic_a.id).await.unwrap().status,
-        TaskStatus::Done,
-        "old epic recalculates to Done after the non-done child leaves"
+        TaskStatus::Backlog,
+        "finishing the last task leaves the epic in backlog"
     );
 }
 
@@ -78,10 +78,16 @@ async fn move_task_to_epic_between_epics_recalculates_new_epic() {
         )
         .await
         .unwrap();
+    db.patch_epic(
+        epic_b.id,
+        &crate::store::EpicPatch::new().status(TaskStatus::Done),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         epic_svc.get_epic(epic_b.id).await.unwrap().status,
         TaskStatus::Done,
-        "epic with all active children done is Done"
+        "explicitly closed before moving the open task"
     );
 
     let a_task = make_task(&task_svc, Some(epic_a.id)).await;
@@ -343,5 +349,5 @@ async fn update_task_status_recalculates_epic() {
         .unwrap();
 
     let updated_epic = epic_svc.get_epic(epic.id).await.unwrap();
-    assert_eq!(updated_epic.status, TaskStatus::Done);
+    assert_eq!(updated_epic.status, TaskStatus::Backlog);
 }

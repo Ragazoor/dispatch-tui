@@ -115,8 +115,11 @@ impl<'a> BoardView<'a> {
                         .flatten()
                         .copied()
                         .collect();
-                let column =
-                    crate::models::orchestrator_column(board.has_waiting_items(e.id), &subtree);
+                let column = crate::models::orchestrator_column(
+                    e.status,
+                    board.has_waiting_items(e.id),
+                    &subtree,
+                );
                 (e, column)
             })
             .collect();
@@ -234,14 +237,8 @@ impl<'a> BoardView<'a> {
 
     /// Where every epic's card is drawn, keyed by epic id.
     ///
-    /// An epic card sits in Done when every *visible* task in its subtree is
-    /// done, and in Backlog otherwise (`board-layout.allium`, "Epic Card
-    /// Placement"). Visible means the task
-    /// survives the same four predicates `tasks_for_current_view` applies —
-    /// the repo filter, the epic hide-list, the only-active filter and the
-    /// search query. A task
-    /// the board is hiding cannot place its ancestor's card: entering it
-    /// would be a dead end.
+    /// The stored status places the card. Visible tasks supply a fallback
+    /// completion time for old rows with no stamp (board-layout.allium).
     ///
     /// Walks `board.tasks` once and credits each admitted task to every epic on
     /// its ancestor chain, so the cost is O(tasks × depth) rather than
@@ -264,7 +261,14 @@ impl<'a> BoardView<'a> {
             .board
             .epics
             .iter()
-            .map(|e| (e.id, EpicPlacement::default()))
+            .map(|e| {
+                let column = if e.status == TaskStatus::Done {
+                    TaskStatus::Done
+                } else {
+                    TaskStatus::Backlog
+                };
+                (e.id, EpicPlacement::only_in(column))
+            })
             .collect();
 
         // A malformed parent chain (a cycle written by a bad reparent) must not
@@ -276,8 +280,8 @@ impl<'a> BoardView<'a> {
             if !filters.admits(task) {
                 continue;
             }
-            // Credit the owning epic and every ancestor: a parent whose work
-            // all sits one level down still earns a card in that column.
+            // A legacy Done card without a timestamp inherits the newest
+            // visible completion anywhere in its subtree.
             let mut next = task.epic_id;
             for _ in 0..max_depth {
                 let Some(id) = next else { break };
@@ -289,16 +293,6 @@ impl<'a> BoardView<'a> {
                 }
                 next = parent_of.get(&id).copied().flatten();
             }
-        }
-
-        // One pass to settle each epic's columns, so every placement names its
-        // own outright rather than each reader re-deriving them
-        // (`board-layout.allium`, "Epic Card Placement").
-        for epic in &self.board.epics {
-            let Some(placement) = placements.get_mut(&epic.id) else {
-                continue;
-            };
-            placement.settle();
         }
 
         placements
@@ -462,7 +456,7 @@ impl<'a> BoardView<'a> {
     }
 
     /// Build a list of items (tasks + epics) for a column in the current view.
-    /// In board view, epics are included (positioned by derived status).
+    /// In board view, epics are included (positioned by recorded status).
     /// In epic view, only subtasks are included (no epic cards).
     ///
     /// Passes `stats = None`: in non-flat mode with epics, epic sort order is derived
@@ -541,7 +535,7 @@ impl<'a> BoardView<'a> {
     /// A flattened column's task cards with each finished epic's card merged
     /// in at its own completion time (`BoardView.done_sort_key`): just ahead
     /// of the first task group whose key is not newer. Only Done holds such a
-    /// card (`EpicPlacement::settle`), and Done has no sections and no
+    /// card (`Self::compute_epic_placements`), and Done has no sections and no
     /// headers, so `items` holds task cards only wherever one is merged.
     fn with_finished_epic_cards(
         self,
@@ -797,8 +791,7 @@ impl<'a> BoardView<'a> {
             })
             .collect();
 
-        // An epic card is not placed by epic.status but by its subtree's
-        // visible work (board-layout.allium, "Epic Card Placement").
+        // Only a recorded close places an epic in Done.
         let placements = &self.placements_or_compute(placements);
         for epic in self.visible_epics_for_effective_view(pass) {
             let Some(placement) = placements.get(&epic.id) else {

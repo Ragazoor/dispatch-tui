@@ -52,6 +52,9 @@ pub fn slots_taken(
         .filter(|s| {
             let subtree = subtree_tasks(s.epic_id, epics, tasks);
             let hidden = epic_hidden(s.epic_id);
+            if !hidden && !s.closing_requested_at.is_empty() {
+                return true;
+            }
             match switch_state(board, s.epic_id, &subtree, hidden) {
                 Some(state) => matches!(state, "working" | "idle" | "down"),
                 None => {
@@ -406,6 +409,7 @@ mod tests {
             start_rule: StartRule::MarkedOnly,
             max_parallel: None,
             switched_on_at: at(0),
+            closing_requested_at: String::new(),
         }
     }
 

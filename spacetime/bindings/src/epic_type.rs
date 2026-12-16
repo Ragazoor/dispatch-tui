@@ -32,6 +32,7 @@ pub struct Epic {
     pub ongoing: bool,
     pub next_step_item_id: i64,
     pub default_task_model: String,
+    pub ephemeral: bool,
 }
 
 impl __sdk::InModule for Epic {
@@ -67,6 +68,7 @@ pub struct EpicCols {
     pub ongoing: __sdk::__query_builder::Col<Epic, bool>,
     pub next_step_item_id: __sdk::__query_builder::Col<Epic, i64>,
     pub default_task_model: __sdk::__query_builder::Col<Epic, String>,
+    pub ephemeral: __sdk::__query_builder::Col<Epic, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for Epic {
@@ -101,6 +103,7 @@ impl __sdk::__query_builder::HasCols for Epic {
             ongoing: __sdk::__query_builder::Col::new(table_name, "ongoing"),
             next_step_item_id: __sdk::__query_builder::Col::new(table_name, "next_step_item_id"),
             default_task_model: __sdk::__query_builder::Col::new(table_name, "default_task_model"),
+            ephemeral: __sdk::__query_builder::Col::new(table_name, "ephemeral"),
         }
     }
 }

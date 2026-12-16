@@ -18,7 +18,7 @@ impl TuiRuntime {
                 feed_interval_secs: None,
                 orchestrator_model: None,
                 default_task_model: None,
-                ongoing: false,
+                ephemeral: false,
             })
             .await
         {

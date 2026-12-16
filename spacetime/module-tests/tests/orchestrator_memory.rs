@@ -867,6 +867,8 @@ fn the_summary_waits_for_a_done_epic() {
     assert!(early.contains("is not done"), "{early}");
 
     done(&store, task);
+    assert!(store.call("alice", |ctx| record_orchestrator_summary(ctx, o.name.clone(), "too early".into())).is_err());
+    store.call("alice", |ctx| patch_epic(ctx, epic, epic_status_patch("done"))).unwrap();
     store
         .call("alice", |ctx| {
             record_orchestrator_summary(ctx, o.name.clone(), "all done".into())
@@ -889,7 +891,7 @@ fn the_session_writes_its_start_and_end() {
         .expect("start");
     store
         .call("alice", |ctx| {
-            end_orchestrator_session(ctx, o.id, true)
+            end_orchestrator_session(ctx, o.id, true, String::new())
         })
         .expect("died");
     store
@@ -899,7 +901,7 @@ fn the_session_writes_its_start_and_end() {
         .expect("restart");
     store
         .call("alice", |ctx| {
-            end_orchestrator_session(ctx, o.id, false)
+            end_orchestrator_session(ctx, o.id, false, String::new())
         })
         .expect("end");
 
@@ -942,7 +944,7 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
             .expect("start");
         store
             .call("alice", |ctx| {
-                end_orchestrator_session(ctx, o.id, true)
+                end_orchestrator_session(ctx, o.id, true, String::new())
             })
             .expect("died");
     }
@@ -1258,4 +1260,39 @@ fn the_upgrade_backfills_who_answered_and_when_each_item_notified() {
     let open = store.db().waiting_items().id().find(ids[1]).expect("open");
     assert_eq!(open.answered_by, "", "an unanswered item has no answerer");
     assert_eq!(open.notified_at, open.raised_at);
+}
+
+// obligation: rule-failure.EpicCloseRequestsOneSession.1
+#[test]
+fn upgrade_retires_only_the_latched_question_without_starting_old_closes() {
+    let store = Store::new();
+    let (parent, task, o) = setup(&store);
+    let child = store.create_sub_epic("alice", parent);
+    raise(&store, &o.name, 0).unwrap();
+    let old = items(&store, parent)[0].id;
+    raise(&store, &o.name, task).unwrap();
+    let mut row = store.epic(child);
+    row.next_step_item_id = old;
+    row.origin = REPO_GROUP_ORIGIN.into();
+    row.status = "done".into();
+    store.db().epics().id().update(row);
+    let mut root = store.epic(parent);
+    root.status = "done".into();
+    store.db().epics().id().update(root);
+    for _ in 0..2 {
+        store.call("alice", |ctx| {
+            stamp_rules_version_on_connect(ctx);
+            Ok(())
+        }).unwrap();
+    }
+    assert_eq!(store.epic(child).next_step_item_id, 0);
+    assert!(store.epic(child).ephemeral);
+    assert!(!store.epic(parent).ephemeral);
+    assert_eq!(store.epic(parent).status, "done");
+    assert!(!store.db().host_orchestrations().epic_id().filter(parent).next().unwrap().closing_pending);
+    let saved = items(&store, parent);
+    assert_eq!(saved.len(), 2);
+    for item in saved {
+        assert_eq!(item.resolved_at.is_empty(), item.id != old);
+    }
 }

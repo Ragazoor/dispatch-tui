@@ -41,6 +41,9 @@ fn package_columns(app: &App, id: i64) -> Vec<TaskStatus> {
 }
 
 fn finish_every_task(app: &mut App) {
+    for e in &mut app.board.epics {
+        e.status = TaskStatus::Done;
+    }
     for t in &mut app.board.tasks {
         t.status = TaskStatus::Done;
     }

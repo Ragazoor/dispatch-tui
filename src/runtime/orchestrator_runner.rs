@@ -34,6 +34,8 @@ struct WakeState {
     started_here: bool,
     /// This board's ask for the closing summary.
     summary_ask: Option<SummaryAsk>,
+    /// An ask from an earlier closure cannot finish a later one.
+    summary_request: String,
     /// The wake line the session last held, while no later send went
     /// through (`agent-health.allium: WakeTheOrchestrator`).
     held: Option<HeldWake>,
@@ -155,6 +157,11 @@ pub(super) fn plan_orchestrators(
 ) -> Vec<OrchestratorAction> {
     let open = epics_with_open_work(epics, tasks);
     let needs = |epic: EpicId| crate::models::needs_session(open.contains(&epic), items, epic);
+    let closing: HashSet<_> = orchestrations
+        .iter()
+        .filter(|s| !s.closing_requested_at.is_empty() && !hidden.contains(&s.epic_id))
+        .map(|s| s.epic_id)
+        .collect();
     let mut lowest: BTreeMap<EpicId, &Orchestrator> = BTreeMap::new();
     for o in orchestrators {
         let kept = lowest.entry(o.epic_id).or_insert(o);
@@ -164,7 +171,8 @@ pub(super) fn plan_orchestrators(
     }
     let mut actions = Vec::new();
     for on in orchestrations {
-        if !lowest.contains_key(&on.epic_id) && needs(on.epic_id) {
+        if !lowest.contains_key(&on.epic_id) && (needs(on.epic_id) || closing.contains(&on.epic_id))
+        {
             actions.push(OrchestratorAction::Ensure(on.epic_id));
         }
     }
@@ -178,7 +186,10 @@ pub(super) fn plan_orchestrators(
         if lost {
             actions.push(OrchestratorAction::WindowLost(o.clone()));
         }
-        let wanted = needs(o.epic_id) && !hidden.contains(&o.epic_id);
+        // A pending close starts a resting session. Once live it follows
+        // the normal End path, which asks for and awaits the summary.
+        let wanted = (needs(o.epic_id) || (!live && closing.contains(&o.epic_id)))
+            && !hidden.contains(&o.epic_id);
         if wanted && !live {
             if o.restarted_once && died {
                 actions.push(OrchestratorAction::GiveUp(o.clone()));
@@ -508,7 +519,9 @@ impl OrchestratorRunner {
                 }
                 OrchestratorAction::End(o) => {
                     acted_on.insert(o.epic_id);
-                    if !self.summary_lets_it_end(o, &snapshot, now).await {
+                    if !hidden.contains(&o.epic_id)
+                        && !self.summary_lets_it_end(o, &snapshot, now).await
+                    {
                         continue;
                     }
                 }
@@ -582,9 +595,15 @@ impl OrchestratorRunner {
         if !done {
             return true;
         }
+        let request = snapshot
+            .orchestrations
+            .iter()
+            .find(|s| s.epic_id == o.epic_id)
+            .map_or("", |s| s.closing_requested_at.as_str());
         let asked = self
             .wake_states()
             .get(&o.epic_id)
+            .filter(|s| s.summary_request == request)
             .and_then(|s| s.summary_ask);
         let log = log_of(snapshot, o.epic_id);
         match wake::summary_step(asked, log, now) {
@@ -595,7 +614,10 @@ impl OrchestratorRunner {
                 if self.send_wake(o, line).await == Sent::No {
                     return true;
                 }
-                self.wake_states().entry(o.epic_id).or_default().summary_ask = Some(SummaryAsk {
+                let mut wakes = self.wake_states();
+                let state = wakes.entry(o.epic_id).or_default();
+                request.clone_into(&mut state.summary_request);
+                state.summary_ask = Some(SummaryAsk {
                     at: now,
                     log_then: wake::newest_entry(log),
                 });
@@ -827,21 +849,25 @@ impl OrchestratorRunner {
                 }
             }
             OrchestratorAction::End(o) => {
-                if !self.end_session(&o, "").await {
+                let request = orchestrations
+                    .iter()
+                    .find(|s| s.epic_id == o.epic_id && !hidden.contains(&s.epic_id))
+                    .map_or("", |s| s.closing_requested_at.as_str());
+                if !self.end_session(&o, "", request).await {
                     return;
                 }
                 self.wake_states().remove(&o.epic_id);
                 let done = epics
                     .iter()
                     .any(|e| e.id == o.epic_id && e.status == TaskStatus::Done);
-                if done {
+                if done && !hidden.contains(&o.epic_id) {
                     self.tell_board(crate::tui::Message::Epic(
                         crate::tui::messages::EpicMessage::EpicFinished(o.epic_id),
                     ));
                 }
             }
             OrchestratorAction::Restart(o) => {
-                if !self.end_session(&o, " to restart it").await {
+                if !self.end_session(&o, " to restart it", "").await {
                     return;
                 }
                 tracing::info!(orchestrator = %o.name, epic = o.epic_id.0, "restarting the orchestrator, as asked");
@@ -895,7 +921,7 @@ impl OrchestratorRunner {
     /// Close a live session's window, then record an end that is no death.
     /// `false`, with an error on the board, when either fails; `why` ends the
     /// error's first clause.
-    async fn end_session(&self, o: &Orchestrator, why: &str) -> bool {
+    async fn end_session(&self, o: &Orchestrator, why: &str, request: &str) -> bool {
         if let Some(window) = o.tmux_window.clone() {
             if let Err(e) = self.close_window(window).await {
                 self.failed(format!(
@@ -905,7 +931,11 @@ impl OrchestratorRunner {
                 return false;
             }
         }
-        if let Err(e) = self.database.end_orchestrator_session(o.id, false).await {
+        if let Err(e) = self
+            .database
+            .end_orchestrator_run(o.id, false, request)
+            .await
+        {
             self.failed(format!(
                 "Could not end orchestrator {}'s session{why}: {e:#}",
                 o.name
@@ -1105,7 +1135,6 @@ impl OrchestratorRunner {
             open_items,
             log,
             rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
-            ongoing: crate::dispatch::ongoing_in_subtree(epic.id, epics),
         }
     }
 }
@@ -1136,6 +1165,7 @@ mod tests {
             start_rule: StartRule::MarkedOnly,
             max_parallel: None,
             switched_on_at: chrono::Utc::now(),
+            closing_requested_at: String::new(),
         }
     }
 
@@ -1749,8 +1779,42 @@ mod tests {
         std::mem::take(&mut *inbox.lock().unwrap())
     }
 
+    // obligation: rule-failure.EpicCloseRequestsOneSession.1
+    #[test]
+    fn only_a_new_visible_close_wakes_a_resting_orchestrator_and_counts_a_slot() {
+        let mut epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(1, 1, TaskStatus::Done)];
+        let rows = [row(1, 1, HOST)];
+        let mut switches = [switch(1)];
+        let slots = |epics: &[Epic], switches: &[EpicOrchestration], hidden| {
+            let board = crate::models::OrchestrationBoard {
+                orchestrations: switches.to_vec(),
+                orchestrators: rows.to_vec(),
+                ..Default::default()
+            };
+            crate::models::slots_taken(&board, epics, &tasks, &|_| hidden)
+        };
+        assert_eq!(slots(&epics, &switches, false), 0);
+        assert!(plan(&epics, &switches, &tasks, &rows, None).is_empty());
+        epics[0].status = TaskStatus::Done;
+        assert!(plan(&epics, &[], &tasks, &[], None).is_empty());
+        assert!(
+            plan(&epics, &switches, &tasks, &rows, None).is_empty(),
+            "old Done row"
+        );
+        switches[0].closing_requested_at = "new close".into();
+        assert!(plan_hiding(&epics, &switches, &tasks, &rows, None, &[1]).is_empty());
+        assert_eq!(slots(&epics, &switches, true), 0);
+        assert_eq!(slots(&epics, &switches, false), 1);
+        assert_eq!(
+            plan(&epics, &switches, &tasks, &rows, None),
+            vec![OrchestratorAction::Start(rows[0].clone())]
+        );
+    }
+
+    // obligation: rule-success.EpicCloseRequestsOneSession
     #[tokio::test]
-    async fn ticks_create_the_row_start_the_session_and_end_it_when_the_work_is_done() {
+    async fn explicit_close_starts_one_closing_session_even_for_a_switch_that_never_ran() {
         let db = crate::runtime::tests::test_db().await;
         board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
@@ -1767,6 +1831,21 @@ mod tests {
             )
             .await
             .unwrap();
+        db.patch_task(
+            task,
+            &crate::models::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        assert_eq!(snapshot(&db).await.epics[0].status, TaskStatus::Backlog);
+        assert!(db.list_waiting_items().await.is_empty());
+        db.patch_epic(
+            epic.id,
+            &crate::models::EpicPatch::new().status(TaskStatus::Done),
+        )
+        .await
+        .unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
 
@@ -1858,13 +1937,6 @@ mod tests {
         );
 
         let orchestrator_inbox = inbox(tmp.path(), &row);
-        db.patch_task(
-            task,
-            &crate::models::TaskPatch::new().status(TaskStatus::Done),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
         assert!(row.is_live(), "it waits for the closing summary");
@@ -1886,6 +1958,9 @@ mod tests {
         assert_eq!(finished(&mut heard), 1);
         let row = db.list_orchestrators().await.remove(0);
         assert!(!row.is_live());
+        assert!(snapshot(&db).await.orchestrations[0]
+            .closing_requested_at
+            .is_empty());
         assert!(!row.session_died, "the board ended it");
         assert!(runner
             .flattened_calls()
@@ -1992,6 +2067,12 @@ mod tests {
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
             &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        db.patch_epic(
+            epic.id,
+            &crate::models::EpicPatch::new().status(TaskStatus::Done),
         )
         .await
         .unwrap();
@@ -2146,6 +2227,12 @@ mod tests {
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
             &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        db.patch_epic(
+            epic.id,
+            &crate::models::EpicPatch::new().status(TaskStatus::Done),
         )
         .await
         .unwrap();
@@ -2786,6 +2873,12 @@ mod tests {
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
             &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        db.patch_epic(
+            epic.id,
+            &crate::models::EpicPatch::new().status(TaskStatus::Done),
         )
         .await
         .unwrap();
@@ -3691,19 +3784,29 @@ mod tests {
             .await
             .unwrap();
         let reads = snapshot(&db).await;
+        host.wake_states().entry(epic).or_default().summary_request =
+            reads.orchestrations[0].closing_requested_at.clone();
 
         db.lose_the_connection();
 
         assert!(host.summary_lets_it_end(&row, &reads, now).await);
     }
 
-    /// Move every task to done, which finishes their epics.
+    /// Finish the tasks and explicitly close their epics.
     async fn finish_all(db: &crate::store::Store) {
         for t in snapshot(db).await.tasks {
             db.patch_task(
                 t.id,
                 &crate::models::TaskPatch::new().status(TaskStatus::Done),
                 &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        }
+        for epic in snapshot(db).await.epics {
+            db.patch_epic(
+                epic.id,
+                &crate::models::EpicPatch::new().status(TaskStatus::Done),
             )
             .await
             .unwrap();

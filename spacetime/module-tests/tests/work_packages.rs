@@ -52,6 +52,7 @@ fn link_ids(store: &Store) -> Vec<String> {
 fn done_epic(store: &Store, title: &str) -> (u128, u128) {
     let epic = store.create_epic("alice", title);
     let task = store.create("alice", epic_task(title, epic, "done"));
+    store.call("alice", |ctx| patch_epic(ctx, epic, epic_status_patch("done"))).unwrap();
     assert_eq!(store.epic(epic).status, "done");
     (epic, task)
 }

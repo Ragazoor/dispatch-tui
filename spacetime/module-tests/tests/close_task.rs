@@ -146,7 +146,7 @@ fn close_task_applies_the_done_close_and_writes_a_close_row() {
     assert_eq!(current_agent(&store, id).tmux_window, "");
     assert_eq!(task.completed_at.len(), 23);
     assert!(!current_agent(&store, id).stop_pending);
-    assert_eq!(store.epic(epic).status, "done");
+    assert_eq!(store.epic(epic).status, "backlog");
 
     assert_eq!(session_count(&store), 1);
     let row = session_row(&store, id, SESSION_KIND_CLOSE);

@@ -425,7 +425,8 @@ impl EpicPatch {
             completed_at,
             orchestrator_model,
             default_task_model,
-            ongoing,
+            ephemeral,
+            board_close_reason,
         } = self;
         title.is_none()
             && description.is_none()
@@ -442,7 +443,8 @@ impl EpicPatch {
             && completed_at.is_none()
             && orchestrator_model.is_none()
             && default_task_model.is_none()
-            && ongoing.is_none()
+            && ephemeral.is_none()
+            && board_close_reason.is_none()
     }
 }
 
@@ -466,7 +468,9 @@ pub struct EpicPatch {
     /// UpdateEpicViaMcp`).
     pub orchestrator_model: Patch<String>,
     pub default_task_model: Patch<String>,
-    pub ongoing: Patch<bool>,
+    /// Present only on the board orchestrator's dedicated status write.
+    pub board_close_reason: Patch<String>,
+    pub ephemeral: Patch<bool>,
 }
 
 /// Apply a task patch. Extracted from the reducer so it is testable without a
@@ -537,7 +541,7 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
         completed_at,
         orchestrator_model,
         default_task_model,
-        ongoing,
+        ephemeral,
     );
 }
 
@@ -1104,6 +1108,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     check_epic_patch(&row, &patch, |id| {
         ctx.db.epics().id().find(id).map(|e| e.parent_epic_id)
     })?;
+    let log = board_close_entry(ctx, &row, &patch)?;
     let prior_status = row.status.clone();
     let was_child_of = row.parent_epic_id;
     let caller_named_a_completion = patch.completed_at.is_some();
@@ -1118,7 +1123,8 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
 
     let before = row.clone();
     apply_epic_patch(&mut row, patch);
-    let ongoing_changed = settle_ongoing_change(&before, &mut row, names_status);
+    reopen_on_feed(&before, &mut row, names_status);
+    let enabled = !names_status && !before.ephemeral && row.ephemeral;
     // Before any write, so a refusal leaves the epic as it was.
     if epic_uniqueness_inputs_changed(&before, &row) {
         check_epic_unique_among(&row, &ctx.epics_under(row.parent_epic_id))?;
@@ -1132,19 +1138,18 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     row.updated_at = now(ctx);
     validate_status("epic", row.id, &row.status)?;
     let child_of = row.parent_epic_id;
+    if let Some(entry) = log {
+        insert_board_log(ctx, entry);
+    }
+    if let Some(switch) = closing_change(ctx, &row, &prior_status) {
+        ctx.db.host_orchestrations().id().update(switch);
+    }
     ctx.db.epics().id().update(row);
     if was_child_of != child_of {
         switch_off_on_reparent(ctx, id, child_of)?;
     }
 
-    // The parent chain, and the epic itself only when its ongoing behaviour changed:
-    // otherwise its children did not change, and a status the caller set by
-    // hand stands (`epics.allium: RecalculateEpicStatus`, `MoveEpicForward`,
-    // `UpdateEpicViaMcp`).
-    recalculate_epic_chain(ctx, if ongoing_changed { id } else { child_of });
-    if !ongoing_changed {
-        crate::orchestrator_memory::settle_next_step_of(ctx, id);
-    }
+    recalculate_epic_chain(ctx, if enabled { id } else { child_of });
     if was_child_of != child_of {
         recalculate_epic_chain(ctx, was_child_of);
     }
@@ -1156,27 +1161,70 @@ impl Epic {
     fn has_feed(&self) -> bool {
         !self.feed_command.is_empty() || !matches!(self.feed_role.as_str(), "" | "none")
     }
+}
 
-    pub fn is_ongoing(&self) -> bool {
-        self.ongoing || self.has_feed()
-    }
-
-    pub fn asks_for_next_step(&self) -> bool {
-        self.ongoing && !self.has_feed()
+pub fn reopen_on_feed(before: &Epic, row: &mut Epic, names_status: bool) {
+    if !names_status && !before.has_feed() && row.has_feed() && row.status == DONE {
+        row.status = BACKLOG.into();
     }
 }
 
-/// `epics.allium: UpdateEpicViaMcp`. Compare the whole patch so switching
-/// between a feed and explicit iteration also settles the next-step item.
-/// Replacing a command or editing the flag under a feed leaves a hand close intact.
-pub fn settle_ongoing_change(before: &Epic, row: &mut Epic, names_status: bool) -> bool {
-    let feed_changed = before.has_feed() != row.has_feed();
-    let ongoing_changed = before.is_ongoing() != row.is_ongoing();
-    let opened = (feed_changed && row.has_feed()) || (ongoing_changed && row.is_ongoing());
-    if opened && !names_status && row.status == DONE {
-        row.status = BACKLOG.into();
+/// BoardOrchestratorClosesEpic. A reason is part of the command, never
+/// a field on the epic. Check the complete subtree before writing anything.
+pub fn board_close_entry(
+    r: &impl StoreReads,
+    epic: &Epic,
+    patch: &EpicPatch,
+) -> Result<Option<BoardLogEntry>, String> {
+    let Some(reason) = patch.board_close_reason.as_deref() else {
+        return Ok(None);
+    };
+    let other_fields = EpicPatch {
+        board_close_reason: None,
+        status: None,
+        ..patch.clone()
+    };
+    if !other_fields.is_empty() {
+        return Err("the board orchestrator sets status done alone with a reason".into());
     }
-    feed_changed || ongoing_changed
+    let reason = required("the reason", reason)?;
+    if patch.status.as_deref() != Some(DONE) || epic.status == DONE {
+        return Err("the board orchestrator can only close an unfinished epic".into());
+    }
+    for id in std::iter::once(epic.id).chain(crate::orchestration::descendant_epic_ids(r, epic.id)) {
+        if !open_items_of_epic(r, id).is_empty() {
+            return Err("the epic has open waiting items".into());
+        }
+        if r.orchestrators_of_epic(id).iter().any(|o| !o.tmux_window.is_empty()) {
+            return Err("the epic has a live orchestrator".into());
+        }
+        for task in r.tasks_in_epic(id) {
+            if task.status != DONE {
+                return Err("the epic has open tasks".into());
+            }
+            if !current_window(r, task.id).is_empty() || has_open_dispatch_request(r, task.id) {
+                return Err("the epic has live agents".into());
+            }
+            if r.items_of_task(task.id).iter().any(|item| item.resolved_at.is_empty()) {
+                return Err("the epic has open waiting items".into());
+            }
+        }
+    }
+    Ok(Some(board_log_entry("closed_epic", 0, epic.id, &reason)))
+}
+
+/// The switch owns the request, so switching off also cancels it.
+/// Reordering a Done card changes completed_at but never this request.
+pub fn closing_change(r: &impl StoreReads, epic: &Epic, prior: &str) -> Option<HostOrchestration> {
+    if prior == epic.status || (prior != DONE && epic.status != DONE) {
+        return None;
+    }
+    let mut switch = r.orchestration_of(epic.id)?;
+    switch.closing_pending = epic.status == DONE;
+    if switch.closing_pending {
+        switch.last_closed_at.clone_from(&epic.updated_at);
+    }
+    Some(switch)
 }
 
 /// Delete an epic, its sub-epics and their tasks.
@@ -1409,21 +1457,9 @@ pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: u128, depth: usize) 
     Ok(())
 }
 
-/// Recalculate an epic's status and every ancestor's, from the WHOLE child set.
-///
-/// THE ONE PIECE OF LOGIC THE MIGRATION MOVED SERVER-SIDE, and the reason is
-/// visible in the first two lines of the body: it reads every task and every
-/// sub-epic whose parent is this epic, without reference to who owns them or
-/// which board subscribes to them. No client can do that. A client deriving the
-/// status from its own subscription derives it from a subset, two clients hold
-/// different subsets, and the epic flips between their two correct-looking
-/// answers for as long as both are up. See
-/// `epics.allium: EpicStatusRecalculation` and
-/// `sync.allium: TheStoreEnforcesTheSharedRules`.
-///
-/// Called by the mutations above, so the recalculation is part of the same
-/// transaction as the change that provoked it. An epic whose status lagged its children by one round trip
-/// would be a board showing a column that is briefly wrong, on every machine.
+/// Recalculate from the full store in the transaction that changed the
+/// children. A board's filtered subscription cannot decide the result
+/// (`epics.allium: EpicStatusRecalculation`).
 pub(crate) fn recalculate_epic_chain(ctx: &ReducerContext, epic_id: u128) {
     // Zero is the absent epic, not epic zero. A task on somebody's user board
     // reaches here with it and there is nothing to recalculate.
@@ -1441,38 +1477,14 @@ pub(crate) fn recalculate_epic_chain(ctx: &ReducerContext, epic_id: u128) {
     }
 }
 
-/// The status of every task and sub-epic whose parent is epic `id`.
-pub(crate) fn child_statuses(ctx: &ReducerContext, id: u128) -> Vec<String> {
-    ctx.db
-        .tasks()
-        .epic_id()
-        .filter(&id)
-        .map(|t| t.status)
-        .chain(ctx.db.epics().parent_epic_id().filter(&id).map(|e| e.status))
-        .collect()
-}
-
-/// Derive and write one epic's status, from every one of its children.
 pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
-    let children = child_statuses(ctx, epic.id);
-
-    if let Some(target) = derive_epic_status(&epic.status, epic.is_ongoing(), &children) {
-        let completed_at = if stamps_completion(&epic.status, target) {
-            now(ctx)
-        } else {
-            // Left exactly as it was. The regression out of done does not
-            // clear it: `completed_at` records the last completion, and
-            // reopening work does not unmake one.
-            epic.completed_at.clone()
-        };
-        ctx.db.epics().id().update(Epic {
-            status: target.to_string(),
-            completed_at,
-            updated_at: now(ctx),
-            ..epic.clone()
-        });
+    if let Some(target) = recalculated_status(ctx, epic) {
+        let updated = recalculated_row(epic, target, now(ctx));
+        if let Some(switch) = closing_change(ctx, &updated, &epic.status) {
+            ctx.db.host_orchestrations().id().update(switch);
+        }
+        ctx.db.epics().id().update(updated);
     }
-    crate::orchestrator_memory::settle_next_step_of(ctx, epic.id);
 }
 
 // -- The dispatch claim ------------------------------------------------------

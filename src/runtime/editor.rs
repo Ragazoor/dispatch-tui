@@ -549,8 +549,8 @@ impl TuiRuntime {
             params.default_task_model = Some(applied.default_task_model);
             edit.default_task_model = Some(applied.default_task_model);
         }
-        if applied.ongoing != epic.ongoing {
-            params.ongoing = Some(applied.ongoing);
+        if applied.ephemeral != epic.ephemeral {
+            params.ephemeral = Some(applied.ephemeral);
         }
         let fields_sent = !params.updated_field_names().is_empty();
         if !fields_sent && grouping.is_none() && orchestration.is_none() {

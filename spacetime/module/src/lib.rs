@@ -341,6 +341,14 @@ pub fn stamp_rules_version_on_connect(ctx: &ReducerContext) {
     // (`agents.allium: BackfillCurrentAgents`). Idempotent, so a store already
     // backfilled loses nothing to a later bump.
     backfill_all_agents(ctx);
+    if previous < EXPLICIT_CLOSE_RULES_VERSION {
+        orchestrator_memory::retire_next_step_items(ctx);
+        // Only on upgrade. Later changes made in the epic editor must stick.
+        for mut epic in ctx.db.epics().iter().filter(|e| e.origin == REPO_GROUP_ORIGIN) {
+            epic.ephemeral = true;
+            ctx.db.epics().id().update(epic);
+        }
+    }
     // Once, for rows linked before one command per repository held
     // (`core.allium: SavedRepoPath.verify_command`).
     if previous < REPO_PATH_VERIFY_RULES_VERSION {

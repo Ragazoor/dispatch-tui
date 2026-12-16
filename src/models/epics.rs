@@ -44,8 +44,7 @@ pub struct Epic {
     /// `orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel`.
     pub orchestrator_model: Option<crate::models::TaskModel>,
     pub default_task_model: Option<crate::models::TaskModel>,
-    /// `core.allium: Epic.ongoing`.
-    pub ongoing: bool,
+    pub ephemeral: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -58,11 +57,6 @@ pub fn epic_reference(id: EpicId, title: &str) -> String {
 }
 
 impl Epic {
-    /// The board displays the effective state. The editor keeps the explicit flag.
-    pub fn is_ongoing(&self) -> bool {
-        self.ongoing || self.feed_command.is_some() || self.feed_role != FeedRole::None
-    }
-
     /// [`epic_reference`] for this epic.
     pub fn reference(&self) -> String {
         epic_reference(self.id, &self.title)

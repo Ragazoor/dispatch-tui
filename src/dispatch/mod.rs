@@ -122,9 +122,8 @@ pub use codex::{codex_home, CODEX_HOME_ENV_VAR};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{
     board_orchestrator_dir, build_orchestrator_prompt, conversation_dir, end_orchestrator,
-    holds_a_conversation, launch_board_orchestrator, launch_orchestrator, ongoing_in_subtree,
-    orchestrator_dir, BoardOrchestratorLaunch, OrchestratorLaunch, OrchestratorMemory,
-    OrchestratorPromptTask,
+    holds_a_conversation, launch_board_orchestrator, launch_orchestrator, orchestrator_dir,
+    BoardOrchestratorLaunch, OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
 };
 pub(crate) use orchestrator::{codex_orchestrator_dir, resume_orchestrator};
 pub use orchestrator_rules::{

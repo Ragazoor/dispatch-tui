@@ -71,7 +71,14 @@ fn an_agent_name_match_keeps_a_finished_epics_card_in_done() {
     done.title = "alpha".to_string();
     done.epic_id = Some(EpicId(10));
     done.agent_name = Some("katrin2".to_string());
-    let app = app_with(vec![done], vec![epic(10, "zzz", None)], "kat");
+    let app = app_with(
+        vec![done],
+        vec![crate::models::Epic {
+            status: TaskStatus::Done,
+            ..epic(10, "zzz", None)
+        }],
+        "kat",
+    );
     assert!(layout(&app, TaskStatus::Done).contains(&('E', 10, 0)));
 }
 

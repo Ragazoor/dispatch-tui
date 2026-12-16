@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct EndOrchestratorSessionArgs {
     pub id: i64,
     pub died: bool,
+    pub closing_request: String,
 }
 
 impl From<EndOrchestratorSessionArgs> for super::Reducer {
@@ -16,6 +17,7 @@ impl From<EndOrchestratorSessionArgs> for super::Reducer {
         Self::EndOrchestratorSession {
             id: args.id,
             died: args.died,
+            closing_request: args.closing_request,
         }
     }
 }
@@ -35,8 +37,13 @@ pub trait end_orchestrator_session {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`end_orchestrator_session:end_orchestrator_session_then`] to run a callback after the reducer completes.
-    fn end_orchestrator_session(&self, id: i64, died: bool) -> __sdk::Result<()> {
-        self.end_orchestrator_session_then(id, died, |_, _| {})
+    fn end_orchestrator_session(
+        &self,
+        id: i64,
+        died: bool,
+        closing_request: String,
+    ) -> __sdk::Result<()> {
+        self.end_orchestrator_session_then(id, died, closing_request, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `end_orchestrator_session` to run as soon as possible,
@@ -49,6 +56,7 @@ pub trait end_orchestrator_session {
         &self,
         id: i64,
         died: bool,
+        closing_request: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -61,12 +69,19 @@ impl end_orchestrator_session for super::RemoteReducers {
         &self,
         id: i64,
         died: bool,
+        closing_request: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(EndOrchestratorSessionArgs { id, died }, callback)
+        self.imp.invoke_reducer_with_callback(
+            EndOrchestratorSessionArgs {
+                id,
+                died,
+                closing_request,
+            },
+            callback,
+        )
     }
 }

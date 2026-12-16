@@ -218,6 +218,7 @@ fn app_for(binding: &KeyBinding) -> App {
                             start_rule: crate::models::StartRule::MarkedOnly,
                             max_parallel: None,
                             switched_on_at: chrono::Utc::now(),
+                            closing_requested_at: String::new(),
                         }],
                         ..Default::default()
                     },
@@ -535,6 +536,11 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         N::BoardConfirmQuit => one(draft_app(InputMode::ConfirmQuit)),
         N::BoardConfirmDeleteTask => one(draft_app(InputMode::ConfirmDeleteTask(TaskId(4)))),
         N::BoardConfirmBatchDelete => one(draft_app(InputMode::ConfirmBatchDelete)),
+        N::BoardConfirmCloseEpic => {
+            let mut app = make_app_with_epic_selected();
+            app.input.mode = InputMode::ConfirmCloseEpic(EpicId(10));
+            one(app)
+        }
         N::BoardConfirmDeleteEpic => {
             let mut app = make_app_with_epic_selected();
             app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));

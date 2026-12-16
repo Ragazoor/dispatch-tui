@@ -32,7 +32,8 @@ pub struct UpdateEpicParams {
     pub parent_epic_id: Option<Option<EpicId>>,
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
     pub default_task_model: Option<Option<crate::models::TaskModel>>,
-    pub ongoing: Option<bool>,
+    pub ephemeral: Option<bool>,
+    pub board_close_reason: Option<String>,
 }
 
 impl UpdateEpicParams {
@@ -53,7 +54,8 @@ impl UpdateEpicParams {
             parent_epic_id: None,
             orchestrator_model: None,
             default_task_model: None,
-            ongoing: None,
+            ephemeral: None,
+            board_close_reason: None,
         }
     }
 
@@ -80,7 +82,8 @@ impl UpdateEpicParams {
             parent_epic_id,
             orchestrator_model,
             default_task_model,
-            ongoing,
+            ephemeral,
+            board_close_reason: _,
         } = self;
 
         [
@@ -97,7 +100,7 @@ impl UpdateEpicParams {
             ("parent_epic_id", parent_epic_id.is_some()),
             ("orchestrator_model", orchestrator_model.is_some()),
             ("default_task_model", default_task_model.is_some()),
-            ("ongoing", ongoing.is_some()),
+            ("ephemeral", ephemeral.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, is_set)| is_set.then_some(name))
@@ -133,7 +136,7 @@ pub struct CreateEpicParams {
     pub feed_interval_secs: Option<i64>,
     pub orchestrator_model: Option<crate::models::TaskModel>,
     pub default_task_model: Option<crate::models::TaskModel>,
-    pub ongoing: bool,
+    pub ephemeral: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -216,7 +219,7 @@ impl EpicService {
                     feed_interval_secs: params.feed_interval_secs,
                     orchestrator_model: params.orchestrator_model,
                     default_task_model: params.default_task_model,
-                    ongoing: params.ongoing,
+                    ephemeral: params.ephemeral,
                 },
             )
             .await?;
@@ -458,8 +461,11 @@ impl EpicService {
         if let Some(model) = params.default_task_model {
             patch = patch.default_task_model(model);
         }
-        if let Some(ongoing) = params.ongoing {
-            patch = patch.ongoing(ongoing);
+        if let Some(ephemeral) = params.ephemeral {
+            patch = patch.ephemeral(ephemeral);
+        }
+        if let Some(reason) = &params.board_close_reason {
+            patch = patch.board_close_reason(reason);
         }
         patch
     }

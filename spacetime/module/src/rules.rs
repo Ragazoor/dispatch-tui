@@ -614,14 +614,6 @@ use super::*;
 /// board on the old rules calls these reducers with a host they no longer
 /// take, and reads only its own host's settings.
 ///
-/// Bumped: an ongoing epic (`core.allium: Epic.ongoing`). The status
-/// recalculation never makes one done, raises the next-step item of
-/// `orchestrators.allium: OngoingEpicAsksForTheNextStep` for its covering
-/// orchestrator once per run-out (the epic's `next_step_item_id` latch, ended
-/// by `NextStepAskEnds`), and a patch that moves the flag recalculates the
-/// epic itself and reopens a done one (`epics.allium: UpdateEpicViaMcp`). A
-/// board on the old rules would finish an ongoing epic in its twin.
-///
 /// Bumped: a task's end resolves none of its waiting items
 /// (`orchestrators.allium: TaskEndLeavesItsItemsOpen`,
 /// `DeletedTaskLeavesItsItemsOpen`): a task write that moves it to done and
@@ -655,10 +647,6 @@ use super::*;
 /// (`core.allium: ModelPicksTheHarness`). A board on the old rules cannot
 /// read a task on the new model.
 ///
-/// Bumped: feed commands and roles keep epics open without a next-step
-/// ask (`core.allium: Epic.is_ongoing`). An older store closes feed epics
-/// that the board shows as ongoing.
-///
 /// Bumped: `ask_orchestrator_restart` asks the board to restart a running
 /// orchestrator once its turn ends (`orchestrators.allium:
 /// AskToRestartARunningOrchestrator`), and an orchestrator session's end
@@ -676,8 +664,13 @@ use super::*;
 /// Bumped: save_repo_path preserves operator recency on discovery.
 /// An older module clears the timestamp on this write.
 ///
+/// Bumped for explicit epic completion, guarded board closes and closing
+/// sessions. Older boards and stores disagree about the patch wire format.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 119;
+pub const RULES_VERSION: i64 = 120;
+
+pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

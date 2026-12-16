@@ -312,13 +312,18 @@ fn app_with_nested_epic(extra: Option<Task>) -> App {
         t
     };
     let mut tasks = vec![done(1, 10), done(2, 20)];
+    let tasks_have_open_work = extra.is_some();
     tasks.extend(extra);
     let mut app = App::new(tasks);
     let mut parent = make_epic(10);
-    parent.status = TaskStatus::Done;
+    parent.status = if tasks_have_open_work {
+        TaskStatus::Backlog
+    } else {
+        TaskStatus::Done
+    };
     let mut child = make_epic(20);
     child.parent_epic_id = Some(EpicId(10));
-    child.status = TaskStatus::Done;
+    child.status = parent.status;
     app.board.epics = vec![parent, child];
     app
 }

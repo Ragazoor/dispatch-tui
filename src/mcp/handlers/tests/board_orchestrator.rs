@@ -1005,7 +1005,7 @@ async fn the_board_orchestrator_makes_no_move_that_switches_an_orchestrator_off(
 }
 
 #[tokio::test]
-async fn the_board_orchestrator_sets_no_epic_switch_status_or_feed_command() {
+async fn the_board_orchestrator_must_close_separately_and_cannot_set_switch_or_feed_command() {
     let state = test_state().await;
     let name = board_orchestrator(&state).await;
     let epic = state
@@ -1022,7 +1022,15 @@ async fn the_board_orchestrator_sets_no_epic_switch_status_or_feed_command() {
             "orchestrator-switch_set",
         ),
         (json!({"max_parallel": 2}), "orchestrator-switch_set"),
-        (json!({"status": "done"}), "does not set an epic's status"),
+        (json!({"status": "done"}), "reason"),
+        (
+            json!({"status": "running"}),
+            "does not set an epic's status",
+        ),
+        (
+            json!({"status": "done","reason":"retire","title":"other"}),
+            "alone",
+        ),
         (
             json!({"feed_command": "echo"}),
             "does not set an epic's feed_command",

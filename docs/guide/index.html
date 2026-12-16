@@ -477,7 +477,7 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
     <p><kbd>z</kbd> folds a section away when you do not want to see it.</p>
 
     <h3>Epics keep a huge backlog in order</h3>
-    <p>An epic groups tasks, and it can hold other epics. An epic's card shows up in every column where it has work, so you see its spread at a glance. <kbd>Space</kbd> steps into it, <kbd>q</kbd> steps out, <kbd>Q</kbd> goes straight back to the top.</p>
+    <p>An epic groups tasks, and it can hold other epics. By default its card stays in Backlog until you or an agent close it. Turn on <code>EPHEMERAL</code> in the epic editor to close it automatically when its last task or sub-epic finishes. Repository groups start with this setting on. Use <kbd>L</kbd> to move it to Done and <kbd>H</kbd> to bring it back. New or reopened work brings it back too. <kbd>Space</kbd> steps into it, <kbd>q</kbd> steps out, <kbd>Q</kbd> goes straight back to the top.</p>
     <p>An epic can have an orchestrator. This agent starts ready tasks, answers other agents’ questions and asks you for decisions when needed. <kbd>R</kbd> on a backlog card marks it ready. In the real TUI, <kbd>O</kbd> opens the orchestrator's window (or offers to switch one on), the epic view's header shows what it did and what waits for you, and the epic pane's Decisions view is where you answer an item that waits for you. <kbd>I</kbd> opens the board's inbox, the last stop of <kbd>Tab</kbd>: every item on this machine that waits for you, answered with the same keys, and the status bar's right end counts them.</p>
 
     <h3>Work packages cut across epics</h3>

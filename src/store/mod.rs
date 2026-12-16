@@ -972,7 +972,11 @@ pub trait OrchestratorStore: Send + Sync {
     async fn remove_epic_note(&self, name: &str, id: i64) -> Result<()>;
     /// `EndOrchestratorSession` (`died` false) and `OrchestratorWindowGone`
     /// (`died` true).
-    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<()>;
+    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<()> {
+        self.end_orchestrator_run(id, died, "").await
+    }
+    /// Consume only the closing request this run actually handled.
+    async fn end_orchestrator_run(&self, id: i64, died: bool, closing_request: &str) -> Result<()>;
     /// `OrchestratorTurnClearsTheRestartFlag`.
     async fn orchestrator_turn_completed(&self, name: &str) -> Result<()>;
     /// `OperatorRestartsADownOrchestrator`.
@@ -1025,7 +1029,7 @@ pub struct EpicBirth<'a> {
     pub feed_interval_secs: Option<i64>,
     pub orchestrator_model: Option<crate::models::TaskModel>,
     pub default_task_model: Option<crate::models::TaskModel>,
-    pub ongoing: bool,
+    pub ephemeral: bool,
 }
 
 /// Epic mutations, layered on top of the read surface. The

@@ -145,11 +145,16 @@ pub fn check_board_switch_on(
 
 /// `summary_recorded(epic)`: the epic is done and its orchestrator logged a
 /// summary at or after the epic's last move to done.
-pub fn summary_recorded(r: &impl StoreReads, epic: &Epic) -> bool {
+fn summary_recorded(r: &impl StoreReads, epic: &Epic, switch: &HostOrchestration) -> bool {
+    let closed_at = if switch.last_closed_at.is_empty() {
+        &epic.completed_at // A switch from before the upgrade.
+    } else {
+        &switch.last_closed_at
+    };
     epic.status == DONE
         && r.log_of_epic(epic.id)
             .iter()
-            .any(|e| e.kind == LOG_SUMMARY && e.at.as_str() >= epic.completed_at.as_str())
+            .any(|e| e.kind == LOG_SUMMARY && e.at.as_str() >= closed_at.as_str())
 }
 
 /// `BoardOrchestratorSwitchesOff`: switch off `epic_id`, or
@@ -171,14 +176,14 @@ pub fn check_board_switch_off(
             "epic {epic_id} is not finished: switch it off as part of a restructuring move (restructure true), or wait until it is done"
         ));
     }
-    let summary = summary_recorded(r, &epic);
+    let summary = summary_recorded(r, &epic, &switch);
     let live = r
         .orchestrators_of_epic(epic_id)
         .iter()
         .any(|o| !o.tmux_window.is_empty());
-    if done && !summary && live {
+    if done && !summary && (live || switch.closing_pending) {
         return Err(format!(
-            "epic {epic_id}'s orchestrator still runs: wait for its closing summary"
+            "epic {epic_id}'s orchestrator has a pending or live closing run: wait for its closing summary"
         ));
     }
     let open = r

@@ -33,7 +33,7 @@ pub(super) struct CreateEpicArgs {
     #[serde(default)]
     pub(super) default_task_model: Option<TaskModel>,
     #[serde(default)]
-    pub(super) ongoing: bool,
+    pub(super) ephemeral: bool,
 }
 
 #[derive(Deserialize)]
@@ -91,7 +91,9 @@ pub(super) struct UpdateEpicArgs {
     #[serde(default, deserialize_with = "deserialize_nullable_model")]
     pub(super) default_task_model: Option<Option<TaskModel>>,
     #[serde(default)]
-    pub(super) ongoing: Option<bool>,
+    pub(super) ephemeral: Option<bool>,
+    #[serde(default)]
+    pub(super) reason: Option<String>,
     /// The orchestrator arguments (`UpdateEpicViaMcp`), which travel alone.
     #[serde(default)]
     pub(super) orchestrator: Option<bool>,
@@ -135,7 +137,7 @@ pub(super) async fn handle_epic_create(
             feed_interval_secs: None,
             orchestrator_model: parsed.orchestrator_model,
             default_task_model: parsed.default_task_model,
-            ongoing: parsed.ongoing,
+            ephemeral: parsed.ephemeral,
         })
         .await;
     let epic = match created {
@@ -162,6 +164,11 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
         desc = epic.description,
         status = epic.status.as_str(),
     );
+    text.push_str(if epic.ephemeral {
+        "\nEphemeral: yes"
+    } else {
+        "\nEphemeral: no"
+    });
     let local = epic.default_task_model.map_or("unset", |m| m.as_str());
     let effective = match epic.default_task_model {
         Some(model) => model.to_string(),
@@ -177,9 +184,6 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
         }
     };
     text.push_str(&format!("\nTask model: {local} (effective: {effective})"));
-    if epic.is_ongoing() {
-        text.push_str("\nOngoing: yes");
-    }
     if let Some(parent_id) = epic.parent_epic_id {
         text.push_str(&format!("\nParent: {parent_id}"));
         if let Ok(parent) = state.epic_svc.get_epic(parent_id).await {
@@ -383,7 +387,7 @@ fn format_epic_list_line(
 ) -> String {
     // epics.allium: ListEpicsViaMcp, "hidden epics are marked".
     let hidden_indicator = if hidden { " [hidden]" } else { "" };
-    let ongoing_indicator = if e.is_ongoing() { " [ongoing]" } else { "" };
+    let ephemeral_indicator = if e.ephemeral { " [ephemeral]" } else { "" };
     let plan_indicator = if e.plan_path.is_some() { " [plan]" } else { "" };
     let status_indicator = if e.status != TaskStatus::Backlog {
         format!(" [{}]", e.status.as_str())
@@ -404,9 +408,9 @@ fn format_epic_list_line(
         done,
         total,
         hidden_indicator,
-        ongoing_indicator,
         plan_indicator,
         status_indicator,
+        ephemeral_indicator,
         parent_indicator,
         time_filter::iso(e.updated_at),
         time_filter::iso_or_dash(e.completed_at),
@@ -432,6 +436,14 @@ pub(super) async fn handle_epic_update(
         }
     }
 
+    if parsed.reason.is_some() && (!board_orchestrator || parsed.status != Some(TaskStatus::Done)) {
+        return service_err_to_response(
+            id,
+            ServiceError::Validation(
+                "reason is only for a board orchestrator closing an epic".into(),
+            ),
+        );
+    }
     if parsed.sets_orchestration() {
         return update_orchestration(state, id, parsed).await;
     }
@@ -501,6 +513,16 @@ fn board_orchestrator_refusal(parsed: &UpdateEpicArgs) -> Option<String> {
     }
     let fields = epic_fields(parsed);
     let set = fields.updated_field_names();
+    if parsed.status == Some(TaskStatus::Done) {
+        if set != ["status"] {
+            return Some("the board orchestrator sets status done alone with a reason".into());
+        }
+        return parsed
+            .reason
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+            .then(|| "the board orchestrator gives a reason for closing an epic".into());
+    }
     ["status", "feed_command"]
         .into_iter()
         .find(|field| set.contains(field))
@@ -529,7 +551,8 @@ fn epic_fields(parsed: &UpdateEpicArgs) -> UpdateEpicParams {
         parent_epic_id: parsed.parent_epic_id,
         orchestrator_model: parsed.orchestrator_model,
         default_task_model: parsed.default_task_model,
-        ongoing: parsed.ongoing,
+        ephemeral: parsed.ephemeral,
+        board_close_reason: parsed.reason.clone(),
     }
 }
 

@@ -155,7 +155,8 @@ patch_struct! {
         nullable parent_epic_id:     EpicId,
         nullable orchestrator_model: TaskModel,
         nullable default_task_model: TaskModel,
-        plain    ongoing:            bool,
+        plain    ephemeral:          bool,
+        plain    board_close_reason: &'a str,
     }
 }
 

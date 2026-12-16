@@ -156,7 +156,7 @@ fn namespace_names_are_unique_and_round_trip() {
 #[test]
 fn family_names_select_every_namespace_of_the_family() {
     let confirm = namespaces_matching("board.confirm").unwrap();
-    assert_eq!(confirm.len(), 15);
+    assert_eq!(confirm.len(), 16);
     assert!(confirm
         .iter()
         .all(|n| n.name().starts_with("board.confirm.")));
@@ -428,13 +428,14 @@ fn catch_all_rows(n: KeyNamespace) -> Vec<&'static KeyBinding> {
 }
 
 /// Today's confirm_dialog: y/Y confirms, any other key is `<dialog>_no`.
-/// The three dialogs with their own key sets (retry: r/f/Esc; the two tree
-/// picker confirmations: y/n/Esc/q) ignore an unlisted key, so they have no
+/// The four dialogs with their own key sets (retry: r/f/Esc; the two tree
+/// picker confirmations: y/n/Esc/q, and closing an epic: y/n/Esc) ignore an unlisted key, so they have no
 /// catch-all.
 #[test]
 fn confirm_dialogs_with_a_yes_row_catch_every_other_key_as_no() {
     let without_catch_all = [
         N::BoardConfirmRetry,
+        N::BoardConfirmCloseEpic,
         N::BoardConfirmMoveToEpic,
         N::BoardConfirmReparentEpic,
     ];

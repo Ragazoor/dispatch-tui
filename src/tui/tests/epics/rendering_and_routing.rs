@@ -320,10 +320,8 @@ fn epic_card_title_truncated_in_narrow_terminal() {
     );
 }
 
-/// board-visuals.allium: "Epic cards": an ongoing epic's second line ends
-/// in "ongoing".
 #[test]
-fn an_ongoing_epic_card_says_so() {
+fn a_feed_has_no_extra_label() {
     let mut epic = make_epic(1);
     epic.title = "Hexed".to_string();
     let mut app = App::new(vec![]);
@@ -335,21 +333,13 @@ fn an_ongoing_epic_card_says_so() {
     assert!(!buffer_contains(&buf, "ongoing"));
 
     epic.feed_command = Some("scan".into());
+    epic.ephemeral = true;
     app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
         vec![epic.clone()],
     )));
-    assert!(buffer_contains(
-        &render_to_buffer(&mut app, 120, 20),
-        "ongoing"
-    ));
-
-    epic.feed_command = None;
-    epic.ongoing = true;
-    app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
-        vec![epic],
-    )));
     let buf = render_to_buffer(&mut app, 120, 20);
-    assert!(buffer_contains(&buf, "no subtasks ongoing"));
+    assert!(!buffer_contains(&buf, "ongoing"));
+    assert!(!buffer_contains(&buf, "ephemeral"));
 }
 
 #[test]

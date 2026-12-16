@@ -349,6 +349,7 @@ fn epic_json(id: i64, title: &str, status: &str, parent: i64) -> serde_json::Val
         "feed_command_set_by": "",
         "orchestrator_model": "",
         "default_task_model": "",
+        "ephemeral": false,
         "ongoing": false,
         "next_step_item_id": 0,
     })

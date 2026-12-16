@@ -1,24 +1,26 @@
 use super::*;
 
 #[test]
+// obligation: rule-success.MoveEpicForward
 fn move_epic_status_forward() {
     let mut app = App::new(vec![]);
     app.board.epics = vec![make_epic(10)]; // starts as Backlog
     let cmds = app.update(Message::Epic(
         crate::tui::messages::EpicMessage::MoveStatus(EpicId(10), MoveDirection::Forward),
     ));
-    assert_eq!(app.board.epics[0].status, TaskStatus::Running);
+    assert_eq!(app.board.epics[0].status, TaskStatus::Done);
     assert!(cmds.iter().any(|c| matches!(
         c,
         Command::Epic(crate::tui::commands::EpicCommand::Persist {
             id: EpicId(10),
-            status: Some(TaskStatus::Running),
+            status: Some(TaskStatus::Done),
             ..
         })
     )));
 }
 
 #[test]
+// obligation: rule-success.MoveEpicBackward
 fn move_epic_status_backward() {
     let mut app = App::new(vec![]);
     let mut epic = make_epic(10);
@@ -27,12 +29,12 @@ fn move_epic_status_backward() {
     let cmds = app.update(Message::Epic(
         crate::tui::messages::EpicMessage::MoveStatus(EpicId(10), MoveDirection::Backward),
     ));
-    assert_eq!(app.board.epics[0].status, TaskStatus::Review);
+    assert_eq!(app.board.epics[0].status, TaskStatus::Backlog);
     assert!(cmds.iter().any(|c| matches!(
         c,
         Command::Epic(crate::tui::commands::EpicCommand::Persist {
             id: EpicId(10),
-            status: Some(TaskStatus::Review),
+            status: Some(TaskStatus::Backlog),
             ..
         })
     )));
@@ -42,7 +44,7 @@ fn move_epic_status_backward() {
 fn shift_l_key_on_epic_moves_status_forward() {
     let mut app = make_app_with_epic_selected();
     let cmds = app.handle_key(make_key(KeyCode::Char('L')));
-    assert_eq!(app.board.epics[0].status, TaskStatus::Running);
+    assert_eq!(app.board.epics[0].status, TaskStatus::Done);
     assert!(cmds.iter().any(|c| matches!(
         c,
         Command::Epic(crate::tui::commands::EpicCommand::Persist { .. })
@@ -59,7 +61,7 @@ fn shift_h_key_on_backlog_epic_stays_backlog() {
 }
 
 #[test]
-fn shift_h_on_done_epic_moves_to_review() {
+fn shift_h_on_done_epic_moves_to_backlog() {
     let mut app = App::new(vec![{
         let mut t = make_task(1, TaskStatus::Done);
         t.epic_id = Some(EpicId(10));
@@ -73,12 +75,12 @@ fn shift_h_on_done_epic_moves_to_review() {
     app.selection_mut().set_column(4);
     app.selection_mut().set_row(4, 0);
     let cmds = app.handle_key(make_key(KeyCode::Char('H')));
-    assert_eq!(app.board.epics[0].status, TaskStatus::Review);
+    assert_eq!(app.board.epics[0].status, TaskStatus::Backlog);
     assert!(cmds.iter().any(|c| matches!(
         c,
         Command::Epic(crate::tui::commands::EpicCommand::Persist {
             id: EpicId(10),
-            status: Some(TaskStatus::Review),
+            status: Some(TaskStatus::Backlog),
             ..
         })
     )));
@@ -308,4 +310,65 @@ fn confirm_delete_epic_for_an_epic_gone_from_the_board_deletes_nothing() {
         "got {:?}",
         app.status.message
     );
+}
+
+// obligation: rule-failure.MoveEpicForward.2
+#[test]
+fn explicit_close_needs_yes_to_stop_direct_agents() {
+    for cancel in [KeyCode::Char('n'), KeyCode::Esc] {
+        let mut task = make_task(5, TaskStatus::Running);
+        task.epic_id = Some(EpicId(10));
+        let mut app = App::new(vec![task]);
+        app.board.epics = vec![make_epic(10)];
+        let before = app.input.mode.clone();
+        let ask = |app: &mut App| app.handle_move_epic_status(EpicId(10), MoveDirection::Forward);
+        assert!(ask(&mut app).is_empty());
+        assert_ne!(app.input.mode, before);
+        for key in [KeyCode::Enter, KeyCode::Char('x'), KeyCode::Char('Y')] {
+            app.handle_key(make_key(key));
+            assert_ne!(app.input.mode, before);
+            assert!(app.board.tasks[0].tmux_window.is_some());
+        }
+        app.handle_key(make_key(cancel));
+        assert_eq!(app.input.mode, before);
+        assert_eq!(app.board.epics[0].status, TaskStatus::Backlog);
+        assert!(ask(&mut app).is_empty());
+        app.handle_key(make_key(KeyCode::Char('y')));
+        assert_eq!(app.board.epics[0].status, TaskStatus::Done);
+        assert!(app.board.tasks[0].tmux_window.is_none());
+    }
+}
+
+#[test]
+fn explicit_close_alone_places_the_card_in_done() {
+    let mut task = make_task(1, TaskStatus::Done);
+    task.epic_id = Some(EpicId(10));
+    let mut app = App::new(vec![task]);
+    app.board.epics = vec![make_epic(10)];
+    assert!(app.view().compute_epic_placements()[&EpicId(10)].appears_in(TaskStatus::Backlog));
+    app.board.tasks.clear();
+    app.board.epics[0].status = TaskStatus::Done;
+    assert!(app.view().compute_epic_placements()[&EpicId(10)].appears_in(TaskStatus::Done));
+}
+
+// obligation: rule-failure.MoveEpicForward.1
+// obligation: rule-failure.MoveEpicBackward.1
+#[test]
+fn moving_past_either_epic_column_does_nothing_even_with_a_live_agent() {
+    let mut task = make_task(5, TaskStatus::Running);
+    task.epic_id = Some(EpicId(10));
+    let mut app = App::new(vec![task]);
+    app.board.epics = vec![make_epic(10)];
+    for (status, direction) in [
+        (TaskStatus::Backlog, MoveDirection::Backward),
+        (TaskStatus::Done, MoveDirection::Forward),
+    ] {
+        app.board.epics[0].status = status;
+        let before = app.input.mode.clone();
+        assert!(app
+            .handle_move_epic_status(EpicId(10), direction)
+            .is_empty());
+        assert_eq!(app.input.mode, before);
+        assert!(app.board.tasks[0].tmux_window.is_some());
+    }
 }

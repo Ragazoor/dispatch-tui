@@ -429,9 +429,9 @@ impl super::super::OrchestratorStore for Store {
             .applied()
     }
 
-    async fn end_orchestrator_session(&self, id: i64, died: bool) -> Result<()> {
+    async fn end_orchestrator_run(&self, id: i64, died: bool, closing_request: &str) -> Result<()> {
         self.caller
-            .end_orchestrator_session(id, died)
+            .end_orchestrator_session(id, died, closing_request.to_string())
             .await?
             .applied()
     }

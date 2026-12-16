@@ -138,6 +138,8 @@ pins_view_updates!(
         start_rule: tag.into(),
         max_parallel: 0,
         switched_on_at: "2026-01-01 00:00:00.000".into(),
+        last_closed_at: String::new(),
+        closing_pending: false,
     },
     |rows: &SharedRows| rows.epic_orchestration(EpicId(3)).map(|o| o.start_rule)
 );

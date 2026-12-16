@@ -59,10 +59,15 @@ impl MemoryReducerCaller {
         &self,
         id: i64,
         died: bool,
+        closing_request: &str,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_end_orchestrator_session(&*tables, id, died) {
             Ok(row) => {
+                if let Some(switch) = module::consume_close(&*tables, row.epic_id, closing_request)
+                {
+                    self.write_switch(&mut tables, module::SwitchWrite::Update(switch));
+                }
                 self.insert_log_entry(
                     &mut tables,
                     module::session_entry(&row, module::end_entry_text(died)),

@@ -391,12 +391,18 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         assert_eq!(both!(start_orchestrator_session(id, false)), None);
         let refused = both!(start_orchestrator_session(id, false)).expect("already live");
         assert!(refused.contains("already running"), "{refused}");
-        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, true, String::new())),
+            None
+        );
         assert_eq!(both!(start_orchestrator_session(id, false)), None);
         let restarted = Some((String::new(), window.clone(), true, false, false));
         assert_eq!(orchestrator_of(&rows_mem, epic), restarted);
         wait_for!(orchestrator_of(&rows_real, epic) == restarted);
-        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, true, String::new())),
+            None
+        );
         let refused = both!(start_orchestrator_session(id, false)).expect("died twice");
         assert!(refused.contains("died twice in a row"), "{refused}");
 
@@ -427,7 +433,10 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let after_turn = Some((String::new(), window.clone(), false, false, true));
         assert_eq!(orchestrator_of(&rows_mem, epic), after_turn);
         wait_for!(orchestrator_of(&rows_real, epic) == after_turn);
-        assert_eq!(both!(end_orchestrator_session(id, true)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, true, String::new())),
+            None
+        );
 
         // A late turn of the session that died is refused.
         let refused_real = real
@@ -448,8 +457,12 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
             "{refused_mem}"
         );
         assert_eq!(both!(start_orchestrator_session(id, false)), None);
-        assert_eq!(both!(end_orchestrator_session(id, false)), None);
-        let refused = both!(end_orchestrator_session(id, false)).expect("not running");
+        assert_eq!(
+            both!(end_orchestrator_session(id, false, String::new())),
+            None
+        );
+        let refused =
+            both!(end_orchestrator_session(id, false, String::new())).expect("not running");
         assert!(refused.contains("is not running"), "{refused}");
         let refused = both!(orchestrator_turn_completed("nobody".to_string())).expect("unknown");
         assert_eq!(refused, "no orchestrator is named nobody");
@@ -468,7 +481,10 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let asked_of = |rows: &SharedRows| !rows.orchestrators()[0].restart_asked_at.is_empty();
         assert!(asked_of(&rows_mem));
         wait_for!(asked_of(&rows_real));
-        assert_eq!(both!(end_orchestrator_session(id, false)), None);
+        assert_eq!(
+            both!(end_orchestrator_session(id, false, String::new())),
+            None
+        );
         assert!(!asked_of(&rows_mem));
         wait_for!(!asked_of(&rows_real));
 
@@ -784,11 +800,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         // The session's start and end write their entries; a second death in
         // a row raises one epic-wide item, however often it is asked.
         both!(start_orchestrator_session(id, false)).expect("start");
-        both!(end_orchestrator_session(id, false)).expect("end");
+        both!(end_orchestrator_session(id, false, String::new())).expect("end");
         both!(raise_orchestrator_down_item(id)).expect("not down: nothing");
         for _ in 0..2 {
             both!(start_orchestrator_session(id, false)).expect("start");
-            both!(end_orchestrator_session(id, true)).expect("died");
+            both!(end_orchestrator_session(id, true, String::new())).expect("died");
         }
         both!(raise_orchestrator_down_item(id)).expect("down");
         both!(raise_orchestrator_down_item(id)).expect("down, asked again");
@@ -1406,18 +1422,14 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
     });
 }
 
-/// `epics.allium: RecalculateEpicStatus`, `UpdateEpicViaMcp`'s ongoing
-/// clause and `orchestrators.allium: OngoingEpicAsksForTheNextStep`, on
-/// both sides alike: an ongoing epic stays open when its task finishes and
-/// asks for the next step once, clearing the flag finishes it, and setting it
-/// on a done epic reopens it and asks again.
+/// Explicit completion follows the same rules in both stores.
 #[test]
-fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
+fn memory_caller_explicit_close_matches_the_real_module() {
     if !spacetime_available_or_skip() {
         return;
     }
 
-    let instance = Instance::published("memory-caller-ongoing-epics");
+    let instance = Instance::published("memory-caller-explicit-close");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -1472,14 +1484,13 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
         }
         let same = |epic: EpicId| {
             let (r, m) = (rows_real.epic(epic).unwrap(), rows_mem.epic(epic).unwrap());
-            assert_eq!((r.status, r.ongoing), (m.status, m.ongoing));
+            assert_eq!(r.status, m.status);
             assert_eq!(memory_of(&rows_real, epic), memory_of(&rows_mem, epic));
         };
 
         let row = bindings::Epic {
             title: "Hexed".into(),
             created_by: identity.clone(),
-            ongoing: true,
             ..blank_epic()
         };
         let epic = real.create_epic(row.clone()).await.unwrap();
@@ -1508,15 +1519,11 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
         };
         let operator = "operator".to_string();
         both!(patch_task(task, done, operator)).expect("finish the task");
-        wait_for!(rows_real
-            .waiting_items()
-            .iter()
-            .any(|i| i.epic_id == epic.0));
+        wait_for!(rows_real.task(task).unwrap().status == TaskStatus::Done);
+        assert!(rows_real.waiting_items().is_empty());
         assert_eq!(rows_real.epic(epic).unwrap().status, TaskStatus::Backlog);
         same(epic);
-
-        // A done child arriving recalculates the epic; the latch holds the
-        // ask back on both sides.
+        // A done task arriving later leaves the epic alone.
         let late = create_task_both(
             &real,
             &mem,
@@ -1533,76 +1540,48 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
         assert_ne!(late, task);
         same(epic);
 
-        let set = |ongoing: bool| bindings::EpicPatch {
-            ongoing: Some(ongoing),
+        let close = bindings::EpicPatch {
+            status: Some("done".into()),
+            board_close_reason: Some("retired".into()),
             ..blank_epic_patch()
         };
-        both!(patch_epic(epic, set(false))).expect("clear the flag");
-        wait_for!(rows_real
-            .epic(epic)
-            .is_some_and(|e| e.status == TaskStatus::Done));
-        same(epic);
-
-        // Clearing the flag ended the ask on both sides.
-        assert!(rows_real
-            .waiting_items()
-            .iter()
-            .all(|i| i.epic_id != epic.0 || !i.resolved_at.is_empty()));
-        both!(patch_epic(epic, set(true))).expect("set the flag again");
-        wait_for!(rows_real
-            .epic(epic)
-            .is_some_and(|e| e.status == TaskStatus::Backlog));
-        wait_for!(
-            rows_real
-                .waiting_items()
-                .iter()
-                .filter(|i| i.epic_id == epic.0 && i.resolved_at.is_empty())
-                .count()
-                == 1
-        );
-        same(epic);
-
-        // A feed takes over the next step even when explicitly ongoing.
-        let feed = |command: &str| bindings::EpicPatch {
-            feed_command: Some(command.into()),
-            ..blank_epic_patch()
-        };
-        let open_asks = || {
-            rows_real
-                .waiting_items()
-                .iter()
-                .filter(|i| i.epic_id == epic.0 && i.resolved_at.is_empty())
+        both!(patch_epic(epic, close)).unwrap();
+        let logged = |rows: &SharedRows| {
+            rows.board_log()
+                .into_iter()
+                .filter(|e| e.kind == "closed_epic" && e.epic_id == epic.0 && e.text == "retired")
                 .count()
         };
-        both!(patch_epic(epic, feed("scan"))).unwrap();
-        wait_for!(rows_real.epic(epic).unwrap().feed_command.is_some());
-        assert_eq!(open_asks(), 0);
-        same(epic);
-        both!(patch_epic(epic, feed(""))).unwrap();
-        wait_for!(open_asks() == 1);
-        same(epic);
-
-        both!(patch_epic(epic, set(false))).unwrap();
+        let pending = |rows: &SharedRows| rows.epic_orchestration(epic).unwrap().closing_pending;
+        wait_for!(logged(&rows_real) == 1 && pending(&rows_real));
+        assert_eq!(logged(&rows_mem), 1);
+        assert!(pending(&rows_mem));
         wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Done);
-        for source in [
-            feed("scan"),
-            bindings::EpicPatch {
-                feed_role: Some("my-reviews".into()),
-                ..blank_epic_patch()
-            },
-        ] {
-            both!(patch_epic(epic, source)).unwrap();
-            wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Backlog);
-            assert!(!rows_real.epic(epic).unwrap().ongoing);
-            assert_eq!(open_asks(), 0);
-            same(epic);
-            let remove = bindings::EpicPatch {
-                feed_role: Some("none".into()),
-                ..feed("")
-            };
-            both!(patch_epic(epic, remove)).unwrap();
-            wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Done);
-            same(epic);
+        same(epic);
+        let reopen = bindings::TaskPatch {
+            status: Some("backlog".into()),
+            ..blank_task_patch()
+        };
+        // obligation: rule-success.ReopeningCancelsTheClosingRun
+        both!(patch_task(task, reopen, operator)).unwrap();
+        wait_for!(!pending(&rows_real));
+        assert!(!pending(&rows_mem));
+        wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Backlog);
+        same(epic);
+
+        let automatic = bindings::EpicPatch {
+            ephemeral: Some(true),
+            ..blank_epic_patch()
+        };
+        both!(patch_epic(epic, automatic)).unwrap();
+        both!(patch_task(task, done, operator)).unwrap();
+        wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Done && pending(&rows_real));
+        assert!(pending(&rows_mem));
+        assert_eq!(logged(&rows_mem), 1);
+        for rows in [&rows_real, &rows_mem] {
+            let finished = rows.epic(epic).unwrap();
+            assert!(finished.ephemeral && finished.completed_at.is_some());
         }
+        same(epic);
     });
 }
