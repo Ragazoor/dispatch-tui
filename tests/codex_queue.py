@@ -117,6 +117,10 @@ class Board:
             if answer.get("id") == self.id and "method" not in answer:
                 return answer
 
+    def is_active(self, thread):
+        read = self.call("thread/read", threadId=thread)
+        return read["result"]["thread"]["status"]["type"] == "active"
+
     def send(self, thread, text):
         added = self.call("thread/queue/add", threadId=thread, clientUserMessageId=text,
                           input=[dict(type="text", text=text)])
@@ -168,16 +172,14 @@ def probe_command(home, port):
 
 
 def check_probe(board, server, thread, text):
-    board.call("thread/queue/add", threadId=thread, clientUserMessageId=text,
-               input=[dict(type="text", text=text)])
+    board.send(thread, text)
     wait_for(text, lambda: (board.call("thread/queue/start", threadId=thread),
                             text in server.probed)[1])
     lines = server.probed[text].splitlines()
     for expected in (f"tmux {errno.EACCES}", f"codex {errno.EACCES}", "own 0", "tmux refused",
                      "http 501", "worktree written", "outside refused"):
         assert expected in lines, (expected, lines)
-    wait_for("an idle thread", lambda: board.call(
-        "thread/read", threadId=thread)["result"]["thread"]["status"]["type"] != "active")
+    wait_for("an idle thread", lambda: not board.is_active(thread))
 
 
 def test_messages(home, level):
@@ -227,7 +229,8 @@ wire_api="responses"
         hooks = (f'hooks={{SessionStart=[{{hooks=[{{type="command",command="{hook}"}}]}}],'
                  f'state={{"/<session-flags>/config.toml:session_start:0:0"='
                  f'{{trusted_hash="sha256:{digest}"}}}}}}')
-        flags = [*level, "-c", f'model="{MODEL}"', "-c", trust, "-c", hooks, "-c", "plugins.dispatch@dispatch-local.enabled=true"]
+        flags = [*level, "-c", f'model="{MODEL}"', "-c", trust, "-c", hooks,
+                 "-c", "plugins.dispatch@dispatch-local.enabled=true"]
 
         # A normal session in the very same directory must have no Dispatch skills.
         subprocess.run(["codex", "exec", "--ephemeral", "-m", MODEL, "hello"],
@@ -259,16 +262,13 @@ wire_api="responses"
             assert any(s["name"] == "dispatch:grill" and s["enabled"] for s in skills)
             refused = board.send(thread, WAITING)
             assert "active" in refused["error"]["message"], refused
-            assert board.call("thread/read", threadId=thread)[
-                "result"]["thread"]["status"]["type"] == "active"
+            assert board.is_active(thread)
             interrupt(cli, rollout, 1)
             wait_for("the waiting message", lambda: (
                 board.call("thread/queue/start", threadId=thread), WAITING in server.seen)[1])
 
             interrupt(cli, rollout, 2)
-            started = wait_for("an idle thread", lambda: board.call(
-                "thread/read", threadId=thread)["result"]["thread"]["status"]["type"] != "active")
-            assert started
+            wait_for("an idle thread", lambda: not board.is_active(thread))
             assert "result" in board.send(thread, AFTER_INTERRUPT)
             wait_for("the message after the interrupt", lambda: AFTER_INTERRUPT in server.seen)
             assert board.call("thread/queue/list", threadId=thread)["result"]["data"] == []

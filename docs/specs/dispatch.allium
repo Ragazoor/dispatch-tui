@@ -1770,11 +1770,11 @@ surface AgentLaunchCommand {
         --                                    opt out of the model-switch
         --                                    reminder on launch and resume
         --                                    without changing user settings
-        --   -c projects=...                  the server's trust entry below:
-        --                                    the window picks the sandbox a
-        --                                    turn gets, and takes read-only
-        --                                    for a repository it does not
-        --                                    trust
+        --   -c projects=...                  the server's trust entry below,
+        --                                    for a session started with /new:
+        --                                    the window picks that one's
+        --                                    sandbox, and takes read-only for
+        --                                    a repository it does not trust
         --
         -- The session's server takes the rest, in order:
         --
@@ -1795,11 +1795,14 @@ surface AgentLaunchCommand {
         --                                    the dispatch MCP server with the
         --                                    task's caller identity
         --
-        -- The prompt is the first message of the session: Codex takes it as
-        -- its positional argument, after `--`, read from the prompt file and
-        -- never typed into the pane. So no keys are typed into Codex and no
-        -- wait before Enter is needed. None of Claude Code's flags (plugin
-        -- dir, settings, --name, --mcp-config) reach codex.
+        -- The prompt is the first user message of the session; before it the
+        -- model sees one developer note, "Dispatch opened this session.",
+        -- because Codex lets a window join only a session that holds an item.
+        -- Codex takes the prompt as its positional argument, after `--`, read
+        -- from the prompt file and never typed into the pane. So no keys are
+        -- typed into Codex and no wait before Enter is needed. None of Claude
+        -- Code's flags (plugin dir, settings, --name, --mcp-config) reach
+        -- codex.
         --
         -- The MCP url is the url of the operator's own dispatch entry, the
         -- one AgentCarriesItsOwnCallerIdentity derives Claude's per-task
@@ -1883,10 +1886,11 @@ surface AgentLaunchCommand {
         --
         -- A fresh window on a remote server sends a sandbox of its own, which
         -- would replace the profile. So `codex-session` opens the session on
-        -- the server first, and the window joins it. The launch stops with
-        -- the reason when the server does not report the profile as active.
-        -- A session the operator starts with /new in the window does not get
-        -- the profile: it runs in the workspace-write sandbox with no network.
+        -- the server first, and the window joins it. A fresh
+        -- launch stops with the reason when the server does not report the
+        -- profile as active. A session the operator starts with /new in the
+        -- window does not get the profile: it runs in the workspace-write
+        -- sandbox with no network.
         --
         -- The level beats a sandbox_mode in the operator's own Codex config,
         -- on a fresh launch and on a resume. A session from before the

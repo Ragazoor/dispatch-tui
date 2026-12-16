@@ -1052,6 +1052,11 @@ fn session_start_records_the_launched_harness() {
 /// A `codex` for `codex-session`: as the server it runs `server`, as the
 /// window `window`. Both append their arguments to `calls` first.
 fn codex_session(dir: &Path, server: &str, window: &str) -> Command {
+    codex_session_with(dir, server, window, &["resume", "t1", "--", "it's on"])
+}
+
+/// `codex_session` with the window arguments `args`.
+fn codex_session_with(dir: &Path, server: &str, window: &str, args: &[&str]) -> Command {
     let codex = dir.join("codex");
     let body = format!(
         "#!/usr/bin/env bash\nprintf '<%s>' \"$@\" >> '{0}/calls'\necho >> '{0}/calls'\n\
@@ -1063,7 +1068,8 @@ for a in \"$@\"; do if [[ $a == app-server ]]; then echo $$ > '{0}/server.pid'; 
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let mut cmd = script_command::plugin_script_command(&script("codex-session"), &path);
     cmd.arg(&codex)
-        .args(["2", "-c", "a=\"b c\"", "resume", "t1", "--", "it's on"])
+        .args(["2", "-c", "a=\"b c\""])
+        .args(args)
         .env("HOME", dir)
         .env("DISPATCH_SESSION_ID", CODEX_SESSION)
         .env("TMUX", "/run/t mux/default,12,0")
@@ -1157,15 +1163,8 @@ fn a_codex_window_runs_on_its_own_server_which_ends_with_it() {
 fn a_fresh_codex_window_joins_the_session_opened_on_its_server() {
     for (opens, status) in [(true, 0), (false, 1)] {
         let dir = tempfile::tempdir().unwrap();
-        let fresh = codex_session(dir.path(), "exec sleep 600", "exit 0");
-        let mut command = Command::new(fresh.get_program());
-        command
-            .args(fresh.get_args().take_while(|a| *a != "resume"))
-            .args(["-m", "model", "--", "it's on"])
-            .envs(fresh.get_envs().filter_map(|(k, v)| Some((k, v?))))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let args = ["-m", "model", "--", "it's on"];
+        let mut command = codex_session_with(dir.path(), "exec sleep 600", "exit 0", &args);
         let answer = if opens { "echo new-thread" } else { "exit 1" };
         dispatch_tui::test_exec::write_executable(
             &dir.path().join("bin/dispatch"),

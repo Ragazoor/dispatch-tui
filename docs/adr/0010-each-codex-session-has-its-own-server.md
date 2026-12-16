@@ -27,8 +27,8 @@ settings go to that server. The board adds each message with
 
 Checked on Codex CLI 0.177.4: the approval level, hooks, hook trust, MCP server
 and caller header all apply when the server gets them, on a fresh launch and a
-resume. The window needs the repository's trust too, or its turns run
-read-only. `tests/codex_queue.py` checks this against the real CLI.
+resume. The window needs the repository's trust too, or a session started with
+`/new` runs read-only. `tests/codex_queue.py` checks this against the real CLI.
 
 ## Rejected
 

@@ -608,11 +608,6 @@ mod tests {
         drop(state);
         assert!(start_queue(&session).is_err());
     }
-}
-
-#[cfg(test)]
-mod open_tests {
-    use super::*;
 
     // obligation: CodexAgentLaunch.CodexApprovalLevel
     #[test]
