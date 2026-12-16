@@ -948,6 +948,20 @@ This allows the split-view focus indicator to work: a colored border shows which
 
 ## Troubleshooting
 
+**`delivery unconfirmed (agent exited)`**
+
+Codex queued a message behind a running turn. Dispatch stopped seeing the
+recipient session as live before it saw the message as user input. This can
+happen on a successful wrap-up when the agent calls `session_exit` during
+that turn. Several queued messages can trigger warnings together.
+
+Search `app.log` for the recipient session UUID in the warning. Compare
+`message_send accepted` entries with `waiting=true` against the task's
+status history in `task_search`. If it went to Done, check the outcome
+against the sender's request before repeating any work. For a decision
+that must reach a busy agent before wrap-up, arrange a checkpoint in
+advance so the agent ends its turn and waits for the reply.
+
 **`dispatch tui needs tmux, which is not on PATH`**
 Install tmux (`sudo dnf install tmux`, `brew install tmux`) and run `dispatch tui` again. Dispatch starts the session itself; it cannot supply the binary.
 

@@ -28,17 +28,22 @@ Key types in the chain:
 - `TuiRuntime::exec_refresh_from_db()` (`src/runtime/tasks.rs`) — reloads tasks, epics, and usage from DB
 - `TaskMessage::Refresh` (`src/tui/messages/task.rs`) — carries the fresh task list into the App, wrapped as `Message::Task`
 
-Agent-to-agent messaging has no `BoardEvent` of its own. Agents send with the
-`message_send` tool, which pushes the message straight into the recipient's
-session: a Claude Code inbox socket or a Codex session's own server (`SendAgentMessageViaMcp`
+Agents send with the `message_send` tool, which pushes the message straight to
+the recipient's Claude Code inbox socket or Codex server (`SendAgentMessageViaMcp`
 in `docs/specs/mcp-task-tools.allium`, ADR 0009, ADR 0010). Native `SendMessage` between
 Claude sessions still works and is still observed through the hook pipeline.
-A task-to-task send by either path stamps the same timestamps
-(`Task.last_peer_message_sent_at`/`last_peer_message_received_at`) ride the
-ordinary DB-refresh path above instead: `detect_task_transition_notifications`
+A task-to-task send by either path updates `Task.last_peer_message_sent_at`
+and `last_peer_message_received_at`. On the ordinary DB-refresh path,
+`detect_task_transition_notifications`
 (`src/tui/update/agent.rs`) diffs them against the previous in-memory row on
 each refresh and flashes `AgentTracking::message_flash_sent`/`message_flash`
 accordingly. See `HookPeerMessageSent` in `docs/specs/agent-health.allium`.
+
+The flash can appear while a message is still queued. For a busy Codex
+recipient, `src/mcp/handlers/message.rs::watch_handoff` watches for the exact
+message as user input in the session rollout. If the watch fails,
+`BoardEvent::MessageUnconfirmed` opens a board error without a DB refresh.
+See [Troubleshooting](reference.md#troubleshooting).
 
 An orchestrator wake (`src/runtime/orchestrator_wake.rs::wake_line`, `WakeGoesToTheInbox` in
 `docs/specs/agent-health.allium`) sends only the `[dispatch] Epic #N: …` line.
