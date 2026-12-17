@@ -20,6 +20,12 @@ alternative and the last consequence below say so;
 `docs/specs/mcp-task-tools.allium` (`BoardOrchestratorToolsOnly`) state
 where each tool draws the line.
 
+Amended 2026-12-17. The board orchestrator may set or clear a repository's
+default wrap-up mode with `default-wrap-up-mode_set`. It can already choose
+the mode on a task, and the default supplies the starting value for new
+tasks. Agents run the verify command, so the board orchestrator cannot
+call `verify-command_set`.
+
 ## Context
 
 The operator runs one orchestrator per epic and answers waiting items in up

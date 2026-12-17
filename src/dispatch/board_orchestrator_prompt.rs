@@ -50,8 +50,9 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          You help the operator with the questions that wait on the board, and you watch the \
          epic orchestrators. You may create and edit epics and tasks (epic_create, epic_update, \
          task_create, task_update) and start and resume tasks (task_dispatch, task_resume), as \
-         the operator does. You do no task's work yourself: you edit no file, have no worktree, \
-         close no task, set no feed command, switch an epic's orchestrator only with \
+         the operator does. You may set or clear a repository's default wrap-up mode for new \
+         tasks with default-wrap-up-mode_set. You do no task's work yourself. You edit no file, \
+         have no worktree, close no task, set no feed or verify command, switch an epic's orchestrator only with \
          orchestrator-switch_set, and message no task agent. When an epic is no longer wanted, \
          you may close it with epic_update, status done and a reason for the board log, in a call of their own. \
          This is your only epic status move. Check the entire subtree for open tasks, live agents and open waiting items. \
@@ -279,7 +280,9 @@ mod tests {
         // obligation: BoardOrchestratorAnswerLine.AsksOpenQuestionsOnlyOnTheBoard
         assert!(p.contains("Ask only on the board, even when the operator is in this session"));
         assert!(p.contains("In your reply, name the item and say it waits on the board"));
+        // obligation: BoardOrchestratorSessionPrompt.ThePromptsParts
         for write in [
+            "verify-command_set",
             "AskUserQuestion",
             "in_dialog",
             "waiting-item_create",
@@ -299,6 +302,7 @@ mod tests {
             "epic_update",
             "task_create",
             "task_update",
+            "default-wrap-up-mode_set",
             "task_dispatch",
             "task_resume",
         ] {

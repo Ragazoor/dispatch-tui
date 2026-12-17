@@ -1122,9 +1122,10 @@ rule CreateTaskViaMcp {
     -- included. The board trusts every local process alike. What the store
     -- checks (an orchestrator name no row holds, a task outside the
     -- orchestrator's epic) is the whole
-    -- of the guard. Under this trust, default-wrap-up-mode_set and
-    -- verify-command_set are open to every caller: a task's agent may change
-    -- its repository's defaults as the operator may.
+    -- of the guard. A task's agent may call default-wrap-up-mode_set and
+    -- verify-command_set as the operator may. The board orchestrator may
+    -- set or clear the starting mode for new tasks (SetDefaultWrapUpModeViaMcp).
+    -- It cannot call verify-command_set because agents run that command.
 
     -- BoardOrchestratorToolsOnly (board-orchestrator.allium:
     -- BoardOrchestratorIdentity, NoEpicNoTask, OwnWritesAreItsOwn). A board
@@ -1135,7 +1136,8 @@ rule CreateTaskViaMcp {
     -- waiting-item_resolve, orchestrator-rule_propose,
     -- orchestrator-rule_write, orchestrator-switch_set,
     -- orchestrator_restart, epic_create, epic_update, task_create,
-    -- task_update, task_dispatch and task_resume. Any other tool refuses it
+    -- task_update, default-wrap-up-mode_set, task_dispatch, task_resume
+    -- and message_send (SendAgentMessageViaMcp). Any other tool refuses it
     -- before it runs: "the board orchestrator does not call <tool>: it
     -- edits no file and does no task's work". A caller whose name is not
     -- the board orchestrator's is refused for every tool.
@@ -3255,6 +3257,7 @@ surface McpTaskTools {
         McpWrapUp(task, action)
         McpExitSession(task, token?, action?, pr_url?)
         McpSetVerifyCommand(repo_path, command?)
+        McpSetDefaultWrapUpMode(caller_identity, repo_path, mode?)
         McpReadReviewCommand()
         McpSetReviewCommand(command)
         McpReadUsageLimit()

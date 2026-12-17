@@ -918,6 +918,51 @@ async fn the_board_orchestrator_does_not_record_a_dialog_answer_to_a_rule_propos
 // BoardOrchestratorToolsOnly, the writes it shares with the operator.
 // ---------------------------------------------------------------------------
 
+// obligation: BoardOrchestratorIdentity.NoEpicNoTask
+// obligation: rule-success.SetDefaultWrapUpModeViaMcp
+#[tokio::test]
+async fn the_board_orchestrator_sets_and_clears_the_repo_wrap_up_default() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    state.db_write().save_repo_path("/repo").await.unwrap();
+
+    for (mode, expected) in [
+        (json!("rebase"), Some(crate::models::WrapUpMode::Rebase)),
+        (Value::Null, None),
+    ] {
+        let resp = tool_as(
+            &state,
+            "default-wrap-up-mode_set",
+            json!({"repo_path": "/repo", "mode": mode}),
+            CallerIdentity::BoardOrchestrator(name.clone()),
+        )
+        .await;
+        assert!(!is_error(&resp), "{}", error_message(&resp));
+        let defaults = state.db.list_repo_wrap_up_defaults().await;
+        assert_eq!(defaults.get("/repo").copied(), expected);
+    }
+}
+
+// obligation: BoardOrchestratorIdentity.NoEpicNoTask
+#[tokio::test]
+async fn the_board_orchestrator_cannot_set_the_verify_command() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    state.db_write().save_repo_path("/repo").await.unwrap();
+    let resp = tool_as(
+        &state,
+        "verify-command_set",
+        json!({"repo_path": "/repo", "command": "make test"}),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+    assert_error(
+        &resp,
+        "the board orchestrator does not call verify-command_set",
+    );
+    assert_eq!(state.db.get_verify_command("/repo").await.unwrap(), None);
+}
+
 #[tokio::test]
 async fn the_board_orchestrator_creates_and_edits_an_epic() {
     let state = test_state().await;

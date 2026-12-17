@@ -1917,10 +1917,12 @@ surface BoardOrchestratorSessionPrompt {
         --   what it does and does not (B1, NoEpicNoTask): it helps the
         --     operator with the questions waiting for them and watches
         --     its epic orchestrators; it may create, edit and start epics
-        --     and tasks and resume tasks; it edits no file, has no worktree,
-        --     closes no task, closes an unwanted idle epic only with a
-        --     logged reason (BoardOrchestratorClosesEpic), sets no feed command, and
-        --     messages no task agent;
+        --     and tasks and resume tasks. It may set or clear a repository's
+        --     default wrap-up mode for new tasks with default-wrap-up-mode_set.
+        --     It edits no file, has no worktree, closes no task, closes an
+        --     unwanted idle epic only with a logged reason
+        --     (BoardOrchestratorClosesEpic), sets no feed or verify command,
+        --     and messages no task agent;
         --   the floor (TheFloor), first of the answer line and fixed: it
         --     never answers anything destructive or hard to undo, new
         --     credentials, outside services or spending, or a change to what

@@ -1508,6 +1508,7 @@ pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "epic_update",
     "task_create",
     "task_update",
+    "default-wrap-up-mode_set",
     "task_dispatch",
     "task_resume",
     "message_send",

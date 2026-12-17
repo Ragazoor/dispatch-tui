@@ -1130,6 +1130,9 @@ A per-repo, single-line shell command that dispatched agents run before a rebase
 
 A per-repo default `wrap_up_mode`. A task created in the repo with no mode of its own, other than a review-tagged one (`pr-review`, `dependabot`, `release-please`), starts with it, whichever way it was created (TUI form, `task_create`, quick dispatch, a feed, a phoenix respawn); the store stamps it in the same transaction as the insert. It applies only to tasks created after it is set: existing tasks keep their mode. Stored on the `repo_paths` rows of the repository, like the verify command, and set via the `default-wrap-up-mode_set` MCP tool or `dispatch repo set-wrap-up <path> <mode>`. The TUI form's wrap-up step starts on it, so Enter keeps it. There is no "ask me" value: to be asked at wrap-up, clear the task's mode after creating it. See `NewTaskTakesItsRepositoryWrapUpDefault` in `docs/specs/tasks.allium`.
 
+The board orchestrator can set or clear this default with `default-wrap-up-mode_set`.
+It cannot change the verify command that agents run.
+
 ## Releases
 
 `.github/workflows/release-please.yml` does both halves. On every push to

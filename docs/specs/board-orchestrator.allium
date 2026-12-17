@@ -6,7 +6,8 @@
 --        operator's rules cover, passes the rest on, and switches epic
 --        orchestrators on and off within a limit. It talks only to epic
 --        orchestrators and the operator, and does no task's own work: it
---        creates, edits and starts tasks and epics, and edits no file.
+--        creates, edits and starts tasks and epics, sets repository wrap-up
+--        defaults and edits no file.
 -- Includes: What it is and where it runs; its inbox and its own items; how
 --           it answers an item and what it must pass on; how it learns new
 --           rules; which epics it switches on and off, and the limit; the
@@ -959,8 +960,10 @@ surface BoardOrchestratorIdentity {
         -- and no task or worktree. It creates and edits epics and tasks,
         -- and starts and resumes tasks, as the operator does (epic_create,
         -- epic_update, task_create, task_update, task_dispatch,
-        -- task_resume). It edits no file, closes no task and sets no feed
-        -- command. Its only status move is BoardOrchestratorClosesEpic.
+        -- task_resume). It may set or clear a repository's wrap-up default
+        -- for new tasks (default-wrap-up-mode_set). It edits no file, closes
+        -- no task and sets no feed or verify command. Its only status move
+        -- is BoardOrchestratorClosesEpic.
         -- It switches an epic's orchestrator only through
         -- orchestrator-switch_set, and messages no task agent: it talks to
         -- the epic orchestrators and to the operator. Where each tool draws
