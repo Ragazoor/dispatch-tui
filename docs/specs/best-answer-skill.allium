@@ -1,0 +1,171 @@
+-- allium: 3
+-- best-answer-skill.allium
+--
+-- Scope: The /dispatch:best-answer skill (plugin/skills/best-answer/SKILL.md):
+--        what an agent running it guarantees to the person who asked. It
+--        agrees one hard question and what "best" means with them, hands the
+--        question to one fresh agent with a brief, and passes its answer on.
+-- Includes: BestAnswerSession (one per invocation) and its stages; the goal
+--           check before the start; the brief; the fresh agent and the prompt
+--           it is given; the read-only limit and its check; the answer.
+-- Excludes: how the skill's copy reaches an agent (mcp-task-tools.allium:
+--           SkillCopyIsJustInTime); what the thinking agent concludes; the
+--           tools behind each step.
+--
+-- Design decisions (operator, 2026-12-18, task bodil 01a28134):
+--   - One agent thinks, not a swarm. The blind trials behind this choice and
+--     their limits are in docs/plans/2026-12-18-best-answer-trials.md.
+--   - The thinking agent is fresh: it starts from the brief alone, never a
+--     fork, so it carries no one's preferred answer.
+--   - The goal and what "best" means are agreed before the start, with the
+--     operator or the orchestrator the caller reports to.
+--   - Goal and guidelines, not a procedure: the prompt states what best means
+--     and a few guidelines, and the agent decides how to work.
+--   - Smaller wins: the smallest answer that fully meets the first point of
+--     best, with nothing the question did not ask for.
+--   - Always read only. The skill gives advice; the person decides.
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+-- One run of the skill on one question.
+entity BestAnswerSession {
+    question: String
+    -- What best means, in order of importance, from the asker's own words.
+    best_means: List<String>
+    -- The asker, or the orchestrator the caller reports to, said yes to the
+    -- question and best_means.
+    goal_confirmed: Boolean
+    -- The repository's git state is the same after the run as before it.
+    state_unchanged: Boolean?
+
+    stage: agreeing | running | answered
+
+    transitions stage {
+        agreeing -> running
+        running -> answered
+        terminal: answered
+    }
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+rule StartBestAnswer {
+    when: BestAnswerRequested(question)
+
+    ensures: BestAnswerSession.created(
+        question: question,
+        best_means: [],
+        goal_confirmed: false,
+        stage: agreeing
+    )
+    ensures: BestAnswerAnnounced()
+}
+
+rule ConfirmTheGoal {
+    when: GoalConfirmed(session, best_means)
+
+    requires: session.stage = agreeing
+
+    ensures: session.best_means = best_means
+    ensures: session.goal_confirmed = true
+    ensures: session.stage = running
+    ensures: FreshAgentStarted(session: session)
+
+    @guidance
+        -- Nothing starts before the yes (TheGoalIsAgreedFirst). The brief and
+        -- the prompt go to one fresh agent (OneFreshAgentThinks).
+}
+
+rule AnswerReturned {
+    when: ThinkerAnswered(session, unchanged)
+
+    requires: session.stage = running
+
+    ensures: session.state_unchanged = unchanged
+    ensures: session.stage = answered
+    ensures: AnswerPassedOn(session: session)
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface BestAnswerInvocation {
+    facing _: core/Operator
+
+    provides:
+        BestAnswerRequested(question)
+
+    @guarantee BestAnswerInvocation
+        -- The skill is invoked by asking for the best answer to one hard,
+        -- open question, such as a design, a strategy or a trade-off.
+}
+
+surface BestAnswerSurface {
+    facing _: core/Operator
+
+    context session: BestAnswerSession
+
+    exposes:
+        session.question
+        session.best_means
+        session.stage
+
+    provides:
+        GoalConfirmed(session, best_means) when session.stage = agreeing
+        ThinkerAnswered(session, unchanged) when session.stage = running
+
+    @guarantee AnnouncesItself
+        -- The skill opens with "I'm using the best-answer skill to get a
+        -- considered answer to this."
+
+    @guarantee TheGoalIsAgreedFirst
+        -- The question and what best means, as a short list in order of
+        -- importance taken from the asker's own words, are shown to the
+        -- asker, or to the orchestrator the caller reports to, and nothing
+        -- starts before a yes.
+
+    @guarantee TheBriefCarriesNoPreferredAnswer
+        -- The brief gives the facts, constraints and sources that bear on the
+        -- question and what to send back, and leaves out the caller's own
+        -- preferred answer.
+
+    @guarantee OneFreshAgentThinks
+        -- One fresh agent with no conversation history does the thinking,
+        -- never a fork, and it starts no other agents.
+
+    @guarantee GoalAndGuidelinesNotAProcedure
+        -- The prompt gives the goal, best means in order, and guidelines;
+        -- the agent decides how to work and when more thinking stops paying.
+
+    @guarantee SmallestAnswerWins
+        -- The smallest answer that fully meets the first point of best wins:
+        -- the agent tries to drop each part and keeps it only if the goal
+        -- fails without it.
+
+    @guarantee NothingUnasked
+        -- The answer adds no features, advice or actions the question did not
+        -- ask for, and an outside fact that would change it is named as an
+        -- open question, not built on.
+
+    @guarantee ReadOnly
+        -- The prompt tells the agent to change no files, git state, board
+        -- items or settings, to send no messages, and to write scratch files
+        -- only to a folder of its own. The caller notes git status before the
+        -- start and checks it is unchanged when the answer returns. Only the
+        -- git state is checked; the rest rests on the prompt.
+
+    @guarantee ShortPlainAnswer
+        -- The agent returns ANSWER, at most 500 words of plain language, and
+        -- PROCESS, a few lines on how it worked and why it stopped.
+
+    @guarantee TheAskerDecides
+        -- The answer is passed on as advice, with its open questions and
+        -- assumptions; the asker decides.
+}

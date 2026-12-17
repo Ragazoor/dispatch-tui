@@ -113,6 +113,7 @@ fn skill_file(skill: &str, file: &str) -> &'static str {
 
 mod advisor_skill;
 mod allium_loop_skill;
+mod best_answer_skill;
 mod curate_knowledge_skill;
 mod decompose_review_skill;
 mod feed_scripts;
