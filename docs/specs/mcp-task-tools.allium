@@ -171,7 +171,14 @@ rule MessageReachesAClaudeSessionThroughItsInbox {
     @guidance
         -- HOST-SIDE. SessionStart binds the Dispatch session UUID to one
         -- harness conversation. Only the matching sessionId in the Claude
-        -- registry takes the line. Missing or ambiguous bindings fail.
+        -- registry takes the line. A single match needs no tmux lookup.
+        -- When several processes share that conversation, only a task
+        -- agent's stored tmux window can break the tie. Exactly one
+        -- matching process must have a pane currently in that exact,
+        -- unambiguous window. Never choose by age, name or active pane.
+        -- On ambiguity, fail without sending and report every competing
+        -- PID and its window and pane, marking unknown locations. A missing
+        -- binding fails, and orchestrators still reject duplicate matches.
         -- No registered session, no socket,
         -- another peer protocol, a "held" or "dropped" answer, or no answer
         -- within the listen time is a failed push: Claude Code may deliver a

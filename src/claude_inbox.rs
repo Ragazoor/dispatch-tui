@@ -8,6 +8,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
+use crate::models::{PaneId, TmuxWindow};
+use crate::process::ProcessRunner;
+
+type TaskWindow<'a> = (&'a TmuxWindow, &'a dyn ProcessRunner);
+
 /// How long a write to a session's socket may block before it counts as
 /// failed.
 const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -25,6 +30,9 @@ const PEER_PROTOCOL: u64 = 1;
 #[serde(rename_all = "camelCase")]
 struct Registered {
     session_id: Option<String>,
+    // Unknown location formats must not hide a matching conversation.
+    #[serde(default)]
+    tmux: serde_json::Value,
     messaging_socket_path: Option<PathBuf>,
     peer_protocol: Option<u64>,
 }
@@ -34,9 +42,10 @@ pub(crate) fn send_bound(
     name: &str,
     conversation: &str,
     text: &str,
+    task: Option<TaskWindow<'_>>,
 ) -> Result<()> {
     deliver(
-        registered_session(sessions, name, conversation)?,
+        registered_session(sessions, name, conversation, task)?,
         name,
         text,
     )
@@ -152,11 +161,16 @@ fn not_delivered(line: &str) -> Option<anyhow::Error> {
 }
 
 /// SessionStart binds a conversation, independent of its display name.
-fn registered_session(sessions: &Path, name: &str, conversation: &str) -> Result<Registered> {
+fn registered_session(
+    sessions: &Path,
+    name: &str,
+    conversation: &str,
+    task: Option<TaskWindow<'_>>,
+) -> Result<Registered> {
     let entries = std::fs::read_dir(sessions)
         .with_context(|| format!("cannot read the session registry {}", sessions.display()))?;
     let mut unreadable = Vec::new();
-    let mut matched: Option<Registered> = None;
+    let mut matched = Vec::new();
     for entry in entries {
         let path = match entry {
             Ok(entry) => entry.path(),
@@ -184,14 +198,18 @@ fn registered_session(sessions: &Path, name: &str, conversation: &str) -> Result
                 continue;
             }
         };
-        if registered.session_id.as_deref() == Some(conversation)
-            && matched.replace(registered).is_some()
-        {
-            bail!("ambiguous Claude session binding {conversation}")
+        if registered.session_id.as_deref() == Some(conversation) {
+            matched.push((path, registered));
         }
     }
-    match matched {
-        Some(session) => Ok(session),
+    if matched.len() > 1 {
+        let Some((window, runner)) = task else {
+            bail!("ambiguous Claude session binding {conversation}");
+        };
+        return in_task_window(matched, conversation, window, runner);
+    }
+    match matched.pop() {
+        Some((_, session)) => Ok(session),
         None if unreadable.is_empty() => bail!(
             "unknown Claude session binding {conversation} for {name} in {}",
             sessions.display()
@@ -202,6 +220,61 @@ fn registered_session(sessions: &Path, name: &str, conversation: &str) -> Result
             unreadable.join(", ")
         ),
     }
+}
+
+fn in_task_window(
+    matches: Vec<(PathBuf, Registered)>,
+    conversation: &str,
+    window: &TmuxWindow,
+    runner: &dyn ProcessRunner,
+) -> Result<Registered> {
+    let listing = crate::tmux::pane_windows(runner);
+    let mut candidate = None;
+    let mut count = 0;
+    let mut details = Vec::new();
+    for (path, session) in matches {
+        let pid = path.file_stem().unwrap_or_default().to_string_lossy();
+        // Claude records session:@window.%pane. Only the pane id follows
+        // the process through join-pane, break-pane and swap-pane.
+        let location = session.tmux.as_str().unwrap_or("unknown");
+        let pane = location
+            .rsplit_once('.')
+            .and_then(|(_, id)| PaneId::parse(id));
+        let current = match (&listing, pane) {
+            (Ok(windows), Some(pane)) => windows.get_key_value(&pane),
+            _ => None,
+        };
+        if let Some((pane, (id, name))) = current {
+            details.push(format!("pid {pid} in {name} ({id}.{pane})"));
+            if name == window.as_str() {
+                candidate = Some(session);
+                count += 1;
+            }
+        } else {
+            details.push(format!("pid {pid} window unknown (registered {location})"));
+        }
+    }
+    let why = match listing {
+        Err(e) => format!("tmux lookup failed: {e:#}"),
+        Ok(windows) => {
+            let ids: std::collections::HashSet<_> = windows
+                .values()
+                .filter(|(_, name)| name == window.as_str())
+                .map(|(id, _)| id)
+                .collect();
+            if let (1, 1, Some(session)) = (ids.len(), count, candidate) {
+                return Ok(session);
+            }
+            format!(
+                "{} windows named {window}, {count} matching processes",
+                ids.len()
+            )
+        }
+    };
+    bail!(
+        "ambiguous Claude session binding {conversation} for window {window} ({why}): {}",
+        details.join(", ")
+    )
 }
 
 /// A Claude Code session as its registry entry and inbox show it, for the
@@ -333,6 +406,7 @@ mod tests {
             "orch-ada",
             "orch-ada",
             "[dispatch] Epic #1: wake up.",
+            None,
         )
         .unwrap();
 
@@ -356,7 +430,7 @@ mod tests {
         let new = tmp.path().join("new.sock");
         register(&sessions, 20, "orch-ada", &old, 100);
         register(&sessions, 21, "orch-ada", &new, 200);
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
         assert!(err.to_string().contains("ambiguous"));
     }
 
@@ -366,7 +440,7 @@ mod tests {
         let sessions = tmp.path().join("sessions");
         register(&sessions, 30, "someone-else", &tmp.path().join("x.sock"), 1);
 
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
 
         assert!(format!("{err:#}").contains("orch-ada"), "{err:#}");
     }
@@ -381,7 +455,7 @@ mod tests {
             serde_json::json!({"name": "orch-ada", "sessionId":"orch-ada", "peerProtocol": 1}),
         );
 
-        assert!(send_bound(&sessions, "orch-ada", "orch-ada", "hello").is_err());
+        assert!(send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).is_err());
     }
 
     #[test]
@@ -398,7 +472,7 @@ mod tests {
         );
         let _listener = UnixListener::bind(&socket).unwrap();
 
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
 
         assert!(format!("{err:#}").contains("protocol"), "{err:#}");
     }
@@ -409,7 +483,7 @@ mod tests {
         let sessions = tmp.path().join("sessions");
         register(&sessions, 60, "orch-ada", &tmp.path().join("gone.sock"), 1);
 
-        assert!(send_bound(&sessions, "orch-ada", "orch-ada", "hello").is_err());
+        assert!(send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).is_err());
     }
 
     /// Answers the one connection with `reply` once its line has arrived.
@@ -436,7 +510,7 @@ mod tests {
             "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"held\",\"cause\":\"mode\"}\n",
         );
 
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
 
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("held"), "{err:#}");
@@ -454,7 +528,7 @@ mod tests {
             "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"dropped\",\"outcome\":\"refused\"}\n",
         );
 
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
 
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("refused"), "{err:#}");
@@ -467,7 +541,7 @@ mod tests {
         let sessions = tmp.path().join("sessions");
         let _inbox = fake::silent_session(&sessions, "orch-ada");
 
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
 
         assert!(err.downcast_ref::<NoAnswer>().is_some(), "{err:#}");
         assert!(may_still_arrive(&err), "{err:#}");
@@ -481,7 +555,7 @@ mod tests {
         register(&sessions, 82, "orch-ada", &socket, 1);
         let peer = answer(&socket, "");
 
-        send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap();
+        send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap();
 
         peer.join().unwrap();
     }
@@ -496,7 +570,7 @@ mod tests {
         std::fs::write(sessions.join("70.abc.key"), "secret").unwrap();
         let heard = listen(&socket);
 
-        send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap();
+        send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap();
 
         assert!(heard.join().unwrap().contains("hello"));
     }
@@ -508,7 +582,7 @@ mod tests {
         register(&sessions, 30, "someone-else", &tmp.path().join("x.sock"), 1);
         std::fs::write(sessions.join("71.json"), "not json").unwrap();
 
-        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello").unwrap_err();
+        let err = send_bound(&sessions, "orch-ada", "orch-ada", "hello", None).unwrap_err();
 
         assert!(format!("{err:#}").contains("71.json"), "{err:#}");
     }
@@ -522,11 +596,11 @@ fn same_name_replacement_cannot_take_bound_inbox_message() {
         std::fs::write(registry.path().join(format!("{id}.json")), row.to_string()).unwrap();
     }
     assert_eq!(
-        registered_session(registry.path(), "sam", "original")
+        registered_session(registry.path(), "sam", "original", None)
             .unwrap()
             .session_id
             .as_deref(),
         Some("original")
     );
-    assert!(registered_session(registry.path(), "sam", "missing").is_err());
+    assert!(registered_session(registry.path(), "sam", "missing", None).is_err());
 }

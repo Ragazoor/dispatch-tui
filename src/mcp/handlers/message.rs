@@ -170,7 +170,7 @@ async fn resolve(state: &McpState, key: DispatchSessionId) -> Result<Recipient, 
     let candidates = agents
         .iter()
         .filter(|a| a.dispatch_session_id == Some(key) && a.is_live())
-        .map(|a| (a.name.as_str(), Some(a.task_id)))
+        .map(|a| (a.name.as_str(), Some(a)))
         .chain(
             orchestrators
                 .iter()
@@ -183,7 +183,7 @@ async fn resolve(state: &McpState, key: DispatchSessionId) -> Result<Recipient, 
                 .filter(|o| o.dispatch_session_id == Some(key) && o.is_live())
                 .map(|o| (o.name.as_str(), None)),
         );
-    let (name, task_id) = super::task_refs::unique_session(candidates)?;
+    let (name, agent) = super::task_refs::unique_session(candidates)?;
     let conversation = crate::models::message::binding(&state.home, key)?;
     let sessions = crate::setup::claude_dir_in(&state.home).join("sessions");
     let claude = |task| Recipient {
@@ -193,6 +193,8 @@ async fn resolve(state: &McpState, key: DispatchSessionId) -> Result<Recipient, 
             sessions: sessions.clone(),
             conversation: conversation.clone(),
             name: name.to_string(),
+            // Take the window from the same live agent that matched the UUID.
+            task_window: agent.and_then(|a| a.tmux_window.clone()),
         },
         task,
     };
@@ -205,8 +207,8 @@ async fn resolve(state: &McpState, key: DispatchSessionId) -> Result<Recipient, 
         },
         task,
     };
-    if let Some(task_id) = task_id {
-        let task = match state.task_svc.get_task(task_id).await {
+    if let Some(agent) = agent {
+        let task = match state.task_svc.get_task(agent.task_id).await {
             Ok(task) => task,
             Err(e) => return Err(format!("{name}'s task cannot be read: {e}")),
         };

@@ -6,12 +6,12 @@ use std::path::PathBuf;
 /// A running session a message can be pushed into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageDestination {
-    /// A Claude Code session, by the name it registered under in `sessions`
-    /// (`<claude dir>/sessions`).
+    /// A bound Claude conversation. Only a task has a window to break a tie.
     ClaudeSession {
         sessions: PathBuf,
         name: String,
         conversation: String,
+        task_window: Option<super::TmuxWindow>,
     },
     /// The bound Codex session that ran in a task worktree or epic session directory.
     CodexWorktree {

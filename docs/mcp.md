@@ -39,6 +39,13 @@ and `last_peer_message_received_at`. On the ordinary DB-refresh path,
 each refresh and flashes `AgentTracking::message_flash_sent`/`message_flash`
 accordingly. See `HookPeerMessageSent` in `docs/specs/agent-health.allium`.
 
+When two Claude processes share a conversation, both can have the same
+`DISPATCH_SESSION_ID` and agent name. A board resume preserves both.
+For a task message, Dispatch looks up each registry pane in tmux, since a
+pane can move after Claude records its window. Only one process in the
+task's recorded window may receive the message. An ambiguity error lists
+the competing PIDs and locations so the operator can identify the copies.
+
 The flash can appear while a message is still queued. For a busy Codex
 recipient, `src/mcp/handlers/message.rs::watch_handoff` watches for the exact
 message as user input in the session rollout. If the watch fails,

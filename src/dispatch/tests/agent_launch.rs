@@ -1900,10 +1900,37 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
     assert!(!launched.reattached);
 }
 
+// obligation: rule-failure.ResumeTask.5
+#[test]
+fn resume_agent_refuses_a_second_launch_after_the_window_was_renamed() {
+    let (_dir, worktree) = make_test_repo();
+    let id = TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    let mock = DispatchScript::resume()
+        .runner()
+        .with_live_owners(&[&format!("task:{id}")]);
+    let err = resume_agent(
+        (
+            id,
+            crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
+        ),
+        None,
+        "atlas",
+        crate::dispatch::tests::DEFAULT_CHOICES,
+        &worktree,
+        &mock,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("still open"), "{err:#}");
+    assert_eq!(mock.recorded_calls().len(), 1, "only the name lookup");
+}
+
+// obligation: rule-success.ResumeTask
 #[test]
 fn resume_agent_reattaches_to_live_window_without_creating_duplicate() {
     let script = DispatchScript::resume().window_already_alive();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_live_owners(&["task:0194ed5b-f38a-71a7-93fe-7d246f201bae"]);
 
     let result = resume_agent(
         (

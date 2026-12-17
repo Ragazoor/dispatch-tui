@@ -849,7 +849,7 @@ impl OrchestratorRunner {
                     return Ok(());
                 }
             }
-            crate::claude_inbox::send_bound(&sessions, &name, &conversation, &line)
+            crate::claude_inbox::send_bound(&sessions, &name, &conversation, &line, None)
         })
     }
 

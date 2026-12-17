@@ -429,6 +429,33 @@ pub fn list_all_window_names(runner: &dyn ProcessRunner) -> Result<Vec<String>> 
     list_all(&["list-windows", "-a", "-F", "#{window_name}"], runner)
 }
 
+/// Read all panes together so a moved pane's location and the uniqueness
+/// of its window name come from the same observation.
+pub(crate) fn pane_windows(
+    runner: &dyn ProcessRunner,
+) -> Result<std::collections::HashMap<PaneId, (String, String)>> {
+    let output = run_checked(
+        runner,
+        &[
+            "list-panes",
+            "-a",
+            "-F",
+            "#{pane_id} #{window_id} #{window_name}",
+        ],
+        "list-panes",
+    )?;
+    let mut windows = std::collections::HashMap::new();
+    for row in std::str::from_utf8(&output.stdout)?.lines() {
+        let (pane, rest) = row.split_once(' ').context("missing tmux window id")?;
+        let (id, name) = rest.split_once(' ').context("missing tmux window name")?;
+        windows.insert(
+            pane_id_from_output(pane.into(), "list-panes")?,
+            (id.into(), name.into()),
+        );
+    }
+    Ok(windows)
+}
+
 /// The names of the windows that still hold a pane without a
 /// [`PANE_ROLE_OPTION`] marker. A window whose every pane carries one holds
 /// only dispatch's side panes, which outlive the session they were split

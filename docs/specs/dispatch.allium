@@ -1096,6 +1096,7 @@ rule ResumeTask {
     let window_name = if has_window(name: legacy_task_window(task)): legacy_task_window(task)
                       else: current_agent(task).name
     let window_alive = has_window(name: window_name)
+    requires: window_alive or not has_live_pane_tagged_for(task)
 
     ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: window_name)
     ensures: task.status = running
@@ -1181,8 +1182,12 @@ rule ResumeTask {
         -- agent is actually launched: the live-window branch below launches
         -- nothing and needs nothing.
         --
-        -- Resuming reattaches the agent in the existing worktree. When no live
-        -- window is found (the common case), it spawns a fresh tmux window and
+        -- Resuming reattaches the agent in the existing worktree. When neither
+        -- the agent's name nor the legacy window name is live, a pane still
+        -- tagged for the task means its window may have moved or been renamed.
+        -- Refuse the launch and tell the operator the task still has an open
+        -- window (OneWindowPerTask). Leave that pane and process alone.
+        -- With no such pane, resume spawns a fresh tmux window and
         -- moves the task back to running, reusing the same ensures as a
         -- Running/Review resume regardless of which status the task came from.
         --

@@ -1079,6 +1079,10 @@ pub fn resume_agent_with_message(
         });
     }
 
+    // A rename hides the old window from the name check, but its pane
+    // still carries the task's owner tag.
+    super::worktree::refuse_second_window(task_id, runner)?;
+
     // Resolve before new_window: a failed lookup must leave no window behind.
     let codex_session = match model.harness() {
         Harness::ClaudeCode => {

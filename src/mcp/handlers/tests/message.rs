@@ -115,6 +115,87 @@ async fn a_message_reaches_a_claude_agents_inbox_with_its_sender_first() {
     );
 }
 
+async fn shared_conversation(listing: &str) -> (JsonRpcResponse, fake::Inbox) {
+    let runner =
+        MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(listing.as_bytes())]);
+    let (state, home) = state_at_home(Arc::new(runner));
+    let task = create_running_task_with_window(&state).await;
+    let window = crate::models::TmuxWindow::from_static("bodil");
+    state
+        .db_write()
+        .patch_task(
+            task,
+            &crate::store::TaskPatch::new().tmux_window(Some(&window)),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let to = address(&state, task).await;
+    let dir = sessions(&home);
+    let inbox = fake::session(&dir, "original");
+    // Both have the same name. The older process moved to another window
+    // after registration, so only the pane id still locates it.
+    for (pid, location, socket) in [
+        (1, "dispatch:@85.%142", "original.sock"),
+        (2, "dispatch:@92.%153", "other.sock"),
+    ] {
+        fake::register(
+            &dir,
+            pid,
+            json!({
+                "sessionId": to, "name": "bodil", "pid": pid, "tmux": location,
+                "messagingSocketPath": dir.join(socket), "peerProtocol": 1, "startedAt": pid,
+            }),
+        );
+    }
+    (
+        send(&state, CallerIdentity::Session, &to, "hello").await,
+        inbox,
+    )
+}
+
+// obligation: rule-success.MessageReachesAClaudeSessionThroughItsInbox
+#[tokio::test]
+async fn a_shared_conversation_uses_only_the_pane_in_the_stored_window() {
+    let (resp, inbox) = shared_conversation("%153 @92 bodil-extra\n%142 @99 bodil\n").await;
+    assert!(!is_error(&resp), "{resp:?}");
+    assert_eq!(
+        inbox.lock().unwrap().as_slice(),
+        ["[message from a session] hello"]
+    );
+
+    // The other socket is missing. Never retry through the first copy.
+    let (resp, inbox) = shared_conversation("%142 @85 claude\n%153 @92 bodil\n").await;
+    let why = refused(&resp);
+    assert!(why.contains("other.sock"), "{why}");
+    assert!(inbox.lock().unwrap().is_empty());
+}
+
+// obligation: rule-success.MessageReachesAClaudeSessionThroughItsInbox
+#[tokio::test]
+async fn a_shared_conversation_without_a_unique_window_match_names_every_copy() {
+    for listing in [
+        "%142 @85 claude\n%153 @92 bodil-extra\n",
+        "%142 @85 bodil\n%153 @85 bodil\n",
+        "%142 @85 bodil\n%153 @92 claude\n%201 @99 bodil\n",
+        "",
+    ] {
+        let (resp, inbox) = shared_conversation(listing).await;
+        let why = refused(&resp);
+        for detail in ["ambiguous", "pid 1", "%142", "pid 2", "%153", "bodil"] {
+            assert!(why.contains(detail), "{why}");
+        }
+        for name in listing
+            .lines()
+            .take(2)
+            .map(|row| row.split_whitespace().last().unwrap())
+        {
+            assert!(why.contains(name), "{why}");
+        }
+        assert!(inbox.lock().unwrap().is_empty());
+    }
+}
+
 #[tokio::test]
 async fn a_body_cannot_pose_as_a_message_from_someone_else() {
     let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));

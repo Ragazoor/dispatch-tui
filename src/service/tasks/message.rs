@@ -114,8 +114,15 @@ pub(crate) fn push_message(
             sessions,
             name,
             conversation,
+            task_window,
         } => {
-            crate::claude_inbox::send_bound(&sessions, &name, &conversation, line)?;
+            crate::claude_inbox::send_bound(
+                &sessions,
+                &name,
+                &conversation,
+                line,
+                task_window.as_ref().map(|window| (window, runner)),
+            )?;
             Ok(None)
         }
         MessageDestination::CodexWorktree { worktree, session } => {

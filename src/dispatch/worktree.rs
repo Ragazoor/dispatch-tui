@@ -817,11 +817,11 @@ fn fast_forward_reused_branch(
     }
 }
 
-/// Refuse a fresh launch while a window of task `id` is still live: a pane
+/// Refuse a new window while a window of task `id` is still live: a pane
 /// tagged for it, or a window under its older `task-<id>` name
 /// (`OneWindowPerTask` in docs/specs/dispatch.allium). Checked before anything
 /// is made, so a refusal has nothing to roll back.
-fn refuse_second_window(id: TaskId, runner: &dyn ProcessRunner) -> Result<()> {
+pub(super) fn refuse_second_window(id: TaskId, runner: &dyn ProcessRunner) -> Result<()> {
     let live = tmux::owner_window_is_live(
         WindowOwner::Task(id),
         &TmuxWindow::legacy_for_task(id),
