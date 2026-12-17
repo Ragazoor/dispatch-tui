@@ -1,0 +1,42 @@
+-- allium: 3
+-- advisor-skill.allium
+--
+-- Scope: A second opinion on the current conversation, requested through
+-- the Dispatch skill. The harness owns model access and context limits.
+-- This does not change the task model or Claude Code's advisor setting.
+
+use "./core.allium" as core
+
+rule ConsultAdvisor {
+    when: AdviceRequested(harness)
+
+    ensures:
+        if harness = claude_code:
+            RequestAdvice(model: fable)
+        else:
+            RequestAdvice(model: gpt_6_3_astra)
+}
+
+surface AdvisorSession {
+    facing _: core/Operator
+
+    provides:
+        AdviceRequested(harness)
+
+    @guarantee OneConsultationOnRequest
+        -- Invoke /dispatch:advisor or $dispatch:advisor without arguments.
+        -- Consult at most once per request, within the calling harness.
+        -- Use its most capable model (ConsultAdvisor). If unavailable or
+        -- the consultation fails, say so and stop. No silent substitution.
+
+    @guarantee ContextStaysInTheHarness
+        -- Prefer Claude Code's built-in advisor when set to Fable and a
+        -- Codex conversation fork when already on gpt-6.3-astra. Otherwise
+        -- explicitly select the target model for a fresh agent with a
+        -- focused brief. Never export transcripts or switch services.
+
+    @guarantee AdviceOnly
+        -- A delegated advisor gets a report-only instruction with no tools,
+        -- edits or further delegation. Return the recommendation, main risk
+        -- and next check to the caller, who retains the decision.
+}

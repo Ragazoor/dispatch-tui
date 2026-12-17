@@ -111,6 +111,7 @@ fn skill_file(skill: &str, file: &str) -> &'static str {
         .unwrap_or_else(|| panic!("{path} must be UTF-8"))
 }
 
+mod advisor_skill;
 mod allium_loop_skill;
 mod curate_knowledge_skill;
 mod decompose_review_skill;

@@ -1243,6 +1243,8 @@ fn write_json_file_keeps_key_order_and_mode() {
 
 // obligation: surface-exposure.ConfigUpdatePrompt
 // obligation: surface-exposure.DispatchCommandLine
+// obligation: surface-actor.AdvisorSession
+// obligation: surface-provides.AdvisorSession
 // obligation: surface-actor.SimplifySession
 // obligation: surface-provides.SimplifySession
 #[test]
@@ -1271,6 +1273,7 @@ fn codex_skills_follow_startup_consent_and_uninstall() {
     assert_eq!(manifest["name"], "dispatch");
     let claude = paths.claude_dir.join("plugins/local/dispatch");
     for relative in [
+        "skills/advisor/SKILL.md",
         "skills/allium-loop/references/prompt.md",
         "skills/pull-request/references/pr-body-editor.md",
         "skills/simplify/SKILL.md",

@@ -1165,6 +1165,8 @@ In a Dispatch agent window, invoke a skill with `/dispatch:wrap-up` in Claude Co
 
 Dispatch enables its plugin for task agents and orchestrators on launch and resume. A hand-started Codex session has no Dispatch skills, even in a task worktree. A manual resume can still see the conversation history. Open the task through Dispatch to use the plugin and the board's MCP tools.
 
+For a second opinion, invoke `$dispatch:advisor` in Codex or `/dispatch:advisor` in Claude Code with no arguments. Each request uses the current harness's plan. Codex uses `gpt-6.3-astra` and shares the available conversation through a fork when already on that model. Claude Code uses its built-in advisor when configured for Fable. When that route is unavailable, the skill gives a fresh agent on the specified model a short brief. Leave Claude Code's advisor enabled to keep its full context.
+
 Use `$dispatch:simplify` in Codex to review a change of any size. The agent checks reuse, clarity and efficiency itself and leaves fixes uncommitted. Wrap-up calls it at 100 changed source lines or more. In Claude Code, both wrap-up and `/dispatch:simplify` use the built-in `/simplify`.
 
 **Install and update.** Edit `plugin/skills/*/SKILL.md` and the references beside it. Rebuild and install Dispatch, restart the board and accept the startup configuration update. A restart alone uses the skills embedded in the installed binary. The check compares both copies with the embedded files, including deleted files. Declining an update lets the board start. A missing or stale Codex plugin or launcher prevents a new Codex launch or resume until repaired.
