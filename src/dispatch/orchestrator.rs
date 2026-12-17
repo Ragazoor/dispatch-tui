@@ -264,7 +264,14 @@ fn open_session(
     let (command, harness_env) = match model.harness() {
         Harness::ClaudeCode => (
             claude_command(launch, runner, &dir, &config)?,
-            "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1".to_string(),
+            vec![
+                "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1".to_string(),
+                format!(
+                    "{}={}",
+                    super::SUB_AGENT_MODEL_ENV.0,
+                    super::SUB_AGENT_MODEL_ENV.1
+                ),
+            ],
         ),
         Harness::Codex => {
             let codex_home = super::codex::required_home(runner)?;
@@ -287,11 +294,11 @@ fn open_session(
             };
             (
                 command,
-                format!(
+                vec![format!(
                     "{}={}",
                     super::codex::CODEX_HOME_ENV_VAR,
                     codex_home.display()
-                ),
+                )],
             )
         }
     };
@@ -299,17 +306,15 @@ fn open_session(
     // OrchestratorHooks`, `BoardOrchestratorHooks`).
     let session_env = format!("DISPATCH_SESSION_ID={}", launch.session);
     let orchestrator_env = format!("DISPATCH_ORCHESTRATOR={}", launch.name);
-    let argv = [
+    let mut argv = vec![
         "env",
         "-u",
         "DISPATCH_TASK_ID",
         orchestrator_env.as_str(),
         session_env.as_str(),
-        harness_env.as_str(),
-        "sh",
-        "-c",
-        command.as_str(),
     ];
+    argv.extend(harness_env.iter().map(String::as_str));
+    argv.extend(["sh", "-c", command.as_str()]);
     // A window left by this orchestrator's last session goes; one under the
     // same name that is not its own is left for new_window_running to refuse
     // (`AgentWindowIsNamedAfterItsAgent`).
@@ -1382,9 +1387,10 @@ mod tests {
         }
     }
 
-    /// orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel.
+    /// orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel;
+    /// dispatch.allium: SubAgentsDefaultToSonnet.
     #[test]
-    fn the_launch_passes_the_epics_model_and_none_without_one() {
+    fn the_launch_passes_the_epics_model_and_defaults_sub_agents_to_sonnet() {
         use crate::models::TaskModel;
         use crate::process::MockProcessRunner;
 
@@ -1431,6 +1437,13 @@ mod tests {
                 None => assert!(!command.contains("--model"), "{command}"),
             }
             assert_eq!(command.contains("--continue"), resume, "{command}");
+            assert!(
+                calls
+                    .iter()
+                    .flat_map(|(_, args)| args.iter())
+                    .any(|a| a == "CLAUDE_CODE_SUBAGENT_MODEL=sonnet"),
+                "{calls:?}"
+            );
         }
     }
 }

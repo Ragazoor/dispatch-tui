@@ -249,6 +249,48 @@ fn resume_agent_turns_code_mode_off_for_a_task_that_asks() {
     );
 }
 
+// --- sub-agent model env tests (SubAgentsDefaultToSonnet) ---
+
+#[test]
+fn dispatch_agent_defaults_sub_agents_to_sonnet() {
+    let (_dir, repo_path, _worktree_dir) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
+    let script = DispatchScript::dispatch();
+    let mock = script.runner();
+
+    dispatch_with(&mock, &repo_path);
+
+    let calls = mock.recorded_calls();
+    let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
+    assert_eq!(
+        window_env(new_window_args, "CLAUDE_CODE_SUBAGENT_MODEL").as_deref(),
+        Some("sonnet"),
+        "got: {new_window_args:?}"
+    );
+    assert_eq!(
+        window_env(new_window_args, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"),
+        None,
+        "a model named on purpose must win, got: {new_window_args:?}"
+    );
+}
+
+#[test]
+fn resume_agent_defaults_sub_agents_to_sonnet() {
+    let (_dir, worktree_path) = make_test_repo();
+    let script = DispatchScript::resume();
+    let mock = script.runner();
+
+    resume_with(&mock, &worktree_path, None);
+
+    let calls = mock.recorded_calls();
+    let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
+    assert_eq!(
+        window_env(new_window_args, "CLAUDE_CODE_SUBAGENT_MODEL").as_deref(),
+        Some("sonnet"),
+        "got: {new_window_args:?}"
+    );
+}
+
 // --- sccache env tests (task #4899:
 // DispatchedAgentsShareASccacheNotATargetDir) ---
 

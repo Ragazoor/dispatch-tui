@@ -2016,6 +2016,35 @@ surface AgentLaunchCommand {
         -- telemetry export, and otherwise runs without it. The variable is
         -- experimental and may be removed upstream.
 
+    @guarantee SubAgentsDefaultToSonnet
+        -- Every Claude Code launch sets CLAUDE_CODE_SUBAGENT_MODEL=sonnet: a
+        -- task's agent, at dispatch and at resume, in the tmux window's
+        -- environment through the same seam as RUSTC_WRAPPER above, and an
+        -- epic or board orchestrator in its session's environment. The value
+        -- does not depend on the session's own model, so a haiku session's
+        -- sub-agents run on sonnet too. The session itself keeps its model
+        -- (EveryTaskAgentLaunchesOnItsModel).
+        --
+        -- Why: most sub-agents are started by a skill that names no model,
+        -- `simplify` above all, and without the variable each one runs on
+        -- its parent's model, which is opus by default.
+        --
+        -- It is a default, not a limit. Claude Code lets a model named by the
+        -- caller, or by the agent's definition (`inherit` included), win over
+        -- it. Claude Code before 2.1.251 let the variable win instead.
+        -- CLAUDE_CODE_SUBAGENT_MODEL_FORCE is not set, because it would
+        -- override those choices. Checked on 2026-12-17 with headless runs of
+        -- 2.1.351 on opus: general-purpose agents, agents whose definition
+        -- names no model, workflow agents, the four agents of `simplify`
+        -- and the agent that runs `/code-review medium` ran on sonnet; agents
+        -- with a named model or `inherit` kept theirs; the built-in Explore
+        -- and Plan agents ignored the variable and stayed on opus. A value in the `env` block of Claude Code's
+        -- settings won over the environment, so that is where an operator
+        -- chooses another default.
+        --
+        -- The variable is Claude Code's. A Codex task's window carries it
+        -- too, without effect on Codex's sub-agents.
+
     @guarantee AgentBuildsRunFewerParallelJobs
         -- Every agent launch decides CARGO_BUILD_JOBS in the tmux window's
         -- environment, through the same seam as RUSTC_WRAPPER above, so no

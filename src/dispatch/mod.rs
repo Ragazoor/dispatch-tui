@@ -3,6 +3,11 @@ use anyhow::Context;
 use crate::models::extract_github_repo;
 use crate::process::{stderr_str, stdout_str, ProcessRunner, SUBPROCESS_TIMEOUT};
 
+/// Claude Code's default model for sub-agents, set for task agents and
+/// orchestrators alike (`SubAgentsDefaultToSonnet` in
+/// docs/specs/dispatch.allium).
+const SUB_AGENT_MODEL_ENV: (&str, &str) = ("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet");
+
 /// The tmux window environment every agent launch sets — task or resumed
 /// alike, including `spacetime/module`'s separate wasm32 workspace, which picks
 /// up a plain environment variable with no config of its own.
@@ -16,6 +21,7 @@ use crate::process::{stderr_str, stdout_str, ProcessRunner, SUBPROCESS_TIMEOUT};
 ///   (`DispatchedAgentsRunInCodeMode` in docs/specs/dispatch.allium). Always
 ///   set, because the window inherits the tmux server's environment; with `1`
 ///   Claude Code decides whether Code Mode starts.
+/// - `CLAUDE_CODE_SUBAGENT_MODEL`, see [`SUB_AGENT_MODEL_ENV`].
 /// - `RUSTC_WRAPPER=sccache`, so every `cargo build`/`cargo test` goes through
 ///   sccache's shared compiler-object cache instead of paying full
 ///   per-worktree compile cost (`DispatchedAgentsShareASccacheNotATargetDir`
@@ -40,6 +46,7 @@ fn agent_launch_env(
     let mut env = vec![
         ("DISPATCH_TASK_ID", task_id.to_string()),
         ("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", code_mode.to_string()),
+        (SUB_AGENT_MODEL_ENV.0, SUB_AGENT_MODEL_ENV.1.to_string()),
     ];
     if let Some(session) = session {
         env.push(("DISPATCH_SESSION_ID", session.to_string()));
