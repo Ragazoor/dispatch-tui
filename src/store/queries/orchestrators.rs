@@ -400,10 +400,15 @@ impl super::super::OrchestratorStore for Store {
         self.caller.triage_wait_ran_out(id).await?.applied()
     }
 
-    async fn write_epic_note(&self, name: &str, text: &str) -> Result<i64> {
+    async fn write_epic_note(
+        &self,
+        name: &str,
+        epic_id: Option<EpicId>,
+        text: &str,
+    ) -> Result<i64> {
         let ids = self
             .caller
-            .write_epic_note(name.to_string(), text.to_string())
+            .write_epic_note(name.to_string(), epic_id, text.to_string())
             .await?
             .into_result()?;
         one_id(&ids, "epic note")

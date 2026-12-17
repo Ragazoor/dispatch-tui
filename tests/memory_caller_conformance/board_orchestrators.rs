@@ -293,6 +293,32 @@ fn memory_caller_handles_the_board_orchestrators_items_like_the_real_module() {
             rows_mem.orchestrators()[0].name.clone(),
         );
 
+        // obligation: rule-success.EpicNotesViaMcp
+        for (caller, rows) in [(&real as &dyn ReducerCaller, &rows_real), (&mem, &rows_mem)] {
+            let name = name_of(rows);
+            let create = |target| caller.write_epic_note(name.clone(), target, "board note".into());
+            assert!(create(None)
+                .await
+                .unwrap()
+                .into_result()
+                .unwrap_err()
+                .to_string()
+                .contains("epic_id"));
+            let id = create(Some(epic)).await.unwrap().into_result().unwrap()[0];
+            caller
+                .change_epic_note(name.clone(), id, None, Some(true))
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            caller
+                .remove_epic_note(name, id)
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+
         let options = vec![
             dispatch_tui::models::ItemOption {
                 label: "yes".into(),

@@ -962,8 +962,9 @@ surface BoardOrchestratorIdentity {
         -- epic_update, task_create, task_update, task_dispatch,
         -- task_resume). It may set or clear a repository's wrap-up default
         -- for new tasks (default-wrap-up-mode_set). It edits no file, closes
-        -- no task and sets no feed or verify command. Its only status move
-        -- is BoardOrchestratorClosesEpic.
+        -- no task and sets no feed or verify command. It may move an epic
+        -- between backlog and running or close it (BoardOrchestratorClosesEpic).
+        -- It creates, edits and deletes notes on any epic (EpicNotesViaMcp).
         -- It switches an epic's orchestrator only through
         -- orchestrator-switch_set, and messages no task agent: it talks to
         -- the epic orchestrators and to the operator. Where each tool draws

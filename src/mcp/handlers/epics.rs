@@ -218,6 +218,12 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
     // An unreadable switch is reported by `epic_line` above.
     if matches!(state.db.epic_orchestration(epic.id).await, Ok(Some(_))) {
         text.push_str(&super::orchestrator_memory::epic_memory_lines(state, &epic, &hidden).await);
+    } else {
+        super::orchestrator_memory::push_notes(
+            &mut text,
+            &state.db.list_epic_notes().await,
+            epic.id,
+        );
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
@@ -480,7 +486,9 @@ pub(super) async fn handle_epic_update(
         );
     }
 
-    let params = epic_fields(&parsed);
+    let mut params = epic_fields(&parsed);
+    params.board_status_move =
+        board_orchestrator && parsed.status.is_some_and(|s| s != TaskStatus::Done);
     let field_names: Vec<String> = params
         .updated_field_names()
         .into_iter()
@@ -511,10 +519,8 @@ fn board_orchestrator_refusal(parsed: &UpdateEpicArgs) -> Option<String> {
                 .into(),
         );
     }
-    let fields = epic_fields(parsed);
-    let set = fields.updated_field_names();
     if parsed.status == Some(TaskStatus::Done) {
-        if set != ["status"] {
+        if epic_fields(parsed).updated_field_names() != ["status"] {
             return Some("the board orchestrator sets status done alone with a reason".into());
         }
         return parsed
@@ -523,12 +529,9 @@ fn board_orchestrator_refusal(parsed: &UpdateEpicArgs) -> Option<String> {
             .is_none_or(|s| s.trim().is_empty())
             .then(|| "the board orchestrator gives a reason for closing an epic".into());
     }
-    ["status", "feed_command"]
-        .into_iter()
-        .find(|field| set.contains(field))
-        .map(|field| {
-            format!("the board orchestrator does not set an epic's {field}: the operator does")
-        })
+    parsed.feed_command.is_some().then(|| {
+        "the board orchestrator does not set an epic's feed_command: the operator does".into()
+    })
 }
 
 /// The epic fields `parsed` sets, without the orchestrator arguments.
@@ -552,6 +555,7 @@ fn epic_fields(parsed: &UpdateEpicArgs) -> UpdateEpicParams {
         orchestrator_model: parsed.orchestrator_model,
         default_task_model: parsed.default_task_model,
         ephemeral: parsed.ephemeral,
+        board_status_move: false,
         board_close_reason: parsed.reason.clone(),
     }
 }

@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct WriteEpicNoteArgs {
     pub name: String,
+    pub epic_id: Option<u128>,
     pub text: String,
 }
 
@@ -15,6 +16,7 @@ impl From<WriteEpicNoteArgs> for super::Reducer {
     fn from(args: WriteEpicNoteArgs) -> Self {
         Self::WriteEpicNote {
             name: args.name,
+            epic_id: args.epic_id,
             text: args.text,
         }
     }
@@ -35,8 +37,13 @@ pub trait write_epic_note {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`write_epic_note:write_epic_note_then`] to run a callback after the reducer completes.
-    fn write_epic_note(&self, name: String, text: String) -> __sdk::Result<()> {
-        self.write_epic_note_then(name, text, |_, _| {})
+    fn write_epic_note(
+        &self,
+        name: String,
+        epic_id: Option<u128>,
+        text: String,
+    ) -> __sdk::Result<()> {
+        self.write_epic_note_then(name, epic_id, text, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `write_epic_note` to run as soon as possible,
@@ -48,6 +55,7 @@ pub trait write_epic_note {
     fn write_epic_note_then(
         &self,
         name: String,
+        epic_id: Option<u128>,
         text: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -60,13 +68,20 @@ impl write_epic_note for super::RemoteReducers {
     fn write_epic_note_then(
         &self,
         name: String,
+        epic_id: Option<u128>,
         text: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(WriteEpicNoteArgs { name, text }, callback)
+        self.imp.invoke_reducer_with_callback(
+            WriteEpicNoteArgs {
+                name,
+                epic_id,
+                text,
+            },
+            callback,
+        )
     }
 }

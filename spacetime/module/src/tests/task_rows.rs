@@ -255,6 +255,7 @@ fn every_field_of_an_epic_patch_reaches_the_row() {
             orchestrator_model: Some(MARK.into()),
             default_task_model: Some(MARK.into()),
             ephemeral: Some(true),
+            board_status_move: None,
             board_close_reason: None,
         },
     );

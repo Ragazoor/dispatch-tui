@@ -33,6 +33,7 @@ pub struct UpdateEpicParams {
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
     pub default_task_model: Option<Option<crate::models::TaskModel>>,
     pub ephemeral: Option<bool>,
+    pub board_status_move: bool,
     pub board_close_reason: Option<String>,
 }
 
@@ -55,6 +56,7 @@ impl UpdateEpicParams {
             orchestrator_model: None,
             default_task_model: None,
             ephemeral: None,
+            board_status_move: false,
             board_close_reason: None,
         }
     }
@@ -83,6 +85,7 @@ impl UpdateEpicParams {
             orchestrator_model,
             default_task_model,
             ephemeral,
+            board_status_move: _,
             board_close_reason: _,
         } = self;
 
@@ -463,6 +466,9 @@ impl EpicService {
         }
         if let Some(ephemeral) = params.ephemeral {
             patch = patch.ephemeral(ephemeral);
+        }
+        if params.board_status_move {
+            patch = patch.board_status_move(true);
         }
         if let Some(reason) = &params.board_close_reason {
             patch = patch.board_close_reason(reason);

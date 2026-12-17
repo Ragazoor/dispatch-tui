@@ -497,7 +497,7 @@ epic_id for those. Each row shows the epic's updated and completed times (ISO 86
         "Update an epic in place. Accepts title, description, status, plan_path, sort_order, \
 parent_epic_id, orchestrator_model, default_task_model, ephemeral, and the feed settings feed_command, feed_interval_secs, \
 group_by_repo and feed_append_only. Every field left out is untouched; the nullable ones take an explicit null to \
-clear. Set status to done to close the epic. The board orchestrator must supply a reason and may close only idle epics. New or reopened work returns it to backlog. Re-parenting is cycle-checked and rejected if it would create a \
+clear. Set status to done to close the epic. The board orchestrator can move epics between backlog and running and may close only idle epics with a reason. New or reopened work returns it to backlog. Re-parenting is cycle-checked and rejected if it would create a \
 loop. The orchestrator arguments (orchestrator, start_rule, max_parallel) go in a call of their own: \
 orchestrator true switches the epic's orchestrator on, false switches it off, and start_rule or \
 max_parallel alone change the settings of one that is on. max_parallel 0 sets the limit back to \
@@ -954,22 +954,23 @@ and one with no orchestrator on this machine are refused.",
         };
 
     async write "epic-note_create" => orchestrator_memory::handle_note_create,
-        "Write a note for your epic: a to-do or a fact about the epic's work now, such as a \
-decision that binds later tasks or the next free version number. Only an epic's orchestrator \
-calls it, for its own epic. The reply gives the note's id. What stays true after the epic is \
+        "Write a note for an epic: a to-do or a fact about the epic's work now, such as a \
+decision that binds later tasks or the next free version number. The board orchestrator names any epic with epic_id. \
+An epic orchestrator omits epic_id and writes only for its own epic. The reply gives the note's id. What stays true after the epic is \
 done is lasting knowledge, not a note: it goes to the repo it concerns, or to the knowledge base \
 when it is a fact about an outside system.",
         {
             "type": "object",
             "properties": {
+                "epic_id": {"type": "string", "description": "The epic ID, required for the board orchestrator and omitted by an epic orchestrator"},
                 "text": {"type": "string", "description": "The note"}
             },
             "required": ["text"]
         };
 
     async write "epic-note_update" => orchestrator_memory::handle_note_update,
-        "Change one of your epic's notes: its text, its done tick, or both. Only an epic's \
-orchestrator calls it, for its own epic's notes. A ticked to-do stays readable until you delete \
+        "Change an epic note: its text, its done tick, or both. The board orchestrator can change notes \
+on any epic. An epic orchestrator can change only its own epic's notes. A ticked to-do stays readable until you delete \
 it. Pass at least one of text and done.",
         {
             "type": "object",
@@ -982,8 +983,8 @@ it. Pass at least one of text and done.",
         };
 
     async destructive "epic-note_delete" => orchestrator_memory::handle_note_delete,
-        "Delete one of your epic's notes, such as one that stopped being true. Only an epic's \
-orchestrator calls it, for its own epic's notes. Nothing brings a deleted note back. A correction \
+        "Delete an epic note, such as one that stopped being true. The board orchestrator can delete notes \
+on any epic. An epic orchestrator can delete only its own epic's notes. Nothing brings a deleted note back. A correction \
 replaces a note rather than sitting beside it.",
         {
             "type": "object",
@@ -1506,6 +1507,9 @@ pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "orchestrator_restart",
     "epic_create",
     "epic_update",
+    "epic-note_create",
+    "epic-note_update",
+    "epic-note_delete",
     "task_create",
     "task_update",
     "default-wrap-up-mode_set",

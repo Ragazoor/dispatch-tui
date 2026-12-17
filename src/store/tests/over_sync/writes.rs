@@ -530,6 +530,7 @@ impl ReducerCaller for RecordingCaller {
     async fn write_epic_note(
         &self,
         _name: String,
+        _epic_id: Option<EpicId>,
         _text: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("write_epic_note"))

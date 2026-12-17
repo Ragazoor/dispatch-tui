@@ -687,8 +687,13 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_resolve_waiting_item(id)
     }
 
-    async fn write_epic_note(&self, name: String, text: String) -> Result<ReducerOutcome> {
-        self.apply_write_epic_note(name, text)
+    async fn write_epic_note(
+        &self,
+        name: String,
+        epic_id: Option<EpicId>,
+        text: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_write_epic_note(name, epic_id.map(|id| id.0), text)
     }
 
     async fn change_epic_note(

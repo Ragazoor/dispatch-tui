@@ -639,27 +639,37 @@ impl ReducerCaller for SdkReducerCaller {
     }
 
     /// The new note's id is read back: the newest note with this text.
-    async fn write_epic_note(&self, name: String, text: String) -> anyhow::Result<ReducerOutcome> {
+    async fn write_epic_note(
+        &self,
+        name: String,
+        epic_id: Option<EpicId>,
+        text: String,
+    ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
         let wanted = text.trim().to_string();
         awaiting_answer("the epic note", move |tx| {
-            connection
-                .reducers
-                .write_epic_note_then(name, text, move |ctx, result| {
+            connection.reducers.write_epic_note_then(
+                name,
+                epic_id.map(|id| id.0),
+                text,
+                move |ctx, result| {
                     fire(
                         tx,
                         outcome_with_ids(result, || {
                             ctx.db
                                 .visible_epic_notes()
                                 .iter()
-                                .filter(|n| n.text == wanted)
+                                .filter(|n| {
+                                    n.text == wanted && epic_id.is_none_or(|id| id.0 == n.epic_id)
+                                })
                                 .map(|n| n.id)
                                 .max()
                                 .into_iter()
                                 .collect()
                         }),
                     );
-                })
+                },
+            )
         })
         .await
     }

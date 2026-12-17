@@ -1135,7 +1135,8 @@ rule CreateTaskViaMcp {
     -- waiting-item_answer, waiting-item_pass, board-orchestrator-item_create,
     -- waiting-item_resolve, orchestrator-rule_propose,
     -- orchestrator-rule_write, orchestrator-switch_set,
-    -- orchestrator_restart, epic_create, epic_update, task_create,
+    -- orchestrator_restart, epic_create, epic_update, epic-note_create,
+    -- epic-note_update, epic-note_delete, task_create,
     -- task_update, default-wrap-up-mode_set, task_dispatch, task_resume
     -- and message_send (SendAgentMessageViaMcp). Any other tool refuses it
     -- before it runs: "the board orchestrator does not call <tool>: it
@@ -1152,9 +1153,11 @@ rule CreateTaskViaMcp {
     --   epic_update orchestrator, start_rule or max_parallel: "the board
     --     orchestrator switches an epic's orchestrator with
     --     orchestrator-switch_set";
-    --   epic_update status except a separate done with a reason
-    --   (BoardOrchestratorClosesEpic), or feed_command: "the board orchestrator does
-    --     not set an epic's <field>: the operator does";
+    --   epic_update feed_command (including clearing it), or status outside
+    --     moves between backlog and running and a separate done with a reason
+    --     (BoardOrchestratorClosesEpic). Check the stored status in the same
+    --     transaction. Explain a refusal to reopen a done epic or move an
+    --     epic into or out of review;
     --   epic_update parent_epic_id, when the move would switch an
     --     orchestrator off (epics.allium:
     --     ReparentingKeepsOneOrchestratorOnAPath): "the board orchestrator
@@ -2054,18 +2057,14 @@ rule DispatchTaskViaMcp {
 }
 
 -- An orchestrator's memory (orchestrators.allium, O13): the log, the notes and
--- the items that wait for the operator. Every write but waiting-item_answer
--- and waiting-item_resolve is the orchestrator's own: its epic and host come from its caller identity
--- (orch/ItsOwnCallerIdentity), never from an argument, and any other caller
--- is refused with an error saying the tool is an orchestrator's.
+-- the items that wait for the operator. For these log and waiting item writes,
+-- the epic comes from the epic orchestrator's identity (orch/ItsOwnCallerIdentity).
+-- Notes also admit the board orchestrator (EpicNotesViaMcp).
 rule OrchestratorMemoryViaMcp {
     when: McpOrchestratorAnswerRecord(caller_identity, task, question, answer, reason)
        or McpOrchestratorSummaryRecord(caller_identity, text)
        or McpOrchestratorTroubleRecord(caller_identity, task, trouble, text)
        or McpWaitingItemCreate(caller_identity, task, about, tried, options)
-       or McpEpicNoteCreate(caller_identity, text)
-       or McpEpicNoteUpdate(caller_identity, note, text, done)
-       or McpEpicNoteDelete(caller_identity, note)
 
     requires: caller_identity.kind = orchestrator
 
@@ -2094,11 +2093,27 @@ rule OrchestratorMemoryViaMcp {
         -- recommended with its reason in its leads_to. It is refused, in the
         -- store's words, with fewer or more options, not exactly one
         -- recommended, or a blank label or leads_to.
-        -- epic-note_create(text), epic-note_update(epic_note_id, text?, done?),
-        -- epic-note_delete(epic_note_id): orch/WriteEpicNote, ChangeEpicNote,
-        -- RemoveEpicNote, on its own epic's notes only. An update with
-        -- neither text nor done is refused. epic-note_delete is destructive:
-        -- nothing brings a note back.
+        -- Each reply names what was written by id.
+}
+
+rule EpicNotesViaMcp {
+    when: McpEpicNoteCreate(caller_identity, text, epic_id?)
+       or McpEpicNoteUpdate(caller_identity, note, text, done)
+       or McpEpicNoteDelete(caller_identity, note)
+
+    requires: caller_identity.kind in {orchestrator, board_orchestrator}
+
+    ensures: OrchestratorMemoryWritten(caller_identity)
+
+    @guidance
+        -- epic-note_create(text, epic_id?), epic-note_update(epic_note_id, text?, done?),
+        -- epic-note_delete(epic_note_id) follow orch/WriteEpicNote, ChangeEpicNote
+        -- and RemoveEpicNote. The board orchestrator must name an existing epic
+        -- on creation, whether or not its switch is on. It may edit or delete
+        -- any epic's notes by note id. An epic orchestrator supplies no epic_id
+        -- and writes only its own epic's notes. The store checks the caller's
+        -- scope. An update with neither text nor done is refused.
+        -- epic-note_delete is destructive. Nothing brings a note back.
         -- Each reply names what was written by id, so the caller can update
         -- or resolve it later. Everyone reads the notes and items through
         -- epic_search's one-epic form (epics.allium: GetEpicViaMcp).
@@ -3250,7 +3265,7 @@ surface McpTaskTools {
         McpWaitingItemResolve(caller, item)
         McpOrchestratorRestart(epic)
         McpOrchestratorSwitchSet(caller, epic, on, reason, restructure?)
-        McpEpicNoteCreate(caller_identity, text)
+        McpEpicNoteCreate(caller_identity, text, epic_id?)
         McpEpicNoteUpdate(caller_identity, note, text?, done?)
         McpEpicNoteDelete(caller_identity, note)
         McpResumeTask(task, message?)

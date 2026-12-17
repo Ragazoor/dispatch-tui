@@ -227,6 +227,7 @@ impl MemoryReducerCaller {
             orchestrator_model: None,
             default_task_model: None,
             ephemeral: None,
+            board_status_move: None,
             board_close_reason: None,
         };
         let dry = self.patch_epic_row(id, patch(), true)?;

@@ -967,6 +967,16 @@ pub fn check_epic_patch(
     patch: &EpicPatch,
     parent_of: impl Fn(u128) -> Option<u128>,
 ) -> Result<(), String> {
+    if patch.board_status_move == Some(true) {
+        if row.status == DONE {
+            return Err("the board orchestrator cannot reopen a done epic".into());
+        }
+        if !matches!(row.status.as_str(), BACKLOG | RUNNING)
+            || !matches!(patch.status.as_deref(), Some(BACKLOG | RUNNING))
+        {
+            return Err("the board orchestrator moves epics only between backlog and running, never into or out of review".into());
+        }
+    }
     if let Some(parent) = patch.parent_epic_id {
         if row.origin == REPO_GROUP_ORIGIN {
             return Err(REPO_GROUP_REPARENT_REFUSED.into());

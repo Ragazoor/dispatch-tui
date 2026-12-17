@@ -959,7 +959,8 @@ pub trait OrchestratorStore: Send + Sync {
     /// `TriageWaitRunsOut`.
     async fn triage_wait_ran_out(&self, id: i64) -> Result<()>;
     /// `WriteEpicNote`, for orchestrator `name`: the new note's id.
-    async fn write_epic_note(&self, name: &str, text: &str) -> Result<i64>;
+    async fn write_epic_note(&self, name: &str, epic_id: Option<EpicId>, text: &str)
+        -> Result<i64>;
     /// `ChangeEpicNote`, for orchestrator `name`.
     async fn change_epic_note(
         &self,

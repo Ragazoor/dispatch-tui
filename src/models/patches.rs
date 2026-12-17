@@ -156,6 +156,7 @@ patch_struct! {
         nullable orchestrator_model: TaskModel,
         nullable default_task_model: TaskModel,
         plain    ephemeral:          bool,
+        plain    board_status_move:  bool,
         plain    board_close_reason: &'a str,
     }
 }

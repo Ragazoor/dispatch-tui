@@ -426,6 +426,7 @@ impl EpicPatch {
             orchestrator_model,
             default_task_model,
             ephemeral,
+            board_status_move,
             board_close_reason,
         } = self;
         title.is_none()
@@ -444,6 +445,7 @@ impl EpicPatch {
             && orchestrator_model.is_none()
             && default_task_model.is_none()
             && ephemeral.is_none()
+            && board_status_move.is_none()
             && board_close_reason.is_none()
     }
 }
@@ -468,7 +470,9 @@ pub struct EpicPatch {
     /// UpdateEpicViaMcp`).
     pub orchestrator_model: Patch<String>,
     pub default_task_model: Patch<String>,
-    /// Present only on the board orchestrator's dedicated status write.
+    /// Check both ends of a board orchestrator's backlog/running move.
+    pub board_status_move: Patch<bool>,
+    /// Present only on the board orchestrator's dedicated close.
     pub board_close_reason: Patch<String>,
     pub ephemeral: Patch<bool>,
 }

@@ -212,6 +212,7 @@ mirror!(
         orchestrator_model,
         default_task_model,
         ephemeral,
+        board_status_move,
         board_close_reason,
     }
 );

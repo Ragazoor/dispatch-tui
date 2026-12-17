@@ -263,7 +263,7 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
         })
         .collect();
     assert!(!named.is_empty());
-    let parameters = ["rule_cited", "in_dialog"];
+    let parameters = ["rule_cited", "in_dialog", "epic_id"];
     for tool in named.into_iter().filter(|w| !parameters.contains(w)) {
         assert!(TOOL_NAMES.contains(&tool), "{tool} is no tool");
         assert!(board_orchestrator_may_call(tool), "{tool} refuses it");
@@ -1068,16 +1068,13 @@ async fn the_board_orchestrator_must_close_separately_and_cannot_set_switch_or_f
         ),
         (json!({"max_parallel": 2}), "orchestrator-switch_set"),
         (json!({"status": "done"}), "reason"),
-        (
-            json!({"status": "running"}),
-            "does not set an epic's status",
-        ),
+        (json!({"status": "review"}), "review"),
         (
             json!({"status": "done","reason":"retire","title":"other"}),
             "alone",
         ),
         (
-            json!({"feed_command": "echo"}),
+            json!({"feed_command": "echo", "status": "running"}),
             "does not set an epic's feed_command",
         ),
         (

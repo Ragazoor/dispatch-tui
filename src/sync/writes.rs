@@ -336,7 +336,12 @@ pub trait ReducerCaller: Send + Sync {
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: WriteEpicNote`. An applied call reads the new
     /// note's id back.
-    async fn write_epic_note(&self, name: String, text: String) -> Result<ReducerOutcome>;
+    async fn write_epic_note(
+        &self,
+        name: String,
+        epic_id: Option<EpicId>,
+        text: String,
+    ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: ChangeEpicNote`.
     async fn change_epic_note(
         &self,

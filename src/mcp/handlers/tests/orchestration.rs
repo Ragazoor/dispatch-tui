@@ -624,7 +624,9 @@ async fn the_epics_read_shows_its_memory_whatever_host_the_rows_name() {
         .find(|o| o.epic_id == e)
         .unwrap()
         .name;
-    db.write_epic_note(&theirs, "their fact").await.unwrap();
+    db.write_epic_note(&theirs, None, "their fact")
+        .await
+        .unwrap();
     let task = task_in(&state, e, json!({})).await;
     let option = |label: &str, recommended| crate::models::ItemOption {
         label: label.into(),
@@ -1121,6 +1123,86 @@ async fn an_orchestrators_close_of_a_task_with_a_pr_is_refused() {
     assert!(state.db.orchestrator_log_of_epic(e).await.is_empty());
 }
 
+// obligation: BoardOrchestratorIdentity.NoEpicNoTask
+#[tokio::test]
+async fn board_orchestrator_moves_only_between_backlog_and_running() {
+    let state = test_state().await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let e = epic(&state, "Plain", None).await;
+    let args = |status: &str| json!({"epic_id": e, "status": status});
+
+    for status in ["running", "backlog"] {
+        ok_text(&tool_as(&state, "epic_update", args(status), board.clone()).await);
+        assert_eq!(
+            state.epic_svc.get_epic(e).await.unwrap().status.as_str(),
+            status
+        );
+    }
+    for source in ["review", "done"] {
+        ok_text(&tool(&state, "epic_update", args(source)).await);
+        for target in ["backlog", "running"] {
+            let resp = tool_as(&state, "epic_update", args(target), board.clone()).await;
+            assert_error(&resp, source);
+            assert_eq!(
+                state.epic_svc.get_epic(e).await.unwrap().status.as_str(),
+                source
+            );
+        }
+    }
+}
+
+// obligation: rule-success.EpicNotesViaMcp
+#[tokio::test]
+async fn board_orchestrator_manages_notes_even_without_an_epic_orchestrator() {
+    let state = test_state().await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let e = epic(&state, "Plain", None).await;
+    let create = json!({"epic_id": e, "text": "first"});
+    let note = named_id(&ok_text(
+        &tool_as(&state, "epic-note_create", create.clone(), board.clone()).await,
+    ));
+    assert!(epic_detail(&state, e)
+        .await
+        .contains(&format!("#{note} first")));
+
+    let other = epic(&state, "Other", None).await;
+    let orch = as_orchestrator(&orchestrator_of(&state, other).await);
+    let by_id = json!({"epic_note_id": note});
+    assert_error(
+        &tool_as(&state, "epic-note_create", create, orch.clone()).await,
+        "epic_id",
+    );
+    assert_error(
+        &tool_as(&state, "epic-note_delete", by_id.clone(), orch).await,
+        "belongs to epic",
+    );
+
+    let edit = json!({"epic_note_id": note, "text": "second", "done": true});
+    ok_text(&tool_as(&state, "epic-note_update", edit, board.clone()).await);
+    assert!(epic_detail(&state, e)
+        .await
+        .contains(&format!("#{note} [done] second")));
+    ok_text(&tool_as(&state, "epic-note_delete", by_id, board).await);
+    assert!(state.db.list_epic_notes().await.is_empty());
+}
+
+// obligation: BoardOrchestratorIdentity.NoEpicNoTask
+#[tokio::test]
+async fn board_orchestrator_must_name_an_epic_to_create_a_note() {
+    let state = test_state().await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let missing = "0194ed5b-f38a-71a7-93fe-7d246f200001";
+    for (args, why) in [
+        (json!({"text": "first"}), "epic_id"),
+        (json!({"text": "first", "epic_id": missing}), missing),
+    ] {
+        let resp = tool_as(&state, "epic-note_create", args, board.clone()).await;
+        assert_error(&resp, why);
+    }
+    assert!(state.db.list_epic_notes().await.is_empty());
+}
+
+// obligation: rule-failure.EpicNotesViaMcp.1
 /// orchestrators.allium: OnlyTheOrchestratorWritesItsLog. A plain session
 /// cannot write an orchestrator's memory.
 #[tokio::test]

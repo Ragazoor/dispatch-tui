@@ -751,7 +751,7 @@ fn switching_off_resolves_the_epics_items_and_keeps_its_memory() {
     raise(&store, &o.name, task).expect("raise");
     store
         .call("alice", |ctx| {
-            write_epic_note(ctx, o.name.clone(), "v3 next".into())
+            write_epic_note(ctx, o.name.clone(), None, "v3 next".into())
         })
         .expect("note");
 
@@ -771,7 +771,7 @@ fn deleting_the_epic_removes_its_memory() {
     raise(&store, &o.name, task).expect("raise");
     store
         .call("alice", |ctx| {
-            write_epic_note(ctx, o.name.clone(), "v3 next".into())
+            write_epic_note(ctx, o.name.clone(), None, "v3 next".into())
         })
         .expect("note");
     done(&store, task);
@@ -792,7 +792,7 @@ fn notes_are_written_changed_and_removed_by_their_orchestrator() {
 
     store
         .call("alice", |ctx| {
-            write_epic_note(ctx, o.name.clone(), "use v3".into())
+            write_epic_note(ctx, o.name.clone(), None, "use v3".into())
         })
         .expect("write");
     let note = notes(&store, epic).pop().expect("a note");
@@ -840,7 +840,7 @@ fn another_epics_orchestrator_cannot_touch_a_note() {
     let theirs = store.db().orchestrators().epic_id().filter(other).next().unwrap();
     store
         .call("alice", |ctx| {
-            write_epic_note(ctx, o.name.clone(), "mine".into())
+            write_epic_note(ctx, o.name.clone(), None, "mine".into())
         })
         .expect("write");
     let note = store.db().epic_notes().iter().next().unwrap().id;
@@ -975,7 +975,7 @@ fn a_note_is_written_by_a_caller_that_does_not_own_the_host() {
     store.enrol("zed");
 
     store
-        .call("zed", |ctx| write_epic_note(ctx, o.name.clone(), "x".into()))
+        .call("zed", |ctx| write_epic_note(ctx, o.name.clone(), None, "x".into()))
         .expect("any caller may write");
 
     assert_eq!(notes(&store, epic).len(), 1);
@@ -990,7 +990,7 @@ fn only_an_orchestrator_writes_its_memory() {
     assert!(why.contains("no orchestrator is named plain-session"), "{why}");
     let why = store
         .call("alice", |ctx| {
-            write_epic_note(ctx, "plain-session".into(), "x".into())
+            write_epic_note(ctx, "plain-session".into(), None, "x".into())
         })
         .unwrap_err();
     assert!(why.contains("no orchestrator is named plain-session"), "{why}");

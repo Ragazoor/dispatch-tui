@@ -1194,6 +1194,20 @@ The command a `pr_review` task's prompt tells its agent to run on the PR. It is 
 
 The `/dispatch:operator-voice` skill drafts any text the operator posts or sends as their own (PR comments and review replies, PR reviews, issue comments, Slack, email) in their voice. It reads `rules.md`, `samples/*.md` and `observations.md` from `$DISPATCH_VOICE_CONTEXT`, else `~/.local/share/dispatch/voice-context` (often a symlink the operator creates). When the folder is missing or empty it offers to seed it from the operator's own GitHub comments (and Slack messages when a Slack tool is connected), and drafts without a voice if the operator declines. It shows the draft in chat only and, after the operator pastes the final text, proposes a sample, an observation and (after a repeat) a rule edit, written only on approval. `/dispatch:pr-monitoring` and `/dispatch:preference-review` borrow its loading and wording. See `docs/specs/operator-voice-skill.allium`.
 
+## Board Orchestrator Epic Updates
+
+The board orchestrator can use `epic_update` to move an epic between
+`backlog` and `running`. It cannot move an epic into or out of `review`,
+reopen a done epic, or set or clear `feed_command`. Closing an unwanted
+idle epic still takes a separate call with `status: done` and a reason
+for the board log.
+
+It can manage notes on any epic, even one without an epic orchestrator.
+Use `epic-note_create` with `epic_id` and `text`. The reply and the
+single-epic view in `epic_search` give the note ID for `epic-note_update`
+and `epic-note_delete`. An epic orchestrator still omits `epic_id` and
+writes only its own epic's notes.
+
 ## Orchestrator Rules
 
 Every epic orchestrator loads the operator's rules for orchestrators from `$DISPATCH_ORCHESTRATOR_CONTEXT`, else `~/.local/share/dispatch/orchestrator-context` (read from the board's environment when it starts; it does not follow `--data-dir`). It reads `general.md` (every orchestrator), `epic.md` (epic orchestrators) and `repos/<owner>__<repo>.md` for each repository its epic's tasks use, named by the repository's saved GitHub path; `board.md` is reserved for a board orchestrator. The text goes into the orchestrator's start prompt with each line numbered, and the `orchestrator-rules_read` MCP tool reads it again; the orchestrator re-reads before each answer or pass-on and cites a rule as `<file>:<line>`. A missing folder means no rules. When the operator corrects an orchestrator ("rule N covers this", "that should have come to me") it proposes a rule change with `orchestrator-rule_propose`, which raises a waiting item whose Write it option shows the exact change, and writes it with `orchestrator-rule_write`, which refuses unless the operator picked Write it on the board and the change matches what it shows; the write resolves the item, so one answer allows one write. `waiting-item_answer` refuses an epic orchestrator or a task agent. No rule lifts what an orchestrator must pass on. See `docs/specs/orchestrator-rules.allium` and ADR 0004.

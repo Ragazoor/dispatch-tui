@@ -707,7 +707,8 @@ rule GetEpicViaMcp {
         -- config.orchestrator_log_shown log entries ("Log:", newest first,
         -- as orchestrator-log_search renders them), with a last line naming
         -- orchestrator-log_search when there are more. A heading with nothing
-        -- under it is left out.
+        -- under it is left out. Notes belong to the epic and appear with
+        -- their ids even when its own switch is off (EpicNotesViaMcp).
 }
 
 rule ListEpicsViaMcp {
@@ -1025,8 +1026,10 @@ rule UpdateEpicViaMcp {
         -- but not with the orchestrator arguments: its switch goes
         -- through orchestrator-switch_set, with its limit, hidden and
         -- open-item checks (board-orchestrator.allium:
-        -- BoardOrchestratorSwitchesOn). Its only status write is a separate
-        -- status done with reason (BoardOrchestratorClosesEpic). It cannot set
+        -- BoardOrchestratorSwitchesOn). It may move an epic between backlog
+        -- and running when both the prior and requested status are in that
+        -- pair, or close it in a separate call with status done and a reason
+        -- (BoardOrchestratorClosesEpic). It cannot set
         -- feed_command, or make a move that switches an orchestrator off
         -- (mcp-task-tools.allium: BoardOrchestratorToolsOnly refuses each
         -- here).

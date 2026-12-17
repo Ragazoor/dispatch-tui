@@ -193,10 +193,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_write_epic_note(
         &self,
         name: String,
+        epic_id: Option<u128>,
         text: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        let note = match module::check_write_epic_note(&*tables, &name, &text) {
+        let note = match module::check_write_epic_note(&*tables, &name, epic_id, &text) {
             Ok(note) => note,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };

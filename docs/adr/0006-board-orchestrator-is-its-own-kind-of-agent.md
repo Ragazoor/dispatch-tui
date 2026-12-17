@@ -26,6 +26,11 @@ the mode on a task, and the default supplies the starting value for new
 tasks. Agents run the verify command, so the board orchestrator cannot
 call `verify-command_set`.
 
+Amended 2026-12-17 by the operator's decision on item #393. The board
+orchestrator can move epics between backlog and running and manage notes
+on any epic. Closing an idle epic still requires a logged reason. Feed
+commands remain the operator's because they run code.
+
 ## Context
 
 The operator runs one orchestrator per epic and answers waiting items in up

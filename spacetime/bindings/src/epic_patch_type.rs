@@ -22,6 +22,7 @@ pub struct EpicPatch {
     pub completed_at: Option<String>,
     pub orchestrator_model: Option<String>,
     pub default_task_model: Option<String>,
+    pub board_status_move: Option<bool>,
     pub board_close_reason: Option<String>,
     pub ephemeral: Option<bool>,
 }

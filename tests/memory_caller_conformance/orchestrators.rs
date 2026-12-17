@@ -1150,7 +1150,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             .expect_err("an operator answer with a rule");
         assert_eq!(refused, "only the board orchestrator's answer cites a rule");
         let note = "v3 is next".to_string();
-        let (r_note, m_note) = each!(write_epic_note(note)).expect("note");
+        let (r_note, m_note) = each!(write_epic_note(None, note)).expect("note");
         assert_eq!(r_note, m_note, "note ids are assigned alike");
         let (no_text, done): (Option<String>, Option<bool>) = (None, Some(true));
         each!(change_epic_note(r_note[0], no_text, done)).expect("tick");
@@ -1158,7 +1158,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let refused = each!(change_epic_note(r_note[0], no_text, no_done)).expect_err("nothing");
         assert!(refused.contains("needs its text"), "{refused}");
         let stale = "a stale fact".to_string();
-        let (r_stale, m_stale) = each!(write_epic_note(stale)).expect("a second note");
+        let (r_stale, m_stale) = each!(write_epic_note(None, stale)).expect("a second note");
         assert_eq!(r_stale, m_stale);
         each!(remove_epic_note(r_stale[0])).expect("remove");
         let summary = "done".to_string();
@@ -1540,6 +1540,13 @@ fn memory_caller_explicit_close_matches_the_real_module() {
         assert_ne!(late, task);
         same(epic);
 
+        // obligation: BoardOrchestratorIdentity.NoEpicNoTask
+        let start = bindings::EpicPatch {
+            status: Some("running".into()),
+            board_status_move: Some(true),
+            ..blank_epic_patch()
+        };
+        both!(patch_epic(epic, start)).expect("start the epic");
         let close = bindings::EpicPatch {
             status: Some("done".into()),
             board_close_reason: Some("retired".into()),
@@ -1558,6 +1565,8 @@ fn memory_caller_explicit_close_matches_the_real_module() {
         assert!(pending(&rows_mem));
         wait_for!(rows_real.epic(epic).unwrap().status == TaskStatus::Done);
         same(epic);
+        let refusal = both!(patch_epic(epic, start)).expect_err("cannot reopen a done epic");
+        assert!(refusal.contains("done"), "{refusal}");
         let reopen = bindings::TaskPatch {
             status: Some("backlog".into()),
             ..blank_task_patch()

@@ -1033,6 +1033,7 @@ pub enum Reducer {
     },
     WriteEpicNote {
         name: String,
+        epic_id: Option<u128>,
         text: String,
     },
 }
@@ -2134,9 +2135,11 @@ Reducer::RaiseBoardOrchestratorItem{
 }),
             Reducer::WriteEpicNote{
                 name,
+                epic_id,
                 text,
 }             => __sats::bsatn::to_vec(&write_epic_note_reducer::WriteEpicNoteArgs {
                 name: name.clone(),
+                epic_id: epic_id.clone(),
                 text: text.clone(),
 }),
             _ => unreachable!(),

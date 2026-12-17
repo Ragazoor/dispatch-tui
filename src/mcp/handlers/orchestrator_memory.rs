@@ -1,8 +1,7 @@
 //! An orchestrator's memory tools and the reads of it (`orchestrators.allium:
 //! OrchestratorMcpTools`; `mcp-task-tools.allium: OrchestratorMemoryViaMcp`,
-//! `ResolveWaitingItemViaMcp`, `ReadOrchestratorLogViaMcp`). Every write but
-//! a resolve is the calling orchestrator's own: its epic and host come from
-//! its row, never from an argument.
+//! `ResolveWaitingItemViaMcp`, `ReadOrchestratorLogViaMcp`, `EpicNotesViaMcp`).
+//! The board orchestrator can manage notes across epics.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -11,15 +10,15 @@ use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
 use crate::models::{
     item_line, log_line, newest_first, note_line, notes_in_order, open_items, orchestrator_state,
-    Epic, Orchestrator, OrchestratorLogEntry, Task, TaskChange, TaskId,
+    Epic, EpicId, Orchestrator, OrchestratorLogEntry, Task, TaskChange, TaskId,
     ORCHESTRATOR_LOG_SHOWN as LOG_SHOWN,
 };
 use crate::service::ServiceError;
 
 use super::types::{
     deserialize_flexible_i64, deserialize_flexible_id, deserialize_optional_flexible_i64,
-    deserialize_optional_limit, parse_args, service_err_to_response, JsonRpcResponse,
-    INVALID_PARAMS,
+    deserialize_optional_flexible_id, deserialize_optional_limit, parse_args,
+    service_err_to_response, JsonRpcResponse, INVALID_PARAMS,
 };
 
 /// `orchestrator-log_search`'s default page.
@@ -73,6 +72,16 @@ fn more_line(
     )
 }
 
+pub(super) fn push_notes(out: &mut String, notes: &[crate::models::EpicNote], epic_id: EpicId) {
+    let notes = notes_in_order(notes, epic_id);
+    if !notes.is_empty() {
+        out.push_str("\nNotes:");
+        for n in notes {
+            out.push_str(&format!("\n  {}", note_line(n)));
+        }
+    }
+}
+
 /// `GetEpicViaMcp`'s orchestrator lines after its switch line, for an epic
 /// whose own switch is on, each with its leading newline.
 pub(super) async fn epic_memory_lines(
@@ -115,13 +124,7 @@ pub(super) async fn epic_memory_lines(
             out.push_str(&format!("\n  {}", item_line(i)));
         }
     }
-    let notes = notes_in_order(&notes, epic.id);
-    if !notes.is_empty() {
-        out.push_str("\nNotes:");
-        for n in notes {
-            out.push_str(&format!("\n  {}", note_line(n)));
-        }
-    }
+    push_notes(&mut out, &notes, epic.id);
     let entries = newest_first(&log, |_| true);
     if !entries.is_empty() {
         out.push_str("\nLog:");
@@ -682,6 +685,8 @@ async fn ask_restart(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NoteCreateArgs {
+    #[serde(default, deserialize_with = "deserialize_optional_flexible_id")]
+    epic_id: Option<EpicId>,
     text: String,
 }
 
@@ -695,14 +700,48 @@ pub(super) async fn handle_note_create(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    let o = orchestrator_or_refuse!(state, id, identity, "epic-note_create");
-    match state.db.write_epic_note(&o.name, &a.text).await {
+    let (name, epic) = if let CallerIdentity::BoardOrchestrator(name) = identity {
+        let Some(epic) = a.epic_id else {
+            return JsonRpcResponse::err(
+                id,
+                INVALID_PARAMS,
+                "the board orchestrator must supply epic_id for a note",
+            );
+        };
+        (name.clone(), epic)
+    } else {
+        let o = orchestrator_or_refuse!(state, id, identity, "epic-note_create");
+        (o.name, o.epic_id)
+    };
+    match state.db.write_epic_note(&name, a.epic_id, &a.text).await {
         Ok(note) => {
-            state.notify_epic_changed(o.epic_id);
-            text(id, format!("Wrote note #{note} for epic {}.", o.epic_id))
+            state.notify_epic_changed(epic);
+            text(id, format!("Wrote note #{note} for epic {epic}."))
         }
         Err(e) => write_err(id, e),
     }
+}
+
+/// The epic for the reply and change notification. The reducer checks
+/// the writer against the note in the same transaction as the write.
+async fn note_writer(
+    state: &McpState,
+    identity: &CallerIdentity,
+    tool: &str,
+    note_id: i64,
+) -> Result<(String, EpicId), ServiceError> {
+    if let CallerIdentity::BoardOrchestrator(name) = identity {
+        let note = state
+            .db
+            .list_epic_notes()
+            .await
+            .into_iter()
+            .find(|n| n.id == note_id)
+            .ok_or_else(|| ServiceError::Validation(format!("note {note_id} does not exist")))?;
+        return Ok((name.clone(), note.epic_id));
+    }
+    let o = calling_orchestrator(state, identity, tool).await?;
+    Ok((o.name, o.epic_id))
 }
 
 #[derive(Deserialize)]
@@ -726,17 +765,21 @@ pub(super) async fn handle_note_update(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    let o = orchestrator_or_refuse!(state, id, identity, "epic-note_update");
+    let (name, epic) = match note_writer(state, identity, "epic-note_update", a.epic_note_id).await
+    {
+        Ok(writer) => writer,
+        Err(e) => return service_err_to_response(id, e),
+    };
     match state
         .db
-        .change_epic_note(&o.name, a.epic_note_id, a.text.as_deref(), a.done)
+        .change_epic_note(&name, a.epic_note_id, a.text.as_deref(), a.done)
         .await
     {
         Ok(()) => {
-            state.notify_epic_changed(o.epic_id);
+            state.notify_epic_changed(epic);
             text(
                 id,
-                format!("Updated note #{} of epic {}.", a.epic_note_id, o.epic_id),
+                format!("Updated note #{} of epic {epic}.", a.epic_note_id),
             )
         }
         Err(e) => write_err(id, e),
@@ -760,13 +803,17 @@ pub(super) async fn handle_note_delete(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    let o = orchestrator_or_refuse!(state, id, identity, "epic-note_delete");
-    match state.db.remove_epic_note(&o.name, a.epic_note_id).await {
+    let (name, epic) = match note_writer(state, identity, "epic-note_delete", a.epic_note_id).await
+    {
+        Ok(writer) => writer,
+        Err(e) => return service_err_to_response(id, e),
+    };
+    match state.db.remove_epic_note(&name, a.epic_note_id).await {
         Ok(()) => {
-            state.notify_epic_changed(o.epic_id);
+            state.notify_epic_changed(epic);
             text(
                 id,
-                format!("Deleted note #{} of epic {}.", a.epic_note_id, o.epic_id),
+                format!("Deleted note #{} of epic {epic}.", a.epic_note_id),
             )
         }
         Err(e) => write_err(id, e),

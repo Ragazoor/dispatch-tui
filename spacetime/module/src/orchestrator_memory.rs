@@ -7,8 +7,8 @@
 //! `OrchestratorThatKeepsDyingWaitsForTheOperator`, `WriteEpicNote`,
 //! `ChangeEpicNote`, `RemoveEpicNote`).
 //!
-//! Every write but an item's resolve is an orchestrator's own: it names the
-//! orchestrator, and the epic comes from its row. The checks are pure
+//! An epic orchestrator writes its own epic's notes. The board orchestrator
+//! can write notes for any epic (EpicNotesViaMcp). The checks are pure
 //! over [`StoreReads`], so `MemoryReducerCaller` calls the same functions.
 
 use super::*;
@@ -525,12 +525,29 @@ fn cites_a_rule(rule: &str) -> bool {
 }
 
 /// `WriteEpicNote`: the note to insert, `written_at` left for the caller.
-pub fn check_write_epic_note(r: &impl StoreReads, name: &str, text: &str) -> Result<EpicNote, String> {
-    let o = orchestrator_writing(r, name)?;
+pub fn check_write_epic_note(
+    r: &impl StoreReads,
+    name: &str,
+    epic_id: Option<u128>,
+    text: &str,
+) -> Result<EpicNote, String> {
+    let epic_id = if r.board_orchestrator_named(name).is_some() {
+        let id = epic_id.ok_or("the board orchestrator must supply epic_id for a note")?;
+        if r.epic(id).is_none() {
+            return Err(format!("epic {} does not exist", spacetimedb::Uuid::from_u128(id)));
+        }
+        id
+    } else {
+        let o = orchestrator_writing(r, name)?;
+        if epic_id.is_some() {
+            return Err("an epic orchestrator writes its own notes; omit epic_id".into());
+        }
+        o.epic_id
+    };
     let text = required("the note", text)?;
     Ok(EpicNote {
         id: 0,
-        epic_id: o.epic_id,
+        epic_id,
         text,
         done: false,
         written_at: String::new(),
@@ -538,9 +555,12 @@ pub fn check_write_epic_note(r: &impl StoreReads, name: &str, text: &str) -> Res
     })
 }
 
-fn own_note(r: &impl StoreReads, name: &str, id: i64) -> Result<EpicNote, String> {
-    let o = orchestrator_writing(r, name)?;
+fn writable_note(r: &impl StoreReads, name: &str, id: i64) -> Result<EpicNote, String> {
     let note = r.note(id).ok_or_else(|| format!("note {id} does not exist"))?;
+    if r.board_orchestrator_named(name).is_some() {
+        return Ok(note);
+    }
+    let o = orchestrator_writing(r, name)?;
     if note.epic_id != o.epic_id {
         return Err(format!(
             "note {id} belongs to epic {}, not to epic {}, which {name} orchestrates",
@@ -558,7 +578,7 @@ pub fn check_change_epic_note(
     text: Option<&str>,
     done: Option<bool>,
 ) -> Result<EpicNote, String> {
-    let mut note = own_note(r, name, id)?;
+    let mut note = writable_note(r, name, id)?;
     if text.is_none() && done.is_none() {
         return Err("a note change needs its text, its done tick, or both".into());
     }
@@ -573,7 +593,7 @@ pub fn check_change_epic_note(
 
 /// `RemoveEpicNote`'s refusal.
 pub fn check_remove_epic_note(r: &impl StoreReads, name: &str, id: i64) -> Result<(), String> {
-    own_note(r, name, id).map(|_| ())
+    writable_note(r, name, id).map(|_| ())
 }
 
 /// The open items of `epic_id` (`SwitchOrchestratorOff`).
@@ -773,8 +793,13 @@ pub fn answer_waiting_item(
 }
 
 #[spacetimedb::reducer]
-pub fn write_epic_note(ctx: &ReducerContext, name: String, text: String) -> Result<(), String> {
-    let note = check_write_epic_note(ctx, &name, &text)?;
+pub fn write_epic_note(
+    ctx: &ReducerContext,
+    name: String,
+    epic_id: Option<u128>,
+    text: String,
+) -> Result<(), String> {
+    let note = check_write_epic_note(ctx, &name, epic_id, &text)?;
     ctx.db.epic_notes().insert(EpicNote {
         written_at: now(ctx),
         ..note

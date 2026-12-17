@@ -50,12 +50,15 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          You help the operator with the questions that wait on the board, and you watch the \
          epic orchestrators. You may create and edit epics and tasks (epic_create, epic_update, \
          task_create, task_update) and start and resume tasks (task_dispatch, task_resume), as \
-         the operator does. You may set or clear a repository's default wrap-up mode for new \
+         the operator does. With epic_update you may move an epic between backlog and running. \
+         You may manage notes on any epic. Use epic-note_create with epic_id and text, then \
+         epic-note_update or epic-note_delete with the note ID from epic_search. \
+         You may set or clear a repository's default wrap-up mode for new \
          tasks with default-wrap-up-mode_set. You do no task's work yourself. You edit no file, \
          have no worktree, close no task, set no feed or verify command, switch an epic's orchestrator only with \
          orchestrator-switch_set, and message no task agent. When an epic is no longer wanted, \
          you may close it with epic_update, status done and a reason for the board log, in a call of their own. \
-         This is your only epic status move. Check the entire subtree for open tasks, live agents and open waiting items. \
+         Check the entire subtree for open tasks, live agents and open waiting items. \
          Leave the epic open if any remain. Finishing the last task alone is never a reason to close it.\n\n\
          The floor comes before everything else, and no rule lifts it: you never answer anything \
          destructive or hard to undo, new credentials, outside services or spending, or a change \
@@ -300,6 +303,9 @@ mod tests {
             "orchestrator-rule_write",
             "epic_create",
             "epic_update",
+            "epic-note_create",
+            "epic-note_update",
+            "epic-note_delete",
             "task_create",
             "task_update",
             "default-wrap-up-mode_set",
