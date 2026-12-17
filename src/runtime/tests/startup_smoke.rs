@@ -360,8 +360,7 @@ const NOT_SAVED: &[&str] = &[
 /// Write a store into `out` from this binary's embedded module, with fresh
 /// keys and logins: `data/`, `keys/`, `cli.toml` (*user*'s CLI login, the
 /// owner), `host.json` (*user*'s board) and `expected.json` (the ids *user*
-/// sees). It also holds an epic and a task of *other*'s that *user* must not
-/// see.
+/// sees). It also holds an epic and a task of *other*'s that *user* must see.
 async fn build_previous_store(out: &Path) {
     let dir = tempfile::tempdir().unwrap();
     let store_data = dir.path().join("data");
@@ -464,6 +463,8 @@ async fn build_previous_store(out: &Path) {
         .await
         .unwrap();
     await_task(&ob, other_task).await;
+    // The two boards receive subscription updates independently.
+    await_task(&ub, other_task).await;
 
     let expected = visible_rows(&ub).await;
     for task in &created {
