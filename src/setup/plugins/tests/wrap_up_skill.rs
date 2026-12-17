@@ -64,8 +64,9 @@ fn wrap_up_step3_section() -> String {
         .unwrap_or_else(|| panic!("wrap-up skill must have a Step 3 for simplify"))
 }
 
+// obligation: rule-success.SimplifyLargeChange
 #[test]
-fn wrap_up_step3_gives_codex_a_direct_review() {
+fn wrap_up_step3_selects_simplify_by_harness() {
     let section = wrap_up_step3_section();
     let (_, instructions) = section
         .split_once("on Codex")
@@ -73,11 +74,10 @@ fn wrap_up_step3_gives_codex_a_direct_review() {
     let (review, claude) = instructions
         .split_once("On Claude Code")
         .expect("Claude Code instructions");
-    for term in ["review", "reuse", "clarity", "efficiency", "fix"] {
-        assert!(review.contains(term), "Codex review must cover {term}");
-    }
-    assert!(!review.contains("simplify"));
+    assert!(review.contains("`$dispatch:simplify`"));
+    assert!(!claude.contains("dispatch:simplify"));
     assert!(claude.contains("run the `simplify` skill"));
+    assert!(section.contains("straight on to Step 4"));
 }
 
 /// Task #4973: retrospective analysis of ~30 sessions found `simplify`

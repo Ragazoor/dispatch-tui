@@ -275,8 +275,8 @@ rule SimplifyLargeChange {
         -- (`git diff {base_branch}..HEAD --numstat` and `git diff
         -- --numstat`). Docs, configs, snapshots and lock files do not count.
         -- Below config.simplify_threshold_lines skip review. At or above
-        -- the threshold, Codex reviews the diff for reuse, clarity and
-        -- efficiency and fixes issues directly. Claude Code runs its built-in
+        -- the threshold, Codex runs $dispatch:simplify for a direct review
+        -- (simplify-skill.allium). Claude Code runs its built-in
         -- simplify skill (SimplifyOnlyForLargeChanges). Both continue straight
         -- to settling the path (PresetAnswerIsNotAPause) and include any
         -- fixes in the commit step.
@@ -843,11 +843,11 @@ surface WrapUpSession {
         -- stuck in running (SimplifyLargeChange, UsePresetPath).
 
     @guarantee SimplifyOnlyForLargeChanges
-        -- The simplify skill runs only when the changed source lines, committed
+        -- Wrap-up runs simplify only when the changed source lines, committed
         -- and not, reach the threshold (100). Docs, configs, snapshots and lock
         -- files do not count, so a change to them alone skips the step whatever
-        -- its size (SimplifyLargeChange). On Codex the equivalent step
-        -- reviews reuse, clarity and efficiency and fixes issues directly.
+        -- its size (SimplifyLargeChange). Codex uses $dispatch:simplify
+        -- and Claude Code uses its built-in simplify.
 
     @guarantee RetroRunsBetweenTheChoiceAndTheCommit
         -- The retro runs exactly once, after the path is settled (on done a fix

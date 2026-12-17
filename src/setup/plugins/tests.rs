@@ -123,5 +123,6 @@ mod pr_monitoring_skill;
 mod pull_request_skill;
 mod reference_files;
 mod retro_skill;
+mod simplify_skill;
 mod skill_workflow;
 mod wrap_up_skill;

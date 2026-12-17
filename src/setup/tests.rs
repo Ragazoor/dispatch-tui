@@ -1243,6 +1243,8 @@ fn write_json_file_keeps_key_order_and_mode() {
 
 // obligation: surface-exposure.ConfigUpdatePrompt
 // obligation: surface-exposure.DispatchCommandLine
+// obligation: surface-actor.SimplifySession
+// obligation: surface-provides.SimplifySession
 #[test]
 fn codex_skills_follow_startup_consent_and_uninstall() {
     let root = tempfile::tempdir().unwrap();
@@ -1271,6 +1273,7 @@ fn codex_skills_follow_startup_consent_and_uninstall() {
     for relative in [
         "skills/allium-loop/references/prompt.md",
         "skills/pull-request/references/pr-body-editor.md",
+        "skills/simplify/SKILL.md",
         "skills/wrap-up/SKILL.md",
     ] {
         let path = base.join(relative);

@@ -40,7 +40,7 @@ A preset mode is the user's earlier answer, not a pause. Run everything from her
 
 Count the source lines added plus removed, committed and not (`git diff {base_branch}..HEAD --numstat` and `git diff --numstat`). Docs, configs, snapshots and lock files do not count.
 
-Under **100** changed lines, skip (task #4973's retrospective: review sub-agents rarely find anything on a diff that small). At 100 or more, on Codex review the diff for reuse, clarity and efficiency and fix issues found. On Claude Code run the `simplify` skill. In both cases go straight on to Step 4. Step 6 commits any changes.
+Under **100** changed lines, skip (task #4973's retrospective: review sub-agents rarely find anything on a diff that small). At 100 or more, on Codex run `$dispatch:simplify` with `{base_branch}` as the base. On Claude Code run the `simplify` skill built into Claude Code. In both cases go straight on to Step 4. Step 6 commits any changes.
 
 ## Step 4: Ask which path
 

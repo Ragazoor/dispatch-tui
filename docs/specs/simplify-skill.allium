@@ -1,0 +1,40 @@
+-- allium: 3
+-- simplify-skill.allium
+--
+-- Scope: One request to simplify the current change, made directly or
+-- from wrap-up. The size gate belongs to wrap-up-skill.allium alone.
+-- Claude Code owns the behaviour of its built-in skill.
+
+use "./core.allium" as core
+
+rule SimplifyChange {
+    when: SimplifyRequested(harness)
+
+    ensures:
+        if harness = claude_code:
+            RunBuiltInSimplify()
+        else:
+            ReviewChangeDirectly()
+}
+
+surface SimplifySession {
+    facing _: core/Operator
+
+    provides:
+        SimplifyRequested(harness)
+
+    @guarantee DirectInvocation
+        -- $dispatch:simplify in Codex works at any change size.
+        -- /dispatch:simplify in Claude Code hands off to the built-in
+        -- /simplify without a second review (SimplifyChange).
+
+    @guarantee CodexReviewsTheCurrentChange
+        -- The calling agent reviews the requested scope itself, including
+        -- committed and local work. Check reuse, clarity and efficiency.
+        -- Make and check only concrete, behaviour-preserving fixes in scope.
+        -- Leave unrelated work untouched and leave the changes uncommitted.
+
+    @guarantee ReturnToCaller
+        -- Codex reports fixes and checks, or that nothing needed changing.
+        -- When called by wrap-up, continue with its next step without waiting.
+}

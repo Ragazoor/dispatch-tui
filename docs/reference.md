@@ -1165,6 +1165,8 @@ In a Dispatch agent window, invoke a skill with `/dispatch:wrap-up` in Claude Co
 
 Dispatch enables its plugin for task agents and orchestrators on launch and resume. A hand-started Codex session has no Dispatch skills, even in a task worktree. A manual resume can still see the conversation history. Open the task through Dispatch to use the plugin and the board's MCP tools.
 
+Use `$dispatch:simplify` in Codex to review a change of any size. The agent checks reuse, clarity and efficiency itself and leaves fixes uncommitted. Wrap-up calls it at 100 changed source lines or more. In Claude Code, both wrap-up and `/dispatch:simplify` use the built-in `/simplify`.
+
 **Install and update.** Edit `plugin/skills/*/SKILL.md` and the references beside it. Rebuild and install Dispatch, restart the board and accept the startup configuration update. A restart alone uses the skills embedded in the installed binary. The check compares both copies with the embedded files, including deleted files. Declining an update lets the board start. A missing or stale Codex plugin or launcher prevents a new Codex launch or resume until repaired.
 
 - Claude Code loads `~/.claude/plugins/local/dispatch/` through `--plugin-dir`. This includes the hooks and `plugin/agents/*.md`. The pull-request skill starts the PR body editor before publishing (`PrBodyPublishGate` in `docs/specs/pr-workflow.allium`).
