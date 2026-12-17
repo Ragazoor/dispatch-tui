@@ -161,8 +161,8 @@
 --   - O11, one user, one orchestrator per epic. It handles every task of its
 --     epic's subtree. The board runs it while the epic's switch is on.
 --   - O12, it runs while there is open work, or an open item of the epic that
---     waits for the operator, and the board runs. It ends
---     when the epic has neither and comes back when work or an item does.
+--     waits for the operator, or the operator is visiting (OrchestratorKey).
+--     Rest leaves the switch on so new work or an item brings it back.
 --   - O13, its memory is in the store: the epic's log, the epic's notes and
 --     the items that wait for the operator. It must work from a fresh start.
 --   - O17, notes and learnings. An epic note is the orchestrator's working
@@ -208,8 +208,8 @@
 --     (epic-pane.allium).
 --   - O22, the last task never raises a question. Ephemeral epics close
 --     automatically once every child is done. Others remain open.
---     A switch with no work or items rests until work arrives or the
---     epic closes. Only the operator can direct an epic
+--     With no work or items the session rests until the operator opens
+--     it, work arrives or the epic closes. Only the operator can direct an epic
 --     orchestrator to move its own epic to done.
 --   - O20, orchestration per machine, decided on 2026-12-11, was reversed on
 --     2026-12-13 (docs/adr/0007-one-database-one-user-one-machine.md).
@@ -234,6 +234,8 @@ config {
     -- How long the orchestrator waits for a stale agent to answer its ping
     -- before it passes the task to the operator.
     orchestrator_ping_wait: Duration = 10.minutes
+    -- Continuous idle time away from an explicitly opened session.
+    orchestrator_visit_idle: Duration = 5.minutes
     -- How long the board keeps a finished epic's orchestrator for its
     -- curation and closing summary (BoardWaitsForTheSummary).
     orchestrator_summary_wait: Duration = 30.minutes
@@ -292,8 +294,18 @@ config {
 -- counts_as_ready(task): the task has a core/ReadyMark, or covering(task)
 -- has start_rule = everything.
 -- epic_hidden(epic): the board hides this epic or an ancestor.
--- wanted(orchestrator): needs_session(orchestrator.epic), and the board
--- does not hide it: neither the epic nor an ancestor is on the board's saved
+-- visiting(epic): the board is serving an explicit open (OrchestratorKey)
+-- or keeping the session for that visit. While its window is selected in
+-- an attached tmux session, or there is open work or an open item, the
+-- idle interval has not begun. Otherwise it starts at the first check
+-- away and ends the visit after config.orchestrator_visit_idle. A new
+-- completed turn, return to the window or another open resets the interval.
+-- Unknown window selection cannot establish idle time. The visit belongs
+-- to this board run and ends on window loss, hide, switch-off or a pending
+-- close taking over the session (EpicCloseRequestsOneSession).
+-- wanted(orchestrator): needs_session(orchestrator.epic) or
+-- visiting(orchestrator.epic), provided the board does not hide it.
+-- Neither the epic nor an ancestor may be on the board's saved
 -- epic hide-list (board-layout.allium: "Hiding stops the hidden work"). A hide pauses the orchestrator.
 -- task_hidden(task): the task's epic, or an ancestor, is on the board's
 -- saved epic hide-list (board-layout.allium: BoardHides.task_is_hidden).
@@ -327,8 +339,7 @@ config {
 --   working: its session is live and a task of the epic runs, as
 --            running_tasks counts it: a detached agent does not count.
 --   idle:    its session is live and none does.
---   resting: the epic has no open work and no open item, so no session is
---            wanted.
+--   resting: the switch is on but no session is live or needed.
 --   hidden:  the epic needs a session, but the board hides it, so
 --            no session is wanted: the orchestrator is paused. Not an alarm:
 --            showing the epic again makes it wanted. Not "paused", which
@@ -565,7 +576,7 @@ rule BoardRunsItsOrchestrators {
     -- The board, on its tick, for every orchestrated epic.
     ensures:
         for orchestration in core/EpicOrchestrations:
-            if needs_session(orchestration.epic)
+            if (needs_session(orchestration.epic) or visiting(orchestration.epic))
                and not exists core/Orchestrator{orchestration: orchestration}:
                 core/Orchestrator.created(
                     orchestration: orchestration,
@@ -650,8 +661,10 @@ rule BoardRunsItsOrchestrators {
         -- started, with the reason (the row that held it, that the rows
         -- are not complete, or that the hide-list cannot be read); it is
         -- never silently dropped. A full tick that does not start it says
-        -- why too: its epic is hidden on this board, or it has no open work
-        -- and no open item.
+        -- why too, including a hidden epic or a switch that went off.
+        -- One open suffices even before the first row exists. Coalesce
+        -- repeated opens and select the live window once the start succeeds.
+        -- Report a failed start or selection without leaving a pending open.
         --
         -- A saved hide-list that cannot be read holds the tick like an
         -- unreadable row: no session starts, none ends, and the windows it
@@ -813,8 +826,8 @@ rule OperatorRestartsADownOrchestrator {
 
     requires: not orchestrator.is_live
 
-    -- The orchestrator key on a down orchestrator (OrchestratorKey). The
-    -- operator's ask is a fresh budget, the board orchestrator's included.
+    -- OrchestratorKey on a down or resting orchestrator. The operator's
+    -- ask is a fresh budget, the board orchestrator's included.
     ensures: orchestrator.restarted_once = false
     ensures: orchestrator.board_restarted = false
     ensures: OrchestratorSessionWanted(orchestrator)
@@ -954,22 +967,21 @@ rule EndOrchestratorSession {
         text: "session ended"
     )
     ensures:
-        if orchestrator.epic.status = done and not epic_hidden(orchestrator.epic):
+        if orchestrator.epic.status = done and not epic_hidden(orchestrator.epic)
+           and orchestration_of(orchestrator.epic).closing_pending:
             orchestration_of(orchestrator.epic).closing_pending = false
             OrchestratorAskedForItsSummary(orchestrator)
             EpicFinishedNotified(orchestrator.epic)
 
     @guidance
-        -- Two conditions make a session unwanted: no open work and no open
-        -- item (O12), a finished epic and an epic that is not
-        -- done but has nothing open, such as a feed with nothing to handle;
-        -- and a hide of the epic on
-        -- the board (wanted), which pauses it. A paused session
+        -- A session rests when it has no open work, open item or visit
+        -- (O12). Ending a visit to an already finished epic repeats neither
+        -- the summary nor the notification. Hiding an epic pauses it. A paused session
         -- ends as any other: "session ended", and not a death, so showing the
         -- epic again starts it with its restart budget whole. The board closes the window. A task that
         -- reopens or arrives makes the session wanted again on the next
         -- check. On an epic with no open work, the session ends when the
-        -- last open item is resolved, so the summary ask and
+        -- last open item is resolved and no visit keeps it, so the summary ask and
         -- the finished notification wait for the operator's answers.
         -- The board ends the session only once the window is closed
         -- or gone: a close that fails, or a window check that cannot tell
@@ -977,8 +989,9 @@ rule EndOrchestratorSession {
         -- on the board, and the next check tries again. So is every other
         -- write of a tick that fails: a row it cannot create, a lost window
         -- or an end it cannot record, an item it cannot raise, and the
-        -- window of a switched-off orchestrator it cannot close. On a finished epic the board asks the orchestrator for its
-        -- closing summary before it closes the window
+        -- window of a switched-off orchestrator it cannot close. For a pending
+        -- close the board asks the orchestrator for its closing summary
+        -- before it closes the window
         -- (OrchestratorAskedForItsSummary), and the orchestrator records it
         -- (OrchestratorRecordsItsSummary).
 }
@@ -999,9 +1012,9 @@ rule BoardWaitsForTheSummary {
         -- config.orchestrator_summary_wait has passed since the ask,
         -- whichever is first, and then ends the
         -- session as EndOrchestratorSession says. The ask is the board's own
-        -- memory: a board that restarts while it waits asks again. When no
-        -- session is live as the epic finishes there is no ask and no
-        -- summary. An ask that cannot be sent is an error on the board, and
+        -- memory: a board that restarts while it waits asks again. Only a
+        -- pending close asks (EpicCloseRequestsOneSession).
+        -- An ask that cannot be sent is an error on the board, and
         -- the session ends without a summary: the board cannot reach it. An
         -- ask the session holds or takes without an answer is an error on
         -- the board too, but it may still arrive (agent-health.allium:
@@ -2099,8 +2112,8 @@ surface OrchestratorView {
         -- Enter opens the epic view, flattened, with the epic's tasks.
         -- Space opens the orchestrator's window, as Space on a task card
         -- goes to the task's agent; the orchestrator key does the same,
-        -- as OrchestratorKey does in the epic view. With no row yet both
-        -- open nothing and say the orchestrator has not started. The edit key opens the
+        -- as OrchestratorKey does in the epic view. Both wake a resting
+        -- orchestrator even with no row yet. The edit key opens the
         -- epic's edit form, where the switch, the start rule and the limit
         -- live. The delete key deletes the epic as on an epic card
         -- (epics.allium: ConfirmDeleteEpic, DeleteEpic), which switches its
@@ -2121,7 +2134,7 @@ surface OrchestratorInEpicView {
         -- The ready key on a backlog task card, in any view.
         TaskMarkedReady(task, marked_by, agent_name?)
         TaskReadyCleared(task)
-        -- The orchestrator key on a down orchestrator.
+        -- The orchestrator key on a down or resting orchestrator with a row.
         OrchestratorRestartAsked(orchestrator)
 
     @guarantee HeaderShowsTheOrchestrator
@@ -2136,9 +2149,12 @@ surface OrchestratorInEpicView {
 
     @guarantee OrchestratorKey
         -- One key, O, in the epic view and on any task card of a covered
-        -- epic. With an orchestrator: it opens the orchestrator's window, starting its session first when it is down
-        -- (OrchestratorRestartAsked, then the session starts at once, not
-        -- at the board's next check). Without one: it asks "Start an
+        -- epic. With a visible switched-on epic, begin or renew a visit
+        -- (visiting). Select its existing window, or wake a resting or down
+        -- session and select it at once, creating the row if absent and
+        -- granting a fresh restart budget (OrchestratorRestartAsked).
+        -- Opening and resting leave coverage and settings unchanged.
+        -- Without one it asks "Start an
         -- orchestrator for this epic? [y/n]" and y switches it on. Where an
         -- epic above already has one it opens that one instead of asking.
         -- Below: on a task card it opens covering(task)'s; otherwise

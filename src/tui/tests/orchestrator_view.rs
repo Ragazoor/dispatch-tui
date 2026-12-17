@@ -591,7 +591,7 @@ fn space_opens_the_orchestrators_window_and_stays_on_the_board() {
     let cmds = key(&mut app, KeyCode::Char(' '));
     assert!(
         cmds.iter()
-            .any(|c| matches!(c, Command::Task(TaskCommand::JumpToTmux { .. }))),
+            .any(|c| matches!(c, Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10))))),
         "{cmds:?}"
     );
     assert_eq!(app.current_epic_id(), None);
@@ -604,29 +604,29 @@ fn the_orchestrator_key_opens_its_window() {
     let cmds = key(&mut app, KeyCode::Char('O'));
     assert!(
         cmds.iter()
-            .any(|c| matches!(c, Command::Task(TaskCommand::JumpToTmux { .. }))),
+            .any(|c| matches!(c, Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10))))),
         "{cmds:?}"
     );
 }
 
 #[test]
-fn space_and_the_orchestrator_key_open_nothing_with_no_row() {
+fn space_and_the_orchestrator_key_wake_a_resting_card_with_no_row() {
     let board = OrchestrationBoard {
         orchestrations: vec![switch(10)],
         ..OrchestrationBoard::default()
     };
-    let mut app = orchestrator_app(
-        vec![epic_task(1, 10, TaskStatus::Backlog)],
-        vec![make_epic_with_title(10, "Payments")],
-        board,
-    );
+    let mut app = orchestrator_app(vec![], vec![make_epic_with_title(10, "Payments")], board);
     for code in [KeyCode::Char(' '), KeyCode::Char('O')] {
         on_first_card(&mut app);
         app.status.message = None;
         let cmds = key(&mut app, code);
-        assert!(cmds.is_empty(), "{code:?}: {cmds:?}");
-        let msg = app.status.message.clone().unwrap_or_default();
-        assert!(msg.contains("has not started yet"), "{code:?}: {msg}");
+        assert!(
+            matches!(
+                cmds.as_slice(),
+                [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10)))]
+            ),
+            "{code:?}: {cmds:?}"
+        );
     }
 }
 

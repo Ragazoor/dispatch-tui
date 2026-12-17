@@ -350,7 +350,7 @@ async fn dispatch_epic(
             rt.exec_answer_item(app, item, option, text.as_deref())
                 .await
         }
-        RestartOrchestrator { epic, id } => rt.exec_restart_orchestrator(app, epic, id).await,
+        OpenOrchestrator(epic) => rt.orchestrator_opener.open_epic(epic),
         OpenBoardOrchestrator => rt.exec_open_board_orchestrator(app).await,
     }
 }

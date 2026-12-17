@@ -4,7 +4,7 @@
 
 use crate::models::{descendant_epic_ids, EpicId, OrchestrationBoard, TaskId, TaskStatus};
 
-use super::super::commands::{EpicCommand, SystemCommand, TaskCommand};
+use super::super::commands::{EpicCommand, SystemCommand};
 use super::super::types::*;
 use super::super::App;
 use super::selection::batch_outcome;
@@ -92,11 +92,6 @@ impl App {
             .orchestration
             .covering(epic, &self.board.epics)
             .map(|o| o.epic_id)
-    }
-
-    /// Whether a task of `epic`'s subtree is not done (`has_open_work`).
-    pub(in crate::tui) fn has_open_work(&self, epic: EpicId) -> bool {
-        self.board.epic_subtree_task_counts(epic).1 > 0
     }
 
     /// The ready key (`ReadyShowsOnTheCard`): set or clear the operator's
@@ -218,31 +213,9 @@ impl App {
             },
         };
         let title = self.board.epic_label(target);
-        let Some(o) = self.board.orchestration.orchestrator_of(target) else {
-            self.status
-                .set(format!("The orchestrator of {title} has not started yet"));
-            return vec![];
-        };
-        if let Some(window) = o.tmux_window.clone() {
-            return vec![Command::Task(TaskCommand::JumpToTmux { window })];
-        }
-        if !crate::models::needs_session(
-            self.has_open_work(target),
-            &self.board.orchestration.open_items,
-            target,
-        ) {
-            self.status.set(format!(
-                "{title} has no open work and no open item, so its orchestrator rests"
-            ));
-            return vec![];
-        }
-        let id = o.id;
         self.status
-            .set(format!("Starting the orchestrator of {title}\u{2026}"));
-        vec![Command::Epic(EpicCommand::RestartOrchestrator {
-            epic: target,
-            id,
-        })]
+            .set(format!("Opening the orchestrator of {title}\u{2026}"));
+        vec![Command::Epic(EpicCommand::OpenOrchestrator(target))]
     }
 
     /// The switched-on epics strictly below `epic`, by id.

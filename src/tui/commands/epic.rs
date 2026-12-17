@@ -46,12 +46,8 @@ pub enum EpicCommand {
         option: Option<u32>,
         text: Option<String>,
     },
-    /// The orchestrator key on an orchestrator with no session: a fresh
-    /// restart, then the session and its window now.
-    RestartOrchestrator {
-        epic: EpicId,
-        id: i64,
-    },
+    /// Open the current window or start a session and select it.
+    OpenOrchestrator(EpicId),
     /// The board orchestrator key: the open, then the session and its
     /// window now.
     OpenBoardOrchestrator,

@@ -546,10 +546,14 @@ fn has_window_errors_when_the_listing_fails_for_another_reason() {
 #[test]
 fn a_window_holding_only_marked_panes_holds_no_session() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
-        b"board\t\nepic-7\tagent_tree\ntask-3\tagent_tree\ntask-3\t\nepic-8\tdiff\n",
+        b"board\t\t1\t0\nepic-7\tagent_tree\t1\t1\ntask-3\tagent_tree\t1\t1\ntask-3\t\t1\t2\nepic-8\tdiff\t0\t1\n",
     )]);
-    let held = windows_holding_a_session(&mock).unwrap();
-    let mut held: Vec<String> = held.into_iter().collect();
+    let held = session_windows(&mock).unwrap();
+    assert_eq!(
+        held.selected,
+        std::collections::HashSet::from(["task-3".to_string()])
+    );
+    let mut held: Vec<String> = held.names.into_iter().collect();
     held.sort();
     assert_eq!(held, vec!["board", "task-3"]);
     assert_eq!(
@@ -558,7 +562,7 @@ fn a_window_holding_only_marked_panes_holds_no_session() {
             "list-panes",
             "-a",
             "-F",
-            "#{window_name}\t#{@dispatch_pane_role}"
+            "#{window_name}\t#{@dispatch_pane_role}\t#{window_active}\t#{session_attached}"
         ]
     );
 }

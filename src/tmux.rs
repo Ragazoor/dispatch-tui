@@ -436,14 +436,37 @@ pub fn list_all_window_names(runner: &dyn ProcessRunner) -> Result<Vec<String>> 
 pub fn windows_holding_a_session(
     runner: &dyn ProcessRunner,
 ) -> Result<std::collections::HashSet<String>> {
-    let format = format!("#{{window_name}}\t{}", option_format(PANE_ROLE_OPTION));
-    Ok(list_all(&["list-panes", "-a", "-F", &format], runner)?
-        .into_iter()
-        .filter_map(|line| {
-            let (name, role) = line.split_once('\t').unwrap_or((&line, ""));
-            role.trim().is_empty().then(|| name.to_string())
-        })
-        .collect())
+    Ok(session_windows(runner)?.names)
+}
+
+#[derive(Default)]
+pub(crate) struct SessionWindows {
+    pub names: std::collections::HashSet<String>,
+    /// Active in any attached session, or selection could not be determined.
+    pub selected: std::collections::HashSet<String>,
+}
+
+/// Read presence and selection together so an idle check sees the same
+/// windows as the lost-window check. A detached session has no viewer.
+pub(crate) fn session_windows(runner: &dyn ProcessRunner) -> Result<SessionWindows> {
+    let format = format!(
+        "#{{window_name}}\t{}\t#{{window_active}}\t#{{session_attached}}",
+        option_format(PANE_ROLE_OPTION)
+    );
+    let mut windows = SessionWindows::default();
+    for line in list_all(&["list-panes", "-a", "-F", &format], runner)? {
+        let mut fields = line.split('\t');
+        let Some(name) = fields.next() else { continue };
+        if !fields.next().unwrap_or_default().trim().is_empty() {
+            continue;
+        }
+        windows.names.insert(name.to_owned());
+        let (active, attached) = (fields.next(), fields.next());
+        if active != Some("0") && attached != Some("0") {
+            windows.selected.insert(name.to_owned());
+        }
+    }
+    Ok(windows)
 }
 
 /// Kill the tmux window with the given name.
