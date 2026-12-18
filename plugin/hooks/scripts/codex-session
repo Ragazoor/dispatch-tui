@@ -29,7 +29,10 @@ rm -f "$sock" || exit 1
 pid=$!
 server_runs() { [[ -n "$(jobs -rp)" ]]; }
 finish() {
-    if server_runs; then kill "$pid"; fi
+    # Only this run's server and any client that survived the hangup.
+    local child
+    for child in $(jobs -rp); do kill "$child"; done
+    wait "$pid"
     if [[ "$(readlink "$link")" == "$sock" ]]; then rm -f "$link"; fi
     rm -f "$sock" "$log"
 }
@@ -52,4 +55,8 @@ if [[ "$1" != resume ]]; then
     set -- resume "$thread" "$@"
 fi
 ln -sfn "$sock" "$link" || exit 1
-"$codex" --remote "unix://$sock" "$@"
+# Bash defers HUP traps during a foreground command. An explicit wait lets
+# cleanup release the thread writer even if the client ignores the hangup.
+# Keep the window's stdin and return the client's exit status.
+"$codex" --remote "unix://$sock" "$@" <&0 &
+wait "$!"

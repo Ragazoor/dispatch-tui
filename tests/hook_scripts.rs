@@ -1237,15 +1237,20 @@ fn open_codex_window(
     (child, listener, sock)
 }
 
-fn kill_window(mut child: std::process::Child) {
+fn hang_up(child: &std::process::Child) {
     let hangup = Command::new("kill")
         .args(["-HUP", "--", &format!("-{}", child.id())])
         .status()
         .unwrap();
     assert!(hangup.success());
+}
+
+fn kill_window(mut child: std::process::Child) {
+    hang_up(&child);
     child.wait().unwrap();
 }
 
+// obligation: CodexAgentLaunch.CodexSessionServer
 #[test]
 fn a_killed_codex_window_takes_its_server_along() {
     let dir = tempfile::tempdir().unwrap();
@@ -1254,6 +1259,36 @@ fn a_killed_codex_window_takes_its_server_along() {
     wait_for(|| server_is_gone(dir.path()));
 }
 
+// obligation: CodexAgentLaunch.CodexSessionServer
+#[test]
+fn hangup_releases_the_codex_server_even_when_the_client_ignores_it() {
+    use std::os::unix::process::CommandExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = codex_session(
+        dir.path(),
+        "trap '' HUP; exec sleep 600",
+        r#"trap '' HUP; read -r line && echo "$line" > "$HOME/window-up"; exec cat"#,
+    )
+    .stdin(Stdio::piped())
+    .process_group(0)
+    .spawn()
+    .unwrap();
+    let (_listener, sock) = listen_once_started(dir.path());
+    // Keep the terminal input open until the launcher exits. On test failure
+    // dropping the pipe also releases the client.
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "ready").unwrap();
+    wait_for(|| {
+        std::fs::read_to_string(dir.path().join("window-up")).is_ok_and(|s| s == "ready\n")
+    });
+    hang_up(&child);
+    wait_for(|| child.try_wait().unwrap().is_some());
+    wait_for(|| server_is_gone(dir.path()));
+    assert!(!sock.exists());
+    assert!(codex_link(dir.path()).symlink_metadata().is_err());
+}
+
+// obligation: CodexAgentLaunch.CodexSessionServer
 #[test]
 fn a_window_that_ends_late_leaves_the_resumed_session_its_server() {
     let dir = tempfile::tempdir().unwrap();

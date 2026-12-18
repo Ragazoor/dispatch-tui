@@ -379,6 +379,8 @@ Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads
 
 Run this check after a Codex upgrade or a change to the launch flags, session script, plugin installer or server client. It needs `codex`, `tmux` and Python 3 with `pexpect`. The regular suite skips it.
 
+Run it from a shell that can start a private Codex app server. The Codex sandbox hides the server socket directory even from a nested test with a temporary home. If the check times out waiting for the first turn, the nested server may have refused that directory before the client started (`CodexSessionServer` in `docs/specs/dispatch.allium`).
+
 ```bash
 cargo build
 PATH="$PWD/target/debug:$PATH" cargo test --lib dispatch::tests::codex_launch::live_codex_session -- --ignored --exact --nocapture
