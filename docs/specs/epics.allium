@@ -122,7 +122,7 @@ rule EditEpic {
     -- 1; empty is the default limit). A fourth, ORCHESTRATOR_MODEL, is
     -- not part of the switch: see "The orchestrator's model" below. They open with the epic's switch
     -- as it stands (orchestrators.allium, O3): off with the
-    -- default rule and an empty limit when the epic has no orchestrator of
+    -- default rule may_mark_ready and an empty limit when the epic has no orchestrator of
     -- its own. A save that changes them changes the
     -- switch in the same one store call, after the fields and the grouping:
     -- on from off is
@@ -1018,7 +1018,7 @@ rule UpdateEpicViaMcp {
         --
         -- == The orchestrator arguments ==
         -- orchestrator is a boolean, start_rule one of marked_only |
-        -- may_mark_ready (an enum in the schema), max_parallel an integer of at
+        -- may_mark_ready (the switch-on default), max_parallel an integer of at
         -- least 0. orchestrator = true on an epic that is already on is
         -- refused with the store's wording, not turned into a settings
         -- change. max_parallel 0 sets the limit back to the default

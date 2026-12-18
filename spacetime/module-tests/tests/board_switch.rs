@@ -134,7 +134,8 @@ fn a_switch_on_writes_the_switch_and_its_reason_in_one_write() {
 
     switch_on(&store, epic, "task 4 is ready", false).expect("switch on");
 
-    assert!(switched(&store, epic));
+    let switch = store.db().host_orchestrations().iter().find(|o| o.epic_id == epic).unwrap();
+    assert_eq!(switch.start_rule, "may_mark_ready");
     let log = board_log(&store);
     assert_eq!(log.len(), 1, "{log:?}");
     assert_eq!(log[0].kind, BOARD_LOG_SWITCHED_ON);

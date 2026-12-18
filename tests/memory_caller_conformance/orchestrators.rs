@@ -120,39 +120,36 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             none_max
         ))
         .is_some());
-        assert_eq!(switch_of(&rows_mem, sub), Some(("marked_only".into(), 0)));
-        wait_for!(switch_of(&rows_real, sub) == Some(("marked_only".into(), 0)));
-
-        // Settings change only what is named.
-        assert_eq!(
-            both!(change_orchestrator_settings(
-                sub,
-                Some("may_mark_ready".to_string()),
-                Some(4_i64)
-            )),
-            None
-        );
-        assert!(both!(change_orchestrator_settings(other, none_rule, Some(2_i64))).is_some());
-        assert_eq!(
-            switch_of(&rows_mem, sub),
-            Some(("may_mark_ready".into(), 4))
-        );
-        wait_for!(switch_of(&rows_real, sub) == Some(("may_mark_ready".into(), 4)));
-        // A limit of 0 sets it back to the default.
-        assert_eq!(
-            both!(change_orchestrator_settings(sub, none_rule, Some(0_i64))),
-            None
-        );
         assert_eq!(
             switch_of(&rows_mem, sub),
             Some(("may_mark_ready".into(), 0))
         );
         wait_for!(switch_of(&rows_real, sub) == Some(("may_mark_ready".into(), 0)));
+
+        // Settings change only what is named.
+        assert_eq!(
+            both!(change_orchestrator_settings(
+                sub,
+                Some("marked_only".to_string()),
+                Some(4_i64)
+            )),
+            None
+        );
+        assert!(both!(change_orchestrator_settings(other, none_rule, Some(2_i64))).is_some());
+        assert_eq!(switch_of(&rows_mem, sub), Some(("marked_only".into(), 4)));
+        wait_for!(switch_of(&rows_real, sub) == Some(("marked_only".into(), 4)));
+        // A limit of 0 sets it back to the default.
+        assert_eq!(
+            both!(change_orchestrator_settings(sub, none_rule, Some(0_i64))),
+            None
+        );
+        assert_eq!(switch_of(&rows_mem, sub), Some(("marked_only".into(), 0)));
+        wait_for!(switch_of(&rows_real, sub) == Some(("marked_only".into(), 0)));
         assert_eq!(
             both!(change_orchestrator_settings(sub, none_rule, Some(4_i64))),
             None
         );
-        wait_for!(switch_of(&rows_real, sub) == Some(("may_mark_ready".into(), 4)));
+        wait_for!(switch_of(&rows_real, sub) == Some(("marked_only".into(), 4)));
 
         // The ready mark.
         let task_row = bindings::Task {
@@ -774,9 +771,9 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         };
         let first = create_task_both(&real, &mem, &rows_real, &rows_mem, task_row.clone()).await;
         let second = create_task_both(&real, &mem, &rows_real, &rows_mem, task_row).await;
-        let none_rule: Option<String> = None;
+        let rule = Some("marked_only".to_string());
         let none_max: Option<i64> = None;
-        both!(switch_orchestrator_on(epic, none_rule, none_max)).expect("switch on");
+        both!(switch_orchestrator_on(epic, rule, none_max)).expect("switch on");
         both!(ensure_orchestrator(epic)).expect("ensure");
         wait_for!(!rows_real.orchestrators().is_empty());
         let (o_real, o_mem) = (

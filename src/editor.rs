@@ -284,7 +284,7 @@ pub fn format_epic_for_editor(
         .unwrap_or_default();
     let on = if switch.is_some() { "on" } else { "off" };
     let group = if epic.group_by_repo { "on" } else { "off" };
-    let rule = switch.map_or(crate::models::StartRule::MarkedOnly, |s| s.start_rule);
+    let rule = switch.map_or(crate::models::StartRule::MayMarkReady, |s| s.start_rule);
     let limit = switch
         .and_then(|s| s.max_parallel)
         .map(|n| n.to_string())

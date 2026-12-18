@@ -63,7 +63,7 @@ fn switching_on_writes_the_switch_with_its_defaults() {
     on(&store, epic, None, None).expect("switch on");
 
     let row = orchestration(&store, epic).expect("the switch");
-    assert_eq!(row.start_rule, "marked_only");
+    assert_eq!(row.start_rule, "may_mark_ready");
     assert_eq!(row.max_parallel, 0, "no limit of its own");
     assert!(!row.switched_on_at.is_empty());
 }
@@ -73,10 +73,10 @@ fn switching_on_takes_a_start_rule_and_a_limit() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
 
-    on(&store, epic, Some("may_mark_ready"), Some(5)).expect("switch on");
+    on(&store, epic, Some("marked_only"), Some(5)).expect("switch on");
 
     let row = orchestration(&store, epic).expect("the switch");
-    assert_eq!(row.start_rule, "may_mark_ready");
+    assert_eq!(row.start_rule, "marked_only");
     assert_eq!(row.max_parallel, 5);
 }
 
@@ -101,12 +101,12 @@ fn one_switch_per_epic() {
     on(&store, epic, None, None).expect("switch on");
 
     assert_eq!(
-        on(&store, epic, Some("may_mark_ready"), None).unwrap_err(),
+        on(&store, epic, Some("marked_only"), None).unwrap_err(),
         format!("epic {} already has an orchestrator", spacetimedb::Uuid::from_u128(epic))
     );
     assert_eq!(
         orchestration(&store, epic).unwrap().start_rule,
-        "marked_only"
+        "may_mark_ready"
     );
 }
 
@@ -134,7 +134,7 @@ fn one_orchestrator_on_a_path() {
 fn changing_settings_changes_only_what_is_named() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    on(&store, epic, None, Some(2)).expect("switch on");
+    on(&store, epic, Some("marked_only"), Some(2)).expect("switch on");
 
     store
         .call("alice", |ctx| {
@@ -300,7 +300,7 @@ fn an_agents_mark_names_a_known_agent() {
     assert!(ready(&store, task).is_none());
 
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, Some("marked_only".into()), None))
         .expect("switch on");
     store
         .call("alice", |ctx| ensure_orchestrator(ctx, epic))

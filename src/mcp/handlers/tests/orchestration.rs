@@ -140,7 +140,11 @@ async fn a_session_marks_a_new_task_ready_as_the_operator() {
 async fn an_agent_marks_a_task_ready_under_its_own_name_and_clears_it() {
     let state = test_state().await;
     let e = epic(&state, "E", None).await;
-    orchestrator_of(&state, e).await;
+    state
+        .db_write()
+        .switch_orchestrator_on(e, Some(StartRule::MarkedOnly), None)
+        .await
+        .unwrap();
     let caller = task_in(&state, e, json!({})).await;
     let task = task_in(&state, e, json!({ "title": "other" })).await;
     let name = agent_name(&state, caller).await;
@@ -301,6 +305,7 @@ fn epic_update_advertises_the_orchestrator_arguments() {
     assert_eq!(props["max_parallel"]["type"], "integer");
 }
 
+// obligation: rule-success.SwitchOrchestratorOn
 #[tokio::test]
 async fn switching_on_takes_the_defaults_and_the_read_shows_them() {
     let state = test_state().await;
@@ -317,11 +322,11 @@ async fn switching_on_takes_the_defaults_and_the_read_shows_them() {
     assert!(reply.contains("orchestrator"), "{reply}");
 
     let on = state.db.epic_orchestration(e).await.unwrap().expect("on");
-    assert_eq!(on.start_rule, StartRule::MarkedOnly);
+    assert_eq!(on.start_rule, StartRule::MayMarkReady);
     assert_eq!(on.max_parallel, None);
     assert!(epic_detail(&state, e)
         .await
-        .contains("\nOrchestrator: on, start rule marked_only, limit 3 (default)"));
+        .contains("\nOrchestrator: on, start rule may_mark_ready, limit 3 (default)"));
 }
 
 #[tokio::test]
@@ -332,13 +337,13 @@ async fn switching_on_with_settings_and_changing_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e, "orchestrator": true, "start_rule": "may_mark_ready", "max_parallel": 2 }),
+            json!({ "epic_id": e, "orchestrator": true, "start_rule": "marked_only", "max_parallel": 2 }),
         )
         .await,
     );
     assert!(epic_detail(&state, e)
         .await
-        .contains("\nOrchestrator: on, start rule may_mark_ready, limit 2"));
+        .contains("\nOrchestrator: on, start rule marked_only, limit 2"));
 
     ok_text(
         &tool(
@@ -351,7 +356,7 @@ async fn switching_on_with_settings_and_changing_them() {
     let on = state.db.epic_orchestration(e).await.unwrap().unwrap();
     assert_eq!(
         (on.start_rule, on.max_parallel),
-        (StartRule::MayMarkReady, Some(5))
+        (StartRule::MarkedOnly, Some(5))
     );
 }
 
@@ -887,6 +892,14 @@ async fn start_rules_guard_both_marking_tools_before_any_write() {
         as_orchestrator(&name),
         CallerIdentity::BoardOrchestrator(board),
     ];
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":root,"start_rule":"marked_only"}),
+        )
+        .await,
+    );
     let settings = json!({"epic_id": root, "start_rule":"may_mark_ready"});
     assert_error(
         &tool_as(&state, "epic_update", settings.clone(), callers[0].clone()).await,
@@ -1003,14 +1016,6 @@ async fn an_orchestrators_ready_mark_names_it() {
     let state = test_state().await;
     let e = epic(&state, "Orchestrated", None).await;
     let name = orchestrator_of(&state, e).await;
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({"epic_id":e,"start_rule":"may_mark_ready"}),
-        )
-        .await,
-    );
     let task = task_in(&state, e, json!({})).await;
 
     ok_text(
@@ -2267,7 +2272,7 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         .await,
     );
     assert!(epic_detail(&state, e).await.contains(
-        "\nOrchestrator: on, start rule marked_only, limit 3 (default), model gpt-6.3-astra"
+        "\nOrchestrator: on, start rule may_mark_ready, limit 3 (default), model gpt-6.3-astra"
     ));
 
     ok_text(
@@ -2289,7 +2294,7 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         None
     );
     assert!(epic_detail(&state, e).await.contains(
-        "\nOrchestrator: on, start rule marked_only, limit 3 (default), model Claude Code's default"
+        "\nOrchestrator: on, start rule may_mark_ready, limit 3 (default), model Claude Code's default"
     ));
 }
 

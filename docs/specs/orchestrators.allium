@@ -146,11 +146,12 @@
 --     later. Both epic and board orchestrators must have a real mark to
 --     start a task. Other callers can still start unmarked tasks.
 --   - O6, the covering switch decides who may mark. Under marked_only
---     (the switch-on default) both orchestrators wait for a mark. Under
---     may_mark_ready the covering orchestrator and the board orchestrator
+--     both orchestrators wait for a mark. Under may_mark_ready (the
+--     switch-on default) the covering orchestrator and board orchestrator
 --     may set it. Without coverage neither may mark, including standalone
---     tasks. Stored everything means may_mark_ready. It is no longer an
---     input. Neither migration nor a rule change creates or clears marks.
+--     tasks. Existing switches keep their stored choice. Stored everything
+--     means may_mark_ready and is no longer an input. Neither migration
+--     nor a rule change creates or clears marks.
 --   - O7, at most three task agents at once per epic, changeable per epic.
 --     One limit for every start in an orchestrated epic, the operator's
 --     included. Only a running task with a live session counts: a task in
@@ -378,7 +379,7 @@ rule SwitchOrchestratorOn {
     ensures: core/EpicOrchestration.created(
         epic: epic,
         host: "",
-        start_rule: if start_rule != null: start_rule else: marked_only,
+        start_rule: if start_rule != null: start_rule else: may_mark_ready,
         max_parallel: max_parallel,
         switched_on_at: now
     )

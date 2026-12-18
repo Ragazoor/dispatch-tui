@@ -146,7 +146,7 @@ pub fn check_switch_orchestrator_on(
     if r.orchestration_of(epic_id).is_some() {
         return Err(format!("epic {} already has an orchestrator", spacetimedb::Uuid::from_u128(epic_id)));
     }
-    let start_rule = start_rule.unwrap_or(START_RULE_MARKED_ONLY);
+    let start_rule = start_rule.unwrap_or(START_RULE_MAY_MARK_READY);
     check_start_rule(start_rule)?;
     if let Some(n) = max_parallel {
         check_max_parallel(n)?;

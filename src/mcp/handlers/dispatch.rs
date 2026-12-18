@@ -507,7 +507,7 @@ the default.",
             "properties": {
                 "epic_id": { "type": "string", "description": "The epic ID" },
                 "orchestrator": { "type": "boolean", "description": "Switch the epic's orchestrator on (true) or off (false). An orchestrator starts the epic's tasks, watches their agents and answers their questions; it covers the epic's whole subtree, so switching on is refused while an epic above or below has one. Switching off takes no start_rule or max_parallel." },
-                "start_rule": { "type": "string", "description": "Both epic and board orchestrators start only marked backlog tasks. With marked_only (the default) they wait for a mark. With may_mark_ready they can mark wanted tasks in the covered subtree. An epic orchestrator cannot set its own start_rule.", "enum": crate::models::StartRule::ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>() },
+                "start_rule": { "type": "string", "description": "Both epic and board orchestrators start only marked backlog tasks. With may_mark_ready (the default when switching on) they can mark wanted tasks in the covered subtree. With marked_only they wait for a mark. An epic orchestrator cannot set its own start_rule.", "enum": crate::models::StartRule::ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>() },
                 "max_parallel": { "type": "integer", "minimum": 0, "description": "How many of the epic's task agents may run at once on a machine. Without it a newly switched-on epic follows the default of 3. In a settings change, 0 sets it back to that default." },
                 "title": { "type": "string", "description": "New title" },
                 "description": { "type": "string", "description": "New description" },

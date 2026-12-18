@@ -1289,17 +1289,17 @@ fn the_editor_opens_with_the_switch_as_it_stands() {
     let off = format_epic_for_editor(&epic, None);
     assert!(
         off.contains(
-            "--- ORCHESTRATOR ---\noff\n--- START_RULE ---\nmarked_only\n--- MAX_PARALLEL ---\n\n"
+            "--- ORCHESTRATOR ---\noff\n--- START_RULE ---\nmay_mark_ready\n--- MAX_PARALLEL ---\n\n"
         ),
         "{off}"
     );
 
-    let on = orchestration(crate::models::StartRule::MayMarkReady, Some(2));
+    let on = orchestration(crate::models::StartRule::MarkedOnly, Some(2));
     let fields = parse_epic_editor_output(&format_epic_for_editor(&epic, Some(&on)));
     assert_eq!(fields.orchestrator, Some(true));
     assert_eq!(
         fields.start_rule,
-        Some(crate::models::StartRule::MayMarkReady)
+        Some(crate::models::StartRule::MarkedOnly)
     );
     assert_eq!(fields.max_parallel, Some(Some(2)));
     assert!(fields.errors.is_empty());
