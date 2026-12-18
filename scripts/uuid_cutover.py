@@ -6,6 +6,7 @@ and an empty server on loopback ports, converts, verifies and stops both.
 """
 import argparse
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -126,9 +127,43 @@ HISTORY = {"archived_tasks", "learnings", "learning_retrievals", "learning_verdi
            "orchestrator_log", "board_log", "task_changes"}
 
 
+def upgrade_rows(rows):
+    """Apply changes since numeric rules 113. The fresh loader already stamped current rules."""
+    for task in rows.get("tasks", []):
+        task["code_mode_off"] = False
+    for switch in rows.get("host_orchestrations", []):
+        switch.update(last_closed_at="", closing_pending=False)
+    for table in ("orchestrators", "board_orchestrators"):
+        for session in rows.get(table, []):
+            session["restart_asked_at"] = ""
+
+    # Mirror retire_next_step_items: only open referenced items are resolved.
+    next_steps = set()
+    for epic in rows.get("epics", []):
+        if epic["next_step_item_id"]:
+            next_steps.add(epic["next_step_item_id"])
+        epic.update(default_task_model="", ephemeral=epic["origin"] == "repo-group",
+                    next_step_item_id=0)
+    stamp = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(" ", "milliseconds")
+    for item in rows.get("waiting_items", []):
+        if item["id"] in next_steps and not item["resolved_at"]:
+            item["resolved_at"] = stamp
+
+
+def convert_folds(value, epic_key):
+    """Keep column-wide and per-section folds distinct. Leave unreadable entries inert."""
+    def fold(entry):
+        prefix, sep, key = entry.strip().rpartition("/")
+        if sep and prefix.count("/") <= 1 and re.fullmatch(r"[0-9]+", key):
+            return f"{prefix}/{epic_key(int(key))}"
+        return entry
+    return ",".join(fold(entry) for entry in value.split(","))
+
+
 def convert(source):
     """SQL JSON rows, with optional values in their [tag,payload] representation."""
     target = copy.deepcopy(source)
+    upgrade_rows(target)
     for table, terminal in (("dispatch_requests", ("dispatched", "failed")),
                             ("session_requests", ("done", "failed"))):
         if any(row["state"] not in terminal for row in source.get(table, [])):
@@ -152,17 +187,20 @@ def convert(source):
     gone = {}
 
     for table, rows in target.items():
-        def ref(kind, key, *, optional=False):
+        def ref(kind, key, *, optional=False, historical=False):
             if key == 0 and (optional or table in HISTORY):
                 return 0
             mapping = {"task": tasks, "epic": epics}.get(kind, {})
-            if key not in mapping and table in HISTORY and kind in ("task", "epic"):
+            if key not in mapping and (table in HISTORY or historical) and kind in ("task", "epic"):
                 return gone.setdefault((kind, key), uuid.uuid7().int)
             live_only = table in ("work_package_links", "poll_owners", "task_watchers",
                                   "bookmarks", "unseen_tasks", "ready_marks")
             if key not in mapping or (kind == "task" and live_only and key not in live_tasks):
                 raise ValueError(f"{table}: broken {kind} link {key}")
             return mapping[key]
+
+        def saved_epic(key):
+            return str(uuid.UUID(int=ref("epic", key, historical=True)))
 
         for row in rows:
             if table in ("tasks", "epics", "work_packages"):
@@ -185,7 +223,10 @@ def convert(source):
                     kind = "task" if "task" in field else "epic"
                     optional = (field == "parent_epic_id" or table in
                                 ("tasks", "todos", "feed_requests", "waiting_items"))
-                    row[field] = ref(kind, row[field], optional=optional)
+                    removed_task = field == "task_id" and (
+                        table == "waiting_items" or
+                        (table == "feed_requests" and row["kind"] == "teardown"))
+                    row[field] = ref(kind, row[field], optional=optional, historical=removed_task)
             if table == "work_package_links":
                 if row["work_package_id"] not in packages:
                     raise ValueError("broken work package link")
@@ -205,8 +246,9 @@ def convert(source):
                     if row[field]:
                         row[field] = str(uuid.UUID(int=ref("epic", int(row[field]))))
             if table == "settings" and row["key"] == "hidden_epics":
-                row["value"] = json.dumps([str(uuid.UUID(int=ref("epic", n)))
-                                           for n in json.loads(row["value"])])
+                row["value"] = json.dumps([saved_epic(n) for n in json.loads(row["value"])])
+            if table == "settings" and row["key"] == "collapsed_epics":
+                row["value"] = convert_folds(row["value"], saved_epic)
     return target
 
 
@@ -285,6 +327,7 @@ class Store:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", database):
             raise ValueError("invalid database name")
         self.config, self.server, self.name = config, server, database
+        self.columns = {}
 
     def cli(self, command, *args):
         return run_tool(["spacetime", f"--config-path={self.config}", command,
@@ -307,10 +350,17 @@ class Store:
             result, = json.loads(self.cli("sql", "--format", "json", self.name,
                                           "SELECT * FROM " + name))
             fields = [e["name"]["some"] for e in result["schema"]["elements"]]
+            self.columns[name] = set(fields)
             data[name] = [dict(zip(fields, row, strict=True)) for row in result["rows"]]
         return data
 
     def load(self, rows):
+        # Check against the empty destination's schema before the first insert.
+        for name, records in rows.items():
+            for index, row in enumerate(records, 1):
+                difference = self.columns[name] ^ row.keys()
+                if difference:
+                    raise ValueError(f"{name} row {index}: loader column mismatch {sorted(difference)}")
         for name, (_, generated) in tables().items():
             if name in METADATA or not rows[name]:
                 continue
@@ -375,6 +425,9 @@ def cutover(source, destination, backup, home, loader):
         elif empty[name]:
             raise ValueError(f"destination {name} is not empty")
     destination.load(converted)
+    # This idempotent upgrade also runs on every rules change. A valid numeric
+    # store already has its agents, so the exact row comparison must still hold.
+    destination.cli("call", destination.name, "backfill_agents")
     destination.publish(PRODUCTION_WASM)
     verify(converted, destination.read())
     verify(original, source.read())

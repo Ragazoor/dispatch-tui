@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import uuid
 
 from uuid_cutover import (CutoverError, Server, Store, build_loader, cutover, free_port,
                           require_module, require_on_disk, verify)
@@ -16,7 +17,10 @@ def seed(source):
         return {col["name"]["some"]: defaults[next(iter(col["algebraic_type"]))] for col in schema}
 
     rows = {
-        "epics": [dict(blank("epics"), id=7, title="Project", status="backlog")],
+        "epics": [dict(blank("epics"), id=7, title="Project", status="running", origin="repo-group"),
+                  dict(blank("epics"), id=8, title="Ongoing", status="running", ongoing=True)],
+        "settings": [dict(blank("settings"), id="collapsed_epics", key="collapsed_epics",
+                          value="running/active/7,review/7,review/11")],
         "tasks": [dict(blank("tasks"), id=9, epic_id=7, title="Rehearsal",
                        worktree="/repo/.worktrees/9-rehearsal", status="running", sub_status="none")],
         "agents": [dict(blank("agents"), id=2, task_id=9, name="rehearsal", tmux_window="rehearsal",
@@ -26,6 +30,11 @@ def seed(source):
     }
     for table, records in rows.items():
         source.cli("call", source.name, "seed_" + table, json.dumps(records))
+
+    # Creating a completed child makes the numeric module ask for the next step.
+    source.cli("call", source.name, "switch_orchestrator_on", "8", "null", "null")
+    child = dict(blank("epics"), parent_epic_id=8, title="Finished", status="done")
+    source.cli("call", source.name, "create_epic", json.dumps(child))
 
 
 def rehearse(folder, old_module):
@@ -44,7 +53,23 @@ def rehearse(folder, old_module):
         backup = folder / "original.json"
         cutover(source, destination, backup, folder, loader)
         upgraded = destination.read()
-        if upgraded["tasks"][0]["epic_id"] != upgraded["epics"][0]["id"]:
+        original = json.loads(backup.read_text())
+        old_item, = original["waiting_items"]
+        if old_item["resolved_at"] or not any(e["next_step_item_id"] == old_item["id"]
+                                              for e in original["epics"]):
+            raise ValueError("the numeric fixture lacks an open next-step question")
+        item, = upgraded["waiting_items"]
+        if not item["resolved_at"] or any(e["next_step_item_id"] for e in upgraded["epics"]):
+            raise ValueError("the next-step question was not retired")
+        group, = (e for e in upgraded["epics"] if e["ephemeral"])
+        if group["origin"] != "repo-group":
+            raise ValueError("wrong repository group lifetime")
+        live = uuid.UUID(int=group["id"])
+        gone = uuid.UUID(int=upgraded["archived_tasks"][0]["epic_id"])
+        folds, = (s for s in upgraded["settings"] if s["key"] == "collapsed_epics")
+        if folds["value"] != f"running/active/{live},review/{live},review/{gone}":
+            raise ValueError("saved folds lost their epic references")
+        if upgraded["tasks"][0]["epic_id"] != group["id"]:
             raise ValueError("the converted task lost its epic")
         if upgraded["agents"][0]["tmux_window"] != "rehearsal":
             raise ValueError("the stopped window name was not kept")
@@ -52,7 +77,7 @@ def rehearse(folder, old_module):
             raise ValueError("deleted epic references split")
         if len(list((folder / ".local/state/dispatch/first-resume").iterdir())) != 1:
             raise ValueError("missing first-resume notice")
-        verify(json.loads(backup.read_text()), source.read())
+        verify(original, source.read())
         print("Rollback verified")
 
 

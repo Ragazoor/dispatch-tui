@@ -91,6 +91,12 @@ rule VerifyOfflineCutover {
         -- expected numeric module. Each is an error, never a fallback.
         -- The source server runs from a copy of the stopped server
         -- directory, so the original is never opened and stays the rollback.
+        -- Keep a verified numeric backup. Convert directly from the supported
+        -- numeric release to the current store. Supply every current field,
+        -- including absent references, and apply the intervening upgrades
+        -- before verification. In particular, repository groups start
+        -- ephemeral and the upgrade resolves open automatic next-step items
+        -- and clears their epic references (store-split.allium).
 }
 
 rule PreserveCardOrder {
@@ -122,9 +128,11 @@ rule RetainConversationsAtCutover {
         -- counts and converted contents per table before offering the switch.
         -- Broken live links block it. History (archived tasks, learnings and
         -- their retrievals and verdicts, orchestrator and board logs, task
-        -- changes) may name a task or epic that was deleted: give each absent
-        -- id one shared UUID across all history, retain the archived title
-        -- and create no live record.
+        -- changes) may name a task or epic that was deleted. A feed teardown
+        -- or retained waiting item can also name a removed task. Saved folds
+        -- and hides can name a deleted epic. Give each absent entity one
+        -- shared UUID across all these references, retain the archived
+        -- title and create no live record.
         -- Sessions are stopped when no process of the installation runs,
         -- whatever window names their rows still hold. Keep those names:
         -- the next board counts a stored window that is gone as died, as

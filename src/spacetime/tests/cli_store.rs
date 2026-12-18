@@ -80,6 +80,22 @@ async fn positional_rows_decode_into_named_columns() {
     );
 }
 
+#[tokio::test]
+async fn absent_uuid_references_remain_explicit_nulls_in_snapshot_rows() {
+    let todos = response_with(
+        TODOS_EMPTY_JSON,
+        serde_json::json!([[1, "old", false, 1, "", 0, 0, 0]]),
+    );
+    let (store, _) = store(vec![ok(&todos), ok(&uuid_tasks())]);
+    let todos = store.rows(SharedTable::Todos).await.unwrap();
+    for field in ["task_id", "epic_id"] {
+        assert_eq!(todos[0].get(field), Some(&serde_json::Value::Null));
+    }
+    // The older captured task schema represents an absent epic as tagged None.
+    let tasks = store.rows(SharedTable::Tasks).await.unwrap();
+    assert_eq!(tasks[0].get("epic_id"), Some(&serde_json::Value::Null));
+}
+
 /// `[1, []]` is absent, and must come back as null rather than as the literal
 /// pair. A pair left undecoded looks like data and serialises into the snapshot.
 #[tokio::test]

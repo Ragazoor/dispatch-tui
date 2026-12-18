@@ -128,23 +128,24 @@ fn a_live_search_query_means_no_column_has_a_rendered_fold() {
 
 // --- serialised form ---
 
+const EPIC: &str = "0194ed5b-f38a-71a7-93fe-7d246f201bae";
+
 #[test]
-fn the_serialised_form_round_trips() {
-    let mut folds = EpicFoldState::default();
-    folds.toggle(crate::tui::types::EpicFoldRef::new(
+fn folds_read_uuid_bits_and_canonical_keys_and_write_canonical_keys() {
+    let epic = EPIC.parse::<EpicId>().unwrap();
+    let text = format!("running/active/{EPIC}");
+    let folds = EpicFoldState::parse(&format!("running/active/{}", epic.0));
+    assert!(folds.is_folded(EpicFoldRef::new(
         TaskStatus::Running,
         ColumnSection::Active,
-        EpicId(10),
-    ));
-    folds.toggle(crate::tui::types::EpicFoldRef::new(
-        TaskStatus::Review,
-        ColumnSection::Active,
-        EpicId(20),
-    ));
-
-    let text = folds.serialise();
-    let back = EpicFoldState::parse(&text);
-    assert_eq!(back, folds, "serialised as {text:?}");
+        epic
+    )));
+    assert_eq!(folds.serialise(), text);
+    assert_eq!(EpicFoldState::parse(&text), folds);
+    assert_eq!(
+        EpicFoldState::parse(&format!("running/{EPIC}")),
+        EpicFoldState::parse(&format!("running/{}", epic.0))
+    );
 }
 
 #[test]
@@ -184,18 +185,18 @@ fn the_serialised_form_names_the_section() {
     folds.toggle(crate::tui::types::EpicFoldRef::new(
         TaskStatus::Review,
         ColumnSection::ChangesRequested,
-        EpicId(10),
+        EPIC.parse().unwrap(),
     ));
     folds.toggle(crate::tui::types::EpicFoldRef::new(
         TaskStatus::Review,
         ColumnSection::AwaitingReview,
-        EpicId(10),
+        EPIC.parse().unwrap(),
     ));
 
     let text = folds.serialise();
     assert_eq!(
         text,
-        "review/changes_requested/10,review/awaiting_review/10"
+        format!("review/changes_requested/{EPIC},review/awaiting_review/{EPIC}")
     );
     assert_eq!(EpicFoldState::parse(&text), folds);
 }
@@ -736,5 +737,5 @@ fn toggling_persists_the_serialised_set() {
         }) if key == crate::tui::COLLAPSED_EPICS_KEY => Some(value.clone()),
         _ => None,
     });
-    assert_eq!(persisted.as_deref(), Some("running/active/10"));
+    assert_eq!(persisted, Some(format!("running/active/{}", EpicId(10))));
 }

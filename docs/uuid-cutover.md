@@ -15,6 +15,24 @@ stays untouched for rollback.
 Plan about 20 minutes of downtime for all boards and agents on this store.
 Writes made after the switch are not carried back by a rollback.
 
+## Supported upgrade
+
+The converter takes the numeric module at `1a8abf7d` (rules 113) directly to
+the current module in this checkout. The temporary loader starts with current
+rules, so the converter supplies the new fields and applies the intervening
+upgrades. Repository groups start ephemeral. Open automatic next-step questions
+are resolved and their references cleared. Other questions keep their state.
+The loader checks every row against the destination columns before insertion.
+The rollback file `backup.json` keeps the original numeric SQL rows. Absent
+references stay explicit as zero or tagged None in SQL and as `null` in
+snapshots exported from the new store.
+
+Feed teardowns and retained questions about the same removed task share a UUID.
+Missing live links stop conversion. Both column-wide and per-section folds
+follow the epic's new UUID. Folds and hides for deleted epics share the UUID
+used by history and remain inert. The board also reads folds already saved
+as decimal UUID bits and writes full UUIDs on the next save.
+
 ## The paths
 
 - Checkout: `/home/ragge/Code/work/experiments/dispatch` (on `main`)
@@ -123,15 +141,15 @@ uv run --no-project --python 3.14 python -B scripts/uuid_cutover.py run \
     --source-port 3098 --destination-port 3099 --store-port 3000 --board-port 3142
 ```
 
-It repeats the preflight, then:
+After repeating preflight, the converter runs these steps in order.
 
-1. copies the store directory to `dispatch-cutover/source-server` and starts it on port 3098;
-2. checks that the publisher config is the store's owner;
-3. builds a temporary loader module in `dispatch-cutover/loader` (on disk, not in `/tmp`);
-4. saves every row to `dispatch-cutover/backup.json`, converts the rows, loads them into an empty store in `dispatch-cutover/new-server` on port 3099, and publishes the production module there;
-5. compares every table with the expected rows, and reads the copy of the old store again;
-6. writes one first-resume notice per conversation under `/home/ragge/.local/state/dispatch/first-resume`;
-7. stops both stores.
+1. Build the temporary loader in `dispatch-cutover/loader` on disk.
+2. Copy the store directory to `dispatch-cutover/source-server` and start it on port 3098. Start an empty store in `dispatch-cutover/new-server` on port 3099.
+3. Check that the publisher config belongs to the store owner.
+4. Save every row to `dispatch-cutover/backup.json`, convert the rows, load them into the empty store and publish the production module there.
+5. Compare every table with the expected rows and read the copy of the old store again.
+6. Write one first-resume notice per conversation under `/home/ragge/.local/state/dispatch/first-resume`.
+7. Stop both stores.
 
 It takes about a minute. Success ends with `Verified. Switch manually.` and
 `Converted server directory: /home/ragge/.local/share/dispatch-cutover/new-server`.
@@ -216,3 +234,6 @@ uv run --no-project --python 3.14 python -B scripts/rehearse_uuid_cutover.py --w
 ```
 
 A missing or wrong module path stops it before anything starts, naming the path.
+The rehearsal creates a repository group, saved folds and an open next-step
+question in a disposable numeric store. It checks them after publishing the
+current module and re-reads the numeric store to verify rollback.

@@ -756,6 +756,10 @@ given {
 --   - The set of folded (column, section, epic) triples is user state and
 --     persists across app restarts, on the same reasoning as Collapsed
 --     Sections: "not this epic, not now" outlives a session.
+--   - Save the epic as its full lowercase hyphenated UUID. Also read the
+--     decimal spelling of its UUID bits. At numeric cutover, rewrite the
+--     epic in both column-wide and per-section folds using the same UUID
+--     as the hide-list and history, even for an epic since deleted.
 --   - A recorded triple for an epic that no longer places a flattened group
 --     in that section is inert: it names nothing the column renders, and it
 --     neither errors nor folds anything else.

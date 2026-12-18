@@ -2,6 +2,7 @@
 import argparse
 import copy
 import hashlib
+import json
 import os
 from pathlib import Path
 import socket
@@ -21,7 +22,7 @@ class Cutover(unittest.TestCase):
     def setUp(self):
         self.old = dict(
             tasks=[dict(id=4, epic_id=2, sort_order=[1, []], worktree="/repo/.worktrees/4-old")],
-            epics=[dict(id=2, parent_epic_id=0, sort_order=[0, 8])],
+            epics=[dict(id=2, parent_epic_id=0, sort_order=[0, 8], origin="", next_step_item_id=0)],
             work_packages=[dict(id=6, sort_order=[1, []])],
             agents=[dict(task_id=4, tmux_window="old-window")],
             orchestrators=[dict(epic_id=2, tmux_window="")],
@@ -85,6 +86,68 @@ class Cutover(unittest.TestCase):
         self.assertEqual(rows["task_changes"][0]["task_id"], rows["orchestrator_log"][0]["task_id"])
         self.assertEqual(uuid.UUID(int=deleted_task).version, 7)
         self.assertEqual(rows["learning_verdicts"][0]["task_id"], 0)
+
+    def test_current_fields_and_next_step_upgrade(self):
+        old = self.old
+        old["epics"].extend(dict(old["epics"][0], id=i, origin="repo-group", next_step_item_id=i)
+                            for i in (6, 7, 8))
+        old["host_orchestrations"] = [dict(epic_id=2)]
+        old["board_orchestrators"] = [dict(id=1)]
+        old["waiting_items"] = [dict(id=i, epic_id=2, task_id=0, resolved_at=stamp)
+                                for i, stamp in [(6, ""), (7, "already"), (9, "")]]
+        rows = convert(old)
+        self.assertFalse(rows["tasks"][0]["code_mode_off"])
+        self.assertEqual([e["ephemeral"] for e in rows["epics"]], [False, True, True, True])
+        for epic in rows["epics"]:
+            self.assertEqual(epic["default_task_model"], "")
+            self.assertEqual(epic["next_step_item_id"], 0)
+            self.assertEqual(epic["parent_epic_id"], 0)
+        switch, = rows["host_orchestrations"]
+        self.assertFalse(switch["closing_pending"])
+        self.assertEqual(switch["last_closed_at"], "")
+        for table in ("orchestrators", "board_orchestrators"):
+            self.assertEqual(rows[table][0]["restart_asked_at"], "")
+        resolved, prior, unrelated = rows["waiting_items"]
+        self.assertRegex(resolved["resolved_at"], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}$")
+        self.assertEqual(prior["resolved_at"], "already")
+        self.assertEqual(unrelated["resolved_at"], "")
+        self.assertEqual(resolved["task_id"], 0)
+
+    def test_removed_task_is_history_only_for_teardowns_and_retained_questions(self):
+        self.old.update(
+            feed_requests=[dict(kind="teardown", state="done", task_id=42, epic_id=0)],
+            waiting_items=[dict(id=1, task_id=42, epic_id=2, resolved_at="")],
+            learnings=[dict(source_task_id=[0, 42], scope="global"),
+                       dict(source_task_id=[1, []], scope="global")])
+        rows = convert(self.old)
+        gone = rows["feed_requests"][0]["task_id"]
+        self.assertEqual(uuid.UUID(int=gone).version, 7)
+        self.assertEqual(rows["waiting_items"][0]["task_id"], gone)
+        self.assertEqual(rows["waiting_items"][0]["resolved_at"], "")
+        self.assertEqual(rows["learnings"][0]["source_task_id"], [0, gone])
+        self.assertEqual(rows["learnings"][1]["source_task_id"], [1, []])
+        self.assertEqual(len(rows["tasks"]), 1)
+        for table in ("waiting_items", "feed_requests"):
+            with self.subTest(table=table):
+                source = copy.deepcopy(self.old)
+                source[table][0]["epic_id"] = 42
+                with self.assertRaisesRegex(ValueError, f"{table}: broken epic link 42"):
+                    convert(source)
+        self.old["bookmarks"] = [dict(subscriber="owner", task_id=42)]
+        with self.assertRaisesRegex(ValueError, "bookmarks: broken task link 42"):
+            convert(self.old)
+
+    def test_saved_folds_and_hidden_epics_share_live_and_deleted_keys(self):
+        self.old["settings"] = [
+            dict(key="collapsed_epics", value="running/active/2,review/2,review/12,invalid"),
+            dict(key="hidden_epics", value="[2,12]"),
+        ]
+        rows = convert(self.old)
+        live = str(uuid.UUID(int=rows["epics"][0]["id"]))
+        gone = str(uuid.UUID(int=rows["archived_tasks"][0]["epic_id"]))
+        folds, hides = rows["settings"]
+        self.assertEqual(folds["value"], f"running/active/{live},review/{live},review/{gone},invalid")
+        self.assertEqual(json.loads(hides["value"]), [live, gone])
 
     def test_refusals(self):
         for table, field, value in [
@@ -157,6 +220,16 @@ class Cli(unittest.TestCase):
         tool.write_text("#!/bin/sh\n" + body + "\n")
         tool.chmod(0o755)
         return mock.patch.dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}")
+
+    def test_loader_refuses_sparse_rows_before_inserting_any_table(self):
+        store = Store("unused", "http://127.0.0.1:3099", "test")
+        schema = {"elements": [{"name": {"some": field}} for field in ("id", "epic_id")]}
+        with mock.patch.object(uuid_cutover, "tables", return_value={"tasks": ("Task", False)}), \
+                mock.patch.object(store, "cli", return_value=json.dumps([dict(schema=schema, rows=[])])) as cli:
+            store.read()
+            with self.assertRaisesRegex(ValueError, "tasks.*epic_id"):
+                store.load({"tasks": [dict(id=1, epic_id=0), dict(id=2)]})
+            self.assertEqual(cli.call_count, 1)
 
     def test_a_hanging_call_times_out_with_the_command(self):
         with tempfile.TemporaryDirectory() as tmp, self.fake_spacetime(tmp, "read line; exec sleep 30"), \

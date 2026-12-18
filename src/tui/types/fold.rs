@@ -168,7 +168,7 @@ impl EpicFoldState {
                     "{}/{}/{}",
                     g.at.status.as_str(),
                     g.at.section.as_str(),
-                    g.epic.0
+                    g.epic
                 )
             })
             .collect::<Vec<_>>()
@@ -176,7 +176,7 @@ impl EpicFoldState {
     }
 
     /// Read back [`Self::serialise`]'s output, skipping any entry this binary
-    /// cannot resolve — an unknown status or section, or a non-numeric epic
+    /// cannot resolve — an unknown status or section, or an invalid epic
     /// id — on the same reasoning as [`SectionFoldState::parse`]. Unlike a
     /// section, an epic id is never checked against the epics that exist: a
     /// fold naming one that has since been deleted or reparented away from
@@ -202,13 +202,14 @@ impl EpicFoldState {
                 },
                 None => (ColumnSection::ALL.to_vec(), rest),
             };
-            let Ok(epic) = epic.parse() else {
+            // Earlier UUID boards saved the 128 bits in decimal.
+            let Ok(epic) = epic.parse::<EpicId>().or_else(|_| epic.parse().map(EpicId)) else {
                 continue;
             };
             folded.extend(
                 sections
                     .into_iter()
-                    .map(|section| EpicFoldRef::new(status, section, EpicId(epic))),
+                    .map(|section| EpicFoldRef::new(status, section, epic)),
             );
         }
         Self { folded }
