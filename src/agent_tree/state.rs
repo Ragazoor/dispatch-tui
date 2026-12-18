@@ -121,6 +121,16 @@ pub enum Source {
     Commit(String),
 }
 
+/// Independent of the one-shot notice, which a keypress can dismiss.
+#[derive(Default)]
+enum BoardRead {
+    #[default]
+    Initial,
+    Unavailable,
+    Current,
+    Stale,
+}
+
 /// Tree-widget navigation/expansion state, plus the set of directories the
 /// user has collapsed by hand.
 ///
@@ -152,6 +162,7 @@ pub struct RenderState {
     /// and a failed diff-pane split. While it is set the border is drawn red —
     /// see `AgentTreeNoticeRedensBorder` in docs/specs/agent-tree.allium.
     pub notice: Option<Notice>,
+    board_read: BoardRead,
     /// Which file's diff the user has opened, as a path relative to the pane
     /// root. Never more than one (`OneOpenFileAtATime` in
     /// docs/specs/agent-tree.allium): opening a file replaces the open one.
@@ -257,6 +268,7 @@ impl RenderState {
             tree_state: TreeState::default(),
             user_collapsed: HashSet::new(),
             notice: None,
+            board_read: BoardRead::Initial,
             open_diffs: BTreeSet::new(),
             pending_chord: None,
             key_table,
@@ -326,6 +338,27 @@ impl RenderState {
         }
     }
 
+    pub(super) fn record_board_read(&mut self, success: bool) {
+        self.board_read = match (&self.board_read, success) {
+            (_, true) => BoardRead::Current,
+            (BoardRead::Initial | BoardRead::Unavailable, false) => BoardRead::Unavailable,
+            (_, false) => BoardRead::Stale,
+        };
+    }
+
+    pub(super) fn board_notice(&self) -> Option<String> {
+        let notice = self.notice.as_ref().map(Notice::text);
+        let label = match self.board_read {
+            BoardRead::Stale => "STALE",
+            BoardRead::Unavailable => "Board unavailable",
+            _ => return notice.map(str::to_owned),
+        };
+        Some(match notice {
+            Some(reason) => format!("{label} · {reason}"),
+            None => label.to_owned(),
+        })
+    }
+
     /// Take one read of the board's agent list, its hidden count with it. A
     /// failed read keeps the last count with the last rows.
     pub fn adopt_agent_read(
@@ -351,6 +384,7 @@ impl RenderState {
         &mut self,
         read: Result<Vec<AgentRow>, String>,
     ) -> Option<crate::models::TmuxWindow> {
+        self.record_board_read(read.is_ok());
         match read {
             Ok(rows) => {
                 self.agents.set_rows(rows);

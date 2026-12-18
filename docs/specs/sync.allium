@@ -187,17 +187,18 @@ entity BoardConnection {
     -- remembered id.
     --
     -- A READ BY ID SAYS WHICH IT WAS. A read of one row by its key (a task,
-    -- epic or work package by id, an orchestrator by name, a setting by key,
-    -- a learning by id) that finds no row answers "not found" only when the
+    -- epic, work package, note, approval item or learning by id, either
+    -- kind of orchestrator by name, this machine's board orchestrator,
+    -- a setting by key) that finds no row answers "not found" only when the
     -- rows were complete at that read; a service read made of several takes
     -- them complete under the same seeding before and after. Otherwise it
     -- answers "rows incomplete": a result of its own kind, not an absent
     -- row, so no caller mistakes it for one. The store's own by-key reads
     -- answer it, so every caller, board, host loop or tool, must say what it
     -- does with it. A row the read does find is returned as it is, complete
-    -- rows or not. Board and host callers that skip an absent task (a
-    -- deleted task's hook, a delete's guard) do not skip this one; a host
-    -- loop serving a claimed request waits for the rows instead
+    -- rows or not. A task hook reports an incomplete read once per
+    -- outage (agent-health.allium: IncompleteTaskReadIsQuiet). A host
+    -- loop serving a claimed request waits for the rows
     -- (dispatch.allium: AClaimedRowsTaskWaitsForTheStore).
     --
     -- A LIST HAS NO MISS. A read of many rows answers what the rows hold. A
@@ -1023,7 +1024,9 @@ rule AWriteWithNoConnectionIsRefused {
         -- may send the write again itself once the rows are complete, as the
         -- dispatch host does with its reports (dispatch.allium:
         -- ALocallyRefusedReportWaitsForTheStore); the board never does it
-        -- for the caller.
+        -- for the caller. For task observations, the board reports the
+        -- refusal once per outage and the hook exits quietly
+        -- (agent-health.allium: IncompleteTaskReadIsQuiet).
         --
         -- CONNECTED MEANS SUBSCRIBED, FOR A WRITE. The transport is installed
         -- when the store accepts, before the identity is settled and the

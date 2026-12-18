@@ -433,7 +433,10 @@ pub fn open_board_orchestrator(ctx: &ReducerContext) -> Result<(), String> {
 
 #[spacetimedb::reducer]
 pub fn board_orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result<(), String> {
-    let row = board_orchestrator_of_turn(ctx, &name)?;
+    complete_board_turn(ctx, board_orchestrator_of_turn(ctx, &name)?)
+}
+
+pub(crate) fn complete_board_turn(ctx: &ReducerContext, row: BoardOrchestrator) -> Result<(), String> {
     let (row, down) = check_board_orchestrator_turn(ctx, row)?;
     let stamp = now(ctx);
     if let Some(item) = down {

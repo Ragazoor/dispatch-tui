@@ -1553,8 +1553,17 @@ surface HookDelivery {
         -- succeeding. The distinction is the deliberate outcome rather than
         -- an oversight, which is why it is written down.
 
+    @guarantee IncompleteTaskReadIsQuiet
+        -- A task observation that cannot be applied because the board's
+        -- rows are incomplete is dropped without retry. This includes
+        -- a read that cannot find its task and a write the board cannot
+        -- send while disconnected. The hook exits quietly. The board
+        -- logs one warning across all such observations
+        -- until the next complete seeding, even if no hook runs between
+        -- that seeding and the next drop.
+
     @guarantee RejectedEventIsDroppedToo
-        -- A board that answers but cannot apply the event fails the hook the
+        -- Otherwise a board that cannot apply the event fails the hook the
         -- same way an absent board does, and the event is likewise lost and
         -- not retried. The reason travels back and is reported, so the two
         -- are distinguishable in what the operator reads even though they are
@@ -1611,8 +1620,8 @@ surface OrchestratorHooks {
         -- including automatic approval review. Working and idle stay
         -- task-derived. Neither harness reports task activity.
         -- Its Stop runs `dispatch hook-orchestrator <name> stop`, which the
-        -- board applies as orchestrators.allium's
-        -- OrchestratorCompletedATurn. Every other event of its session ends
+        -- store applies to the unique holder of the name.
+        -- Every other event of its session ends
         -- in the script: there is no needs input, stale, review or subagent
         -- state for an orchestrator, and its window is the board's own record
         -- (StartOrchestratorSession, OrchestratorWindowGone). The PR gate
@@ -1620,25 +1629,16 @@ surface OrchestratorHooks {
 
     @guarantee DeliveredAsATaskHookIs
         -- The delivery is HookDelivery's: through the running board, never
-        -- the store, bounded, and dropped when no board answers. A name that
-        -- is no orchestrator's any more (its switch went off) succeeds
-        -- quietly, as MissingTaskSucceeds does for a task. A name the board
-        -- does not find while its rows are not complete (sync.allium:
-        -- board_rows_complete()) says nothing: the Stop goes to the store,
-        -- which judges the name itself. A Stop for an
-        -- orchestrator whose row is down is refused by the store
-        -- (orchestrators.allium: OrchestratorTurnClearsTheRestartFlag) and
-        -- reported as a failed delivery.
+        -- the store directly, bounded, and dropped when no board answers.
+        -- The board sends the name even if its own rows are incomplete or
+        -- unreadable. In the same transaction as the turn the store looks
+        -- across both roles. Exactly one match completes that holder's turn
+        -- (OrchestratorCompletedATurn or BoardOrchestratorCompletedATurn).
+        -- A missing or ambiguous name, or a holder that is down, changes
+        -- nothing and fails delivery with the reason.
 }
 
--- The board orchestrator's hooks (board-orchestrator.allium, B1, B10). Its
--- window environment carries DISPATCH_ORCHESTRATOR=<its name>, as an epic
--- orchestrator's does, so its session runs OrchestratorHooks unchanged: its
--- Stop runs `dispatch hook-orchestrator <name> stop`, and the board, finding
--- the name on the board orchestrator (names are unique across
--- both kinds: core/OrchestratorNamesAreUnique), applies it as
--- board-orchestrator.allium's BoardOrchestratorCompletedATurn. A name no
--- orchestrator and no board orchestrator holds succeeds quietly.
+-- The board orchestrator carries DISPATCH_ORCHESTRATOR=<its name> too.
 surface BoardOrchestratorHooks {
     facing _: core/HookRunner
 

@@ -11,7 +11,8 @@ async fn epic_pane_view_for(state: &Arc<McpState>, epic_id: EpicId) -> EpicPaneV
         axum::extract::State(state.clone()),
         axum::Json(crate::hooks::wire::EpicPaneViewRequest { epic_id }),
     )
-    .await;
+    .await
+    .unwrap();
     view
 }
 

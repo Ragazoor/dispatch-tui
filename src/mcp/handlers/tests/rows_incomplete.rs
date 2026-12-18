@@ -291,6 +291,7 @@ async fn an_orchestrators_stop_on_dropped_rows_is_still_recorded() {
     .await;
 
     assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+    store.finish_the_reseed(&[]);
     let after = state
         .db
         .list_orchestrators()
@@ -391,4 +392,162 @@ async fn a_read_only_answer_from_rows_complete_throughout_stands() {
 
     assert!(!is_error(&resp), "{resp:?}");
     assert!(extract_response_text(&resp).contains(&task.to_string()));
+}
+
+#[tokio::test]
+async fn a_board_stop_on_dropped_rows_stamps_the_board_and_resolves_its_down_item() {
+    use crate::hooks::wire::{HookRequest, HookResponse, ObserveOutcome, OrchestratorEvent};
+    let (state, store) = state_and_store();
+    let db = &state.db;
+    db.ensure_board_orchestrator().await.unwrap();
+    let name = db.board_orchestrator().await.unwrap().unwrap().name;
+    for resumed in [false, true] {
+        db.start_board_orchestrator_session(resumed).await.unwrap();
+        db.end_board_orchestrator_session(true).await.unwrap();
+    }
+    db.raise_board_orchestrator_down_item().await.unwrap();
+    db.open_board_orchestrator().await.unwrap();
+    db.start_board_orchestrator_session(true).await.unwrap();
+    store.lose_the_connection();
+    let request = HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop { name });
+    let axum::Json(answer) =
+        super::super::hooks::handle_hook(axum::extract::State(state.clone()), axum::Json(request))
+            .await;
+    assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+    store.finish_the_reseed(&[]);
+    assert!(db
+        .board_orchestrator()
+        .await
+        .unwrap()
+        .unwrap()
+        .last_turn_at
+        .is_some());
+    assert!(db.list_waiting_items().await[0].resolved_at.is_some());
+}
+
+#[tokio::test]
+async fn all_pane_views_refuse_incomplete_rows_and_recover() {
+    use super::super::hooks::*;
+    use crate::hooks::wire::{BoardPaneViewRequest, EpicPaneViewRequest, PaneViewRequest};
+    use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+    let (state, store) = state_and_store();
+    let task_id = create_task_fixture(&state).await;
+    let epic_id = switched_on_epic(&state).await;
+    let check = |expected: StatusCode| {
+        let state = state.clone();
+        async move {
+            let app = || State(state.clone());
+            assert_eq!(
+                handle_pane_view(app(), Json(PaneViewRequest { task_id }))
+                    .await
+                    .into_response()
+                    .status(),
+                expected
+            );
+            assert_eq!(
+                handle_epic_pane_view(app(), Json(EpicPaneViewRequest { epic_id }))
+                    .await
+                    .into_response()
+                    .status(),
+                expected
+            );
+            assert_eq!(
+                handle_board_pane_view(app(), Json(BoardPaneViewRequest {}))
+                    .await
+                    .into_response()
+                    .status(),
+                expected
+            );
+        }
+    };
+    check(StatusCode::OK).await;
+    store.notice_the_drop();
+    check(StatusCode::SERVICE_UNAVAILABLE).await;
+    store.lose_the_connection();
+    check(StatusCode::SERVICE_UNAVAILABLE).await;
+    store.finish_the_reseed(&[]);
+    check(StatusCode::OK).await;
+}
+
+#[tokio::test]
+async fn board_note_and_approval_misses_on_dropped_rows_report_unavailable() {
+    use super::super::orchestrator_memory::{handle_note_delete, handle_rule_write};
+    let (state, store) = state_and_store();
+    store.lose_the_connection();
+    let caller = CallerIdentity::BoardOrchestrator("alex".into());
+    let note = handle_note_delete(&state, None, &caller, json!({"epic_note_id": 1})).await;
+    let approval = handle_rule_write(
+        &state,
+        None,
+        &caller,
+        json!({"waiting_item_id": 1, "file":"general","lines":"test"}),
+    )
+    .await;
+    for resp in [note, approval] {
+        assert!(
+            is_error(&resp) && text_of(&resp).contains("not connected"),
+            "{resp:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn stops_ignore_unreadable_local_rows_for_both_roles() {
+    use crate::hooks::wire::{HookRequest, HookResponse, ObserveOutcome, OrchestratorEvent};
+    let (state, store) = state_and_store();
+    let db = &state.db;
+    let epic = switched_on_epic(&state).await;
+    db.ensure_orchestrator(epic).await.unwrap();
+    let row = db.list_orchestrators().await.remove(0);
+    db.start_orchestrator_session(row.id, false).await.unwrap();
+    db.ensure_board_orchestrator().await.unwrap();
+    db.start_board_orchestrator_session(false).await.unwrap();
+    let board = db.board_orchestrator().await.unwrap().unwrap();
+    store.corrupt_orchestrator_rows();
+    store.corrupt_board_orchestrator_rows();
+    assert!(db.orchestrator_named(&row.name).await.is_err());
+    assert!(db.board_orchestrator_named(&board.name).await.is_err());
+    for name in [row.name, board.name] {
+        let request = HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop { name });
+        let Json(answer) =
+            super::super::hooks::handle_hook(State(state.clone()), Json(request)).await;
+        assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+    }
+    assert!(db.list_orchestrators().await[0].last_turn_at.is_some());
+    assert!(db
+        .board_orchestrator()
+        .await
+        .unwrap()
+        .unwrap()
+        .last_turn_at
+        .is_some());
+}
+
+#[tokio::test]
+async fn board_item_resolution_does_not_guess_the_owner_during_reseed() {
+    let (state, store) = state_and_store();
+    store.lose_the_connection();
+    let resp = super::super::orchestrator_memory::handle_item_resolve(
+        &state,
+        None,
+        &CallerIdentity::BoardOrchestrator("alex".into()),
+        json!({"waiting_item_id": 1}),
+    )
+    .await;
+    assert!(text_of(&resp).contains("not connected"), "{resp:?}");
+}
+
+#[tokio::test]
+async fn a_board_gate_crossing_a_reseed_refuses_even_if_the_name_matches() {
+    let (state, store) = state_and_store();
+    state.db.ensure_board_orchestrator().await.unwrap();
+    let name = state.db.board_orchestrator().await.unwrap().unwrap().name;
+    let entry = state.db.seeding().await;
+    store.notice_the_drop();
+    store.finish_the_reseed(&[]);
+    let refusal =
+        super::super::dispatch::board_orchestrator_gate(&state, &name, "task_search", entry)
+            .await
+            .unwrap_err();
+    assert!(refusal.contains("not connected"), "{refusal}");
 }

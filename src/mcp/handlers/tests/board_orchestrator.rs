@@ -440,7 +440,8 @@ async fn the_board_pane_reads_the_pass_on_and_the_answered_by_group() {
         axum::extract::State(state.clone()),
         axum::Json(crate::hooks::wire::BoardPaneViewRequest {}),
     )
-    .await;
+    .await
+    .unwrap();
 
     let ids: Vec<i64> = view.items.iter().map(|i| i.id).collect();
     assert_eq!(ids, vec![passed, answered]);

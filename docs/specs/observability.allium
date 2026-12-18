@@ -654,9 +654,8 @@ rule ReadByKeyReportsAnUnreadableOrchestrationRow {
     )
 
     @guidance
-        -- As ReadByIdReportsAnUndecodableTask, a Claude Code hook keeps its
-        -- quiet outcome: an orchestrator hook whose row cannot be read is
-        -- skipped and warned, not failed in the agent's terminal.
+        -- Orchestrator Stop needs no board read. The store resolves the
+        -- name even if this board cannot decode the row (OrchestratorHooks).
 }
 
 rule ReadByIdReportsAnUnreadableRequestRow {

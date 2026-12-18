@@ -370,7 +370,16 @@ contract BoardPaneView {
     -- it is not a read, and AskingChangesNothing does not cover it.
     resume_agent: (task_id: String) -> PaneResumeAnswer
 
+    @invariant IncompletePaneRead
+        -- The whole answer requires the same complete seeding before
+        -- and after the read. Otherwise the view is unavailable. Keep
+        -- the last successful list visibly labelled stale until recovery,
+        -- or show the failure alone before the first successful read.
+
     @invariant ResumeIsTheBoardsOwnResume
+        -- Before handoff the board refuses a resume if it cannot read
+        -- the saved epic hide-list under one complete seeding. This
+        -- includes requests from an epic pane.
         -- The board answers resume_agent by raising the same ResumeTask
         -- (dispatch.allium) that Space on a detached card and the MCP tool
         -- task_resume raise, with no message, after the same refusals

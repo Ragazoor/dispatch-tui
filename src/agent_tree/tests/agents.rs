@@ -600,10 +600,21 @@ fn h_and_l_do_nothing_with_the_agents_section_focused() {
 #[test]
 fn a_failed_agent_read_keeps_the_last_list_and_says_why() {
     let mut state = browse_state();
+    state.adopt_agent_list(Err("offline".to_string()));
+    assert!(state
+        .board_notice()
+        .unwrap()
+        .starts_with("Board unavailable"));
     state.adopt_agent_list(Ok(vec![agent(1, false)]));
     state.adopt_agent_list(Err("database is locked".to_string()));
     assert_eq!(state.agents.rows().len(), 1);
     assert_eq!(state.notice, Some(Notice::agent_list("database is locked")));
+    let tree = build_tree(&root(), &[]);
+    state.focus = Focus::Agents;
+    state.notice = None;
+    assert!(render_pane_to_string(&mut state, &tree, 12).contains("STALE"));
+    state.adopt_agent_list(Ok(vec![]));
+    assert!(!render_pane_to_string(&mut state, &tree, 12).contains("STALE"));
 }
 
 #[test]

@@ -1561,6 +1561,14 @@ impl SharedRows {
         })
     }
 
+    /// One number per interval of incomplete rows, including the initial
+    /// seed. A late report just after recovery still names that interval.
+    pub(crate) fn outage_number(&self) -> u64 {
+        self.read(|rows| {
+            self.seedings.load(std::sync::atomic::Ordering::SeqCst) + u64::from(!rows.seeded)
+        })
+    }
+
     /// A drop was noticed: the rows stay until the next step clears them, but
     /// no longer count as complete (`sync.allium: board_rows_complete()`).
     pub fn mark_unseeded(&self) {
@@ -1616,6 +1624,35 @@ impl SharedRows {
                 .find(|row| row.name == name)
                 .cloned()
         })
+    }
+
+    pub fn find_board_orchestrator(
+        &self,
+    ) -> Result<Option<bindings::BoardOrchestrator>, RowsIncomplete> {
+        self.keyed(|rows| rows.board_orchestrators.values().next().cloned())
+    }
+
+    pub fn find_board_orchestrator_named(
+        &self,
+        name: &str,
+    ) -> Result<Option<bindings::BoardOrchestrator>, RowsIncomplete> {
+        self.keyed(|rows| {
+            rows.board_orchestrators
+                .values()
+                .find(|row| row.name == name)
+                .cloned()
+        })
+    }
+
+    pub fn find_epic_note(&self, id: i64) -> Result<Option<bindings::EpicNote>, RowsIncomplete> {
+        self.keyed(|rows| rows.epic_notes.get(&id).cloned())
+    }
+
+    pub fn find_waiting_item(
+        &self,
+        id: i64,
+    ) -> Result<Option<bindings::WaitingItem>, RowsIncomplete> {
+        self.keyed(|rows| rows.waiting_items.get(&id).cloned())
     }
 
     // -- Reading -----------------------------------------------------------

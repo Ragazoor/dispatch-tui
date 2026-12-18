@@ -2407,7 +2407,8 @@ async fn pane_items(state: &Arc<McpState>, epic: EpicId) -> Vec<crate::hooks::wi
         axum::extract::State(state.clone()),
         axum::Json(crate::hooks::wire::EpicPaneViewRequest { epic_id: epic }),
     )
-    .await;
+    .await
+    .unwrap();
     view.items
 }
 

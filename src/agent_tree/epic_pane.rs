@@ -896,7 +896,11 @@ mod tests {
         assert_eq!(state.epic.rows().len(), 1);
         assert_eq!(state.notice.as_ref().map(|n| n.text()), Some("board gone"));
 
+        assert!(screen(&mut state).contains("STALE"));
+        press(&mut state, "s");
+        assert!(screen(&mut state).contains("STALE"));
         adopt_epic_read(&mut state, Ok(view()));
         assert!(state.notice.is_none());
+        assert!(!screen(&mut state).contains("STALE"));
     }
 }

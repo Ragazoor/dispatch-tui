@@ -460,13 +460,13 @@ pub(super) async fn handle_item_resolve(
         Ok(a) => a,
         Err(resp) => return resp,
     };
+    let before = match state.db.waiting_item(a.waiting_item_id).await {
+        Ok(item) => item,
+        Err(e) => return write_err(id, e),
+    };
     if let CallerIdentity::BoardOrchestrator(_) = identity {
-        let of_an_epic = state
-            .db
-            .list_waiting_items()
-            .await
-            .into_iter()
-            .find(|i| i.id == a.waiting_item_id && i.is_keeps_dying_item())
+        let of_an_epic = before
+            .filter(|i| i.is_keeps_dying_item())
             .and_then(|i| i.epic_id);
         if let Some(epic) = of_an_epic {
             return match state.db.board_resolve_down_item(a.waiting_item_id).await {
@@ -495,12 +495,6 @@ pub(super) async fn handle_item_resolve(
             Err(e) => write_err(id, e),
         };
     }
-    let before = state
-        .db
-        .list_waiting_items()
-        .await
-        .into_iter()
-        .find(|i| i.id == a.waiting_item_id);
     match state.db.resolve_waiting_item(a.waiting_item_id).await {
         Ok(()) => {
             let reply = match before {
@@ -731,13 +725,10 @@ async fn note_writer(
     note_id: i64,
 ) -> Result<(String, EpicId), ServiceError> {
     if let CallerIdentity::BoardOrchestrator(name) = identity {
-        let note = state
-            .db
-            .list_epic_notes()
-            .await
-            .into_iter()
-            .find(|n| n.id == note_id)
-            .ok_or_else(|| ServiceError::Validation(format!("note {note_id} does not exist")))?;
+        let note =
+            state.db.epic_note(note_id).await?.ok_or_else(|| {
+                ServiceError::Validation(format!("note {note_id} does not exist"))
+            })?;
         return Ok((name.clone(), note.epic_id));
     }
     let o = calling_orchestrator(state, identity, tool).await?;
@@ -1283,13 +1274,13 @@ pub(super) async fn handle_rule_write(
         Ok(found) => found,
         Err(resp) => return resp,
     };
-    let items = state.db.list_waiting_items().await;
-    let item = items.iter().find(|i| {
-        i.id == a.waiting_item_id
-            && match &o {
-                Some(o) => i.epic_id == Some(o.epic_id),
-                None => i.is_own_item(),
-            }
+    let item = match state.db.waiting_item(a.waiting_item_id).await {
+        Ok(item) => item,
+        Err(e) => return write_err(id, e),
+    };
+    let item = item.as_ref().filter(|i| match &o {
+        Some(o) => i.epic_id == Some(o.epic_id),
+        None => i.is_own_item(),
     });
     if let Err(why) = item
         .ok_or_else(|| match &o {

@@ -103,14 +103,22 @@ impl MemoryReducerCaller {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        let (row, down) = match module::check_board_orchestrator_turn(&*tables, row) {
+        self.complete_board_turn(&mut tables, row)
+    }
+
+    pub(super) fn complete_board_turn(
+        &self,
+        tables: &mut Tables,
+        row: module::BoardOrchestrator,
+    ) -> Result<ReducerOutcome> {
+        let (row, down) = match module::check_board_orchestrator_turn(tables, row) {
             Ok(checked) => checked,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
         let stamp = self.now();
         if let Some(item) = down {
             self.write_waiting_item(
-                &mut tables,
+                tables,
                 module::WaitingItem {
                     resolved_at: stamp.clone(),
                     ..item
@@ -118,7 +126,7 @@ impl MemoryReducerCaller {
             );
         }
         self.write_board_orchestrator(
-            &mut tables,
+            tables,
             module::BoardOrchestrator {
                 last_turn_at: stamp,
                 ..row

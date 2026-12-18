@@ -133,10 +133,20 @@ pub fn consume_close(r: &impl StoreReads, epic_id: u128, request: &str) -> Optio
     Some(switch)
 }
 
-/// The orchestrator a turn is reported for.
-pub fn orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<Orchestrator, String> {
-    r.orchestrator_named(name)
-        .ok_or_else(|| format!("no orchestrator is named {name}"))
+/// A Stop carries only the name. Each table has a unique name index,
+/// but a match in both tables cannot identify the session.
+pub enum TurnHolder {
+    Epic(Orchestrator),
+    Board(BoardOrchestrator),
+}
+
+pub fn orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<TurnHolder, String> {
+    match (r.orchestrator_named(name), r.board_orchestrator_named(name)) {
+        (Some(row), None) => Ok(TurnHolder::Epic(row)),
+        (None, Some(row)) => Ok(TurnHolder::Board(row)),
+        (None, None) => Err(format!("no orchestrator is named {name}")),
+        (Some(_), Some(_)) => Err(format!("ambiguous orchestrator name {name}: both board and epic")),
+    }
 }
 
 /// `OrchestratorTurnClearsTheRestartFlag`: the row once its session has
@@ -235,7 +245,10 @@ pub fn end_orchestrator_session(
 
 #[spacetimedb::reducer]
 pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result<(), String> {
-    let row = orchestrator_of_turn(ctx, &name)?;
+    let row = match orchestrator_of_turn(ctx, &name)? {
+        TurnHolder::Epic(row) => row,
+        TurnHolder::Board(row) => return complete_board_turn(ctx, row),
+    };
     let row = check_orchestrator_turn(row)?;
     ctx.db.orchestrators().id().update(Orchestrator {
         last_turn_at: now(ctx),

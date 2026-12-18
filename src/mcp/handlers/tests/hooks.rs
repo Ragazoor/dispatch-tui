@@ -282,9 +282,9 @@ async fn a_stop_for_a_down_orchestrator_is_a_failed_delivery() {
     assert!(after.last_turn_at.is_none());
 }
 
-/// DeliveredAsATaskHookIs: a name no orchestrator holds succeeds quietly.
+/// DeliveredAsATaskHookIs: the store refuses a name with no holder.
 #[tokio::test]
-async fn a_stop_for_an_unknown_orchestrator_succeeds() {
+async fn a_stop_for_an_unknown_orchestrator_is_refused() {
     use crate::hooks::wire::{HookResponse, ObserveOutcome, OrchestratorEvent};
     let (state, _row) = orchestrated_state().await;
 
@@ -293,7 +293,13 @@ async fn a_stop_for_an_unknown_orchestrator_succeeds() {
     });
     let Json(answer) = handle_hook(State(state), Json(request)).await;
 
-    assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+    let HookResponse::Observed(ObserveOutcome::Failed { reason }) = answer else {
+        panic!("{answer:?}");
+    };
+    assert!(
+        reason.contains("no orchestrator is named nobody"),
+        "{reason}"
+    );
 }
 
 /// `agent-health.allium: BoardOrchestratorHooks`: the board orchestrator's
@@ -374,4 +380,49 @@ async fn a_stop_with_unknown_counts_is_applied_and_warned() {
         "log: {logged}"
     );
     assert!(logged.contains(&task_id.to_string()), "log: {logged}");
+}
+
+#[tokio::test]
+async fn incomplete_task_hooks_exit_quietly_and_warn_once_per_outage() {
+    use crate::hooks::wire::{HookResponse, ObserveOutcome};
+    use crate::sync::{SdkReducerCaller, SettledIdentity, SharedRows, SpacetimeSdkConnector};
+    let rows = Arc::new(SharedRows::new());
+    let connector = Arc::new(SpacetimeSdkConnector::new("offline", rows.clone()));
+    let status = Arc::new(SettledIdentity::default());
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state_over_db(Arc::new(Store::new(
+        rows.clone(),
+        Arc::new(SdkReducerCaller::new(connector, status.clone())),
+        status,
+        Arc::new(crate::clock::SystemClock),
+        dir.path(),
+    )));
+    let log = LogBuffer::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    for outage in 1..=2 {
+        rows.clear();
+        for (task_id, kind) in [
+            (TaskId(1), HookEventKind::PreToolUse),
+            (TaskId(1), HookEventKind::Stop),
+            (TaskId(2), HookEventKind::PreToolUse),
+        ] {
+            let request = HookRequest::Observe(ObservedEvent::Event {
+                task_id,
+                kind,
+                background: Default::default(),
+                counts_unknown: false,
+            });
+            let Json(answer) = handle_hook(State(state.clone()), Json(request)).await;
+            assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+        }
+        let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(logged.matches("WARN").count(), outage, "{logged}");
+        assert!(logged.contains("not connected"), "{logged}");
+        rows.mark_seeded();
+    }
 }

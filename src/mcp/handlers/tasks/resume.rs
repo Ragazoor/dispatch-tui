@@ -45,10 +45,10 @@ pub(crate) async fn handle_resume_task(
     if let Some(why) = unresumable(&task).await {
         return JsonRpcResponse::err(id, INVALID_PARAMS, refusal_text(&task.reference(), &why));
     }
-    let hidden = super::super::hidden::HiddenHere::load(state).await;
-    if let Some(why) = hidden.start_refusal() {
-        return JsonRpcResponse::err(id, INVALID_PARAMS, why);
-    }
+    let hidden = match super::super::hidden::HiddenHere::for_resume(state).await {
+        Ok(hidden) => hidden,
+        Err(e) => return service_err_to_response(id, e),
+    };
     let has_message = parsed.message.is_some();
     let actor = match super::super::orchestration::change_actor(state, identity).await {
         Ok(actor) => actor,

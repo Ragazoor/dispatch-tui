@@ -1528,12 +1528,17 @@ pub(super) fn board_orchestrator_may_call(tool_name: &str) -> bool {
 
 /// `BoardOrchestratorToolsOnly`: the board orchestrator named `name` is this
 /// machine's, and `tool_name` is one it may call.
-async fn board_orchestrator_gate(
+pub(super) async fn board_orchestrator_gate(
     state: &McpState,
     name: &str,
     tool_name: &str,
+    entry: Option<u64>,
 ) -> Result<(), String> {
-    match state.db.board_orchestrator().await {
+    let board = state.db.board_orchestrator().await;
+    if !state.db.still_seeded(entry).await {
+        return Err(ROWS_INCOMPLETE.into());
+    }
+    match board {
         Ok(Some(row)) if row.name == name => {}
         Ok(_) => return Err(format!("no board orchestrator is named {name}")),
         Err(e) => return Err(format!("{e:#}")),
@@ -1576,7 +1581,7 @@ async fn handle_tools_call(
         if entry.is_none() {
             return tool_error(id, ROWS_INCOMPLETE);
         }
-        if let Err(why) = board_orchestrator_gate(state, name, tool_name).await {
+        if let Err(why) = board_orchestrator_gate(state, name, tool_name, entry).await {
             return tool_error(id, &why);
         }
     }

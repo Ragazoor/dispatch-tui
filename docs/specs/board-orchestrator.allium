@@ -452,8 +452,9 @@ rule BoardOrchestratorTurnClearsTheRestartFlag {
             down_item().resolved_at = now
 
     @guidance
-        -- Its Stop hook (agent-health.allium: BoardOrchestratorHooks). B31:
-        -- the session worked, so its down item is done with. A turn
+        -- The store identifies this board by name across both roles in
+        -- the turn transaction (agent-health.allium: OrchestratorHooks).
+        -- B31. The session worked, so its down item is done with. A turn
         -- reported for a row that is not live is refused, as for an epic
         -- orchestrator (orchestrators.allium:
         -- OrchestratorTurnClearsTheRestartFlag). down_item() is the item

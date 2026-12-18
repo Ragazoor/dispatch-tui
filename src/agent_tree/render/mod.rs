@@ -294,8 +294,8 @@ pub fn render(
 /// Render an orchestrator's pane: its Agents view or its Epic view
 /// (`docs/specs/epic-pane.allium`).
 pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) {
-    let alert = state.notice.is_some();
-    let notice = state.notice.as_ref().map(|n| n.text().to_string());
+    let notice = state.board_notice();
+    let alert = notice.is_some();
     let table = state.key_table;
     if state.focus == Focus::Epic {
         crate::agent_tree::render::epic::render_epic(
@@ -335,8 +335,8 @@ pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) 
 /// The board orchestrator's pane: its Agents view or its Decisions view
 /// (`epic-pane.allium: BoardPaneSurface`).
 pub fn render_board_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) {
-    let alert = state.notice.is_some();
-    let notice = state.notice.as_ref().map(|n| n.text().to_string());
+    let notice = state.board_notice();
+    let alert = notice.is_some();
     let table = state.key_table;
     if state.focus == Focus::Decisions {
         crate::agent_tree::render::decisions::render_decisions(
@@ -379,7 +379,8 @@ pub fn render_pane(
     let alert = state.notice.is_some();
     let table = state.key_table;
     if state.focus == Focus::Agents {
-        let notice = state.notice.as_ref().map(|n| n.text().to_string());
+        let notice = state.board_notice();
+        let alert = notice.is_some();
         render_agents(
             frame,
             area,

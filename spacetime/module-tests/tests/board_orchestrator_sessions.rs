@@ -295,7 +295,8 @@ fn the_first_turn_after_the_operators_open_resolves_the_down_item() {
         "a start alone resolves nothing"
     );
 
-    turn(&store, &row(&store).name).unwrap();
+    let name = row(&store).name;
+    store.call("alice", |ctx| orchestrator_turn_completed(ctx, name)).unwrap();
 
     assert!(!own_items(&store)[0].resolved_at.is_empty());
 }

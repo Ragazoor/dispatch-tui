@@ -120,7 +120,7 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn board_orchestrator(&self) -> Result<Option<BoardOrchestrator>> {
-        let Some(row) = self.rows.board_orchestrator() else {
+        let Some(row) = self.rows.find_board_orchestrator()? else {
             return Ok(None);
         };
         crate::sync::decode::board_orchestrator(&row)
@@ -129,12 +129,7 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn board_orchestrator_named(&self, name: &str) -> Result<Option<BoardOrchestrator>> {
-        let Some(row) = self
-            .rows
-            .board_orchestrators()
-            .into_iter()
-            .find(|b| b.name == name)
-        else {
+        let Some(row) = self.rows.find_board_orchestrator_named(name)? else {
             return Ok(None);
         };
         crate::sync::decode::board_orchestrator(&row)
@@ -235,6 +230,24 @@ impl super::super::OrchestratorStore for Store {
             self.rows.task_changes_of(&ids),
             crate::sync::decode::task_change,
         )
+    }
+
+    async fn epic_note(&self, id: i64) -> Result<Option<EpicNote>> {
+        self.rows
+            .find_epic_note(id)?
+            .as_ref()
+            .map(crate::sync::decode::epic_note)
+            .transpose()
+            .map_err(|e| super::unreadable("epic note", id, &e))
+    }
+
+    async fn waiting_item(&self, id: i64) -> Result<Option<WaitingItem>> {
+        self.rows
+            .find_waiting_item(id)?
+            .as_ref()
+            .map(crate::sync::decode::waiting_item)
+            .transpose()
+            .map_err(|e| super::unreadable("waiting item", id, &e))
     }
 
     async fn list_epic_notes(&self) -> Vec<EpicNote> {

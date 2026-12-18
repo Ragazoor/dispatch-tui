@@ -118,6 +118,14 @@ async fn resume_task_refuses_while_the_hide_list_is_unreadable() {
         message.contains("this machine's saved epic hide-list cannot be read"),
         "{resp:?}"
     );
+    let crate::hooks::wire::PaneResumeAnswer::Refused { reason } = pane_resume(&state, id).await
+    else {
+        panic!("pane accepted an unreadable hide-list");
+    };
+    assert!(
+        reason.contains("this machine's saved epic hide-list cannot be read"),
+        "{reason}"
+    );
     assert!(rx.try_recv().is_err(), "nothing is handed to the board");
 }
 
@@ -388,4 +396,17 @@ async fn the_board_orchestrator_resumes_a_task_without_a_message() {
         }
         other => panic!("expected ResumeTask, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_pane_resume_waits_for_a_complete_hide_list() {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let state = test_state_over_db(store.clone());
+    let (id, _dir) = create_detached_task(&state).await;
+    store.notice_the_drop();
+    let crate::hooks::wire::PaneResumeAnswer::Refused { reason } = pane_resume(&state, id).await
+    else {
+        panic!("pane accepted an incomplete hide-list");
+    };
+    assert!(reason.contains("not connected"), "{reason}");
 }

@@ -10,7 +10,8 @@ async fn board_pane_view_for(state: &Arc<McpState>) -> BoardPaneView {
         axum::extract::State(state.clone()),
         axum::Json(crate::hooks::wire::BoardPaneViewRequest {}),
     )
-    .await;
+    .await
+    .unwrap();
     view
 }
 

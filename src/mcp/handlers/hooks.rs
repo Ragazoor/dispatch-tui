@@ -99,35 +99,9 @@ pub async fn handle_hook(
     })
 }
 
-/// `OrchestratorHooks` (`docs/specs/agent-health.allium`): a Stop is
-/// `OrchestratorCompletedATurn`. A name no orchestrator holds any more (its
-/// switch went off) succeeds quietly, as a missing task does.
+/// Only the store can resolve the role and record the turn atomically.
 async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> ObserveOutcome {
     let OrchestratorEvent::Stop { name } = event;
-    // `agent-health.allium: BoardOrchestratorHooks`: the board orchestrator
-    // runs the same hook under its own name.
-    if let Ok(Some(_)) = state.db.board_orchestrator_named(&name).await {
-        return match state.db.board_orchestrator_turn_completed(&name).await {
-            Ok(()) => ObserveOutcome::Applied,
-            Err(e) => ObserveOutcome::Failed {
-                reason: format!("{e:#}"),
-            },
-        };
-    }
-    match state.db.orchestrator_named(&name).await {
-        Ok(Some(_)) => {}
-        Ok(None) => {
-            tracing::debug!(orchestrator = %name, "turn of an orchestrator this board does not hold");
-            return ObserveOutcome::Applied;
-        }
-        Err(e) if crate::store::is_rows_incomplete(&e) => {}
-        // The store holds the row, so the turn is still recorded; the hook
-        // stays quiet (observability.allium:
-        // ReadByKeyReportsAnUnreadableOrchestrationRow).
-        Err(e) => {
-            tracing::warn!(orchestrator = %name, "could not read the orchestrator of a finished turn: {e:#}")
-        }
-    }
     match state.db.orchestrator_turn_completed(&name).await {
         Ok(()) => ObserveOutcome::Applied,
         Err(e) => ObserveOutcome::Failed {
@@ -136,13 +110,36 @@ async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> Obs
     }
 }
 
+type PaneRead<T> = Result<T, (StatusCode, String)>;
+
+/// A partial list would replace the last good view, even on a brief reconnect.
+async fn complete_pane_read<T>(
+    state: &McpState,
+    read: impl std::future::Future<Output = T>,
+) -> PaneRead<T> {
+    match crate::store::read_whole(&*state.db, read).await {
+        (answer, true) => Ok(answer),
+        (_, false) => Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::store::RowsIncomplete.to_string(),
+        )),
+    }
+}
+
 /// `BoardPaneView` (`docs/specs/agent-tree.allium`): the companion panes' read.
 /// Answered from the board's own rows, changes nothing and notifies nobody.
 pub async fn handle_pane_view(
     State(state): State<Arc<McpState>>,
     Json(request): Json<PaneViewRequest>,
-) -> Result<Json<PaneView>, (StatusCode, String)> {
-    let task = match state.task_svc.get_task(request.task_id).await {
+) -> PaneRead<Json<PaneView>> {
+    let (task, agents) = complete_pane_read(&state, async {
+        tokio::join!(
+            state.task_svc.get_task(request.task_id),
+            agents_view(&state, AgentsScope::Board)
+        )
+    })
+    .await?;
+    let task = match task {
         Ok(task) => Some(PaneTask {
             worktree: task.worktree,
             base_branch: task.base_branch,
@@ -150,10 +147,7 @@ pub async fn handle_pane_view(
         Err(e) if e.is_absent() => None,
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
     };
-    Ok(Json(PaneView {
-        task,
-        ..agents_view(&state, AgentsScope::Board).await
-    }))
+    Ok(Json(PaneView { task, ..agents }))
 }
 
 /// `BoardEpicPaneView` (`docs/specs/epic-pane.allium`): an orchestrator's
@@ -161,15 +155,19 @@ pub async fn handle_pane_view(
 pub async fn handle_epic_pane_view(
     State(state): State<Arc<McpState>>,
     Json(request): Json<EpicPaneViewRequest>,
-) -> Json<EpicPaneView> {
-    let (agents, epics, tasks, open_items, orchestrations, ready) = tokio::join!(
-        agents_view(&state, AgentsScope::Subtree(request.epic_id)),
-        state.db.list_epics(),
-        state.db.list_all_tasks_with_epic_id(),
-        state.db.list_waiting_items(),
-        state.db.list_epic_orchestrations(),
-        state.db.ready_task_ids()
-    );
+) -> PaneRead<Json<EpicPaneView>> {
+    let (agents, epics, tasks, open_items, orchestrations, ready) =
+        complete_pane_read(&state, async {
+            tokio::join!(
+                agents_view(&state, AgentsScope::Subtree(request.epic_id)),
+                state.db.list_epics(),
+                state.db.list_all_tasks_with_epic_id(),
+                state.db.list_waiting_items(),
+                state.db.list_epic_orchestrations(),
+                state.db.ready_task_ids()
+            )
+        })
+        .await?;
     let items = crate::models::epic_pane::epic_pane_items(request.epic_id, &open_items)
         .into_iter()
         .map(|item| crate::hooks::wire::EpicPaneItem::from_waiting_item(item, &tasks))
@@ -205,12 +203,12 @@ pub async fn handle_epic_pane_view(
             detached: row.task.is_detached(),
         })
         .collect();
-    Json(EpicPaneView {
+    Ok(Json(EpicPaneView {
         epic_title,
         rows,
         agents,
         items,
-    })
+    }))
 }
 
 /// `BoardBoardPaneView` (`docs/specs/epic-pane.allium`): the board
@@ -219,18 +217,22 @@ pub async fn handle_epic_pane_view(
 pub async fn handle_board_pane_view(
     State(state): State<Arc<McpState>>,
     Json(_request): Json<crate::hooks::wire::BoardPaneViewRequest>,
-) -> Json<crate::hooks::wire::BoardPaneView> {
+) -> PaneRead<Json<crate::hooks::wire::BoardPaneView>> {
     use crate::hooks::wire::{BoardPaneOrchestrator, BoardPaneView};
-    let (orchestrators, orchestrations, open_items, epics, tasks, hide_list, board_orch, log) = tokio::join!(
-        state.db.list_orchestrators(),
-        state.db.list_epic_orchestrations(),
-        state.db.list_waiting_items(),
-        state.db.list_epics(),
-        state.db.list_all_tasks_with_epic_id(),
-        super::hidden::HiddenHere::load(&state),
-        state.db.board_orchestrator(),
-        state.db.board_log()
-    );
+    let (orchestrators, orchestrations, open_items, epics, tasks, hide_list, board_orch, log) =
+        complete_pane_read(&state, async {
+            tokio::join!(
+                state.db.list_orchestrators(),
+                state.db.list_epic_orchestrations(),
+                state.db.list_waiting_items(),
+                state.db.list_epics(),
+                state.db.list_all_tasks_with_epic_id(),
+                super::hidden::HiddenHere::load(&state),
+                state.db.board_orchestrator(),
+                state.db.board_log()
+            )
+        })
+        .await?;
     let passed_on = crate::models::pass_on_reasons(log);
     let board = crate::models::OrchestrationBoard {
         orchestrators,
@@ -268,14 +270,14 @@ pub async fn handle_board_pane_view(
             (item, crate::models::InboxGroupLabel { kind, header })
         })
         .unzip();
-    Json(BoardPaneView {
+    Ok(Json(BoardPaneView {
         rows,
         slots_taken: crate::models::slots_taken(&board, &epics, &tasks, &epic_hidden),
         limit: crate::models::BOARD_MAX_ORCHESTRATORS,
         items,
         groups,
         waiting: waiting.len(),
-    })
+    }))
 }
 
 /// `BoardEpicPaneView.answer_item` (`docs/specs/epic-pane.allium`): the
@@ -450,6 +452,9 @@ pub async fn handle_pane_resume(
     if let Some(why) = super::tasks::unresumable(&task).await {
         return refused(super::tasks::pane_refusal_text(&task.label(), &why));
     }
+    if let Err(e) = super::hidden::HiddenHere::for_resume(&state).await {
+        return refused(e.to_string());
+    }
     match super::tasks::hand_resume_to_board(
         &state,
         request.task_id,
@@ -506,6 +511,18 @@ async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {
                 tracing::warn!(task_id = %task_id, "hook event skipped: {reason}");
             }
             ObserveOutcome::TaskNotFound
+        }
+        Err(e) if matches!(e, ServiceError::RowsIncomplete) || e.is_not_connected() => {
+            let outage = state.db.outage_number();
+            if state
+                .hook_outage_warned
+                .fetch_max(outage, std::sync::atomic::Ordering::Relaxed)
+                < outage
+            {
+                tracing::warn!(task_id = %task_id, "hook event skipped: {e}");
+            }
+            // The hook exits quietly. No refresh is sent for a dropped event.
+            ObserveOutcome::Applied
         }
         Err(e) => {
             tracing::warn!(task_id = %task_id, "hook event failed: {e}");

@@ -12,6 +12,10 @@ impl crate::store::RowsComplete for Store {
     async fn seeding(&self) -> Option<u64> {
         self.rows.seeding()
     }
+
+    fn outage_number(&self) -> u64 {
+        self.rows.outage_number()
+    }
 }
 
 /// Every method here is infallible by signature — the rows are already

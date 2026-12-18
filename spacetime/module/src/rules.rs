@@ -679,8 +679,11 @@ use super::*;
 /// Bumped for caller-only bookmarks. Older stores accept a different
 /// subscriber on both set_bookmark and update_task.
 ///
+/// Bumped for atomic Stop routing. An older store only looks up epic
+/// orchestrators when a hook reports a turn by name.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 124;
+pub const RULES_VERSION: i64 = 125;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

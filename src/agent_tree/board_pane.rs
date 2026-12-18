@@ -33,6 +33,7 @@ pub(crate) fn board_pane_state(
 /// rows and the items and says why (`BoardPaneReadFailureKeepsLastRows`);
 /// the next good read takes that notice back.
 pub(crate) fn adopt_board_read(state: &mut RenderState, read: Result<BoardPaneView, String>) {
+    state.record_board_read(read.is_ok());
     match read {
         Ok(view) => {
             state.board.adopt(&view);
@@ -261,5 +262,11 @@ mod tests {
         let decisions = draw(&mut state);
         assert!(decisions.contains("│Payments"), "{decisions}");
         assert!(decisions.contains("! #1 ada question 1"), "{decisions}");
+        adopt_board_read(&mut state, Err("board gone".into()));
+        assert!(draw(&mut state).contains("STALE"));
+        press(&mut state, "s");
+        assert!(draw(&mut state).contains("STALE"));
+        adopt_board_read(&mut state, Ok(view(0)));
+        assert!(!draw(&mut state).contains("STALE"));
     }
 }

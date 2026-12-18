@@ -15,6 +15,18 @@ pub(super) struct HiddenHere {
 }
 
 impl HiddenHere {
+    /// Resume needs a complete filter even when the task itself is still visible.
+    pub(super) async fn for_resume(state: &McpState) -> Result<Self, crate::service::ServiceError> {
+        let (hidden, complete) = crate::store::read_whole(&*state.db, Self::load(state)).await;
+        if !complete {
+            return Err(crate::service::ServiceError::RowsIncomplete);
+        }
+        if let Some(why) = hidden.start_refusal() {
+            return Err(crate::service::ServiceError::Validation(why));
+        }
+        Ok(hidden)
+    }
+
     pub(super) async fn load(state: &McpState) -> Self {
         let filter = crate::store::load_saved_board_filter(state.db.as_ref()).await;
         let (listed, unreadable) = match filter.hidden_epics {

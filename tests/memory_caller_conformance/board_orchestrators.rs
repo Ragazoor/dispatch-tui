@@ -160,12 +160,12 @@ fn memory_caller_runs_the_board_orchestrator_like_the_real_module() {
             .await
             .unwrap();
         assert_eq!(format!("{refused_real:?}"), format!("{refused_mem:?}"));
-        real.board_orchestrator_turn_completed(real_name)
+        real.orchestrator_turn_completed(real_name)
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.board_orchestrator_turn_completed(mem_name)
+        mem.orchestrator_turn_completed(mem_name)
             .await
             .unwrap()
             .applied()

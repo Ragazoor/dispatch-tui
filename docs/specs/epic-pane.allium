@@ -141,6 +141,9 @@ contract BoardEpicPaneView {
     -- The board's answer for epic `epic_id`. A board that could not be
     -- reached or answered in a form the pane cannot read gives no answer:
     -- that is a failed read, never an empty view.
+    -- Incomplete rows or a reseed during the read also fail it. Keep
+    -- the last successful view visibly labelled stale until a complete
+    -- read succeeds. Before the first success show the failure alone.
     epic_pane_view: (epic_id: String) -> EpicPaneView
 
     @invariant AskingChangesNothing
@@ -885,6 +888,9 @@ contract BoardBoardPaneView {
     -- The board's answer for the board orchestrator's pane. A
     -- board that could not be reached or answered in a form the pane cannot
     -- read gives no answer: a failed read, never an empty view.
+    -- Incomplete rows or a reseed during the read also fail it. Keep
+    -- the last successful view visibly labelled stale until a complete
+    -- read succeeds. Before the first success show the failure alone.
     board_pane_view: () -> BoardPaneView
 
     @invariant BoardPaneAskingChangesNothing

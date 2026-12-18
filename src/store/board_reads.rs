@@ -38,6 +38,9 @@ pub trait RowsComplete {
     /// seeding while the rows are complete, `None` otherwise.
     async fn seeding(&self) -> Option<u64>;
 
+    /// The current or most recent interval of incomplete rows.
+    fn outage_number(&self) -> u64;
+
     /// Every row of the current subscription is in. While false an absent
     /// row says nothing.
     async fn rows_complete(&self) -> bool {

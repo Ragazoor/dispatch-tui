@@ -375,3 +375,22 @@ fn a_session_end_or_death_drops_the_restart_ask() {
         start(&store, id).expect("starts again");
     }
 }
+
+#[test]
+fn an_ambiguous_stop_changes_neither_role() {
+    let store = Store::new();
+    let epic = orchestrated(&store);
+    ensure(&store, epic).unwrap();
+    let agent = row_on(&store, epic);
+    start(&store, agent.id).unwrap();
+    store.call("alice", ensure_board_orchestrator).unwrap();
+    store.call("alice", |ctx| start_board_orchestrator_session(ctx, false)).unwrap();
+    let mut board = store.db().board_orchestrators().iter().next().unwrap();
+    board.name = agent.name.clone();
+    store.db().board_orchestrators().id().update(board);
+
+    let reason = turn(&store, &agent.name).unwrap_err();
+    assert!(reason.contains("ambiguous") && reason.contains(&agent.name), "{reason}");
+    assert!(row_on(&store, epic).last_turn_at.is_empty());
+    assert!(store.db().board_orchestrators().iter().next().unwrap().last_turn_at.is_empty());
+}

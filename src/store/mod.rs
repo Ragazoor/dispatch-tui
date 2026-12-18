@@ -836,7 +836,8 @@ pub trait OrchestratorStore: Send + Sync {
     async fn start_orchestrator_session(&self, id: i64, resumed: bool) -> Result<()>;
     /// The board orchestrator (`core.allium: BoardOrchestrator`,
     /// `ExactlyOneBoardOrchestrator`: the lowest id, whatever its host),
-    /// `None` before its first tick; an error when the row cannot be decoded.
+    /// `None` only on complete rows. Both board reads report decode errors
+    /// and return [`RowsIncomplete`] for a miss during reseed.
     async fn board_orchestrator(&self) -> Result<Option<crate::models::BoardOrchestrator>>;
     /// The board orchestrator that holds `name`, if this board holds it.
     async fn board_orchestrator_named(
@@ -894,6 +895,9 @@ pub trait OrchestratorStore: Send + Sync {
     /// The changes this board holds of `tasks`, oldest first (`core.allium:
     /// TaskChange`).
     async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange>;
+    /// Keyed reads report a decode failure or an incomplete miss.
+    async fn epic_note(&self, id: i64) -> Result<Option<crate::models::EpicNote>>;
+    async fn waiting_item(&self, id: i64) -> Result<Option<crate::models::WaitingItem>>;
     /// The epic notes (`core.allium: EpicNote`).
     async fn list_epic_notes(&self) -> Vec<crate::models::EpicNote>;
     /// The waiting items, open or resolved (`core.allium: WaitingItem`).
@@ -1733,6 +1737,14 @@ impl Store {
         for mut row in self.rows.orchestrators() {
             row.started_at = "yesterday".into();
             self.rows.upsert_orchestrator(&row);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn corrupt_board_orchestrator_rows(&self) {
+        for mut row in self.rows.board_orchestrators() {
+            row.started_at = "yesterday".into();
+            self.rows.upsert_board_orchestrator(&row);
         }
     }
 

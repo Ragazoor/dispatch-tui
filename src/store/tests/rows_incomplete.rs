@@ -126,3 +126,69 @@ async fn covering_on_complete_rows_without_a_switch_is_none() {
         .unwrap()
         .is_none());
 }
+
+#[tokio::test]
+async fn board_orchestrator_misses_require_complete_rows() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+    assert!(is_rows_incomplete(
+        &db.board_orchestrator().await.unwrap_err()
+    ));
+    assert!(is_rows_incomplete(
+        &db.board_orchestrator_named("ada").await.unwrap_err()
+    ));
+    db.finish_the_reseed(&[]);
+    assert!(db.board_orchestrator().await.unwrap().is_none());
+    assert!(db.board_orchestrator_named("ada").await.unwrap().is_none());
+}
+
+/// ADR 0003. A new optional orchestration read must go through a keyed
+/// lookup. A list scan would compile even if it silently lost the error.
+#[test]
+fn orchestration_key_reads_use_the_checked_lookup() {
+    let source = include_str!("../queries/orchestrators.rs");
+    let checked = regex::Regex::new(r"self\.rows\.find_\w+\([^)]*\)\?").unwrap();
+    for method in source.split("async fn ").skip(1) {
+        let (signature, body) = method.split_once('{').unwrap();
+        let signature = signature.split_whitespace().collect::<String>();
+        if signature.contains("->Option<") || signature.contains("->Result<Option<") {
+            assert!(
+                checked.is_match(&body.split_whitespace().collect::<String>()),
+                "{signature}"
+            );
+        }
+    }
+    let rows = include_str!("../../sync/rows.rs");
+    for method in rows.split("pub fn find_").skip(1) {
+        let (signature, body) = method.split_once('{').unwrap();
+        assert!(body.trim_start().starts_with("self.keyed("), "{signature}");
+    }
+}
+
+#[tokio::test]
+async fn note_and_item_reads_distinguish_incomplete_absent_and_unreadable() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+    assert!(is_rows_incomplete(&db.epic_note(1).await.unwrap_err()));
+    assert!(is_rows_incomplete(&db.waiting_item(71).await.unwrap_err()));
+    db.finish_the_reseed(&[]);
+    assert!(db.epic_note(1).await.unwrap().is_none());
+    assert!(db.waiting_item(71).await.unwrap().is_none());
+
+    db.plant_undecodable_wake_rows(1);
+    db.rows
+        .upsert_epic_note(&crate::spacetime::bindings::EpicNote {
+            id: 1,
+            epic_id: 1,
+            host: String::new(),
+            text: "note".into(),
+            done: false,
+            written_at: "yesterday".into(),
+        });
+    for err in [
+        db.epic_note(1).await.unwrap_err(),
+        db.waiting_item(71).await.unwrap_err(),
+    ] {
+        assert!(err.to_string().contains("cannot decode"), "{err}");
+    }
+}

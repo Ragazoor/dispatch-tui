@@ -173,7 +173,8 @@ pub enum HookResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum ObserveOutcome {
-    /// The event was recorded.
+    /// Quiet acknowledgement. Includes a task observation dropped while
+    /// rows are incomplete (IncompleteTaskReadIsQuiet).
     Applied,
     /// The task named by the event does not exist on this board. Not an error
     /// the agent can act on — see `MissingTaskSucceeds` in
