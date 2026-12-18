@@ -908,6 +908,18 @@ rule UpdateEpicViaMcp {
     let had_feed = epic.has_feed
     let was_child_of = epic.parent
 
+    -- The store checks the board orchestrator's whole edit against current
+    -- rows. A preview of switches before the write is advisory only.
+    requires:
+        if board_orchestrator_call() and parent_epic_id != omitted
+           and parent_epic_id != null and parent_epic_id != epic.parent?.id
+           and ancestor_chain(core/Epic{id: parent_epic_id}).any(a => exists core/EpicOrchestration{epic: a}):
+            not core/EpicOrchestrations.any(o => o.epic in epic.subtree_epics + {epic})
+    requires:
+        if board_orchestrator_call() and ephemeral = true and not epic.ephemeral
+           and status = null and epic.status != done:
+            epic.children.count = 0 or epic.children.any(c => c.status != done)
+
     -- An auto-created repo-group sub-epic cannot be moved out of its
     -- grouping root. This covers BOTH reparenting (a new parent) and
     -- detaching (parent_epic_id = null): any non-omitted parent_epic_id on
@@ -1034,7 +1046,11 @@ rule UpdateEpicViaMcp {
         -- (BoardOrchestratorClosesEpic). It cannot set
         -- feed_command, or make a move that switches an orchestrator off
         -- (mcp-task-tools.allium: BoardOrchestratorToolsOnly refuses each
-        -- here).
+        -- here). board_orchestrator_call() identifies that caller on every
+        -- edit, including a parent or lifetime change alone. If enabling
+        -- ephemeral would close this epic now, refuse the entire edit and
+        -- direct the caller to BoardOrchestratorClosesEpic first. Later
+        -- automatic completion of ephemeral groups is unchanged.
         --
         -- == The reply to a move names the switches it turned off ==
         -- A call that sets parent_epic_id reads, before the move, which

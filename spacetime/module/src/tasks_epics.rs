@@ -426,7 +426,7 @@ impl EpicPatch {
             orchestrator_model,
             default_task_model,
             ephemeral,
-            board_status_move,
+            board_orchestrator_edit,
             board_close_reason,
         } = self;
         title.is_none()
@@ -445,7 +445,7 @@ impl EpicPatch {
             && orchestrator_model.is_none()
             && default_task_model.is_none()
             && ephemeral.is_none()
-            && board_status_move.is_none()
+            && board_orchestrator_edit.is_none()
             && board_close_reason.is_none()
     }
 }
@@ -470,8 +470,8 @@ pub struct EpicPatch {
     /// UpdateEpicViaMcp`).
     pub orchestrator_model: Patch<String>,
     pub default_task_model: Patch<String>,
-    /// Check both ends of a board orchestrator's backlog/running move.
-    pub board_status_move: Patch<bool>,
+    /// Caller identity for every board orchestrator edit, even without a status.
+    pub board_orchestrator_edit: Patch<bool>,
     /// Present only on the board orchestrator's dedicated close.
     pub board_close_reason: Patch<String>,
     pub ephemeral: Patch<bool>,
@@ -1100,7 +1100,6 @@ fn group_by_repo_rows(ctx: &ReducerContext, row: Epic, group_by_repo: bool) -> R
 
 /// [`patch_epic`]'s body, shared with [`update_epic`].
 fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Result<(), String> {
-    let id = row.id;
     if let Some(parent) = patch.parent_epic_id {
         if parent != 0 {
             require_epic(ctx, parent)?;
@@ -1116,7 +1115,6 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     let prior_status = row.status.clone();
     let was_child_of = row.parent_epic_id;
     let caller_named_a_completion = patch.completed_at.is_some();
-    let names_status = patch.status.is_some();
 
     // A real change of the command makes the caller its setter
     // (`FeedCommandAuthority`); setting the value it already has is not one.
@@ -1126,9 +1124,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
         .is_some_and(|c| *c != row.feed_command);
 
     let before = row.clone();
-    apply_epic_patch(&mut row, patch);
-    reopen_on_feed(&before, &mut row, names_status);
-    let enabled = !names_status && !before.ephemeral && row.ephemeral;
+    let effects = prepare_epic_edit(ctx, &before, &mut row, patch)?;
     // Before any write, so a refusal leaves the epic as it was.
     if epic_uniqueness_inputs_changed(&before, &row) {
         check_epic_unique_among(&row, &ctx.epics_under(row.parent_epic_id))?;
@@ -1149,11 +1145,11 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
         ctx.db.host_orchestrations().id().update(switch);
     }
     ctx.db.epics().id().update(row);
-    if was_child_of != child_of {
-        switch_off_on_reparent(ctx, id, child_of)?;
+    for switch in effects.switches_off {
+        delete_orchestration(ctx, &switch);
     }
 
-    recalculate_epic_chain(ctx, if enabled { id } else { child_of });
+    recalculate_epic_chain(ctx, effects.recalculate_from);
     if was_child_of != child_of {
         recalculate_epic_chain(ctx, was_child_of);
     }
@@ -1167,10 +1163,59 @@ impl Epic {
     }
 }
 
-pub fn reopen_on_feed(before: &Epic, row: &mut Epic, names_status: bool) {
+fn reopen_on_feed(before: &Epic, row: &mut Epic, names_status: bool) {
     if !names_status && !before.has_feed() && row.has_feed() && row.status == DONE {
         row.status = BACKLOG.into();
     }
+}
+
+pub struct EpicEditEffects {
+    pub recalculate_from: u128,
+    pub switches_off: Vec<HostOrchestration>,
+}
+
+/// Apply the patch to a local copy and decide its effects before any write.
+/// The board orchestrator may neither turn off a switch nor bypass a logged close.
+pub fn prepare_epic_edit(
+    r: &impl StoreReads,
+    before: &Epic,
+    row: &mut Epic,
+    patch: EpicPatch,
+) -> Result<EpicEditEffects, String> {
+    let board_edit = patch.board_orchestrator_edit == Some(true);
+    let names_status = patch.status.is_some();
+    apply_epic_patch(row, patch);
+    reopen_on_feed(before, row, names_status);
+    let recalculate_self = !names_status && !before.ephemeral && row.ephemeral;
+    let switches_off = if before.parent_epic_id != row.parent_epic_id {
+        switches_off_on_reparent(r, row.id, row.parent_epic_id)?
+    } else {
+        Vec::new()
+    };
+    if board_edit && !switches_off.is_empty() {
+        let mut names = switches_off.iter().map(|switch| {
+            let id = spacetimedb::Uuid::from_u128(switch.epic_id);
+            match r.epic(switch.epic_id) {
+                Some(epic) => format!("epic {id} ({})", epic.title),
+                None => format!("epic {id}"),
+            }
+        }).collect::<Vec<_>>();
+        names.sort_unstable();
+        names.dedup();
+        return Err(format!(
+            "the board orchestrator makes no move that switches an orchestrator off: this one \
+             would switch off the orchestrator of {}; switch it off with \
+             orchestrator-switch_set first",
+            names.join(", ")
+        ));
+    }
+    if board_edit && recalculate_self && recalculated_status(r, row) == Some(DONE) {
+        return Err("enabling ephemeral would close this epic immediately. The board orchestrator must set status done alone with a reason first".into());
+    }
+    Ok(EpicEditEffects {
+        recalculate_from: if recalculate_self { row.id } else { row.parent_epic_id },
+        switches_off,
+    })
 }
 
 /// BoardOrchestratorClosesEpic. A reason is part of the command, never
@@ -1184,6 +1229,7 @@ pub fn board_close_entry(
         return Ok(None);
     };
     let other_fields = EpicPatch {
+        board_orchestrator_edit: None,
         board_close_reason: None,
         status: None,
         ..patch.clone()

@@ -273,7 +273,7 @@ fn an_orchestrator_cannot_close_a_task_with_a_live_agent() {
 
     let why = close(&store, task, &o.name, "obsolete").unwrap_err();
 
-    assert!(why.contains(&format!("task {task} has a live agent")), "{why}");
+    assert!(why.contains(&format!("task {} has a live agent", spacetimedb::Uuid::from_u128(task))), "{why}");
     assert!(why.contains("raise a waiting item"), "{why}");
     assert_eq!(store.task(task).status, "running");
     assert!(log(&store, epic)
@@ -377,7 +377,7 @@ fn an_orchestrators_move_to_backlog_cannot_kill_a_live_agent() {
         let why = orchestrator_update(&store, task, &o.name, status_patch(status)).unwrap_err();
 
         assert!(
-            why.contains(&format!("task {task} has a live agent in window {window}")),
+            why.contains(&format!("task {} has a live agent in window {window}", spacetimedb::Uuid::from_u128(task))),
             "{why}"
         );
         assert!(why.contains("raise a waiting item"), "{why}");
@@ -1297,5 +1297,140 @@ fn upgrade_retires_only_the_latched_question_without_starting_old_closes() {
     assert_eq!(saved.len(), 2);
     for item in saved {
         assert_eq!(item.resolved_at.is_empty(), item.id != old);
+    }
+}
+
+#[test]
+fn board_edit_cannot_release_a_working_agent() {
+    let store = Store::new();
+    let (_, task, _) = setup(&store);
+    store.call("alice", ensure_board_orchestrator).unwrap();
+    let board = store.db().board_orchestrators().iter().next().unwrap();
+    dispatch_to_running(&store, task);
+    let window = held_window(&store, task);
+    for status in ["backlog", "done"] {
+        let why = store
+            .call("alice", |ctx| {
+                patch_task(ctx, task, status_patch(status), agent_actor(&board.name))
+            })
+            .unwrap_err();
+        let id = spacetimedb::Uuid::from_u128(task);
+        assert!(why.contains(&format!("task {id} has a live agent in window {window}")), "{why}");
+        assert_eq!(held_window(&store, task), window);
+        assert!(store
+            .db()
+            .session_requests()
+            .iter()
+            .all(|r| r.task_id != task));
+    }
+}
+
+#[test]
+fn board_edit_rechecks_switches_before_moving_a_subtree() {
+    let store = Store::new();
+    let (epic, _, o) = setup(&store);
+    let moved = store.create_epic("alice", "Moved");
+    store
+        .call("alice", |ctx| {
+            patch_epic(
+                ctx,
+                epic,
+                EpicPatch {
+                    parent_epic_id: Some(moved),
+                    ..EpicPatch::default()
+                },
+            )
+        })
+        .unwrap();
+    let sibling = store.create_sub_epic("alice", moved);
+    store
+        .call("alice", |ctx| {
+            switch_orchestrator_on(ctx, sibling, None, None)
+        })
+        .unwrap();
+    raise(&store, &o.name, 0).unwrap();
+    let destination = store.create_epic("alice", "Destination");
+    let edit = EpicPatch {
+        parent_epic_id: Some(destination),
+        title: Some("Renamed".into()),
+        status: Some("running".into()),
+        board_orchestrator_edit: Some(true),
+        ..EpicPatch::default()
+    };
+    store
+        .call("alice", |ctx| {
+            switch_orchestrator_on(ctx, destination, None, None)
+        })
+        .unwrap();
+    let why = store
+        .call("alice", |ctx| patch_epic(ctx, moved, edit))
+        .unwrap_err();
+    assert!(why.contains("orchestrator-switch_set"), "{why}");
+    for id in [epic, sibling] {
+        assert!(why.contains(&store.epic(id).title), "{why}");
+        assert_eq!(
+            store
+                .db()
+                .host_orchestrations()
+                .epic_id()
+                .filter(id)
+                .count(),
+            1
+        );
+    }
+    assert_eq!(store.epic(moved).title, "Moved");
+    assert_eq!(store.epic(moved).parent_epic_id, 0);
+    assert!(items(&store, epic)[0].resolved_at.is_empty());
+    assert!(store.db().orchestrators().id().find(o.id).is_some());
+}
+
+#[test]
+fn board_edit_cannot_close_an_epic_by_enabling_ephemeral() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    patch(&store, task, status_patch("done"));
+    for open in [false, true] {
+        if open {
+            raise(&store, &o.name, 0).unwrap();
+        }
+        let why = store
+            .call("alice", |ctx| {
+                patch_epic(
+                    ctx,
+                    epic,
+                    EpicPatch {
+                        ephemeral: Some(true),
+                        board_orchestrator_edit: Some(true),
+                        ..EpicPatch::default()
+                    },
+                )
+            })
+            .unwrap_err();
+        assert!(why.contains("status done alone with a reason"), "{why}");
+        let row = store.epic(epic);
+        assert!(!row.ephemeral && row.completed_at.is_empty());
+        assert_eq!(row.status, "backlog");
+        assert_eq!(
+            items(&store, epic)
+                .iter()
+                .filter(|i| i.resolved_at.is_empty())
+                .count(),
+            usize::from(open)
+        );
+        assert!(store
+            .db()
+            .board_log()
+            .iter()
+            .all(|e| e.kind != "closed_epic"));
+        assert!(
+            !store
+                .db()
+                .host_orchestrations()
+                .epic_id()
+                .filter(epic)
+                .next()
+                .unwrap()
+                .closing_pending
+        );
     }
 }

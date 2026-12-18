@@ -912,91 +912,117 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         }
         both!(close_task(with_pr, "operator".to_string())).expect("the operator's close");
 
-        // Y2 (tasks.allium: OrchestratorMoveKeepsAWorkingAgent): a move back
-        // to backlog by the orchestrator would kill the live window, so both
-        // sides refuse it in the same words and keep the window.
-        let working = create_task_both(
-            &real,
-            &mem,
-            &rows_real,
-            &rows_mem,
-            bindings::Task {
-                created_by: identity.clone(),
-                ..blank_task_in_epic(epic.0)
-            },
-        )
-        .await;
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            let ids = match caller
-                .request_dispatch(working, "mcp".into(), String::new(), "operator".to_string())
-                .await
-                .unwrap()
-            {
-                ReducerOutcome::Applied(ids) => ids,
-                other => panic!("the start was refused: {other:?}"),
-            };
-            let request = dispatch_tui::models::DispatchRequestId(ids[0]);
-            caller
-                .claim_dispatch_request(request)
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-            assert!(caller
-                .report_dispatch_provisioned(
-                    request,
-                    "/repo/.worktrees/w".into(),
-                    "task-w".into(),
-                    false,
+        // A live window blocks both orchestrators. A detached agent has
+        // no window to lose. Ordinary agent writes keep their usual effect.
+        both!(ensure_board_orchestrator()).expect("board orchestrator");
+        wait_for!(rows_real.board_orchestrator().is_some());
+        for detached in [false, true] {
+            for role in ["epic", "board", "agent"] {
+                let working = create_task_both(
+                    &real,
+                    &mem,
+                    &rows_real,
+                    &rows_mem,
+                    bindings::Task {
+                        created_by: identity.clone(),
+                        ..blank_task_in_epic(epic.0)
+                    },
                 )
-                .await
-                .unwrap()
-                .won());
+                .await;
+                for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+                    let ids = match caller
+                        .request_dispatch(working, "mcp".into(), String::new(), "operator".to_string())
+                        .await
+                        .unwrap()
+                    {
+                        ReducerOutcome::Applied(ids) => ids,
+                        other => panic!("the start was refused: {other:?}"),
+                    };
+                    let request = dispatch_tui::models::DispatchRequestId(ids[0]);
+                    caller
+                        .claim_dispatch_request(request)
+                        .await
+                        .unwrap()
+                        .applied()
+                        .unwrap();
+                    assert!(caller
+                        .report_dispatch_provisioned(
+                            request,
+                            "/repo/.worktrees/w".into(),
+                            "task-w".into(),
+                            false,
+                        )
+                        .await
+                        .unwrap()
+                        .won());
+                }
+
+                wait_for!(rows_real
+                    .current_agent(working)
+                    .is_some_and(|a| a.tmux_window.is_some()));
+                if detached {
+                    let pause = bindings::TaskPatch {
+                        tmux_window: Some(String::new()),
+                        ..blank_task_patch()
+                    };
+                    both!(patch_task(working, pause, "operator".to_string())).unwrap();
+                }
+                let mut outcomes = Vec::new();
+                for (caller, rows, orch) in [
+                    (&real as &dyn ReducerCaller, &rows_real, &o_real),
+                    (&mem as &dyn ReducerCaller, &rows_mem, &o_mem),
+                ] {
+                    let actor = match role {
+                        "epic" => format!("orchestrator:{}", orch.name),
+                        "board" => format!("agent:{}", rows.board_orchestrator().unwrap().name),
+                        _ => format!("agent:{}", rows.current_agent(working).unwrap().name),
+                    };
+                    let backlog = bindings::TaskPatch {
+                        status: Some("backlog".into()),
+                        ..blank_task_patch()
+                    };
+                    outcomes.push(
+                        caller
+                            .update_task(
+                                working,
+                                None,
+                                String::new(),
+                                backlog,
+                                String::new(),
+                                None,
+                                actor,
+                            )
+                            .await
+                            .unwrap(),
+                    );
+                }
+                assert_eq!(outcomes[0], outcomes[1]);
+                if !detached && role != "agent" {
+                    assert!(
+                        matches!(&outcomes[0], ReducerOutcome::Refused(why)
+                            if why.contains(&format!("task {working} has a live agent in window task-w"))),
+                        "{role}: {outcomes:?}"
+                    );
+                    for rows in [&rows_real, &rows_mem] {
+                        assert_eq!(rows.task(working).unwrap().status, TaskStatus::Running);
+                        assert_eq!(
+                            rows.current_agent(working)
+                                .unwrap()
+                                .tmux_window
+                                .unwrap()
+                                .as_str(),
+                            "task-w"
+                        );
+                        assert!(rows.session_requests().iter().all(|r| r.task_id != working));
+                    }
+                } else {
+                    assert!(outcomes[0].won(), "{role}: {outcomes:?}");
+                    wait_for!(rows_real.task(working).unwrap().status == TaskStatus::Backlog);
+                    assert_eq!(rows_mem.task(working).unwrap().status, TaskStatus::Backlog);
+                }
+                both!(close_task(working, "operator".to_string())).expect("the operator's close");
+            }
         }
-        let backlog = bindings::TaskPatch {
-            status: Some("backlog".into()),
-            ..blank_task_patch()
-        };
-        let r = real
-            .update_task(
-                working,
-                None,
-                String::new(),
-                backlog.clone(),
-                String::new(),
-                None,
-                format!("orchestrator:{}", o_real.name),
-            )
-            .await
-            .unwrap();
-        let m = mem
-            .update_task(
-                working,
-                None,
-                String::new(),
-                backlog,
-                String::new(),
-                None,
-                format!("orchestrator:{}", o_mem.name),
-            )
-            .await
-            .unwrap();
-        assert_eq!(r, m);
-        match r {
-            ReducerOutcome::Refused(why) => assert!(
-                why.contains(&format!(
-                    "task {} has a live agent in window task-w",
-                    working.0
-                )),
-                "{why}"
-            ),
-            other => panic!("an orchestrator's move back must be refused: {other:?}"),
-        }
-        assert_eq!(
-            rows_mem.task(working).map(|t| t.status),
-            Some(dispatch_tui::models::TaskStatus::Running)
-        );
-        both!(close_task(working, "operator".to_string())).expect("the operator's close");
         let scoped_out = String::from("the operator scoped it out");
         let r = real
             .orchestrator_close_task(third, o_real.name.clone(), scoped_out.clone())
@@ -1027,8 +1053,6 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         );
         // obligation: rule-failure.MarkTaskReady.5
         // obligation: rule-failure.OrchestratorStartsATask.3
-        both!(ensure_board_orchestrator()).expect("board orchestrator");
-        wait_for!(rows_real.board_orchestrator().is_some());
         for (caller, name, rows) in [
             (&real as &dyn ReducerCaller, o_real.name.clone(), &rows_real),
             (&mem as &dyn ReducerCaller, o_mem.name.clone(), &rows_mem),
@@ -1265,6 +1289,35 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             assert!(open, "item {id} of task {task:?} stays open");
         }
         wait_for!(memory_of(&rows_real, epic) == expected);
+
+        // The destination was clear at preview. A new switch must
+        // invalidate the board move, leaving the unanswered items intact.
+        let moving = bindings::EpicPatch {
+            parent_epic_id: Some(other.0),
+            board_orchestrator_edit: Some(true),
+            ..blank_epic_patch()
+        };
+        assert!(switch_of(&rows_real, other).is_none());
+        both!(switch_orchestrator_on(other, None::<String>, none_max)).unwrap();
+        let why = both!(patch_epic(epic, moving)).unwrap_err();
+        assert!(
+            why.contains(&format!("epic {epic} (E)")) && why.contains("orchestrator-switch_set"),
+            "{why}"
+        );
+        let enable = bindings::EpicPatch {
+            ephemeral: Some(true),
+            board_orchestrator_edit: Some(true),
+            ..blank_epic_patch()
+        };
+        let why = both!(update_epic(epic, enable)).unwrap_err();
+        assert!(why.contains("status done alone with a reason"), "{why}");
+        for rows in [&rows_real, &rows_mem] {
+            assert!(!rows.epic(epic).unwrap().ephemeral);
+            assert!(rows.epic(epic).unwrap().parent_epic_id.is_none());
+            assert!(switch_of(rows, epic).is_some());
+            assert!(orchestrator_of(rows, epic).is_some());
+            assert_eq!(memory_of(rows, epic), expected);
+        }
 
         both!(switch_orchestrator_off(epic)).expect("off");
         assert!(memory_of(&rows_mem, epic).2.iter().all(|i| !i.2));
@@ -1572,10 +1625,24 @@ fn memory_caller_explicit_close_matches_the_real_module() {
         assert_ne!(late, task);
         same(epic);
 
+        let enable = bindings::EpicPatch {
+            ephemeral: Some(true),
+            board_orchestrator_edit: Some(true),
+            ..blank_epic_patch()
+        };
+        let why = both!(patch_epic(epic, enable)).unwrap_err();
+        assert!(why.contains("status done alone with a reason"), "{why}");
+        for rows in [&rows_real, &rows_mem] {
+            let row = rows.epic(epic).unwrap();
+            assert!(!row.ephemeral && row.completed_at.is_none());
+            assert_eq!(row.status, TaskStatus::Backlog);
+            assert!(rows.board_log().is_empty());
+        }
+
         // obligation: BoardOrchestratorIdentity.NoEpicNoTask
         let start = bindings::EpicPatch {
             status: Some("running".into()),
-            board_status_move: Some(true),
+            board_orchestrator_edit: Some(true),
             ..blank_epic_patch()
         };
         both!(patch_epic(epic, start)).expect("start the epic");

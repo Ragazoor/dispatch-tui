@@ -462,7 +462,9 @@ pub(super) async fn handle_epic_update(
     if parsed.sets_orchestration() {
         return update_orchestration(state, id, parsed).await;
     }
-    let moved = match parsed.parent_epic_id {
+    // Only non-board callers need a preview for the switch-off report.
+    // The store refuses a board move that would remove any switch.
+    let moved = match parsed.parent_epic_id.filter(|_| !board_orchestrator) {
         Some(new_parent) => {
             match crate::store::switches_a_move_turns_off(&*state.db, parsed.epic_id, new_parent)
                 .await
@@ -479,25 +481,9 @@ pub(super) async fn handle_epic_update(
         }
         None => Vec::new(),
     };
-    if board_orchestrator && !moved.is_empty() {
-        let switches: Vec<String> = moved
-            .iter()
-            .map(|(_, epic, title)| format!("epic {} ({title})", epic))
-            .collect();
-        return service_err_to_response(
-            id,
-            ServiceError::Validation(format!(
-                "the board orchestrator makes no move that switches an orchestrator off: this one \
-                 would switch off the orchestrator of {}; switch it off with \
-                 orchestrator-switch_set first",
-                switches.join(", ")
-            )),
-        );
-    }
 
     let mut params = epic_fields(&parsed);
-    params.board_status_move =
-        board_orchestrator && parsed.status.is_some_and(|s| s != TaskStatus::Done);
+    params.board_orchestrator_edit = board_orchestrator;
     let field_names: Vec<String> = params
         .updated_field_names()
         .into_iter()
@@ -564,7 +550,7 @@ fn epic_fields(parsed: &UpdateEpicArgs) -> UpdateEpicParams {
         orchestrator_model: parsed.orchestrator_model,
         default_task_model: parsed.default_task_model,
         ephemeral: parsed.ephemeral,
-        board_status_move: false,
+        board_orchestrator_edit: false,
         board_close_reason: parsed.reason.clone(),
     }
 }

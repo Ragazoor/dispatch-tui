@@ -3127,3 +3127,29 @@ async fn epic_create_marks_an_epic_ephemeral_and_the_read_says_so() {
             .ephemeral
     );
 }
+
+#[tokio::test]
+async fn board_edit_that_would_close_by_lifetime_requires_a_separate_close() {
+    let state = test_state().await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let e = epic(&state, "Owner", None).await;
+    let child = epic(&state, "Below", Some(e)).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id": child, "status": "done"}),
+        )
+        .await,
+    );
+    let enable = json!({"epic_id": e, "ephemeral": true});
+    let refusal = tool_as(&state, "epic_update", enable.clone(), board.clone()).await;
+    assert_error(&refusal, "status done alone with a reason");
+    let row = state.epic_svc.get_epic(e).await.unwrap();
+    assert!(!row.ephemeral);
+    assert_eq!(row.status, TaskStatus::Backlog);
+    let close = json!({"epic_id": e, "status": "done", "reason": "retired"});
+    ok_text(&tool_as(&state, "epic_update", close, board.clone()).await);
+    ok_text(&tool_as(&state, "epic_update", enable, board).await);
+    assert!(state.epic_svc.get_epic(e).await.unwrap().ephemeral);
+}

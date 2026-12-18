@@ -1176,12 +1176,14 @@ rule CreateTaskViaMcp {
     --     (BoardOrchestratorClosesEpic). Check the stored status in the same
     --     transaction. Explain a refusal to reopen a done epic or move an
     --     epic into or out of review;
+    --   epic_update enabling ephemeral when that would close the epic
+    --     immediately: direct it to set status done alone with a reason first.
     --   epic_update parent_epic_id, when the move would switch an
     --     orchestrator off (epics.allium:
     --     ReparentingKeepsOneOrchestratorOnAPath): "the board orchestrator
     --     makes no move that switches an orchestrator off", naming each
-    --     switch and pointing to orchestrator-switch_set. Every other move
-    --     passes.
+    --     switch and pointing to orchestrator-switch_set. Check the current
+    --     switches in the transaction and refuse the entire edit.
     -- Its task_dispatch takes the plain path (DispatchTaskViaMcp), with no
     -- reason and no epic orchestrator limit, as the operator's does.
 

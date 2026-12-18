@@ -465,18 +465,6 @@ pub(crate) fn drop_ready_mark_on_leaving_backlog(ctx: &ReducerContext, prior: &T
     }
 }
 
-/// Called after an epic's parent changed.
-pub(crate) fn switch_off_on_reparent(
-    ctx: &ReducerContext,
-    epic_id: u128,
-    new_parent: u128,
-) -> Result<(), String> {
-    for switch in switches_off_on_reparent(ctx, epic_id, new_parent)? {
-        delete_orchestration(ctx, &switch);
-    }
-    Ok(())
-}
-
 pub fn orchestrations_served(r: &impl StoreReads) -> Vec<HostOrchestration> {
     rows_about_every_epic(r, |e| r.orchestrations_of_epic(e), |o| o.id)
 }

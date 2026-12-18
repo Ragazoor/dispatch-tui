@@ -1267,3 +1267,21 @@ async fn board_restart_requires_a_live_session_and_confirmation() {
     let again = tool_as(&state, tool, confirmed, CallerIdentity::Session).await;
     assert!(text_of(&again).contains("already"));
 }
+
+#[tokio::test]
+async fn board_edit_cannot_move_a_working_task_back_to_backlog() {
+    let state = test_state().await;
+    let board = CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await);
+    let task = create_running_task_with_window(&state).await;
+    let response = tool_as(
+        &state,
+        "task_update",
+        json!({"task_ids": [task], "status": "backlog"}),
+        board,
+    )
+    .await;
+    assert_error(&response, "raise a waiting item");
+    let row = state.db.get_task(task).await.unwrap().unwrap();
+    assert_eq!(row.status, TaskStatus::Running);
+    assert!(row.tmux_window.is_some());
+}

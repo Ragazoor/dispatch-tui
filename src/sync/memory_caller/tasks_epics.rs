@@ -751,16 +751,16 @@ impl MemoryReducerCaller {
         let prior_status = row.status.clone();
         let was_child_of = row.parent_epic_id;
         let caller_named_a_completion = patch.completed_at.is_some();
-        let names_status = patch.status.is_some();
 
         let command_changed = patch
             .feed_command
             .as_ref()
             .is_some_and(|c| *c != row.feed_command);
         let before = row.clone();
-        module::apply_epic_patch(&mut row, patch);
-        module::reopen_on_feed(&before, &mut row, names_status);
-        let enabled = !names_status && !before.ephemeral && row.ephemeral;
+        let effects = match module::prepare_epic_edit(&*tables, &before, &mut row, patch) {
+            Ok(effects) => effects,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        };
         if module::epic_uniqueness_inputs_changed(&before, &row) {
             if let Err(why) = Self::check_epic_unique(&tables, &row) {
                 return Ok(ReducerOutcome::Refused(why));
@@ -787,13 +787,11 @@ impl MemoryReducerCaller {
             self.write_switch(&mut tables, module::SwitchWrite::Update(switch));
         }
         self.write_epic(&mut tables, row).map_err(StoreRefusal)?;
-        if was_child_of != child_of {
-            if let Err(why) = self.switch_off_on_reparent(&mut tables, id, child_of) {
-                return Ok(ReducerOutcome::Refused(why));
-            }
+        for switch in effects.switches_off {
+            self.delete_orchestration(&mut tables, &switch);
         }
 
-        self.recalculate_epic_chain(&mut tables, if enabled { id } else { child_of });
+        self.recalculate_epic_chain(&mut tables, effects.recalculate_from);
         if was_child_of != child_of {
             self.recalculate_epic_chain(&mut tables, was_child_of);
         }

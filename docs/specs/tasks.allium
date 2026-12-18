@@ -2863,6 +2863,8 @@ rule OrchestratorMoveKeepsAWorkingAgent {
     -- Y2. The D6 window check of an orchestrator's close
     -- (orchestrators.allium: OrchestratorClosesATask) holds for every status
     -- write by an orchestrator that gives up a launch: no live agent window.
+    -- This includes the board orchestrator writing under its unique agent
+    -- name. An epic orchestrator must still name a held orchestrator.
     requires: not (by_orchestrator and gives_up_launch
         and core/current_agent(task).tmux_window != null)
 
@@ -2879,6 +2881,8 @@ rule OrchestratorMoveKeepsAWorkingAgent {
         --
         -- Only a move into backlog or done is checked: an orchestrator's other
         -- edits of a running task (a title, a description) kill nothing.
+        -- A refusal requests no window teardown. A detached agent has no
+        -- window to protect. Ordinary agents retain their existing rights.
         -- patch_task applies the same check. Decided on 2026-12-04 (review
         -- finding Y2).
 }

@@ -164,7 +164,7 @@ fn check_live_agent(r: &impl StoreReads, task: &Task, instead: &str) -> Result<(
     if !window.is_empty() {
         return Err(format!(
             "task {} has a live agent in window {window}: {instead}",
-            task.id
+            spacetimedb::Uuid::from_u128(task.id)
         ));
     }
     Ok(())
@@ -179,13 +179,15 @@ pub fn check_orchestrator_move(
     task: &Task,
     status: Option<&str>,
 ) -> Result<(), String> {
-    let Some(name) = orchestrator_name_of(actor) else {
-        return Ok(());
-    };
     let Some(to) = status.filter(|to| launch_given_up_by(&task.status, to).is_some()) else {
         return Ok(());
     };
-    orchestrator_writing(r, name)?;
+    if !is_orchestrator_actor(r, actor) {
+        return Ok(());
+    }
+    if let Some(name) = orchestrator_name_of(actor) {
+        orchestrator_writing(r, name)?;
+    }
     check_live_agent(
         r,
         task,

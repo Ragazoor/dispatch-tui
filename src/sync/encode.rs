@@ -453,7 +453,7 @@ pub fn epic_patch(patch: &crate::models::EpicPatch<'_>) -> bindings::EpicPatch {
             String::new(),
         ),
         ephemeral: patch.ephemeral,
-        board_status_move: patch.board_status_move,
+        board_orchestrator_edit: patch.board_orchestrator_edit,
         board_close_reason: patch.board_close_reason.map(str::to_string),
     }
 }

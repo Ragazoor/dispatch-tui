@@ -120,7 +120,7 @@ fn blank_epic_patch() -> bindings::EpicPatch {
         orchestrator_model: None,
         default_task_model: None,
         ephemeral: None,
-        board_status_move: None,
+        board_orchestrator_edit: None,
         board_close_reason: None,
     }
 }

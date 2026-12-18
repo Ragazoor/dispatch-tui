@@ -208,17 +208,4 @@ impl MemoryReducerCaller {
             self.delete_ready_mark(tables, next.id);
         }
     }
-
-    /// Mirrors the module's `switch_off_on_reparent`.
-    pub(super) fn switch_off_on_reparent(
-        &self,
-        tables: &mut Tables,
-        epic_id: u128,
-        new_parent: u128,
-    ) -> Result<(), String> {
-        for switch in module::switches_off_on_reparent(&*tables, epic_id, new_parent)? {
-            self.delete_orchestration(tables, &switch);
-        }
-        Ok(())
-    }
 }

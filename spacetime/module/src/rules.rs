@@ -670,8 +670,11 @@ use super::*;
 /// Bumped for orchestrator ready checks at mark and dispatch and the
 /// may_mark_ready start rule. Older stores allow unmarked starts.
 ///
+/// Bumped for board orchestrator epic edits. Older boards omit the caller
+/// on parent and lifetime changes and older stores miss the switch check.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 121;
+pub const RULES_VERSION: i64 = 122;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 
@@ -970,7 +973,10 @@ pub fn check_epic_patch(
     patch: &EpicPatch,
     parent_of: impl Fn(u128) -> Option<u128>,
 ) -> Result<(), String> {
-    if patch.board_status_move == Some(true) {
+    if patch.board_orchestrator_edit == Some(true)
+        && patch.status.is_some()
+        && patch.board_close_reason.is_none()
+    {
         if row.status == DONE {
             return Err("the board orchestrator cannot reopen a done epic".into());
         }

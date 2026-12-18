@@ -812,6 +812,9 @@ rule BoardOrchestratorClosesEpic {
         -- every descendant for live agents and unresolved items in the
         -- same transaction as the close and log. An empty backlog alone
         -- never triggers this. B9 and B20 wait for any pending closing run.
+        -- If enabling ephemeral would immediately close this epic, refuse
+        -- that edit even when no item is open. The board orchestrator must
+        -- close it through this rule first (epics.allium: UpdateEpicViaMcp).
 }
 
 rule BoardOrchestratorSwitchesOff {

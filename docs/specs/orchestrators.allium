@@ -439,7 +439,9 @@ rule SwitchOrchestratorOff {
         -- The log and notes stay with the epic, so a later switch-on starts
         -- with them. A re-parent that turns the switch off (epics.allium:
         -- ReparentingKeepsOneOrchestratorOnAPath) resolves the epic's open
-        -- items the same way. Ready marks stay too. The
+        -- items the same way. The store refuses such a move by the board
+        -- orchestrator before changing the parent, switches or items, even
+        -- if a switch came on after the preview. Ready marks stay too. The
         -- board closes the window of the orchestrator it ran when a complete
         -- tick sees the row go (BoardRunsItsOrchestrators).
 }
