@@ -11,20 +11,11 @@ use dispatch_tui::store::Store;
 async fn hook_event_flow_drives_sub_status_and_lifecycle() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let store = db.clone();
-    // Inject a manually-advanced clock so hook-event timestamps land in distinct
-    // seconds deterministically — no wall-clock sleeps. Timestamps persist at
-    // one-second resolution, so each step below advances the clock by ≥1s.
-    let clock = FixedClock::new(
-        "2026-01-01T00:00:00Z"
-            .parse::<chrono::DateTime<chrono::Utc>>()
-            .unwrap(),
-    );
     let svc = TaskService::new(
         db,
         dispatch_tui::process::MockProcessRunner::unused_but_branch_probe(),
         Some("/nonexistent-test-home".to_string()),
-    )
-    .with_clock(Arc::new(clock.clone()));
+    );
 
     let id = svc
         .create_task(
@@ -48,6 +39,10 @@ async fn hook_event_flow_drives_sub_status_and_lifecycle() {
 
     let t = svc.get_task(id).await.unwrap();
     assert_eq!(t.status, TaskStatus::Running);
+    // Launch seeds the activity clock. Drive subsequent events from that
+    // stamp so even a test run years later cannot backdate the notification.
+    let clock = FixedClock::new(t.last_pre_tool_use_at.unwrap());
+    let svc = svc.with_clock(Arc::new(clock.clone()));
 
     svc.record_hook_event(id, HookEventKind::PreToolUse)
         .await

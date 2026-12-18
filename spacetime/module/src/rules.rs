@@ -682,8 +682,11 @@ use super::*;
 /// Bumped for atomic Stop routing. An older store only looks up epic
 /// orchestrators when a hook reports a turn by name.
 ///
+/// Bumped for session-checked busy reports in running and review and
+/// occurrence ordering of hook activity against notifications.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 125;
+pub const RULES_VERSION: i64 = 126;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

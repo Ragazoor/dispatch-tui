@@ -19,7 +19,8 @@ export const register: Register = on => {
           env,
           timeoutMs: 5_000,
         })
-        if (ran.exitCode === 0) reported = busy
+        // A quiet exit also covers missed reports during reconnects.
+        if (ran.exitCode === 0 && ran.stdout.trim() === 'applied') reported = busy
       } catch {
         // A report the board missed costs at most busy_threshold of a wrong
         // "active"; the session must not wait on it.

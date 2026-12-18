@@ -6,8 +6,8 @@ use super::SubStatus;
 
 /// A Claude Code hook event kind reported via the `dispatch hook` CLI.
 ///
-/// Each event kind drives a different side effect on a Running task; non-Running
-/// tasks ignore hook events.
+/// Review accepts prompt submissions and session state. Other events apply
+/// only while the task is running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HookEventKind {
@@ -280,7 +280,7 @@ pub enum NotificationWrite {
     ///
     /// Declining to stamp `last_notification_at` is the load-bearing half, not
     /// an incidental one: [`classify_agent_activity`] reads only timestamps, so
-    /// a stamp newer than `last_pre_tool_use_at` re-pins `needs_input` on every
+    /// a stamp at or after `last_pre_tool_use_at` re-pins `needs_input` on every
     /// tick until the next PreToolUse.
     RaiseIfNoOwnWorkLive,
     /// Return to the running default and drop `last_notification_at`.
@@ -351,8 +351,8 @@ pub fn classify_agent_activity(
     now: chrono::DateTime<chrono::Utc>,
 ) -> AgentActivity {
     if let Some(notif) = last_notification_at {
-        let notif_is_newer = last_pre_tool_use_at.is_none_or(|p| notif > p);
-        if notif_is_newer {
+        // A blocked session needs strictly later activity to clear it.
+        if last_pre_tool_use_at.is_none_or(|p| notif >= p) {
             return AgentActivity::Waiting;
         }
     }

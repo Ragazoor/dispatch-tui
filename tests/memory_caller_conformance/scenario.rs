@@ -1191,9 +1191,18 @@ fn memory_caller_matches_the_real_reducers() {
         .unwrap();
         compare_task(task_id_real.0);
 
-        real.record_session_state(task_id_real, true).await.unwrap();
-        wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.session_busy));
-        mem.record_session_state(task_id_mem, true).await.unwrap();
+        // Backfilled agents have no launch UUID. No caller can report for them.
+        let stale = dispatch_tui::models::DispatchSessionId(1);
+        assert!(!real
+            .record_session_state(task_id_real, stale, true)
+            .await
+            .unwrap()
+            .won());
+        assert!(!mem
+            .record_session_state(task_id_mem, stale, true)
+            .await
+            .unwrap()
+            .won());
         compare_task(task_id_real.0);
 
         real.record_notification(
@@ -1213,6 +1222,26 @@ fn memory_caller_matches_the_real_reducers() {
         )
         .await
         .unwrap();
+        compare_task(task_id_real.0);
+
+        for (caller, task) in [
+            (&real as &dyn ReducerCaller, task_id_real),
+            (&mem as &dyn ReducerCaller, task_id_mem),
+        ] {
+            caller
+                .record_pre_tool_use(task, SubStatus::Active, ts("2026-01-01 00:00:02.000"))
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.last_pre_tool_use_at == Some(ts("2026-01-01 00:00:02.000"))));
+        assert_eq!(
+            rows_real.task(task_id_real).unwrap().sub_status,
+            SubStatus::NeedsInput
+        );
         compare_task(task_id_real.0);
 
         // A Stop while a subagent is live defers rather than flips.

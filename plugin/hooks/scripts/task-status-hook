@@ -12,6 +12,7 @@ set -euo pipefail
 
 # shellcheck source=hook-common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/hook-common.sh"
+stamp_hook_time
 
 INPUT=$(cat)
 CWD=$(echo "$INPUT" | jq -r '.cwd // empty')

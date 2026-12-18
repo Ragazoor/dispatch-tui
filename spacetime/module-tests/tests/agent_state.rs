@@ -506,18 +506,121 @@ fn detach_applies_a_stop_deferred_for_background_work() {
     assert_eq!(store.task(id).status, "review");
 }
 
+#[test]
+fn session_state_survives_either_order_of_prompt_and_stop() {
+    for busy_first in [true, false] {
+        for idle_first in [true, false] {
+            let (store, id) = running_task();
+            let session = current(&store, id).dispatch_session_id.unwrap();
+            let state = |busy| {
+                store
+                    .call("alice", |ctx| record_session_state(ctx, id, session, busy))
+                    .unwrap()
+            };
+            let stop = || try_stop(&store, id, "2036-10-10 13:00:00.000").unwrap();
+            stop();
+            if busy_first {
+                state(true);
+            }
+            assert_eq!(store.task(id).status, "review");
+            store
+                .call("alice", |ctx| {
+                    record_user_prompt_submit(
+                        ctx,
+                        id,
+                        "2036-10-10 14:00:00.000".into(),
+                        "2036-10-10 14:00:00.000".into(),
+                    )
+                })
+                .unwrap();
+            if !busy_first {
+                state(true);
+            }
+            assert!(current(&store, id).session_busy);
+            if idle_first {
+                state(false);
+            }
+            stop();
+            if !idle_first {
+                state(false);
+            }
+            assert!(!current(&store, id).session_busy);
+            assert_eq!(store.task(id).status, "review");
+        }
+    }
+}
+
+#[test]
+fn interrupt_and_activity_follow_occurrence_order() {
+    let interrupt = "2036-10-10 13:00:01.000";
+    for activity in [
+        "2036-10-10 13:00:00.999",
+        interrupt,
+        "2036-10-10 13:00:01.001",
+    ] {
+        for tool_first in [true, false] {
+            let (store, id) = running_task();
+            let tool = || {
+                store
+                    .call("alice", |ctx| {
+                        record_pre_tool_use(ctx, id, "active".into(), activity.into())
+                    })
+                    .unwrap()
+            };
+            if tool_first {
+                tool();
+            }
+            store
+                .call("alice", |ctx| {
+                    record_notification(ctx, id, "raise".into(), interrupt.into())
+                })
+                .unwrap();
+            if !tool_first {
+                tool();
+            }
+            let expected = if activity > interrupt {
+                "active"
+            } else {
+                "needs_input"
+            };
+            assert_eq!(store.task(id).sub_status, expected);
+            store
+                .call("alice", |ctx| {
+                    record_user_prompt_submit(ctx, id, interrupt.into(), interrupt.into())
+                })
+                .unwrap();
+            assert_eq!(store.task(id).sub_status, expected);
+            tool();
+            assert_eq!(
+                current(&store, id).last_pre_tool_use_at,
+                activity.max(interrupt)
+            );
+        }
+    }
+}
+
 /// `HookSessionState`: the session's state lands on the current agent.
 #[test]
 fn record_session_state_sets_the_busy_flag() {
     let (store, id) = running_task();
+    let session = current(&store, id).dispatch_session_id.unwrap();
+    assert!(store
+        .call("alice", |ctx| record_session_state(
+            ctx,
+            id,
+            session ^ 1,
+            true
+        ))
+        .is_err());
+    assert!(!current(&store, id).session_busy);
 
     store
-        .call("alice", |ctx| record_session_state(ctx, id, true))
+        .call("alice", |ctx| record_session_state(ctx, id, session, true))
         .expect("busy");
     assert!(current(&store, id).session_busy);
 
     store
-        .call("alice", |ctx| record_session_state(ctx, id, false))
+        .call("alice", |ctx| record_session_state(ctx, id, session, false))
         .expect("idle");
     assert!(!current(&store, id).session_busy);
 }
@@ -526,8 +629,9 @@ fn record_session_state_sets_the_busy_flag() {
 #[test]
 fn subagent_clear_resets_the_busy_flag() {
     let (store, id) = running_task();
+    let session = current(&store, id).dispatch_session_id.unwrap();
     store
-        .call("alice", |ctx| record_session_state(ctx, id, true))
+        .call("alice", |ctx| record_session_state(ctx, id, session, true))
         .expect("busy");
 
     store
@@ -541,8 +645,9 @@ fn subagent_clear_resets_the_busy_flag() {
 #[test]
 fn the_session_start_clear_resets_the_busy_flag() {
     let (store, id) = running_task();
+    let session = current(&store, id).dispatch_session_id.unwrap();
     store
-        .call("alice", |ctx| record_session_state(ctx, id, true))
+        .call("alice", |ctx| record_session_state(ctx, id, session, true))
         .expect("busy");
 
     store

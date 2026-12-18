@@ -209,6 +209,47 @@ fn memory_caller_serves_agents_like_the_real_module() {
             .is_some_and(|a| a.tmux_window.is_some()));
         same_agents();
 
+        for (caller, rows) in [
+            (&real as &dyn ReducerCaller, &rows_real),
+            (&mem as &dyn ReducerCaller, &rows_mem),
+        ] {
+            let session = rows
+                .current_agent(task)
+                .unwrap()
+                .dispatch_session_id
+                .unwrap();
+            let stale = dispatch_tui::models::DispatchSessionId(session.0 ^ 1);
+            assert!(!caller
+                .record_session_state(task, stale, true)
+                .await
+                .unwrap()
+                .won());
+            caller
+                .record_session_state(task, session, true)
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            wait_for!(rows.task(task).is_some_and(|t| t.session_busy));
+            caller
+                .try_record_stop(task, ts("2026-01-01 00:00:03.000"), Default::default())
+                .await
+                .unwrap();
+            caller
+                .record_session_state(task, session, false)
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(rows_real
+            .task(task)
+            .is_some_and(|t| t.status == TaskStatus::Review && !t.session_busy));
+        assert_eq!(
+            task_shape(&rows_real.task(task).unwrap()),
+            task_shape(&rows_mem.task(task).unwrap())
+        );
+
         // -- A pause: the window clears, the agent stays current --------------------
         patch_both(
             task,

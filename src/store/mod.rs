@@ -347,10 +347,8 @@ pub trait TaskCrud: TaskRead {
     /// the guard rejects is a silent no-op. See `HookPreToolUse` in
     /// `docs/specs/agent-health.allium`.
     ///
-    /// `sub_status` is still classified from a snapshot by the caller, which
-    /// is sound here where it is not for `record_notification`: the value is
-    /// re-derived from fresh state by `ClassifyAgentActivity` on the next
-    /// tick, so a stale read self-corrects within a tick.
+    /// The caller classifies a snapshot. The reducer checks the committed
+    /// notification again before changing the activity stamp and sub-status.
     async fn record_pre_tool_use(
         &self,
         id: TaskId,
@@ -380,10 +378,14 @@ pub trait TaskCrud: TaskRead {
         write: NotificationWrite,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<()>;
-    /// Record the session's busy flag on `id`'s current agent. A task that is
-    /// not running writes nothing. See `HookSessionState` in
-    /// `docs/specs/agent-health.allium`.
-    async fn record_session_state(&self, id: TaskId, busy: bool) -> Result<()>;
+    /// Only a live, matching launch in running or review can acknowledge
+    /// the busy flag (`HookSessionState` in `docs/specs/agent-health.allium`).
+    async fn record_session_state(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        busy: bool,
+    ) -> Result<()>;
     /// Apply the `UserPromptSubmit` hook to `id`: resume a `Review` task to
     /// `Running`, or refresh an already-`Running` one, and void the deferred
     /// `Stop` the human's prompt supersedes.

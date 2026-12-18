@@ -488,6 +488,13 @@ async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {
         }
         return ObserveOutcome::Applied;
     };
+    let session_report = matches!(
+        event,
+        ObservedEvent::Event {
+            kind: HookEventKind::SessionState(_),
+            ..
+        }
+    );
     match apply(state, task_id, event).await {
         Ok(()) => {
             // agent-health.allium: HookEventsPushALiveRefresh. Scoped to this
@@ -495,8 +502,15 @@ async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {
             // the cost scales with this task's own hook volume rather than
             // with board size.
             state.notify_task_changed(task_id);
-            ObserveOutcome::Applied
+            if session_report {
+                ObserveOutcome::SessionStateApplied
+            } else {
+                ObserveOutcome::Applied
+            }
         }
+        // A stale or missing launch must not earn the mod's receipt or
+        // refresh the task. Like a disconnected write, it exits quietly.
+        Err(ServiceError::Validation(_)) if session_report => ObserveOutcome::Applied,
         // A hook fires from a session whose task may since have been
         // deleted. That is not a failure the agent can act on, so it
         // travels back as an outcome and the hook exits cleanly.
@@ -540,12 +554,14 @@ async fn apply(
 ) -> Result<(), ServiceError> {
     match event {
         ObservedEvent::Event {
-            kind: HookEventKind::Stop,
+            kind,
             background,
             counts_unknown,
+            occurred_at,
+            session,
             ..
         } => {
-            if counts_unknown {
+            if kind == HookEventKind::Stop && counts_unknown {
                 tracing::warn!(
                     task_id = %task_id,
                     "Stop with its background counts unknown: the hook could not read \
@@ -553,9 +569,11 @@ async fn apply(
                      nothing listed"
                 );
             }
-            state.task_svc.record_stop(task_id, background).await
+            state
+                .task_svc
+                .record_observed_hook(task_id, kind, background, occurred_at, session)
+                .await
         }
-        ObservedEvent::Event { kind, .. } => state.task_svc.record_hook_event(task_id, kind).await,
         ObservedEvent::Subagent {
             agent_id,
             session_id,

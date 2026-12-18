@@ -55,6 +55,12 @@ pub enum ObservedEvent {
     Event {
         task_id: TaskId,
         kind: HookEventKind,
+        /// Hook entry time, before parsing or waiting for the board.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        occurred_at: Option<chrono::DateTime<chrono::Utc>>,
+        /// Launch identity for a busy/idle report.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<crate::models::DispatchSessionId>,
         /// A Stop's background work, counted by kind (`--shells` and the rest).
         /// Left off the wire when nothing is listed, so a Stop with none reads
         /// exactly as it did before the field: a board on an older build
@@ -176,6 +182,8 @@ pub enum ObserveOutcome {
     /// Quiet acknowledgement. Includes a task observation dropped while
     /// rows are incomplete (IncompleteTaskReadIsQuiet).
     Applied,
+    /// The store accepted a busy/idle report for the current session.
+    SessionStateApplied,
     /// The task named by the event does not exist on this board. Not an error
     /// the agent can act on — see `MissingTaskSucceeds` in
     /// `docs/specs/agent-health.allium`.

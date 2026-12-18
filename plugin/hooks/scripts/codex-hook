@@ -4,6 +4,7 @@ set -eu
 status=0
 ID=${DISPATCH_TASK_ID:-}
 . "$(dirname "${BASH_SOURCE[0]}")/hook-common.sh"
+stamp_hook_time
 ORCHESTRATOR=${DISPATCH_ORCHESTRATOR:-}
 if [[ -z "$ORCHESTRATOR" ]]; then
     dispatch_uuid "$ID" || { echo "codex-hook: no launch task" >&2; exit 0; }
@@ -31,7 +32,7 @@ case "$EVENT" in
         ;;
     UserPromptSubmit)
         dispatch hook "$ID" user_prompt_submit || exit 1
-        dispatch hook "$ID" session_busy || exit 1
+        dispatch hook "$ID" session_busy >/dev/null || exit 1
         ;;
     PreToolUse|PostToolUse)
         TOOL=$(jq -r '.tool_name // empty' <<<"$INPUT")
@@ -47,7 +48,7 @@ case "$EVENT" in
     Stop)
         CHILD=$(jq -r '.agent_id // empty' <<<"$INPUT")
         [[ -z "$CHILD" ]] || exit 0
-        dispatch hook "$ID" session_idle || status=1
+        dispatch hook "$ID" session_idle >/dev/null || status=1
         dispatch hook "$ID" stop || exit 1
         ;;
 esac

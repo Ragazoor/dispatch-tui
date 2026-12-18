@@ -777,6 +777,7 @@ pub enum Reducer {
     },
     RecordSessionState {
         id: u128,
+        session: u128,
         busy: bool,
     },
     RecordUsageEvent {
@@ -1690,9 +1691,11 @@ Reducer::RaiseBoardOrchestratorItem{
 }),
             Reducer::RecordSessionState{
                 id,
+                session,
                 busy,
 }             => __sats::bsatn::to_vec(&record_session_state_reducer::RecordSessionStateArgs {
                 id: id.clone(),
+                session: session.clone(),
                 busy: busy.clone(),
 }),
             Reducer::RecordUsageEvent{

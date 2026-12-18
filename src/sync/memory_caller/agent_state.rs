@@ -392,11 +392,10 @@ impl MemoryReducerCaller {
         if row.status != RUNNING {
             return Ok(ReducerOutcome::Applied(vec![]));
         }
-        module::update_current_agent(&mut self.agent_store(&mut tables), id, |agent| {
-            module::Agent {
-                last_pre_tool_use_at: at,
-                ..agent
-            }
+        let mut sub_status = sub_status;
+        module::update_current_agent(&mut self.agent_store(&mut tables), id, |mut agent| {
+            module::stamp_activity(&mut agent, at, &mut sub_status);
+            agent
         });
         match self.write_hook_task(&mut tables, module::Task { sub_status, ..row }) {
             Ok(()) => Ok(ReducerOutcome::Applied(vec![])),
@@ -407,23 +406,21 @@ impl MemoryReducerCaller {
     pub(super) fn apply_record_session_state(
         &self,
         id: TaskId,
+        session: crate::models::DispatchSessionId,
         busy: bool,
     ) -> Result<ReducerOutcome> {
-        let id = id.0;
         let mut tables = self.lock();
-        let Some(row) = tables.tasks.get(&id).cloned() else {
-            return Ok(ReducerOutcome::Applied(vec![]));
-        };
-        if row.status != RUNNING {
-            return Ok(ReducerOutcome::Applied(vec![]));
+        let task = tables.tasks.get(&id.0).cloned();
+        let outcome = module::apply_session_state(
+            &mut self.agent_store(&mut tables),
+            task.as_ref(),
+            session.0,
+            busy,
+        );
+        match outcome {
+            Ok(()) => Ok(ReducerOutcome::Applied(vec![])),
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
-        module::update_current_agent(&mut self.agent_store(&mut tables), id, |agent| {
-            module::Agent {
-                session_busy: busy,
-                ..agent
-            }
-        });
-        Ok(ReducerOutcome::Applied(vec![]))
     }
 
     pub(super) fn apply_record_notification(
@@ -447,8 +444,13 @@ impl MemoryReducerCaller {
         }
         // Read from the committed row: live subagents, or a wait on
         // background work.
-        let busy = module::current_agent(&self.agent_store(&mut tables), id)
-            .is_some_and(|a| a.live_subagents > 0 || a.waiting_on_background());
+        let agent = module::current_agent(&self.agent_store(&mut tables), id);
+        if agent.as_ref().is_some_and(|a| {
+            module::notification_is_stale(a, &at, matches!(mode, NotificationWrite::Clear))
+        }) {
+            return Ok(ReducerOutcome::Applied(vec![]));
+        }
+        let busy = agent.is_some_and(|a| a.live_subagents > 0 || a.waiting_on_background());
         let raised = |row: module::Task| module::Task {
             sub_status: NEEDS_INPUT.into(),
             ..row
@@ -509,12 +511,13 @@ impl MemoryReducerCaller {
         }
         let resumed = row.status == REVIEW;
         let epic_id = row.epic_id;
-        module::update_current_agent(&mut self.agent_store(&mut tables), id, |agent| {
+        let mut sub_status = ACTIVE.to_string();
+        module::update_current_agent(&mut self.agent_store(&mut tables), id, |mut agent| {
+            module::stamp_activity(&mut agent, activity_at, &mut sub_status);
             let void_pending_stop = agent.stop_pending
                 && (agent.stop_pending_at.is_empty()
                     || agent.stop_pending_at.as_str() < prompt_at.as_str());
             module::Agent {
-                last_pre_tool_use_at: activity_at,
                 stop_pending: agent.stop_pending && !void_pending_stop,
                 ..agent
             }
@@ -523,7 +526,7 @@ impl MemoryReducerCaller {
             &mut tables,
             module::Task {
                 status: RUNNING.into(),
-                sub_status: ACTIVE.into(),
+                sub_status,
                 ..row
             },
         ) {

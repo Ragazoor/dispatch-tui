@@ -54,6 +54,11 @@ pub async fn deliver(port: u16, event: ObservedEvent) -> Result<()> {
     let task_id = event.task_id();
     match send(port, &HookRequest::Observe(event)).await? {
         HookResponse::Observed(ObserveOutcome::Applied) => Ok(()),
+        HookResponse::Observed(ObserveOutcome::SessionStateApplied) => {
+            // The mod suppresses repeats only with this explicit receipt.
+            println!("applied");
+            Ok(())
+        }
         // A task that no longer exists still succeeds. The hook fires from a
         // session whose task may since have been deleted, and a
         // non-zero exit there would surface in the agent's own terminal for
@@ -229,9 +234,31 @@ pub async fn run_event(
             )
         })?
     };
+    let session = if matches!(parsed, HookEventKind::SessionState(_)) {
+        Some(
+            std::env::var("DISPATCH_SESSION_ID")?
+                .parse()
+                .map_err(anyhow::Error::msg)?,
+        )
+    } else {
+        None
+    };
+    let occurred_at = match std::env::var("DISPATCH_HOOK_TIME_MS") {
+        Ok(value) => {
+            let millis = value.parse().context("invalid DISPATCH_HOOK_TIME_MS")?;
+            Some(
+                chrono::DateTime::from_timestamp_millis(millis)
+                    .context("DISPATCH_HOOK_TIME_MS is out of range")?,
+            )
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(e) => return Err(e).context("invalid DISPATCH_HOOK_TIME_MS"),
+    };
     deliver(
         port,
         ObservedEvent::Event {
+            occurred_at,
+            session,
             task_id: id,
             kind: parsed,
             // Only a Stop reads them; the board ignores them on any other kind.
@@ -472,6 +499,8 @@ mod tests {
     #[test]
     fn a_notification_subtype_survives_the_wire() {
         let request = HookRequest::Observe(ObservedEvent::Event {
+            occurred_at: None,
+            session: None,
             task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Notification(Some(NotificationKind::AuthSuccess)),
             background: crate::models::BackgroundWork::default(),
@@ -492,6 +521,8 @@ mod tests {
     #[test]
     fn a_stops_background_work_is_on_the_wire_only_when_there_is_some() {
         let with = HookRequest::Observe(ObservedEvent::Event {
+            occurred_at: None,
+            session: None,
             task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork {
@@ -504,6 +535,8 @@ mod tests {
         assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), with);
 
         let without = HookRequest::Observe(ObservedEvent::Event {
+            occurred_at: None,
+            session: None,
             task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),
@@ -519,6 +552,8 @@ mod tests {
     #[test]
     fn a_stops_counts_unknown_mark_is_on_the_wire_only_when_set() {
         let marked = HookRequest::Observe(ObservedEvent::Event {
+            occurred_at: None,
+            session: None,
             task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),
@@ -528,6 +563,8 @@ mod tests {
         assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), marked);
 
         let plain = HookRequest::Observe(ObservedEvent::Event {
+            occurred_at: None,
+            session: None,
             task_id: TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f200007),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),

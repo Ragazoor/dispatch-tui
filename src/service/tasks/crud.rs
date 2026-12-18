@@ -703,7 +703,20 @@ impl TaskService {
         id: TaskId,
         kind: HookEventKind,
     ) -> Result<(), ServiceError> {
-        let now = self.clock.now();
+        self.record_observed_hook(id, kind, BackgroundWork::default(), None, None)
+            .await
+    }
+
+    /// Keep a hook's occurrence time through delivery. Older clients omit it.
+    pub async fn record_observed_hook(
+        &self,
+        id: TaskId,
+        kind: HookEventKind,
+        background: BackgroundWork,
+        occurred_at: Option<chrono::DateTime<chrono::Utc>>,
+        session: Option<crate::models::DispatchSessionId>,
+    ) -> Result<(), ServiceError> {
+        let now = occurred_at.unwrap_or_else(|| self.clock.now());
         // Exhaustive on purpose: every HookEventKind is handled here, so a new
         // variant is a compile error rather than a silent no-op.
         //
@@ -719,14 +732,16 @@ impl TaskService {
         // agent-health.allium.
         match kind {
             HookEventKind::Stop => {
-                // A Stop with no counts is one with nothing in flight.
-                self.record_stop(id, BackgroundWork::default()).await?;
+                self.db.try_record_stop(id, now, background).await?;
             }
             HookEventKind::UserPromptSubmit => {
                 self.db.record_user_prompt_submit(id, now).await?;
             }
             HookEventKind::SessionState(busy) => {
-                self.db.record_session_state(id, busy).await?;
+                let session = session.ok_or_else(|| {
+                    ServiceError::Validation("missing launch session UUID".into())
+                })?;
+                self.db.record_session_state(id, session, busy).await?;
             }
             HookEventKind::Notification(notification_kind) => {
                 self.db
@@ -735,12 +750,9 @@ impl TaskService {
             }
             HookEventKind::PreToolUse => {
                 // The one arm that does need the row, and the only one that
-                // pays for the read. Classifying from a snapshot is sound here
-                // where it is not above: this sub_status is re-derived from
-                // fresh state by ClassifyAgentActivity on the very next tick,
-                // so a stale read self-corrects within a tick. The
-                // `status = running` guard, which cannot self-correct, rides in
-                // the write.
+                // pays for the read. The store rechecks the notification
+                // against the committed activity stamp before writing, so
+                // a racing interrupt wins immediately.
                 //
                 // A task this board cannot decode is still stamped, from what
                 // a row with no notification and no live work reads as: the
@@ -768,14 +780,14 @@ impl TaskService {
     /// `HookStop` with the Stop payload's background work, counted by kind.
     /// Background work in the list defers the Stop like live subagents do;
     /// the store decides at write time (`agent-health.allium: HookStop`).
+    #[cfg(test)]
     pub async fn record_stop(
         &self,
         id: TaskId,
         background: BackgroundWork,
     ) -> Result<(), ServiceError> {
-        let now = self.clock.now();
-        self.db.try_record_stop(id, now, background).await?;
-        Ok(())
+        self.record_observed_hook(id, HookEventKind::Stop, background, None, None)
+            .await
     }
 
     /// `ExpireBackgroundWait`: ask the store to apply `id`'s deferred Stop

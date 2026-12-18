@@ -43,6 +43,15 @@ fn notification_after_pre_tool_use_classifies_waiting() {
 }
 
 #[test]
+fn an_interrupt_wins_an_activity_tie() {
+    let now = chrono::DateTime::UNIX_EPOCH;
+    assert_eq!(
+        classify_agent_activity(Some(now), Some(now), 0, true, now),
+        AgentActivity::Waiting
+    );
+}
+
+#[test]
 fn pre_tool_use_after_notification_classifies_active() {
     let now = Utc::now();
     assert_eq!(

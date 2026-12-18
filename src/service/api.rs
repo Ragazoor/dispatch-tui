@@ -292,19 +292,13 @@ macro_rules! task_service_api {
                 reason: &str
             ) -> Result<(), $crate::service::ServiceError>;
 
-            async fn record_hook_event(
+            async fn record_observed_hook(
                 &self,
                 id: $crate::models::TaskId,
-                kind: $crate::models::HookEventKind
-            ) -> Result<(), $crate::service::ServiceError>;
-
-            /// `agent-health.allium: HookStop` with the payload's background
-            /// work counted by kind; `record_hook_event(Stop)` is this with
-            /// none.
-            async fn record_stop(
-                &self,
-                id: $crate::models::TaskId,
-                background: $crate::models::BackgroundWork
+                kind: $crate::models::HookEventKind,
+                background: $crate::models::BackgroundWork,
+                occurred_at: Option<chrono::DateTime<chrono::Utc>>,
+                session: Option<$crate::models::DispatchSessionId>
             ) -> Result<(), $crate::service::ServiceError>;
 
             /// `agent-health.allium: ExpireBackgroundWait`: ask the store to

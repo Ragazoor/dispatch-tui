@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct RecordSessionStateArgs {
     pub id: u128,
+    pub session: u128,
     pub busy: bool,
 }
 
@@ -15,6 +16,7 @@ impl From<RecordSessionStateArgs> for super::Reducer {
     fn from(args: RecordSessionStateArgs) -> Self {
         Self::RecordSessionState {
             id: args.id,
+            session: args.session,
             busy: args.busy,
         }
     }
@@ -35,8 +37,8 @@ pub trait record_session_state {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`record_session_state:record_session_state_then`] to run a callback after the reducer completes.
-    fn record_session_state(&self, id: u128, busy: bool) -> __sdk::Result<()> {
-        self.record_session_state_then(id, busy, |_, _| {})
+    fn record_session_state(&self, id: u128, session: u128, busy: bool) -> __sdk::Result<()> {
+        self.record_session_state_then(id, session, busy, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `record_session_state` to run as soon as possible,
@@ -48,6 +50,7 @@ pub trait record_session_state {
     fn record_session_state_then(
         &self,
         id: u128,
+        session: u128,
         busy: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -60,6 +63,7 @@ impl record_session_state for super::RemoteReducers {
     fn record_session_state_then(
         &self,
         id: u128,
+        session: u128,
         busy: bool,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -67,6 +71,6 @@ impl record_session_state for super::RemoteReducers {
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(RecordSessionStateArgs { id, busy }, callback)
+            .invoke_reducer_with_callback(RecordSessionStateArgs { id, session, busy }, callback)
     }
 }

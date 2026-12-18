@@ -347,7 +347,10 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
             status: Some("review".into()),
             ..blank_task_patch()
         };
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+        for (caller, rows) in [
+            (&real as &dyn ReducerCaller, &rows_real),
+            (&mem as &dyn ReducerCaller, &rows_mem),
+        ] {
             let ids = match caller
                 .request_dispatch(task, "mcp".into(), String::new(), "operator".to_string())
                 .await
@@ -373,11 +376,15 @@ fn memory_caller_names_the_store_writers_like_the_real_module() {
                 .await
                 .unwrap()
                 .won());
+            wait_for!(rows
+                .task(task)
+                .is_some_and(|t| t.last_pre_tool_use_at.is_some()));
+            let launch = rows.task(task).unwrap().last_pre_tool_use_at.unwrap();
             caller
                 .record_notification(
                     task,
                     NotificationWrite::Raise,
-                    "2026-01-01T00:00:02Z".parse().unwrap(),
+                    launch + chrono::Duration::milliseconds(1),
                 )
                 .await
                 .unwrap()

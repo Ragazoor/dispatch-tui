@@ -93,7 +93,7 @@ enum Sent {
     MarkAgentCrashed(u128),
     ReleaseAgentWindow(u128),
     RecordPreToolUse(u128, String, String),
-    RecordSessionState(u128, bool),
+    RecordSessionState(u128, u128, bool),
     RecordNotification(u128, String, String),
     RecordUserPromptSubmit(u128, String, String),
     MarkPrLearningsGateShown(u128, String),
@@ -952,8 +952,13 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::RecordPreToolUse(id, sub_status, at))
     }
 
-    async fn record_session_state(&self, id: TaskId, busy: bool) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RecordSessionState(id.0, busy))
+    async fn record_session_state(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        busy: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::RecordSessionState(id.0, session.0, busy))
     }
 
     async fn record_notification(

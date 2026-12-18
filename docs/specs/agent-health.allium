@@ -47,7 +47,7 @@ rule ClassifyAgentActivity {
     when: core/Tick()
     for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}:
         ensures:
-            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at > current_agent(task).last_pre_tool_use_at):
+            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at >= current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
             else if current_agent(task).live_subagents > 0 or current_agent(task).waiting_on_background:
                 task.sub_status = active
@@ -449,12 +449,20 @@ rule HookPreToolUse {
 
     requires: task.status = running
 
-    ensures: task.sub_status = default_sub_status(running)
     ensures:
         if exists agent:
-            agent.last_pre_tool_use_at = now
+            agent.last_pre_tool_use_at = latest_activity(agent, now)
+        if exists agent and agent.last_notification_at != null and agent.last_notification_at >= latest_activity(agent, now):
+            task.sub_status = needs_input
+        else:
+            task.sub_status = default_sub_status(running)
 
     @guidance
+        -- For tool, prompt and notification events, now is the hook's
+        -- occurrence time at millisecond precision, falling back to receipt
+        -- time for old hooks. latest_activity takes the later of that time
+        -- and the stored activity stamp. Compare committed timestamps in
+        -- the write so independent requests can arrive in either order.
         -- Fires on every non-dispatch tool use, for both PreToolUse and
         -- PostToolUse events. Both events are handled identically: they
         -- stamp last_pre_tool_use_at so the task stays Active through
@@ -837,15 +845,23 @@ rule SubagentSessionFence {
 -- turn or a background agent runs, waiting while a prompt waits on the
 -- person, idle otherwise. Dispatch's plugin carries a mod that forwards it.
 rule HookSessionState {
-    when: SessionState(task, status)
-    requires: task.status = running
+    when: SessionState(task, status, session)
+    requires: task.status in {running, review}
     requires: exists current_agent(task)
+    requires: current_agent(task).dispatch_session_id = session
+    requires: current_agent(task).tmux_window != null
 
     ensures:
         current_agent(task).session_busy = (status = busy)
 
     @guidance
-        -- The mod (plugin/hooks/session-state.ts) only forwards: it pipes
+        -- Match the launch UUID against the current live agent in the write.
+        -- Busy may precede the prompt that resumes review and idle may follow
+        -- the Stop that enters review. Neither report changes task status.
+        -- Only an applied report is acknowledged to the mod. A missing task,
+        -- stale or absent session, refusal or incomplete store gets no
+        -- acknowledgement, so a later report of the same state can retry.
+        -- The mod (plugin/hooks/session-state.ts) pipes
         -- each change between busy and not busy to task-status-hook as a
         -- SessionState payload carrying the session's cwd, read at the
         -- change, which
@@ -855,7 +871,7 @@ rule HookSessionState {
         -- a second raiser would need its own clear rule. An orchestrator's
         -- session reports nothing (OrchestratorHooks: OnlyAStopIsReported).
         -- The script runs in Claude Code's own environment with the hook
-        -- variables set over it, so DISPATCH_TASK_ID and
+        -- variables set over it, so DISPATCH_TASK_ID, DISPATCH_SESSION_ID and
         -- DISPATCH_ORCHESTRATOR reach it as they reach a hook, and its
         -- working directory is the session's (docs/testing.md, "Plugin mod
         -- tests", records the live check).
@@ -918,10 +934,15 @@ rule HookUserPromptSubmit {
     requires: task.status in {running, review}
 
     ensures: task.status = running
-    ensures: task.sub_status = default_sub_status(running)
     ensures:
         if exists agent:
-            agent.last_pre_tool_use_at = now
+            agent.last_pre_tool_use_at = latest_activity(agent, now)
+        if exists agent and agent.last_notification_at != null and agent.last_notification_at >= latest_activity(agent, now):
+            task.sub_status = needs_input
+        else:
+            task.sub_status = default_sub_status(running)
+    ensures:
+        if exists agent:
             if agent.stop_pending_at = null or agent.stop_pending_at < now:
                 agent.stop_pending = false
 
@@ -1004,6 +1025,11 @@ rule HookNotification {
     -- task that leaves running concurrently simply matches no row.
     requires: task.status = running
 
+    -- A late raise cannot supersede newer activity or a newer raise.
+    -- On a tie the raise wins. A clear must follow the raise it clears.
+    requires: not exists agent or agent.last_notification_at = null or (now >= agent.last_notification_at and (now > agent.last_notification_at or kind not in {elicitation_complete, elicitation_response}))
+    requires: not exists agent or agent.last_pre_tool_use_at = null or now >= agent.last_pre_tool_use_at
+
     ensures:
         if (kind = null or kind in {permission_prompt, elicitation_dialog, interrupt})
             or (kind = idle_prompt and (not exists agent or (agent.live_subagents = 0 and not agent.waiting_on_background))):
@@ -1040,8 +1066,8 @@ rule HookNotification {
         -- core/NotificationKind. A task with no current agent holds no
         -- subagents, so its idle_prompt raises (A15).
         --
-        -- Evaluation time. The idle_prompt branch is the only one that reads
-        -- task state, and it is evaluated against the task's committed state as
+        -- Check occurrence times for every write. The idle_prompt branch
+        -- also checks live work against the task's committed state as
         -- part of the same atomic write, not against a value read beforehand --
         -- the identical requirement HookStop states for the identical two
         -- counters, and for the identical reason: every Claude Code hook runs
@@ -1051,18 +1077,12 @@ rule HookNotification {
         -- into the statement rather than being settled in front of it. A row
         -- the predicate rejects is a silent no-op.
         --
-        -- HookPreToolUse reads the same two counters from a plain snapshot and
-        -- does not need this treatment: it re-derives a sub_status that
-        -- ClassifyAgentActivity recomputes from fresh state on the very next
-        -- tick, so a stale read there self-corrects within a tick. A stamped
-        -- last_notification_at does not: it outlives the tick that read it,
-        -- and only a later write ends the pin -- a PreToolUse or
-        -- UserPromptSubmit stamping a newer last_pre_tool_use_at, a clear-kind
-        -- notification, or the move to review nulling both. That asymmetry is
-        -- what makes the atomic write load-bearing here and merely tidy there.
+        -- HookPreToolUse may read work counts from a snapshot. It compares
+        -- activity and notification times again in the write so a late tool
+        -- report cannot release a newer block, even briefly.
         --
         -- Classification (core/NotificationKind):
-        --   raise  -> permission_prompt, elicitation_dialog, and
+        --   raise  -> permission_prompt, elicitation_dialog, interrupt and
         --             absent/unknown (compat): (running, needs_input),
         --             the "needs input" section of the Running column; stamps
         --             last_notification_at.
@@ -1174,7 +1194,10 @@ rule HookInterrupt {
         -- send nothing: the agent waits on no person. A refusal that ends
         -- the turn is the job of a later refusal report, not this rule.
         --
-        -- The next UserPromptSubmit stamps activity and clears the raise
+        -- A tool completion that occurred before the interrupt or in the
+        -- same millisecond leaves needs_input visible even if delivered later.
+        -- Only strictly newer activity clears the raise. A later
+        -- UserPromptSubmit stamps activity and clears the raise
         -- through ClassifyAgentActivity, like the answer to any other raise.
         -- A `dispatch` binary that predates the kind reads it as unknown,
         -- which raises too (NotificationBehavior's fallback).
@@ -1401,6 +1424,8 @@ surface HookDelivery {
         Stop(task: core/Task, background: core/BackgroundWork, counts_unknown: Boolean)
         SubagentStart(task: core/Task, agent_id: String, session_id: String)
         SubagentStop(task: core/Task, agent_id: String, session_id: String)
+        SessionState(task: core/Task, status: String, session: String)
+        Interrupt(task: core/Task, source: String)
         SessionStart(task: core/Task)
         UserPromptSubmit(task: core/Task)
         -- `kind` is the hook payload's notification_type, absent on Claude
@@ -1540,7 +1565,8 @@ surface HookDelivery {
         -- from a session whose task may since have been deleted,
         -- and the agent cannot act on that. A missing task is not a failed
         -- delivery: the board answered, and what it answered was "there is no
-        -- such task".
+        -- such task". A SessionState report that cannot match a live
+        -- session also exits quietly, without an applied receipt.
         --
         -- Whether it also says so follows from how the event decides its own
         -- outcome, and splits the events in two. Stop, Notification and

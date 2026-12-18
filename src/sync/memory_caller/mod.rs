@@ -1040,8 +1040,13 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_record_notification(id, mode, at)
     }
 
-    async fn record_session_state(&self, id: TaskId, busy: bool) -> Result<ReducerOutcome> {
-        self.apply_record_session_state(id, busy)
+    async fn record_session_state(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        busy: bool,
+    ) -> Result<ReducerOutcome> {
+        self.apply_record_session_state(id, session, busy)
     }
 
     async fn record_user_prompt_submit(

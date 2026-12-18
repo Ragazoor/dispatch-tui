@@ -296,14 +296,22 @@ async fn record_hook_event_notification_resolve_kinds_clear_needs_input() {
         let db = test_db().await;
         let svc = task_svc(&db);
         let id = create_running_task(&svc, SubStatus::NeedsInput).await;
-        db.give_agent(id);
+        let raised = svc
+            .get_task(id)
+            .await
+            .unwrap()
+            .last_pre_tool_use_at
+            .unwrap();
         db.patch_task(
             id,
-            &crate::store::TaskPatch::new().last_notification_at(Some(chrono::Utc::now())),
+            &crate::store::TaskPatch::new().last_notification_at(Some(raised)),
             &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
+        let svc = svc.with_clock(Arc::new(crate::clock::FixedClock::new(
+            raised + chrono::Duration::milliseconds(1),
+        )));
 
         svc.record_hook_event(id, HookEventKind::Notification(Some(kind)))
             .await

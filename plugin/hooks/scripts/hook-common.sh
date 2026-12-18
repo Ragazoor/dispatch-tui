@@ -1,5 +1,18 @@
 # hook-common.sh — sourced by task-status-hook and pr-gate-hook.
 
+# Capture occurrence before parsing stdin or waiting on another hook call.
+# EPOCHREALTIME is a Bash 5 builtin. Older shells already require jq here.
+stamp_hook_time() {
+    local instant
+    if [[ -n "${EPOCHREALTIME:-}" ]]; then
+        instant=${EPOCHREALTIME/./}
+        DISPATCH_HOOK_TIME_MS=${instant:0:13}
+    else
+        DISPATCH_HOOK_TIME_MS=$(jq -nr 'now * 1000 | floor')
+    fi
+    export DISPATCH_HOOK_TIME_MS
+}
+
 # The data directory these hooks write in: the board's, which it publishes on
 # its tmux session, then the operator's, then the default. Empty when none
 # names one (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).

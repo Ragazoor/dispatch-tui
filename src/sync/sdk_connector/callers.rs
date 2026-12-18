@@ -1321,11 +1321,16 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn record_session_state(&self, id: TaskId, busy: bool) -> anyhow::Result<ReducerOutcome> {
+    async fn record_session_state(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        busy: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the session state",
-            record_session_state_then(id.0, busy)
+            record_session_state_then(id.0, session.0, busy)
         )
     }
 

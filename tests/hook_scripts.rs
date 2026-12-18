@@ -386,6 +386,51 @@ fn a_hook_that_resolves_no_task_exits_cleanly_and_says_so() {
     }
 }
 
+#[test]
+fn the_bridge_stamps_activity_and_interrupts_before_dispatch() {
+    for (script_name, event) in [
+        (
+            "task-status-hook",
+            r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#,
+        ),
+        (
+            "task-status-hook",
+            r#"{"hook_event_name":"Interrupt","source":"user"}"#,
+        ),
+        ("codex-hook", r#"{"hook_event_name":"UserPromptSubmit"}"#),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (bin, _) = fake_dispatch(dir.path(), 0);
+        dispatch_tui::test_exec::write_executable(
+            &bin.join("dispatch"),
+            r#"#!/usr/bin/env bash
+echo "$DISPATCH_HOOK_TIME_MS" >&2
+"#,
+        );
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let mut child = script_command::plugin_script_command(&script(script_name), &path)
+            .env("DISPATCH_TASK_ID", "0194ed5b-f38a-71a7-93fe-7d246f201bae")
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(event.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let stamps = String::from_utf8(out.stderr).unwrap();
+        assert!(!stamps.is_empty());
+        for stamp in stamps.lines() {
+            assert_eq!(stamp.len(), 13);
+            assert!(stamp.parse::<i64>().is_ok(), "{stamp}");
+        }
+    }
+}
+
 /// The plugin's session-state mod sends no cwd on older plugin copies; the
 /// script still reports to the launch task, without guessing from
 /// the branch or working directory (`agent-health.allium: HookSessionState`).

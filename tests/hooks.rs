@@ -61,6 +61,121 @@ async fn seed(board: &Board, title: &str) -> (dispatch_tui::models::TaskId, Stri
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
+async fn malformed_hook_time_is_rejected_before_delivery() {
+    for value in ["invalid", "9223372036854775807"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_dispatch"))
+            .args([
+                "hook",
+                "0194ed5b-f38a-71a7-93fe-7d246f201bae",
+                "pre_tool_use",
+                "--port",
+                "0",
+            ])
+            .env("DISPATCH_HOOK_TIME_MS", value)
+            .output()
+            .await
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("DISPATCH_HOOK_TIME_MS"),
+            "{out:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn hook_activity_uses_occurrence_time_across_requests() {
+    let board = spawn_board().await;
+    let (id, task) = seed(&board, "interrupted").await;
+    let launch = board
+        .task(id)
+        .await
+        .last_pre_tool_use_at
+        .unwrap()
+        .timestamp_millis();
+    // The later tool use clears the interrupt even when delivered first.
+    for (millis, kind, expected) in [
+        (100, "notification", SubStatus::NeedsInput),
+        (99, "pre_tool_use", SubStatus::NeedsInput),
+        (100, "pre_tool_use", SubStatus::NeedsInput),
+        (101, "pre_tool_use", SubStatus::Active),
+        (100, "notification", SubStatus::Active),
+        (99, "pre_tool_use", SubStatus::Active),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_dispatch"))
+            .args([
+                "hook",
+                &task,
+                kind,
+                "--kind",
+                "interrupt",
+                "--port",
+                &board.port.to_string(),
+            ])
+            .env("DISPATCH_HOOK_TIME_MS", (launch + millis).to_string())
+            .output()
+            .await
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            board.task(id).await.sub_status,
+            expected,
+            "{kind} at {millis}"
+        );
+    }
+    assert_eq!(
+        board
+            .task(id)
+            .await
+            .last_pre_tool_use_at
+            .unwrap()
+            .timestamp_millis(),
+        launch + 101
+    );
+}
+
+#[tokio::test]
+async fn only_the_current_session_gets_an_applied_receipt_in_review() {
+    let board = spawn_board().await;
+    let (id, task) = seed(&board, "busy in review").await;
+    let window = dispatch_tui::models::TmuxWindow::legacy_for_task(id);
+    board
+        .db
+        .patch_task(
+            id,
+            &TaskPatch::new().tmux_window(Some(&window)),
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let session = board
+        .task(id)
+        .await
+        .dispatch_session_id
+        .unwrap()
+        .to_string();
+    assert!(run_hook(board.port, &["hook", &task, "stop"]).await.0);
+    for address in ["0194ed5b-f38a-71a7-93fe-7d246f201bae", &session] {
+        let out = Command::new(env!("CARGO_BIN_EXE_dispatch"))
+            .args([
+                "hook",
+                &task,
+                "session_busy",
+                "--port",
+                &board.port.to_string(),
+            ])
+            .env("DISPATCH_SESSION_ID", address)
+            .output()
+            .await
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout == b"applied\n", address == session, "{out:?}");
+        assert_eq!(board.task(id).await.session_busy, address == session);
+        assert_eq!(board.task(id).await.status, TaskStatus::Review);
+    }
+}
+
+#[tokio::test]
 async fn hook_pre_tool_use_stamps_activity_through_the_board() {
     let board = spawn_board().await;
     let id = seed_running_task(&board.db, "PreToolUse", SubStatus::Active).await;

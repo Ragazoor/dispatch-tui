@@ -468,13 +468,31 @@ pub fn background_wait_expired(row: &Task, agent: &Agent, cutoff: &str) -> bool 
         && (agent.last_pre_tool_use_at.is_empty() || agent.last_pre_tool_use_at.as_str() <= cutoff)
 }
 
-/// `HookPreToolUse` in `docs/specs/agent-health.allium`. A missing task, or
-/// one that is not `Running`, is a silent no-op — matching the SQL `UPDATE
-/// ... WHERE id = ? AND status = ?` that simply touches zero rows. `sub_status`
-/// arrives already resolved: the classification (`classify_agent_activity`)
-/// runs on the client, against a snapshot it already paid to read — this
-/// reducer only applies the decision. `at` is the client's clock (second
-/// precision, matching `tasks.rs::record_pre_tool_use`'s `format_datetime`).
+/// Tool use and prompt submission share the same activity clock. A later
+/// write can describe an earlier event. Decide against the committed agent,
+/// including a notification that arrived after the board read its snapshot.
+pub fn stamp_activity(agent: &mut Agent, at: String, sub_status: &mut String) {
+    if at > agent.last_pre_tool_use_at {
+        agent.last_pre_tool_use_at = at;
+    }
+    if !agent.last_notification_at.is_empty()
+        && agent.last_notification_at >= agent.last_pre_tool_use_at
+    {
+        *sub_status = NEEDS_INPUT.into();
+    } else if sub_status == NEEDS_INPUT {
+        *sub_status = ACTIVE.into();
+    }
+}
+
+/// A raise wins a millisecond tie against activity. Only a later clear
+/// can dismiss it. The wire timestamps are sortable UTC strings.
+pub fn notification_is_stale(agent: &Agent, at: &str, clear: bool) -> bool {
+    at < agent.last_pre_tool_use_at.as_str()
+        || at < agent.last_notification_at.as_str()
+        || (clear && at == agent.last_notification_at)
+}
+
+/// `HookPreToolUse` in `docs/specs/agent-health.allium`.
 #[spacetimedb::reducer]
 pub fn record_pre_tool_use(
     ctx: &ReducerContext,
@@ -488,9 +506,10 @@ pub fn record_pre_tool_use(
     if row.status != RUNNING {
         return Ok(());
     }
-    update_current_agent(&mut AgentTables(ctx), id, |agent| Agent {
-        last_pre_tool_use_at: at,
-        ..agent
+    let mut sub_status = sub_status;
+    update_current_agent(&mut AgentTables(ctx), id, |mut agent| {
+        stamp_activity(&mut agent, at, &mut sub_status);
+        agent
     });
     write_hook_task(ctx, Task { sub_status, ..row })
 }
@@ -519,6 +538,11 @@ pub fn record_notification(
         return Ok(());
     };
     if row.status != RUNNING {
+        return Ok(());
+    }
+    if current_agent(&AgentTables(ctx), id)
+        .is_some_and(|agent| notification_is_stale(&agent, &at, mode == "clear"))
+    {
         return Ok(());
     }
     let stamp = |ctx: &ReducerContext, at: String| {
@@ -570,22 +594,33 @@ pub fn record_notification(
     }
 }
 
-/// `HookSessionState` in `docs/specs/agent-health.allium`: the session's
-/// busy flag lands on the task's current agent. A task that is not running
-/// writes nothing, like `record_pre_tool_use`.
-#[spacetimedb::reducer]
-pub fn record_session_state(ctx: &ReducerContext, id: u128, busy: bool) -> Result<(), String> {
-    let Some(row) = ctx.db.tasks().id().find(id) else {
-        return Ok(());
-    };
-    if row.status != RUNNING {
-        return Ok(());
-    }
-    update_current_agent(&mut AgentTables(ctx), id, |agent| Agent {
-        session_busy: busy,
-        ..agent
-    });
+/// A successful report is the mod's receipt. Never acknowledge a stale
+/// launch, a detached window or a task outside the prompt/Stop lifecycle.
+pub fn apply_session_state(
+    agents: &mut impl AgentStore,
+    task: Option<&Task>,
+    session: u128,
+    busy: bool,
+) -> Result<(), String> {
+    let task = task.filter(|t| t.status == RUNNING || t.status == REVIEW)
+        .ok_or("session state requires a running or review task")?;
+    let agent = current_agent(agents, task.id)
+        .filter(|a| a.dispatch_session_id == Some(session) && !a.tmux_window.is_empty())
+        .ok_or("session state requires the current live session")?;
+    agents.update_agent(Agent { session_busy: busy, ..agent });
     Ok(())
+}
+
+/// `HookSessionState` in `docs/specs/agent-health.allium`.
+#[spacetimedb::reducer]
+pub fn record_session_state(
+    ctx: &ReducerContext,
+    id: u128,
+    session: u128,
+    busy: bool,
+) -> Result<(), String> {
+    let task = ctx.db.tasks().id().find(id);
+    apply_session_state(&mut AgentTables(ctx), task.as_ref(), session, busy)
 }
 
 /// `HookUserPromptSubmit` in `docs/specs/agent-health.allium`. Refuses when the
@@ -616,12 +651,13 @@ pub fn record_user_prompt_submit(
     }
     let resumed = row.status == REVIEW;
     let epic_id = row.epic_id;
-    update_current_agent(&mut AgentTables(ctx), id, |agent| {
+    let mut sub_status = ACTIVE.to_string();
+    update_current_agent(&mut AgentTables(ctx), id, |mut agent| {
+        stamp_activity(&mut agent, activity_at, &mut sub_status);
         let void_pending_stop = agent.stop_pending
             && (agent.stop_pending_at.is_empty()
                 || agent.stop_pending_at.as_str() < prompt_at.as_str());
         Agent {
-            last_pre_tool_use_at: activity_at,
             stop_pending: agent.stop_pending && !void_pending_stop,
             ..agent
         }
@@ -630,7 +666,7 @@ pub fn record_user_prompt_submit(
         ctx,
         Task {
             status: RUNNING.into(),
-            sub_status: ACTIVE.into(),
+            sub_status,
             ..row
         },
     )?;

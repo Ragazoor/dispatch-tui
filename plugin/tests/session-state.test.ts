@@ -5,12 +5,12 @@ type Run = { argv: readonly string[]; stdin?: string; env?: Record<string, strin
 
 // Answers the mod's process calls from memory: each run is recorded and exits
 // with the next code from `exits` (0 once they run out).
-const stubProcess = (on: On, exits: number[] = []) => {
+const stubProcess = (on: On, exits: number[] = [], outputs: string[] = []) => {
   const runs: Run[] = []
   on('process.hookEnv', async () => ({ value: { CLAUDE_PLUGIN_ROOT: '/plugin' } }))
   on('process.run', async (_$, e) => {
     runs.push({ argv: e.argv, stdin: e.init?.stdin, env: e.init?.env })
-    return { value: { exitCode: exits.shift() ?? 0, stdout: '', stderr: '' } }
+    return { value: { exitCode: exits.shift() ?? 0, stdout: outputs.shift() ?? 'applied\n', stderr: '' } }
   })
   on('session.cwd', async () => ({ value: '/work/42-task/src' }))
   on('session.state', async (_$, e) => ({ status: e.status }))
@@ -48,6 +48,14 @@ test('only a change between busy and not busy is sent', async ($, on) => {
 
 test('a report the script failed is sent again on the next change', async ($, on) => {
   const runs = stubProcess(on, [1])
+  await $.session.state({ status: 'busy' })
+  await $.session.state({ status: 'busy' })
+  expect(runs.length).toBe(2)
+})
+
+test('a quiet drop is retried until the board acknowledges the change', async ($, on) => {
+  const runs = stubProcess(on, [], ['', 'applied\n'])
+  await $.session.state({ status: 'busy' })
   await $.session.state({ status: 'busy' })
   await $.session.state({ status: 'busy' })
   expect(runs.length).toBe(2)

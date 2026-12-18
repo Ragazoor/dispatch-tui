@@ -19,6 +19,8 @@ async fn assert_pushes_task_changed(kind: HookEventKind) {
     let task_id = create_task_fixture(&state).await;
 
     let request = HookRequest::Observe(ObservedEvent::Event {
+        occurred_at: None,
+        session: None,
         task_id,
         kind,
         background: crate::models::BackgroundWork::default(),
@@ -58,6 +60,8 @@ async fn missing_task_does_not_push_task_changed() {
     .await;
 
     let request = HookRequest::Observe(ObservedEvent::Event {
+        occurred_at: None,
+        session: None,
         task_id: TaskId(999_999),
         kind: HookEventKind::PreToolUse,
         background: crate::models::BackgroundWork::default(),
@@ -92,6 +96,8 @@ async fn a_pre_tool_use_for_an_undecodable_task_is_still_applied() {
     // PreToolUse is the event that reads the row; dropping it would freeze
     // the agent's activity on every board.
     let request = HookRequest::Observe(ObservedEvent::Event {
+        occurred_at: None,
+        session: None,
         task_id: TaskId(42),
         kind: HookEventKind::PreToolUse,
         background: crate::models::BackgroundWork::default(),
@@ -363,6 +369,8 @@ async fn a_stop_with_unknown_counts_is_applied_and_warned() {
     let _guard = tracing::subscriber::set_default(subscriber);
 
     let request = HookRequest::Observe(ObservedEvent::Event {
+        occurred_at: None,
+        session: None,
         task_id,
         kind: HookEventKind::Stop,
         background: crate::models::BackgroundWork::default(),
@@ -410,8 +418,11 @@ async fn incomplete_task_hooks_exit_quietly_and_warn_once_per_outage() {
             (TaskId(1), HookEventKind::PreToolUse),
             (TaskId(1), HookEventKind::Stop),
             (TaskId(2), HookEventKind::PreToolUse),
+            (TaskId(2), HookEventKind::SessionState(true)),
         ] {
             let request = HookRequest::Observe(ObservedEvent::Event {
+                occurred_at: None,
+                session: Some(crate::models::DispatchSessionId(1)),
                 task_id,
                 kind,
                 background: Default::default(),
