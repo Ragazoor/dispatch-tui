@@ -6,7 +6,7 @@ mod crud;
 mod dispatch;
 mod message;
 pub use message::WaitingMessage;
-pub(crate) use message::{orchestrator_is_live, push_message};
+pub(crate) use message::{orchestrator_is_live, push_message, AgentExited};
 mod params;
 mod pr_status;
 mod session;

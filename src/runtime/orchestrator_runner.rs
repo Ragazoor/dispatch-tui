@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 use super::orchestrator_wake::{self as wake, SummaryAsk, SummaryStep};
 use super::*;
 use crate::models::{
-    Epic, EpicId, EpicOrchestration, Orchestrator, OrchestratorLogEntry, Task, TaskStatus,
-    TmuxWindow, WaitingItem,
+    DispatchSessionId, Epic, EpicId, EpicOrchestration, Orchestrator, OrchestratorLogEntry, Task,
+    TaskStatus, TmuxWindow, WaitingItem,
 };
 
 mod board;
@@ -41,6 +41,14 @@ struct WakeState {
     /// The wake line the session last held, while no later send went
     /// through (`agent-health.allium: WakeTheOrchestrator`).
     held: Option<HeldWake>,
+    /// Shared only with this run's watches, even if a resume reuses the UUID.
+    retired: Arc<tokio::sync::Mutex<Option<DispatchSessionId>>>,
+}
+
+impl WakeState {
+    fn summary_for(&self, request: &str) -> Option<SummaryAsk> {
+        self.summary_ask.filter(|_| self.summary_request == request)
+    }
 }
 
 /// `orchestrators.allium: config.orchestrator_visit_idle`.
@@ -279,10 +287,20 @@ async fn watch_wake(
     database: Arc<dyn store::TaskReadStore>,
     board: Option<tokio::sync::mpsc::UnboundedSender<crate::tui::Message>>,
     name: String,
-    id: crate::models::DispatchSessionId,
+    id: DispatchSessionId,
+    retired: Arc<tokio::sync::Mutex<Option<DispatchSessionId>>>,
 ) {
-    let live = || crate::service::orchestrator_is_live(&*database, id);
+    let live = || async {
+        if *retired.lock().await == Some(id) {
+            return false;
+        }
+        crate::service::orchestrator_is_live(&*database, id).await
+    };
     if let Err(why) = waiting.arrive(live).await {
+        if why.is::<crate::service::tasks::AgentExited>() && *retired.lock().await == Some(id) {
+            tracing::debug!(orchestrator = %name, session = %id, "retired queued wake at normal session end");
+            return;
+        }
         tracing::error!(orchestrator = %name, "wake unconfirmed: {why:#}");
         if let Some(board) = board {
             let text = format!("Wake of orchestrator {name}: delivery unconfirmed ({why:#}).");
@@ -647,7 +665,7 @@ impl OrchestratorRunner {
     }
 
     /// `BoardWaitsForTheSummary`: on a finished epic, ask for the closing
-    /// summary and keep the window until a turn completes or the wait passes.
+    /// summary and keep the window until it is recorded or the wait passes.
     /// `true` when the session may end now.
     async fn summary_lets_it_end(
         &self,
@@ -673,8 +691,7 @@ impl OrchestratorRunner {
         let asked = self
             .wake_states()
             .get(&o.epic_id)
-            .filter(|s| s.summary_request == request)
-            .and_then(|s| s.summary_ask);
+            .and_then(|s| s.summary_for(request));
         let log = log_of(snapshot, o.epic_id);
         match wake::summary_step(asked, log, now) {
             SummaryStep::End => true,
@@ -823,6 +840,7 @@ impl OrchestratorRunner {
         epic: Option<Orchestrator>,
     ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
         let data = self.data_dir.clone();
+        let wakes = self.wakes.clone();
         let database = self.database.clone();
         let board = self.board.clone();
         let runner = self.runner.clone();
@@ -844,7 +862,13 @@ impl OrchestratorRunner {
                     if let Some(waiting) =
                         crate::service::tasks::push_message(runner.as_ref(), target, &line)?
                     {
-                        tokio::spawn(watch_wake(waiting, database, board, name, id));
+                        let retired = wakes
+                            .lock_unpoisoned()
+                            .entry(row.epic_id)
+                            .or_default()
+                            .retired
+                            .clone();
+                        tokio::spawn(watch_wake(waiting, database, board, name, id, retired));
                     }
                     return Ok(());
                 }
@@ -932,12 +956,33 @@ impl OrchestratorRunner {
                 self.start_and_select(&o, snapshot, hidden, opening).await;
             }
             OrchestratorAction::End(o) => {
-                let request = orchestrations
+                let visible = orchestrations
                     .iter()
-                    .find(|s| s.epic_id == o.epic_id && !hidden.contains(&s.epic_id))
-                    .map_or("", |s| s.closing_requested_at.as_str());
+                    .find(|s| s.epic_id == o.epic_id && !hidden.contains(&s.epic_id));
+                let request = visible.map_or("", |s| s.closing_requested_at.as_str());
+                // A watch can observe the row change before the end returns.
+                // Let it see the outcome of our write before reporting an exit.
+                let retirement = visible.and_then(|_| {
+                    let states = self.wake_states();
+                    let state = states.get(&o.epic_id)?;
+                    if !request.is_empty()
+                        && !state
+                            .summary_for(request)?
+                            .answered(log_of(snapshot, o.epic_id))
+                    {
+                        return None;
+                    }
+                    Some(state.retired.clone())
+                });
+                let guard = match retirement {
+                    Some(retired) => Some(retired.lock_owned().await),
+                    None => None,
+                };
                 if !self.end_session(&o, "", request).await {
                     return;
+                }
+                if let Some(mut retired) = guard {
+                    *retired = o.dispatch_session_id;
                 }
                 self.wake_states().remove(&o.epic_id);
                 let done = epics
@@ -3099,6 +3144,159 @@ mod tests {
         assert_nothing_typed(&runner);
     }
 
+    fn bind_codex(tmp: &std::path::Path, host: &OrchestratorRunner, row: &Orchestrator) -> PathBuf {
+        let key = row.dispatch_session_id.unwrap();
+        let dir = crate::dispatch::orchestrator_dir(&host.data_dir, row.epic_id);
+        let bindings = tmp.join(".local/state/dispatch/bindings");
+        let rollouts = tmp.join("sessions/2026/12/14");
+        for path in [&dir, &bindings, &rollouts] {
+            std::fs::create_dir_all(path).unwrap();
+        }
+        std::fs::write(bindings.join(key.to_string()), "thread").unwrap();
+        let marker = dir.join(".dispatch-session");
+        std::fs::write(&marker, format!("codex {key}")).unwrap();
+        let rollout = rollouts.join("rollout-2026-12-14T10-00-00-thread.jsonl");
+        std::fs::write(
+            &rollout,
+            format!(
+                "{}\n",
+                serde_json::json!({"type":"session_meta","payload":{"id":"thread","cwd":dir}})
+            ),
+        )
+        .unwrap();
+        crate::setup::codex_skills::install_fixture(tmp);
+        rollout
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Close {
+        Rest,
+        Summary,
+        Timeout,
+        Lost,
+        Hidden,
+        Elsewhere,
+        BrokenRollout,
+    }
+
+    // obligation: rule-success.WaitingMessageSurvivesAnInterrupt
+    // obligation: rule-success.EndOrchestratorSession
+    // obligation: rule-success.BoardWaitsForTheSummary
+    #[tokio::test]
+    async fn only_a_normal_end_retires_queued_codex_wakes() {
+        for close in [
+            Close::Lost,
+            Close::Hidden,
+            Close::Elsewhere,
+            Close::BrokenRollout,
+            Close::Timeout,
+            Close::Rest,
+            Close::Summary,
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (db, epic, row, mut host, mut heard) = reviewed_epic_host(tmp.path()).await;
+            board_orchestrator_down(&db).await;
+            let rollout = bind_codex(tmp.path(), &host, &row);
+            let name = row.tmux_window.as_ref().unwrap().as_str();
+            host.runner = Arc::new(
+                MockProcessRunner::new(vec![listing(name), listing(name), MockProcessRunner::ok()])
+                    .with_windows(&[name])
+                    .with_codex_home(tmp.path()),
+            );
+            let server = crate::codex_server::fake::serve(
+                &crate::codex_server::socket(tmp.path(), row.dispatch_session_id.unwrap()),
+                crate::codex_server::fake::Turn::Running,
+                &[],
+            );
+            host.start_send(&row, "review".into())
+                .await
+                .unwrap()
+                .unwrap();
+            match close {
+                Close::Lost => db.end_orchestrator_session(row.id, true).await.unwrap(),
+                Close::Elsewhere => db.end_orchestrator_session(row.id, false).await.unwrap(),
+                Close::Hidden => {
+                    host.apply(
+                        End(row.clone()),
+                        &snapshot(&db).await,
+                        &HashSet::from([epic]),
+                    )
+                    .await;
+                }
+                Close::BrokenRollout => {
+                    // Keep the session live so an exit cannot race the read.
+                    use std::io::Write;
+                    let mut file = std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(rollout)
+                        .unwrap();
+                    writeln!(file, "invalid JSON").unwrap();
+                }
+                Close::Rest => {
+                    let task = snapshot(&db).await.tasks[0].id;
+                    db.patch_task(
+                        task,
+                        &crate::models::TaskPatch::new().status(TaskStatus::Done),
+                        &crate::models::ChangeActor::Operator,
+                    )
+                    .await
+                    .unwrap();
+                    host.tick().await;
+                }
+                Close::Summary | Close::Timeout => {
+                    finish_all(&db).await;
+                    let reads = snapshot(&db).await;
+                    let at = chrono::Utc::now() - crate::models::orchestrator_summary_wait();
+                    assert!(!host.summary_lets_it_end(&row, &reads, at).await);
+                    if matches!(close, Close::Summary) {
+                        db.record_orchestrator_summary(&row.name, "done")
+                            .await
+                            .unwrap();
+                    }
+                    host.tick().await;
+                }
+            }
+            assert_eq!(
+                db.list_orchestrators().await[0].is_live(),
+                matches!(close, Close::BrokenRollout),
+                "{close:?}"
+            );
+            // The watches own the last senders. Wait for every result, even silence.
+            drop(host);
+            let mut alerts = Vec::new();
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while let Some(message) = heard.recv().await {
+                    if let crate::tui::Message::System(
+                        crate::tui::messages::SystemMessage::Error(e),
+                    ) = message
+                    {
+                        alerts.push(e);
+                    }
+                }
+            })
+            .await
+            .unwrap();
+            let queued = 1 + usize::from(matches!(close, Close::Summary | Close::Timeout));
+            assert_eq!(server.lock().unwrap().queue.len(), queued);
+            let expected = if matches!(close, Close::Rest | Close::Summary) {
+                0
+            } else {
+                queued
+            };
+            assert_eq!(alerts.len(), expected, "{close:?}: {alerts:?}");
+            if matches!(close, Close::BrokenRollout) {
+                assert!(
+                    alerts[0].contains("delivery unconfirmed (expected value"),
+                    "{alerts:?}"
+                );
+            } else {
+                assert!(alerts
+                    .iter()
+                    .all(|e| e.contains("delivery unconfirmed (agent exited)")));
+            }
+        }
+    }
+
     // obligation: rule-success.WakeGoesToTheInbox
     #[tokio::test]
     async fn codex_orchestrator_wakes_and_resumes_only_its_last_bound_thread() {
@@ -3106,23 +3304,8 @@ mod tests {
         let (_, epic, row, mut host, _) = reviewed_epic_host(tmp.path()).await;
         let key = row.dispatch_session_id.unwrap();
         let dir = crate::dispatch::orchestrator_dir(&host.data_dir, epic);
-        let bindings = tmp.path().join(".local/state/dispatch/bindings");
-        let rollouts = tmp.path().join("sessions/2026/12/14");
-        for path in [&dir, &bindings, &rollouts] {
-            std::fs::create_dir_all(path).unwrap();
-        }
-        std::fs::write(bindings.join(key.to_string()), "thread").unwrap();
         let marker = dir.join(".dispatch-session");
-        std::fs::write(&marker, format!("codex {key}")).unwrap();
-        std::fs::write(
-            rollouts.join("rollout-2026-12-14T10-00-00-thread.jsonl"),
-            format!(
-                "{}\n",
-                serde_json::json!({"type":"session_meta","payload":{"id":"thread","cwd":dir}})
-            ),
-        )
-        .unwrap();
-        crate::setup::codex_skills::install_fixture(tmp.path());
+        let rollout = bind_codex(tmp.path(), &host, &row);
         host.runner = Arc::new(MockProcessRunner::new(vec![]).with_codex_home(tmp.path()));
         let server = crate::codex_server::fake::serve(
             &crate::codex_server::socket(tmp.path(), key),
@@ -3144,7 +3327,7 @@ mod tests {
         let aborted = serde_json::json!({"type":"event_msg","payload":{"type":"turn_aborted"}});
         let mut rollout = std::fs::OpenOptions::new()
             .append(true)
-            .open(rollouts.join("rollout-2026-12-14T10-00-00-thread.jsonl"))
+            .open(rollout)
             .unwrap();
         std::io::Write::write_all(&mut rollout, format!("{aborted}\n").as_bytes()).unwrap();
         tokio::time::timeout(Duration::from_secs(5), async {

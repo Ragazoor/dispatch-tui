@@ -16,6 +16,10 @@ use crate::process::ProcessRunner;
 use crate::service::ServiceError;
 use crate::store::TaskReadStore;
 
+#[derive(Debug, thiserror::Error)]
+#[error("agent exited")]
+pub(crate) struct AgentExited;
+
 /// A message a busy Codex session has not taken yet.
 pub struct WaitingMessage {
     /// The session's rollout, read from before the message was sent.
@@ -64,7 +68,7 @@ impl WaitingMessage {
                     return Ok(());
                 }
             }
-            anyhow::ensure!(live().await, "agent exited");
+            anyhow::ensure!(live().await, AgentExited);
             if interrupted {
                 let session = self.session.clone();
                 let empty =

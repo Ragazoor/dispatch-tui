@@ -500,6 +500,13 @@ pub(super) struct SummaryAsk {
     pub log_then: i64,
 }
 
+impl SummaryAsk {
+    pub(super) fn answered(self, log: &[OrchestratorLogEntry]) -> bool {
+        log.iter()
+            .any(|e| e.kind == LogEntryKind::Summary && e.id > self.log_then)
+    }
+}
+
 /// The newest entry id of `log`, `0` when it is empty.
 pub(super) fn newest_entry(log: &[OrchestratorLogEntry]) -> i64 {
     log.iter().map(|e| e.id).max().unwrap_or(0)
@@ -516,10 +523,7 @@ pub(super) fn summary_step(
     let Some(ask) = ask else {
         return SummaryStep::Ask;
     };
-    let recorded = log
-        .iter()
-        .any(|e| e.kind == LogEntryKind::Summary && e.id > ask.log_then);
-    if recorded || now >= ask.at + crate::models::orchestrator_summary_wait() {
+    if ask.answered(log) || now >= ask.at + crate::models::orchestrator_summary_wait() {
         SummaryStep::End
     } else {
         SummaryStep::Wait

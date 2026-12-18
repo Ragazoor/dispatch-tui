@@ -254,6 +254,17 @@ rule WaitingMessageSurvivesAnInterrupt {
         -- appears, the line leaves the queue without a turn, or the watch or
         -- a start fails, a board error names the recipient, and an agent
         -- message's sender, and says delivery is unconfirmed.
+        --
+        -- One exception for queued wakes only. When this board successfully
+        -- ends that same session because there is no work, waiting item or
+        -- visit left (orchestrators.allium: EndOrchestratorSession), and
+        -- either no summary was due or the requested summary was recorded,
+        -- its outstanding wakes are obsolete. Log their retirement at DEBUG
+        -- without a board alert. A summary timeout without a summary, hiding,
+        -- restarting, switching off, losing a session, and all other watch
+        -- failures still report errors. Agent messages always keep the
+        -- unconfirmed delivery error.
+        --
         -- Never resend. A board restart ends the watch; the next
         -- message to that session starts the queue.
 }
