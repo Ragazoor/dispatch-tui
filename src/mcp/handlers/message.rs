@@ -117,6 +117,11 @@ it to the epic's orchestrator instead."
                     tracing::warn!(to, "message_send: cannot stamp the message flash: {e}");
                 }
             }
+            let guidance = if sender.answer_to.is_some() {
+                format!("Replies start with \"{MESSAGE_PREFIX}<sender>{ANSWER_TO}{to}]\".")
+            } else {
+                "This session has no reply address.".to_owned()
+            };
             let reached = if let Some(waiting) = waiting {
                 watch_handoff(
                     state,
@@ -131,9 +136,7 @@ it to the epic's orchestrator instead."
             };
             JsonRpcResponse::ok(
                 id,
-                json!({"content": [{"type": "text", "text": format!(
-                    "{reached} An answer arrives as a message that starts \"[message from {to}\"."
-                )}]}),
+                json!({"content": [{"type": "text", "text": format!("{reached} {guidance}")}]}),
             )
         }
         Err(e) => {

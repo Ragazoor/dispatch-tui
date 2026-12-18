@@ -139,8 +139,11 @@ rule SendAgentMessageViaMcp {
         -- orchestrator <name>" for the board orchestrator; a plain session
         -- reads "a session" and is not offered an answer address.
         --
-        -- The answer says what happened to the message: "Delivered to <name>"
-        -- when the recipient's session took it, "Waiting for <name>'s
+        -- For a sender with a return address, describe replies by the
+        -- "[message from " prefix followed by a label. For a plain session,
+        -- say that the recipient has no reply address.
+        -- The answer says what happened to the message: "Delivered to <UUID>"
+        -- when the recipient's session took it, "Waiting for <UUID>'s
         -- current turn" when a Codex session is busy, or an error
         -- naming why the push failed (MessageReachesAClaudeSessionThroughItsInbox,
         -- MessageReachesACodexSessionThroughItsQueue). There is no retry and
@@ -1484,7 +1487,7 @@ rule GetTaskViaMcp {
         -- "Ready: yes (marked by the operator)", or "Ready: no".
         -- [Orchestrated by] renders when an epic on the task's epic chain has
         -- its orchestrator switched on: "Orchestrated by: epic <id> (<title>)",
-        -- followed by ", orchestrator <name> on <host>" when it has an
+        -- followed by ", orchestrator <name>" when it has an
         -- orchestrator row.
         -- [Orchestrator log] renders when log entries name the task: the
         -- newest config.orchestrator_log_shown of them, newest first, one
@@ -3438,6 +3441,13 @@ surface McpTaskTools {
         -- task or epic argument, including each member of a list, before
         -- acting. A malformed argument is invalid params. An unknown
         -- canonical UUID gives NotFound. Return full UUIDs in results.
+
+    @guarantee ToolDescriptionsMatchSupportedOperations
+        -- orchestrator-rules_read names both roles and their respective files.
+        -- waiting-item_resolve includes the board orchestrator's keeps-dying
+        -- exception after its restarted orchestrator completes a turn.
+        -- task_resume covers Claude Code and Codex. message_send distinguishes
+        -- senders with a reply address from plain sessions.
 
     @guarantee TheNextCallIsNamedJustInTime
         -- The instruction to call session_exit next, as the session's final

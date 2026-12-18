@@ -219,7 +219,7 @@ pub(super) fn task_lines(
             epic.id, epic.title
         ));
         for o in orchestrators {
-            text.push_str(&format!(", orchestrator {} on {}", o.name, o.host));
+            text.push_str(&format!(", orchestrator {}", o.name));
         }
     }
     text

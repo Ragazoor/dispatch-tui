@@ -971,6 +971,30 @@ fn resume_task_description_says_it_keeps_the_context_and_points_dispatch_at_fres
 }
 
 #[test]
+fn tools_describe_both_orchestrator_roles_and_harnesses() {
+    for (name, facts) in [
+        (
+            "orchestrator-rules_read",
+            &["board orchestrator", "board.md", "epic.md"][..],
+        ),
+        (
+            "waiting-item_resolve",
+            &["keeps-dying", "completes a turn"][..],
+        ),
+        ("task_resume", &["Claude Code", "Codex"][..]),
+        ("message_send", &["plain session", "reply address"][..]),
+    ] {
+        let description = tool_description(name);
+        for fact in facts {
+            assert!(
+                description.contains(fact),
+                "{name} lacks {fact}: {description}"
+            );
+        }
+    }
+}
+
+#[test]
 fn dispatch_task_description_points_a_paused_agent_at_resume_task() {
     assert!(tool_description("task_dispatch").contains("task_resume"));
 }

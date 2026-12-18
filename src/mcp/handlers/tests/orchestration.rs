@@ -1181,7 +1181,9 @@ async fn an_orchestrators_start_is_logged_with_its_reason() {
     assert!(detail.contains("Orchestrator log:"), "{detail}");
     assert!(detail.contains("started_task task #"), "{detail}");
     assert!(
-        detail.contains(&format!(", orchestrator {name} on ")),
+        detail
+            .lines()
+            .any(|line| line.ends_with(&format!(", orchestrator {name}"))),
         "{detail}"
     );
 }

@@ -700,10 +700,9 @@ and only while its epic is done. The summary is the last entry of the epic's log
         };
 
     async read_only "orchestrator-rules_read" => orchestrator_memory::handle_rules_read,
-        "Read the operator's rules for orchestrators again, as your prompt showed them when your \
-session started: general.md, epic.md and the repo file of each repository the tasks of your epic and the epics \
-below it use, \
-each line with its line number. Only an epic's orchestrator calls it. Call it before each answer \
+        "Read the operator's current rules with line numbers. The board orchestrator reads general.md \
+and board.md. An epic orchestrator reads general.md, epic.md and the repo file for each repository \
+used by tasks in its subtree. Call it before each answer \
 or pass-on, so you decide by the files as they are now, not by memory, and cite a rule as \
 <file>:<line> with its text quoted. When the folder holds no rules it says so and names the folder.",
         {
@@ -928,7 +927,8 @@ with waiting-item_resolve. Write it so the operator can decide from the item alo
     async idempotent "waiting-item_resolve" => orchestrator_memory::handle_item_resolve,
         "Resolve an item that waits for the operator, once the operator has answered it or it no \
 longer applies. The operator's own session or the orchestrator may resolve one when the operator \
-has answered. The board orchestrator resolves only its own items, once they are answered. Resolving an item that is already resolved is refused and changes \
+has answered. The board orchestrator resolves its own answered items and an epic's keeps-dying \
+item once the orchestrator it restarted completes a turn. Resolving an item that is already resolved is refused and changes \
 nothing. The open items are on the epic's read.",
         {
             "type": "object",
@@ -999,7 +999,7 @@ replaces a note rather than sitting beside it.",
 
     async write "task_resume" => tasks::handle_resume_task,
         "Wake a detached (paused) agent, or a done task's kept one, WITH its context. Reattaches the task's worktree, starts \
-the Claude session so it continues the agent's previous conversation, and puts the task back to \
+Claude Code or Codex on the agent's previous conversation, and puts the task back to \
 running — what pressing space on a detached agent in the TUI does. Prefer this over task_update \
 status=backlog plus task_dispatch, which starts a NEW agent that has none of the old context. \
 The optional message is delivered as the first input after the session resumes; use it to say why \
@@ -1360,7 +1360,7 @@ Review and sets the PR url. The action must match the one passed to session_wrap
         "Send a message to another agent by its full session UUIDv7: a task's agent, an epic's \
 orchestrator or the board orchestrator, whether it runs on Claude Code or Codex. The message goes \
 straight into that agent's running session, which reads it at once when idle or right after its \
-current turn, and it starts with your name so the agent can answer you the same way. Use it to ask \
+current turn. Agents and orchestrators include a reply address. A plain session has none. Use it to ask \
 a question, report an outcome or pass on an answer; task_search shows each live agent's session UUID. A \
 failed send returns an error. The answer says whether the message was delivered or waits for a busy \
 Codex agent's current turn. If you are a Codex \

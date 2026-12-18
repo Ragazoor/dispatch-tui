@@ -185,6 +185,11 @@ async fn a_message_reaches_a_claude_agents_inbox_with_its_sender_first() {
 
     let text = extract_response_text(&resp);
     assert!(text.contains(&format!("Delivered to {to_name}")), "{text}");
+    assert!(text.contains("[message from <sender>"), "{text}");
+    assert!(
+        !text.contains(&format!("[message from {to_name}")),
+        "{text}"
+    );
     assert_eq!(
         inbox.lock().unwrap().as_slice(),
         [format!(
@@ -546,6 +551,8 @@ async fn a_message_to_a_codex_agent_says_whether_it_was_delivered_or_waits() {
         assert!(!is_error(&resp), "{}", error_message(&resp));
         let reply = extract_response_text(&resp);
         assert!(reply.starts_with(&format!("{said} {name}")), "{reply}");
+        assert!(reply.contains("no reply address"), "{reply}");
+        assert!(!reply.contains("[message from"), "{reply}");
         let mut server = server.lock().unwrap();
         let queued = server.queue.drain(..).map(|(_, text)| text);
         let got: Vec<_> = queued.collect();
