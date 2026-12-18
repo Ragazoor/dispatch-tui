@@ -18,9 +18,9 @@ use axum::{
 };
 
 use crate::hooks::wire::{
-    Answer, EpicPaneTask, EpicPaneView, EpicPaneViewRequest, HookRequest, HookResponse,
-    ObserveOutcome, ObservedEvent, OrchestratorEvent, PaneAgent, PaneEpic, PaneOrchestrator,
-    PaneResumeAnswer, PaneResumeRequest, PaneTask, PaneView, PaneViewRequest, Question,
+    Answer, EpicPaneView, EpicPaneViewRequest, HookRequest, HookResponse, ObserveOutcome,
+    ObservedEvent, OrchestratorEvent, PaneAgent, PaneEpic, PaneOrchestrator, PaneResumeAnswer,
+    PaneResumeRequest, PaneTask, PaneView, PaneViewRequest, Question,
 };
 use crate::mcp::{trajectory, BackgroundWrite, McpState};
 use crate::models::{EpicId, HookEventKind, Task, TaskId, TaskStatus};
@@ -156,59 +156,19 @@ pub async fn handle_epic_pane_view(
     State(state): State<Arc<McpState>>,
     Json(request): Json<EpicPaneViewRequest>,
 ) -> PaneRead<Json<EpicPaneView>> {
-    let (agents, epics, tasks, open_items, orchestrations, ready) =
-        complete_pane_read(&state, async {
-            tokio::join!(
-                agents_view(&state, AgentsScope::Subtree(request.epic_id)),
-                state.db.list_epics(),
-                state.db.list_all_tasks_with_epic_id(),
-                state.db.list_waiting_items(),
-                state.db.list_epic_orchestrations(),
-                state.db.ready_task_ids()
-            )
-        })
-        .await?;
+    let (agents, tasks, open_items) = complete_pane_read(&state, async {
+        tokio::join!(
+            agents_view(&state, AgentsScope::Subtree(request.epic_id)),
+            state.db.list_all_tasks_with_epic_id(),
+            state.db.list_waiting_items()
+        )
+    })
+    .await?;
     let items = crate::models::epic_pane::epic_pane_items(request.epic_id, &open_items)
         .into_iter()
         .map(|item| crate::hooks::wire::EpicPaneItem::from_waiting_item(item, &tasks))
         .collect();
-    let board = crate::models::OrchestrationBoard {
-        orchestrations,
-        open_items,
-        ..Default::default()
-    };
-    let ready = ready.into_iter().collect();
-    let epic_title = epics
-        .iter()
-        .find(|e| e.id == request.epic_id)
-        .map(|e| e.title.clone());
-    let rows = crate::models::epic_pane_rows(request.epic_id, &epics, &tasks, &board, &ready)
-        .into_iter()
-        .map(|row| EpicPaneTask {
-            id: row.task.id,
-            agent_name: row.task.agent_name.clone().unwrap_or_default(),
-            title: row.task.title.clone(),
-            stage: row.stage,
-            // The card's own section word, so the row and the card agree.
-            sub_status: (row.stage != crate::models::EpicPaneStage::Ready)
-                .then(|| crate::models::ColumnSection::for_task(row.task))
-                .flatten()
-                .map(|s| s.header_label().to_string()),
-            waiting: row.waiting,
-            tmux_window: row
-                .task
-                .tmux_window
-                .as_ref()
-                .map(|w| w.as_str().to_string()),
-            detached: row.task.is_detached(),
-        })
-        .collect();
-    Ok(Json(EpicPaneView {
-        epic_title,
-        rows,
-        agents,
-        items,
-    }))
+    Ok(Json(EpicPaneView { agents, items }))
 }
 
 /// `BoardBoardPaneView` (`docs/specs/epic-pane.allium`): the board

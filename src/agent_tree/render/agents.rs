@@ -171,9 +171,9 @@ pub struct AgentsSection {
     hidden: usize,
     hidden_detached: usize,
     hide_list_unreadable: bool,
-    /// What the title calls the pane's other view: an orchestrator's pane
-    /// flips to its Epic view, a task's to browsing. `None` is a task's.
-    other_view: Option<&'static str>,
+    /// Identifies the pane's own orchestrator row. In this pane the
+    /// switch key opens Decisions.
+    pub(crate) orchestrator_epic: Option<EpicId>,
 }
 
 impl AgentsSection {
@@ -251,11 +251,6 @@ impl AgentsSection {
 
     fn shown_hidden(&self) -> usize {
         self.filter.shown_hidden(self.hidden, self.hidden_detached)
-    }
-
-    /// Name the pane's other view in the title (an orchestrator's pane).
-    pub fn set_other_view(&mut self, name: &'static str) {
-        self.other_view = Some(name);
     }
 
     pub fn selected(&self) -> Option<&AgentRow> {
@@ -567,7 +562,11 @@ pub fn render_agents(
     let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(border)
-        .title(agents_title(table, section.filter, section.other_view));
+        .title(agents_title(
+            table,
+            section.filter,
+            section.orchestrator_epic.map(|_| "decisions"),
+        ));
     // The agents view is the whole pane, so a notice has no tree border to sit
     // on: it goes on this one (TwoViewsShareThePane).
     if let Some(text) = notice {

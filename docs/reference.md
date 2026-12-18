@@ -267,7 +267,7 @@ dispatch caller-headers                          # headersHelper: always emits X
 # Agent-tree companion pane
 dispatch agent-tree <task-id>                    # standalone file-tree renderer for one agent
 dispatch agent-diff <task-id>                    # the diff pane below it; split by the tree, not by hand
-dispatch epic-pane <epic-id>                     # the side pane in an orchestrator's window (agents and the epic's open work)
+dispatch epic-pane <epic-id>                     # the side pane in an orchestrator's window (Agents and Decisions)
 dispatch board-pane                              # the side pane in the board orchestrator's window (the epic orchestrators and the inbox)
 dispatch toggle-agent-tree-pane <window>         # bound to a tmux key; not for manual use
 

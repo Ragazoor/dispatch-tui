@@ -206,9 +206,8 @@
 --     What makes a task agent's window good to work with applies to its
 --     window too. Its window is named after the orchestrator, as a task
 --     agent's is named after the agent (dispatch.allium:
---     AgentWindowIsNamedAfterItsAgent), and it gets the side pane a task window has,
---     with its epic's open work in place of the file tree
---     (epic-pane.allium).
+--     AgentWindowIsNamedAfterItsAgent). Its side pane switches between
+--     the epic's agents and decisions (epic-pane.allium).
 --   - O22, the last task never raises a question. Ephemeral epics close
 --     automatically once every child is done. Others remain open.
 --     With no work or items the session rests until the operator opens

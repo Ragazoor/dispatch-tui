@@ -6,7 +6,6 @@ pub mod agents;
 pub mod board;
 pub mod commits;
 pub mod decisions;
-pub mod epic;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -291,22 +290,13 @@ pub fn render(
     }
 }
 
-/// Render an orchestrator's pane: its Agents view or its Epic view
+/// Render an orchestrator's pane: its Agents view or its Decisions view
 /// (`docs/specs/epic-pane.allium`).
 pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) {
     let notice = state.board_notice();
     let alert = notice.is_some();
     let table = state.key_table;
-    if state.focus == Focus::Epic {
-        crate::agent_tree::render::epic::render_epic(
-            frame,
-            area,
-            table,
-            &mut state.epic,
-            alert,
-            notice.as_deref(),
-        );
-    } else if state.focus == Focus::Decisions {
+    if state.focus == Focus::Decisions {
         crate::agent_tree::render::decisions::render_decisions(
             frame,
             area,

@@ -219,8 +219,7 @@ mod tests {
         assert_eq!(state.focus, Focus::Decisions);
     }
 
-    /// SwitchBoardPaneView: `s` flips between the two views; there is no
-    /// Epic view.
+    /// SwitchBoardPaneView: `s` flips between Agents and Decisions.
     #[test]
     fn s_flips_between_the_two_views() {
         let mut state = board_pane_state(KEY_BINDINGS);

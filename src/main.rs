@@ -189,10 +189,10 @@ enum Commands {
         board: dispatch_tui::hooks::BoardAddress,
     },
     /// Render the side pane in an epic orchestrator's window: the agents list
-    /// and the epic's open work by stage (see docs/specs/epic-pane.allium).
+    /// and the Decisions view (see docs/specs/epic-pane.allium).
     /// Runs as its own process in a tmux pane, like `agent-tree`.
     EpicPane {
-        /// Epic ID whose open work to render
+        /// Epic ID whose agents and decisions to show
         epic_id: dispatch_tui::models::EpicId,
         #[command(flatten)]
         board: dispatch_tui::hooks::BoardAddress,

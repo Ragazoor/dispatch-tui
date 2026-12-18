@@ -121,7 +121,6 @@ pub enum KeyNamespace {
     AgentTreeTree,
     AgentTreeCommits,
     AgentTreeAgents,
-    AgentTreeEpic,
     AgentTreeDecisions,
     AgentTreeAnswer,
     AgentTreeBoard,
@@ -132,7 +131,7 @@ pub enum KeyNamespace {
 impl KeyNamespace {
     /// Every namespace, in the order the spec's enum lists them. This is the
     /// order `keybinding_search` and the help overlay group by.
-    pub const ALL: [KeyNamespace; 47] = [
+    pub const ALL: [KeyNamespace; 46] = [
         Self::BoardNormal,
         Self::BoardDetail,
         Self::BoardSearch,
@@ -174,7 +173,6 @@ impl KeyNamespace {
         Self::AgentTreeTree,
         Self::AgentTreeCommits,
         Self::AgentTreeAgents,
-        Self::AgentTreeEpic,
         Self::AgentTreeDecisions,
         Self::AgentTreeAnswer,
         Self::AgentTreeBoard,
@@ -226,7 +224,6 @@ impl KeyNamespace {
             Self::AgentTreeTree => "agent_tree.tree",
             Self::AgentTreeCommits => "agent_tree.commits",
             Self::AgentTreeAgents => "agent_tree.agents",
-            Self::AgentTreeEpic => "agent_tree.epic",
             Self::AgentTreeDecisions => "agent_tree.decisions",
             Self::AgentTreeAnswer => "agent_tree.answer",
             Self::AgentTreeBoard => "agent_tree.board",

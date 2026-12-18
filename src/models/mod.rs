@@ -88,10 +88,7 @@ pub use board_agent::{
     candidate_epics, is_candidate, BoardLogEntry, BoardLogKind, BoardOrchestrator,
 };
 pub mod epic_pane;
-pub use epic_pane::{
-    epic_pane_rows, EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, EpicPaneRow,
-    EpicPaneStage,
-};
+pub use epic_pane::{EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer};
 pub mod feed_request;
 pub use feed_request::*;
 pub mod session_request;

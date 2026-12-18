@@ -336,11 +336,12 @@ async fn no_pane_renderer_creates_a_database() {
 // epic-pane.allium: BoardEpicPaneView, through the router
 // ---------------------------------------------------------------------------
 
-/// An orchestrator's pane reads its epic's open work over the board's port,
-/// with the route, the wire types and the client exercised together.
+/// Exercise the route, wire types and pane client together.
+// obligation: contract-signature.BoardEpicPaneView.epic_pane_view
+// obligation: entity-fields.EpicPaneView
 #[tokio::test]
-async fn the_board_answers_an_orchestrators_pane_with_its_epics_open_work() {
-    use dispatch_tui::models::{CreateTaskRequest, EpicPaneStage};
+async fn the_board_answers_an_orchestrators_pane_with_agents_and_decisions() {
+    use dispatch_tui::models::CreateTaskRequest;
     use dispatch_tui::store::EpicCrud;
 
     let board = spawn_board().await;
@@ -365,7 +366,9 @@ async fn the_board_answers_an_orchestrators_pane_with_its_epics_open_work() {
         .db
         .patch_task(
             id,
-            &TaskPatch::new().status(TaskStatus::Running),
+            &TaskPatch::new()
+                .status(TaskStatus::Running)
+                .tmux_window(Some(&test_tmux_window("task-window"))),
             &dispatch_tui::models::ChangeActor::Operator,
         )
         .await
@@ -375,7 +378,7 @@ async fn the_board_answers_an_orchestrators_pane_with_its_epics_open_work() {
         .await
         .expect("a running board must answer");
 
-    assert_eq!(view.epic_title.as_deref(), Some("Orchestrated"));
-    let rows: Vec<_> = view.rows.iter().map(|r| (r.id, r.stage)).collect();
-    assert_eq!(rows, vec![(id, EpicPaneStage::Running)]);
+    assert_eq!(view.agents.live_agents.len(), 1);
+    assert_eq!(view.agents.live_agents[0].id, id);
+    assert!(view.items.is_empty());
 }

@@ -1,10 +1,7 @@
 //! `dispatch epic-pane <epic_id>`'s loop: the side pane in an orchestrator's
-//! window (`docs/specs/epic-pane.allium`). Three views: the Agents view, which
-//! is the agent-tree pane's agents section; the Epic view, which lists the
-//! epic's open work by stage; and the Decisions view, which takes the
-//! operator's answers to the epic's waiting items. Like the agent-tree pane it
-//! reads the running board, never the store, and writes only through it: a
-//! resume request and an answer.
+//! window (`docs/specs/epic-pane.allium`). The pane lists agents in the
+//! epic's subtree and takes answers to waiting items in Decisions. It
+//! reads the running board and sends resume requests and answers through it.
 
 use std::path::Path;
 use std::time::Duration;
@@ -17,7 +14,6 @@ use ratatui::Terminal;
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::build_tree;
 use crate::agent_tree::render::agents::AgentRowId;
-use crate::agent_tree::render::epic::EpicSection;
 use crate::agent_tree::run::{agent_list_from, jump_to_agent, spawn_resume_worker};
 use crate::agent_tree::state::{Focus, Notice, RenderState};
 use crate::hooks::wire::{EpicPaneAnswerRequest, EpicPaneView, PaneItemAnswer};
@@ -32,22 +28,17 @@ const KEY_WAIT: Duration = Duration::from_millis(200);
 
 type EpicReads = crate::agent_tree::pane::Feed<Result<EpicPaneView, String>>;
 
-/// A fresh state for epic `epic`'s pane: on the Agents view, which flips to
-/// the Epic view (`SplitEpicPaneOnOrchestratorLaunch`).
+/// Start on Agents until the first successful read or switch key (E9).
 pub(crate) fn epic_pane_state(
     key_table: &'static [crate::keybindings::KeyBinding],
     epic: EpicId,
 ) -> RenderState {
     let mut state = RenderState::new(key_table);
-    state.focus = Focus::Agents;
-    state.browse_focus = Focus::Epic;
-    state.epic = EpicSection::new(epic);
-    state.agents.set_other_view("epic");
+    state.agents.orchestrator_epic = Some(epic);
     state
 }
 
-/// Take one read of the board: the Epic view's rows and the Agents view's
-/// list from the same answer (`RefreshEpicPaneRows`). A failed read keeps
+/// Refresh Agents and Decisions together (`RefreshEpicPaneRows`). A failed read keeps
 /// both and says why (`EpicPaneReadFailureKeepsLastRows`). Returns the window
 /// to jump to when the read shows a resumed agent attached.
 pub(crate) fn adopt_epic_read(
@@ -56,11 +47,10 @@ pub(crate) fn adopt_epic_read(
 ) -> Option<TmuxWindow> {
     match read {
         Ok(view) => {
-            state.epic.adopt(&view);
             state.decisions.adopt(view.items);
             let waiting = state.decisions.any_waiting();
             state.choose_first_focus(waiting, Focus::Agents);
-            let own = state.epic.epic().map(AgentRowId::Orchestrator);
+            let own = state.agents.orchestrator_epic.map(AgentRowId::Orchestrator);
             state.adopt_agent_read(Ok(agent_list_from(view.agents, own)))
         }
         Err(reason) => state.adopt_agent_read(Err(reason)),
@@ -337,25 +327,14 @@ mod tests {
     use super::*;
     use crate::agent_tree::pane::test_key_event;
     use crate::hooks::wire::{
-        EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, EpicPaneTask, PaneAgent,
-        PaneItemAnswer, PaneView,
+        EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, PaneAgent, PaneItemAnswer,
+        PaneView,
     };
     use crate::keybindings::KEY_BINDINGS;
-    use crate::models::{test_tmux_window, EpicPaneStage, TaskId};
+    use crate::models::{test_tmux_window, TaskId};
 
     fn view() -> EpicPaneView {
         EpicPaneView {
-            epic_title: Some("Orchestration".into()),
-            rows: vec![EpicPaneTask {
-                id: TaskId(7),
-                agent_name: "ada".into(),
-                title: "Build it".into(),
-                stage: EpicPaneStage::Running,
-                sub_status: Some("active".into()),
-                waiting: false,
-                tmux_window: Some("task-7".into()),
-                detached: false,
-            }],
             agents: PaneView {
                 live_agents: vec![PaneAgent {
                     id: TaskId(9),
@@ -439,20 +418,25 @@ mod tests {
         })
     }
 
-    /// E9 and SwitchEpicPaneView: with nothing waiting the pane opens on the
-    /// Agents view, and `s` cycles Agents, Epic, Decisions.
+    // obligation: rule-success.SwitchEpicPaneView
+    // obligation: surface-exposure.EpicPaneSurface
+    // obligation: enum-comparable.EpicPaneFocus
     #[test]
-    fn the_pane_opens_on_the_agents_view_and_s_cycles_the_three_views() {
+    fn s_toggles_directly_between_agents_and_decisions() {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
         adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, true)])));
         assert_eq!(state.focus, Focus::Agents);
+        assert!(screen(&mut state).contains("s: decisions"));
 
         press(&mut state, "s");
-        assert_eq!(state.focus, Focus::Epic);
-        press(&mut state, "s");
         assert_eq!(state.focus, Focus::Decisions);
+        assert!(screen(&mut state).contains("Decisions (s: agents)"));
         press(&mut state, "s");
         assert_eq!(state.focus, Focus::Agents);
+        assert_eq!(
+            press(&mut state, "Space"),
+            KeyAction::JumpTo(test_tmux_window("task-9"))
+        );
     }
 
     /// E9: the first read opens the Decisions view when an item waits, and
@@ -467,14 +451,17 @@ mod tests {
         assert_eq!(state.focus, Focus::Agents);
     }
 
-    /// E9: `s` before the first read chooses the view.
+    /// E9: `s` before the first read chooses the view, even with no items.
+    // obligation: rule-success.SwitchEpicPaneView
     #[test]
     fn a_view_chosen_before_the_first_read_stays() {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
         press(&mut state, "s");
         adopt_epic_read(&mut state, Err("board gone".into()));
-        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, false)])));
-        assert_eq!(state.focus, Focus::Epic);
+        assert_eq!(state.focus, Focus::Decisions);
+        adopt_epic_read(&mut state, Ok(view()));
+        assert_eq!(state.focus, Focus::Decisions);
+        assert!(screen(&mut state).contains("Nothing waits for you."));
     }
 
     /// The Decisions view as drawn, for what the operator sees of an answer
@@ -500,6 +487,7 @@ mod tests {
     /// PickOption, StartWritingAnAnswer, TypeIntoTheAnswer, SendAnswer:
     /// while writing every typed key is text, and Enter sends the pick and
     /// the text. Typing records no usage.
+    // obligation: rule-failure.SwitchEpicPaneView.2
     #[test]
     fn a_digit_picks_t_types_and_enter_sends_both() {
         let mut state = deciding();
@@ -767,13 +755,14 @@ mod tests {
         assert_eq!(selected(&state), Some(3));
     }
 
+    // obligation: entity-fields.EpicPane
     #[test]
     fn one_read_fills_both_views_and_no_task_agent_is_the_panes_own() {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
 
-        adopt_epic_read(&mut state, Ok(view()));
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, true)])));
 
-        assert_eq!(state.epic.rows().len(), 1);
+        assert_eq!(selected(&state), Some(1));
         assert_eq!(state.agents.rows().len(), 1);
         assert!(state.agents.rows().iter().all(|row| !row.is_own));
         assert_eq!(
@@ -816,16 +805,18 @@ mod tests {
         assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
     }
 
+    // obligation: rule-success.SwitchEpicPaneView
     #[test]
-    fn space_in_the_epic_view_jumps_to_the_rows_window() {
-        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
-        adopt_epic_read(&mut state, Ok(view()));
+    fn switching_views_keeps_the_decision_and_draft() {
+        let mut state = deciding();
+        press(&mut state, "j");
+        press(&mut state, "t");
+        typed(&mut state, "yes");
+        press(&mut state, "Esc");
         press(&mut state, "s");
-
-        assert_eq!(
-            press(&mut state, "Space"),
-            KeyAction::JumpTo(test_tmux_window("task-7"))
-        );
+        assert_eq!(state.focus, Focus::Agents);
+        press(&mut state, "s");
+        assert_eq!(press(&mut state, "Enter"), request(2, None, Some("yes")));
     }
 
     #[test]
@@ -911,10 +902,11 @@ mod tests {
     #[test]
     fn a_failed_read_keeps_the_rows_and_says_why_until_a_read_succeeds() {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
-        adopt_epic_read(&mut state, Ok(view()));
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, true)])));
 
         adopt_epic_read(&mut state, Err("board gone".into()));
-        assert_eq!(state.epic.rows().len(), 1);
+        assert_eq!(state.agents.rows().len(), 1);
+        assert_eq!(selected(&state), Some(1));
         assert_eq!(state.notice.as_ref().map(|n| n.text()), Some("board gone"));
 
         assert!(screen(&mut state).contains("STALE"));

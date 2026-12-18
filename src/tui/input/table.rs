@@ -431,7 +431,6 @@ impl App {
             N::AgentTreeTree
             | N::AgentTreeCommits
             | N::AgentTreeAgents
-            | N::AgentTreeEpic
             | N::AgentTreeDecisions
             | N::AgentTreeBoard
             | N::AgentTreeAnswer

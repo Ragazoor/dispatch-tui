@@ -3,58 +3,37 @@
 --
 -- Scope: The companion pane inside an orchestrator's tmux window. An
 --        orchestrator works like a task agent in its own window, so its window
---        gets the side pane a task window has. The pane has three views: the
---        Agents view, which is the agent-tree pane's agents section; the
---        Epic view, which lists the open work of the orchestrator's epic by
---        stage, in place of the file tree an orchestrator has no worktree
---        for; and the Decisions view, where the operator answers the items
---        that wait for them. The board orchestrator's window gets a pane
---        of the same kind with two views only (E10-E13).
--- Includes: When the pane opens and closes (at the session's launch, by the
---           agent-tree toggle, by its exit key, with the window); the three
---           views, which one the pane opens on and the key that cycles
---           them; what the Epic view lists, how it groups and orders the rows
---           and what a row shows; what Space and Enter do on a row; what the
---           Decisions view lists and shows, and how an answer is picked,
---           typed and sent; the board read behind the views and the board
---           write behind an answer.
+--        gets the side pane a task window has. The pane has two views.
+--        Agents lists agents in the epic's subtree. Decisions lets the
+--        operator answer waiting items. The board orchestrator's pane
+--        has the same two views across epics (E10-E13).
+-- Includes: When the pane opens and closes, which view it opens on,
+--           switching views, the items and answers in Decisions,
+--           the board read and how the pane sends an answer.
 -- Excludes: The Agents view's own behaviour, which is agent-tree.allium's
 --           agents section over the epic's subtree
 --           (EpicPaneAgentsViewIsTheAgentsSection);
 --           the orchestrator's session and its window name
 --           (orchestrators.allium: StartOrchestratorSession); the toggle
 --           binding (agent-tree.allium: BindAgentTreeToggle); the keys' table
---           (keybindings.allium: agent_tree.epic); how long a task has been in
---           its stage, which the store does not record.
--- Dependencies: Task, Epic, Orchestrator, ReadyMark, WaitingItem,
+--           (keybindings.allium).
+-- Dependencies: Task, Epic, Orchestrator, WaitingItem,
 --               WaitingItemOption, TmuxWindow, TmuxPane from core.allium; PaneView, BoardPaneView,
---               AgentListFilter and AgentWindowSelected from agent-tree.allium.
+--               AgentListFilter from agent-tree.allium.
 --
 -- Decisions taken with the operator, recorded so they are not re-litigated:
 --   - E1, an orchestrator is another kind of agent, not a thing apart: what
 --     makes working with a task agent's window good applies to its window
 --     too. This spec gives it the side pane; the window's name is
 --     orchestrators.allium's (O21).
---   - E2, the Epic view lists every task of the epic's subtree that is not
---     done and is the orchestrator's business: running, in review, or a
---     backlog task the orchestrator may start. Only marked backlog tasks are ready.
---   - E3, a row names the task by its agent name and its title, never by its
---     id. It shows the sub-status the board shows and a mark when an item
---     about the task waits for the operator. It does not show how long the
---     task has been in its stage: the store keeps no such time, and the
---     operator chose not to add one here.
---   - E4, the Epic view shows the whole epic. The board's repo filter and
---     epic hide-list do not narrow it: the pane belongs to one epic, and a
---     hidden task of that epic is still the orchestrator's work.
 --   - E5, the Agents view lists only the agents of the epic's subtree: task
 --     agents whose task is in the epic or an epic below it, at any depth,
 --     and the orchestrators of those epics. Orchestrations do not nest
 --     (orchestrators.allium, O4; epics.allium:
 --     ReparentingKeepsOneOrchestratorOnAPath), so that is the pane's own
 --     orchestrator alone, and it leads the list, since its epic is the root
---     of every group. As E4, the board's repo filter and epic hide-list do
---     not narrow the view, so the Agents view and the Epic view agree about
---     which tasks exist. A task's own pane still lists every agent the
+--     of every group. The board's repo filter and epic hide-list do
+--     not narrow this view. A task's own pane still lists every agent the
 --     board's filter admits.
 --   - E6, answering an item only through the orchestrator's chat was too
 --     slow, so the pane has a Decisions view: the items on top, the selected
@@ -74,7 +53,7 @@
 --     the view they are on.
 --   - E10, the board orchestrator's window gets the same side pane
 --     (board-orchestrator.allium, B15), with two views: Agents and
---     Decisions. It has no Epic view: the board orchestrator has no epic.
+--     Decisions.
 --   - E11, its Agents view lists the epic orchestrators, no task
 --     agents: every one that holds a slot under the limit (working, idle or
 --     down), so a down one shows. A row is its name, its epic, its state and
@@ -102,14 +81,6 @@ use "./board-orchestrator.allium" as board
 -- Value Types
 ------------------------------------------------------------
 
--- One listed task of the Epic view, as the board answered it.
-value EpicPaneRow {
-    task: core/Task
-    stage: EpicPaneStage
-    -- A core/WaitingItem that waits for the operator names this task.
-    waiting: Boolean
-}
-
 value PendingAnswer {
     item: core/WaitingItem
     destination: core/WaitingItem?
@@ -124,16 +95,11 @@ value PaneItemAnswer {
     refusal: String?
 }
 
--- The board's answer to an epic pane: the epic, the rows of its Epic view,
--- and the same agents answer a task's pane gets.
---
+-- The board answers both views in one read.
 -- Named only as BoardEpicPaneView.epic_pane_view's return type, so it is
 -- reported as definition.unused, as agent-tree.allium's PaneView once was:
 -- allium check does not count a bare contract return type as a use.
 value EpicPaneView {
-    -- Null when the board does not hold the epic: not arrived yet, or deleted.
-    epic: core/Epic?
-    rows: [EpicPaneRow]
     -- The Decisions view's list.
     items: [core/WaitingItem]
     agents: tree/PaneView
@@ -155,19 +121,6 @@ contract BoardEpicPaneView {
     @invariant AskingChangesNothing
         -- As BoardPaneView's: answering writes nothing anywhere.
 
-    @invariant RowsAreTheSubtreesOpenWork
-        -- rows holds exactly the tasks of the epic and of every epic below
-        -- it, at any depth, that are running (stage running), in review
-        -- (stage review), or in backlog and counts_as_ready
-        -- (orchestrators.allium: a core/ReadyMark) (stage ready). A done task, and a backlog task that
-        -- does not count as ready, are not rows. The board's
-        -- repo filter and epic hide-list do not narrow rows (E4).
-
-    @invariant RowsKeepTheBoardsOrder
-        -- rows comes grouped by stage, running first, then review, then
-        -- ready; inside a stage in the board's own card order: sort_order,
-        -- a null sorting as the task's id, then the id.
-
     @invariant AgentsAreTheSubtreesAgents
         -- agents is what BoardPaneView.pane_view answers, with its task
         -- null (the epic pane has no task), held to the epic's subtree (E5)
@@ -181,11 +134,6 @@ contract BoardEpicPaneView {
         -- hidden_detached_agents are zero and hide_list_unreadable is false.
         -- An epicless task is never listed. Every other invariant of
         -- pane_view holds as stated.
-
-    @invariant WaitingIsAnOpenItemOfTheTask
-        -- A row's waiting holds exactly when a core/WaitingItem that waits
-        -- for the operator (waits_for_operator) names the row's task, on any
-        -- host. An answered item no longer marks its row.
 
     @invariant ItemsAreTheEpicsUnresolvedItems
         -- items holds exactly the core/WaitingItems of the epic that are
@@ -209,10 +157,7 @@ contract BoardEpicPaneView {
 -- Enumerations
 ------------------------------------------------------------
 
-enum EpicPaneStage { running | review | ready }
-
--- The pane's three views, in the order the switch key cycles them.
-enum EpicPaneFocus { agents | epic | decisions }
+enum EpicPaneFocus { agents | decisions }
 
 ------------------------------------------------------------
 -- Entities
@@ -232,16 +177,8 @@ entity EpicPane {
 
     focus: EpicPaneFocus
 
-    -- The Epic view's rows, from the last successful read; a failed read
-    -- leaves them. Empty before the first read.
-    listed_rows: [EpicPaneRow]
     -- Whether a read has succeeded since the renderer started.
     read_once: Boolean
-    -- Whether the last successful read held the epic.
-    epic_found: Boolean
-    -- The task under the Epic view's cursor, a task of listed_rows; null when
-    -- that list is empty.
-    selected_row: core/Task?
     last_rows_listed_at: Timestamp
     -- Whether the view has been chosen: by the first successful read (E9)
     -- or by the switch key. Until then the pane shows the Agents view.
@@ -281,8 +218,7 @@ entity EpicPane {
 }
 
 config {
-    -- How often the Epic view re-reads the board. The agents section keeps
-    -- its own timer (agent-tree.allium: agent_tree_agents_refresh_interval).
+    -- Both views refresh together.
     epic_pane_refresh_interval: Duration = 1.second
 }
 
@@ -302,10 +238,7 @@ rule SplitEpicPaneOnOrchestratorLaunch {
         status: shown,
         tmux_pane: core/TmuxPane.created(),
         focus: agents,
-        listed_rows: [],
         read_once: false,
-        epic_found: false,
-        selected_row: null,
         last_rows_listed_at: now - config.epic_pane_refresh_interval,
         focus_chosen: false,
         listed_items: [],
@@ -371,10 +304,7 @@ rule ShowEpicPane {
     ensures: pane.tmux_pane = core/TmuxPane.created()
     -- A fresh renderer, with fresh view state: as tree/ShowAgentTreePane.
     ensures: pane.focus = agents
-    ensures: pane.listed_rows = []
     ensures: pane.read_once = false
-    ensures: pane.epic_found = false
-    ensures: pane.selected_row = null
     ensures: pane.last_rows_listed_at = now - config.epic_pane_refresh_interval
     ensures: pane.focus_chosen = false
     ensures: pane.listed_items = []
@@ -485,20 +415,12 @@ rule RefreshEpicPaneRows {
 
     ensures: pane.last_rows_listed_at = now
     ensures: pane.read_once = true
-    ensures: pane.epic_found = answer.epic != null
-    ensures: pane.listed_rows = answer.rows
-    -- The cursor follows its task; when the task left the list it keeps its
-    -- row index, clamped to the last row; null when the list is empty.
-    ensures: pane.selected_row =
-        if pane.selected_row != null and pane.selected_row in tasks_of(answer.rows): pane.selected_row
-        else: row_at_clamped(tasks_of(answer.rows), row_index_of(tasks_of(pane.listed_rows), pane.selected_row))
     -- A successful read ends a notice an earlier failed read left.
     ensures:
         if pane.error_notice = epic_read_failed_reason(): pane.error_notice = null
     ensures: pane.listed_items = answer.items
-    -- The Decisions cursor follows its item, as the Epic view's follows its
-    -- task; the start of an answer belongs to the item it was made for, so
-    -- it goes when the cursor lands on another item or the item is answered.
+    -- The Decisions cursor follows its item. A draft belongs to that
+    -- item and goes when the cursor moves away or the item is answered.
     ensures: pane.selected_item =
         if pane.selected_item != null and pane.selected_item in answer.items: pane.selected_item
         else: row_at_clamped(answer.items, row_index_of(pane.listed_items, pane.selected_item))
@@ -517,8 +439,8 @@ rule RefreshEpicPaneRows {
         -- board_epic_view(epic) is BoardEpicPaneView.epic_pane_view, run
         -- beside the renderer so a slow board never delays a key. The same
         -- read answers the Agents view's list (EpicPaneAgentsViewIsTheAgentsSection).
-        -- tasks_of(rows) is the rows' tasks in order; row_index_of and
-        -- row_at_clamped are agent-tree.allium's (CycleAgentListFilter).
+        -- row_index_of and row_at_clamped are agent-tree.allium's
+        -- (CycleAgentListFilter).
 }
 
 rule EpicPaneReadFailureKeepsLastRows {
@@ -532,20 +454,17 @@ rule EpicPaneReadFailureKeepsLastRows {
     @guidance
         -- epic_read_failed_reason() names the board's address, as the agents
         -- section's failed read does (tree/AgentTreeAgentListFailureKeepsLastList).
-        -- The rows stay as they were.
+        -- Both views keep their last successful read.
 }
 
 rule SwitchEpicPaneView {
-    -- `s` cycles the views: Agents, Epic, Decisions, and back to Agents.
+    -- `s` switches between Agents and Decisions even when either is empty.
     when: SwitchEpicPaneViewKeyPressed(user, pane)
 
     requires: pane.status = shown
     requires: not pane.writing
 
-    ensures: pane.focus =
-        if pane.focus = agents: epic
-        else if pane.focus = epic: decisions
-        else: agents
+    ensures: pane.focus = if pane.focus = agents: decisions else: agents
     ensures: pane.focus_chosen = true
 
     @guidance
@@ -557,8 +476,6 @@ rule SwitchEpicPaneView {
 }
 
 rule MoveDecisionsCursor {
-    -- A cursor motion of the Epic view (EpicViewCursorKeys) moves the
-    -- Decisions view's cursor to another item.
     when: DecisionsCursorMoved(user, pane, target)
 
     requires: pane.focus = decisions
@@ -704,42 +621,6 @@ rule AnswerRefusedIsVisible {
         -- refusal naming the board's address.
 }
 
-rule JumpFromEpicView {
-    -- Space or Enter on a row whose agent has a live window switches tmux
-    -- to that window.
-    when: EpicRowActivated(user, pane, target)
-
-    requires: pane.focus = epic
-    requires: target in tasks_of(pane.listed_rows)
-    requires: tree/is_live_agent(target)
-
-    -- observable output; no rule listens
-    ensures: tree/AgentWindowSelected(window: tree/current_agent(target).tmux_window)
-    ensures: pane.pending_jump = null
-}
-
-rule ResumeFromEpicView {
-    -- Space or Enter on a running or review row whose agent is detached asks
-    -- the board to resume it, as the Agents view does.
-    when: EpicRowActivated(user, pane, target)
-
-    requires: pane.focus = epic
-    requires: target in tasks_of(pane.listed_rows)
-    requires: target.is_detached
-
-    -- observable output; no rule listens: the pane sends it to the board
-    -- through BoardPaneView.resume_agent
-    ensures: tree/AgentResumeRequested(pane: pane, target: target)
-
-    @guidance
-        -- The answer is handled as in the Agents view
-        -- (tree/AgentTreeResumeAccepted, tree/AgentTreeResumeRefusedIsVisible,
-        -- tree/ResumeJumpWaitEnds): an accepted resume jumps to the window
-        -- once a read shows it attached. A ready row, and a row with no
-        -- worktree yet, has nothing to jump to or resume: Space does nothing
-        -- there and records nothing.
-}
-
 ------------------------------------------------------------
 -- Surfaces
 ------------------------------------------------------------
@@ -752,9 +633,6 @@ surface EpicPaneSurface {
     exposes:
         pane.status
         pane.focus
-        pane.listed_rows
-        pane.selected_row
-        pane.epic_found
         pane.error_notice
         pane.listed_items
         pane.selected_item
@@ -768,7 +646,6 @@ surface EpicPaneSurface {
     provides:
         ExitEpicPaneKeyPressed(user, pane)
         SwitchEpicPaneViewKeyPressed(user, pane)
-        EpicRowActivated(user, pane, target)
         DecisionsCursorMoved(user, pane, target)
         PickOptionKeyPressed(user, pane, number)
         WriteAnswerKeyPressed(user, pane)
@@ -791,35 +668,6 @@ surface EpicPaneSurface {
         -- (E14): drawn dimmed, and Space or Enter on it does nothing. The
         -- board's filter hides nothing here, so the view never draws the
         -- hidden-agents line or the unreadable hide-list line.
-
-    @guarantee EpicViewLayout
-        -- The Epic view draws the epic's title in the pane's top border,
-        -- then one group per stage that has rows, in the order Running,
-        -- Review, Ready. A group starts with a header line naming the stage
-        -- and its row count, as "Running (3)". A stage with no rows draws no
-        -- header. Headers are decoration: never selectable, stepped over by
-        -- the cursor.
-
-    @guarantee EpicRowShowsNameTitleAndState
-        -- A row reads: a marker, the agent's name, the title, and, for a
-        -- running or review row, the sub-status in the board's own words
-        -- (active, needs input, stale, crashed, conflict, awaiting review,
-        -- changes requested, approved). The title is cut to fit the pane's
-        -- width; the name and the sub-status are not. The marker is "!" in
-        -- the warning colour when the row's waiting holds, "●" when its
-        -- agent has a live window, "✗" in the error colour when the board
-        -- sent a window name dispatch cannot use (Space then does nothing),
-        -- "○" when it is detached, and a blank otherwise. The task's id is never shown (E3).
-
-    @guarantee EpicViewEmptyStates
-        -- Before the first successful read the view says it is waiting for
-        -- the board. A read without the epic says the board does not hold
-        -- epic <id>. An epic with no listed rows says it has no open tasks.
-
-    @guarantee EpicViewCursorKeys
-        -- The cursor motions of the agents section (j/k, Up/Down, gg, G,
-        -- Ctrl-D, Ctrl-U) move the Epic view's cursor, with the same clamp
-        -- and half-page rules (keybindings.allium: agent_tree.epic).
 
     @guarantee DecisionsViewLayout
         -- The Decisions view draws "Decisions" in the pane's top border. Its
@@ -855,9 +703,10 @@ surface EpicPaneSurface {
         -- operator.
 
     @guarantee DecisionsViewCursorKeys
-        -- The Epic view's cursor motions move the Decisions view's cursor
-        -- over the items (MoveDecisionsCursor), with the same clamp; they
-        -- are typed text while writing (keybindings.allium:
+        -- The Agents cursor keys (j/k, Up/Down, gg, G, Ctrl-D, Ctrl-U)
+        -- move over the items with the same clamp and half-page rules
+        -- (MoveDecisionsCursor). While writing, printable keys go into
+        -- the answer (keybindings.allium:
         -- agent_tree.decisions, agent_tree.answer).
 
     @guarantee EpicPaneNotice
@@ -982,8 +831,6 @@ rule SplitBoardPaneOnLaunch {
         focus: agents,
         focus_chosen: false,
         read_once: false,
-        listed_rows: [],
-        selected_row: null,
         listed_items: [],
         selected_item: null,
         picked_option: null,
@@ -1190,9 +1037,9 @@ surface BoardPaneSurface {
         -- "No epic orchestrator runs."
 
     @guarantee BoardAgentsViewKeys
-        -- The cursor motions of the Epic view (j/k, Up/Down, gg, G, Ctrl-D,
-        -- Ctrl-U) move over the rows (keybindings.allium:
-        -- agent_tree.board); Space and Enter are JumpFromBoardPane.
+        -- The cursor keys (j/k, Up/Down, gg, G, Ctrl-D, Ctrl-U) move
+        -- over the rows (keybindings.allium: agent_tree.board).
+        -- Space and Enter are JumpFromBoardPane.
 
     @guarantee BoardDecisionsViewIsTheInbox
         -- The Decisions view is EpicPaneSurface's DecisionsViewLayout over

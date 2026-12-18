@@ -566,7 +566,6 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         N::AgentTreeTree
         | N::AgentTreeCommits
         | N::AgentTreeAgents
-        | N::AgentTreeEpic
         | N::AgentTreeDecisions
         | N::AgentTreeAnswer
         | N::AgentTreeBoard

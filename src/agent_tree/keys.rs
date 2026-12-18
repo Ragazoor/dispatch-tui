@@ -118,7 +118,6 @@ fn dispatch_key(state: &mut RenderState, root: &TreeNode, key: KeyEvent) -> KeyA
         Focus::Tree => KeyNamespace::AgentTreeTree,
         Focus::Commits => KeyNamespace::AgentTreeCommits,
         Focus::Agents => KeyNamespace::AgentTreeAgents,
-        Focus::Epic => KeyNamespace::AgentTreeEpic,
         Focus::Decisions if state.decisions.writing() => KeyNamespace::AgentTreeAnswer,
         Focus::Decisions => KeyNamespace::AgentTreeDecisions,
         Focus::Board => KeyNamespace::AgentTreeBoard,
@@ -171,13 +170,12 @@ fn run_tree_action(
     let result = match action {
         "exit_pane" => KeyAction::Exit,
         "toggle_focus" => {
-            // SwitchAgentTreeView: `s` flips between a task pane's two views.
-            // SwitchEpicPaneView: an orchestrator's pane cycles Agents, Epic,
-            // Decisions. SwitchBoardPaneView: the board orchestrator's pane,
-            // whose browse view is its Agents view, flips between two.
+            // Both orchestrator panes switch between their agents list and
+            // Decisions. A task pane returns to its last browse section.
             state.focus = match state.focus {
+                Focus::Agents if state.agents.orchestrator_epic.is_some() => Focus::Decisions,
                 Focus::Agents => state.browse_focus,
-                Focus::Epic | Focus::Board => Focus::Decisions,
+                Focus::Board => Focus::Decisions,
                 Focus::Decisions if state.browse_focus == Focus::Board => Focus::Board,
                 Focus::Decisions => Focus::Agents,
                 browse @ (Focus::Tree | Focus::Commits) => {
@@ -195,7 +193,7 @@ fn run_tree_action(
             state.focus = match state.focus {
                 Focus::Tree => Focus::Commits,
                 Focus::Commits => Focus::Tree,
-                Focus::Agents | Focus::Epic | Focus::Decisions | Focus::Board => return None,
+                Focus::Agents | Focus::Decisions | Focus::Board => return None,
             };
             state.browse_focus = state.focus;
             KeyAction::Continue
@@ -276,9 +274,7 @@ fn run_tree_action(
             KeyAction::Continue
         }
         "jump_to_agent" => {
-            let action = if ns == crate::keybindings::KeyNamespace::AgentTreeEpic {
-                state.epic.space_action()?
-            } else if ns == crate::keybindings::KeyNamespace::AgentTreeBoard {
+            let action = if ns == crate::keybindings::KeyNamespace::AgentTreeBoard {
                 state.board.space_action()?
             } else {
                 state.agents.space_action()?
@@ -339,12 +335,7 @@ fn run_tree_action(
     // ForgetPendingResumeJump listens for the agents cursor motions alone
     // (AgentTreeAgentCursorMoved). A filter flip moves the cursor without
     // being one (CycleAgentListFilter).
-    if matches!(
-        ns,
-        crate::keybindings::KeyNamespace::AgentTreeAgents
-            | crate::keybindings::KeyNamespace::AgentTreeEpic
-    ) && action.starts_with("navigate_")
-    {
+    if ns == crate::keybindings::KeyNamespace::AgentTreeAgents && action.starts_with("navigate_") {
         state.forget_pending_jump_if_moved();
     }
     if ns == crate::keybindings::KeyNamespace::AgentTreeDecisions && action.starts_with("navigate_")
@@ -376,7 +367,6 @@ fn list_mut(
     use crate::keybindings::KeyNamespace;
     match ns {
         KeyNamespace::AgentTreeAgents => Some(&mut state.agents),
-        KeyNamespace::AgentTreeEpic => Some(&mut state.epic),
         KeyNamespace::AgentTreeDecisions => Some(&mut state.decisions),
         KeyNamespace::AgentTreeBoard => Some(&mut state.board),
         KeyNamespace::AgentTreeCommits => Some(&mut state.commits),

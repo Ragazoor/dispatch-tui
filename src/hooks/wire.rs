@@ -324,7 +324,7 @@ pub struct PaneEpicRef {
 /// is an [`EpicPaneView`].
 pub const EPIC_PANE_VIEW_PATH: &str = "/epic-pane-view";
 
-/// An orchestrator's pane's question: what is open in this epic?
+/// The epic whose agents and decisions the pane requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpicPaneViewRequest {
     pub epic_id: EpicId,
@@ -333,10 +333,6 @@ pub struct EpicPaneViewRequest {
 /// `epic-pane.allium`'s `EpicPaneView`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpicPaneView {
-    /// The epic's title; absent when the board does not hold the epic.
-    pub epic_title: Option<String>,
-    /// The Epic view's rows, grouped by stage and in the board's card order.
-    pub rows: Vec<EpicPaneTask>,
     /// The Agents view's answer, as a task's pane gets it, with no task.
     pub agents: PaneView,
     /// The Decisions view's items. Absent from a board older than the pane.
@@ -403,22 +399,6 @@ pub enum PaneItemAnswer {
     Refused {
         reason: String,
     },
-}
-
-/// One row of the Epic view.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EpicPaneTask {
-    pub id: TaskId,
-    pub agent_name: String,
-    pub title: String,
-    pub stage: crate::models::EpicPaneStage,
-    /// The board's word for the sub-status; absent for a ready row.
-    pub sub_status: Option<String>,
-    pub waiting: bool,
-    /// The agent's window when it has one.
-    pub tmux_window: Option<String>,
-    /// Running or in review with a worktree and no window: Space resumes it.
-    pub detached: bool,
 }
 
 /// The path a companion pane asks the board to resume a detached agent on,

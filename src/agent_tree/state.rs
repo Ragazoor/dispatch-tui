@@ -13,7 +13,6 @@ use crate::agent_tree::changes::{BranchRead, ChangeSource};
 use crate::agent_tree::model::{widget_id, TreeNode, TreeNodeKind};
 use crate::agent_tree::render::agents::{AgentRow, AgentsSection, RowWindow};
 use crate::agent_tree::render::commits::CommitsSection;
-use crate::agent_tree::render::epic::EpicSection;
 
 /// A one-line failure notice, tagged with which of its writers set it.
 /// Rendered in the pane's bottom border, and while one is set the whole border
@@ -89,19 +88,15 @@ impl Notice {
     }
 }
 
-/// Which of the pane's three sections the keys act on — the spec's
-/// `AgentTreeFocus`. `s` flips between the browse view (tree and commits) and
-/// the agents view (`SwitchAgentTreeView`); Tab moves between tree and commits
-/// (`SwitchAgentTreeBrowseFocus`).
+/// Which section receives keys. A task pane switches between Agents and
+/// browsing (tree or commits). Orchestrator panes switch between their
+/// agents list and Decisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Focus {
     #[default]
     Tree,
     Commits,
     Agents,
-    /// An orchestrator's pane's Epic view (`epic-pane.allium`), its browse
-    /// view in place of the tree and commits.
-    Epic,
     /// An orchestrator's pane's Decisions view (`epic-pane.allium`).
     Decisions,
     /// The board orchestrator's pane's Agents view (`epic-pane.allium:
@@ -196,19 +191,16 @@ pub struct RenderState {
     /// Which section the keys act on. Starts on the agents view.
     pub focus: Focus,
     /// The browse section that had focus when the user flipped to the agents
-    /// view — where `s` flips back to. Always `Tree` or `Commits`.
+    /// view in a task pane, or `Board` for the board orchestrator.
     pub browse_focus: Focus,
     /// The agents section beneath the tree, with its own cursor.
     pub agents: AgentsSection,
     /// The commits section between the tree and the agents section, with its
     /// own cursor.
     pub commits: CommitsSection,
-    /// An orchestrator's pane's Epic view, with its own cursor. Empty and
-    /// never shown in a task's pane.
-    pub epic: EpicSection,
-    /// An orchestrator's pane's Decisions view, as `epic` is.
+    /// An orchestrator's pane's Decisions view.
     pub decisions: crate::agent_tree::render::decisions::DecisionsSection,
-    /// The board orchestrator's pane's Agents view, as `epic` is.
+    /// The board orchestrator's pane's Agents view.
     pub board: crate::agent_tree::render::board::BoardSection,
     /// Whether the view has been chosen, by an orchestrator pane's first
     /// successful read or by the switch key (`epic-pane.allium`: E9).
@@ -277,7 +269,6 @@ impl RenderState {
             browse_focus: Focus::Tree,
             agents: AgentsSection::new(),
             commits: CommitsSection::new(),
-            epic: EpicSection::default(),
             decisions: Default::default(),
             board: Default::default(),
             focus_chosen: false,
@@ -441,7 +432,7 @@ impl RenderState {
             // row, since the answer can arrive after the user moved on — or
             // while the agents filter hides a row that is still listed.
             Ok(PaneResumeAnswer::Accepted) => {
-                let on_row = self.focused_list().1 == Some(task);
+                let on_row = self.agents.selected().is_some_and(|row| row.id == task);
                 let listed = self.agents.listed().iter().any(|row| row.id == task);
                 let shown = self.agents.rows().iter().any(|row| row.id == task);
                 self.pending_jump = (on_row || (listed && !shown)).then_some(task);
@@ -453,26 +444,6 @@ impl RenderState {
         }
     }
 
-    /// The shown rows' tasks and the selected task of the focused list: the
-    /// Epic view's when it has focus, the agents section's otherwise.
-    fn focused_list(&self) -> (Vec<crate::models::TaskId>, Option<crate::models::TaskId>) {
-        if self.focus == Focus::Epic {
-            (
-                self.epic.rows().iter().map(|row| row.id).collect(),
-                self.epic.selected().map(|row| row.id),
-            )
-        } else {
-            (
-                self.agents
-                    .rows()
-                    .iter()
-                    .filter_map(|row| row.id.task())
-                    .collect(),
-                self.agents.selected().and_then(|row| row.id.task()),
-            )
-        }
-    }
-
     /// `ForgetPendingResumeJump`: the focused list's cursor is off the row a
     /// resume is waiting on, so the user stopped waiting. Only off a row the
     /// list shows: while the agents filter hides it, the cursor cannot be on
@@ -481,8 +452,8 @@ impl RenderState {
         let Some(waiting) = self.pending_jump else {
             return;
         };
-        let (shown, selected) = self.focused_list();
-        if shown.contains(&waiting) && selected != Some(waiting) {
+        let shown = self.agents.rows().iter().any(|row| row.id == waiting);
+        if shown && self.agents.selected().is_none_or(|row| row.id != waiting) {
             self.pending_jump = None;
         }
     }
