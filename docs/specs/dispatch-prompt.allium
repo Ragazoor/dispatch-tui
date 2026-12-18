@@ -221,9 +221,8 @@ enum BumpKind {
 -- Every rule here fires on dispatch.allium's AgentLaunched. ProvisionDispatch
 -- raises it with the mode the request row names (standard, research or quick)
 -- for every dispatch, retry-fresh and quick dispatch alike. ResumeTask and
--- RetryResume raise it with mode resume, which composes no prompt: they hand
--- Claude Code `--continue`. Each rule below therefore names the modes it
--- serves.
+-- RetryResume raise it with mode resume, which composes no prompt: they target
+-- an identified conversation. Each rule names the modes it serves.
 --
 -- Composing the text is not a separate step a launcher may skip: the prompt is
 -- a function of the task and the mode, and these rules are that function.
@@ -239,10 +238,9 @@ rule ComposeAgentPrompt {
 
     when: dispatch/AgentLaunched(task, mode)
 
-    -- The three modes that compose a prompt. resume composes none: it hands
-    -- Claude Code `--continue` and, at most, the caller's own message as the
-    -- positional text, so there is no skeleton to fill and nothing here is
-    -- owed to it.
+    -- The three modes that compose a prompt. resume uses the
+    -- explicit conversation id. Its optional message and first-resume
+    -- migration notice have no dispatch prompt skeleton.
     requires: mode in {standard, research, quick}
 
     -- observable output; no rule listens.

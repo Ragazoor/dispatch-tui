@@ -258,8 +258,9 @@ async fn dispatch_task(
             id,
             worktree,
             message,
+            retry_window,
         } => {
-            rt.exec_resume(id, worktree, message).await;
+            rt.exec_resume(id, worktree, message, retry_window).await;
             vec![]
         }
         JumpToTmux { window } => {
@@ -275,8 +276,6 @@ async fn dispatch_task(
             rt.exec_trust_and_quick_dispatch(draft, epic_id)
         }
         KillTmuxWindow { window } => {
-            // Waited for: the commands queued after a kill (RetryResume's
-            // Resume) look for the window and reattach to a live one.
             crate::app_log::join_logged(rt.exec_kill_tmux_window(window), "tmux window kill").await;
             vec![]
         }

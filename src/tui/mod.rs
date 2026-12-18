@@ -256,12 +256,9 @@ pub struct App {
     /// Tasks with a resume handed to the runtime and not yet answered by
     /// `Resumed` or `ResumeFailed`. The task's window is only recorded when
     /// `Resumed` returns, so without this a second ask in between would start a
-    /// second `claude --continue` in the same worktree
-    /// (`dispatch.allium: ResumeTaskOncePerTask`). The value is true for a
-    /// resume Space started: `Resumed` then goes to the task, as a second
-    /// Space would (`split-pane.allium: GoToTaskSpaceResumed`). The actor is
-    /// who asked, which the resumed task's write names.
-    pub(in crate::tui) resuming: HashMap<TaskId, (bool, crate::models::ChangeActor)>,
+    /// second agent in the same worktree. Retain the requested follow-up
+    /// and actor until the worker has verified ownership and identity.
+    pub(in crate::tui) resuming: HashMap<TaskId, (ResumeFollowUp, crate::models::ChangeActor)>,
     /// DispatchingFeedback's OPEN part: the dispatch request rows as
     /// the last board reload delivered them. See [`DispatchRequestView`].
     pub(in crate::tui) dispatch_requests: DispatchRequestView,

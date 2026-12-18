@@ -36,7 +36,7 @@ expression: rendered
 ╭ Retry Agent ─────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  Agent is stale. What do you want to do?                                                                             │
 │                                                                                                                      │
-│  [r] Resume (--continue in existing worktree)                                                                        │
+│  [r] Resume (continue the conversation in this worktree)                                                             │
 │  [f] Fresh start (clean worktree + new dispatch)                                                                     │
 │  [Esc] Cancel                                                                                                        │
 │                                                                                                                      │

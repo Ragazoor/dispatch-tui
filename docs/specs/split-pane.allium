@@ -537,7 +537,7 @@ rule RefuseExitSplitModeOntoLiveWindow {
         -- from. So the break is refused.
         --
         -- Refused, not worked around. There is no reattach here — unlike
-        -- ResumeTask, which finds a live window and simply adopts it, this
+        -- ResumeTask, which verifies ownership before reattaching, this
         -- path is holding a live pane that has to go SOMEWHERE, and the
         -- window it would go to is occupied. The two other options are both
         -- worse than staying put: killing the pane destroys a running agent's
@@ -880,7 +880,7 @@ rule SplitPaneRespawnOnWindowCleared {
     --   - PrMerged (PR merged on GitHub → Done)
     --   - ConfirmDone (manual move into Done from any non-Done status)
     --   - DeleteTask (a Done task's window is killed as the row goes)
-    --   - RetryResume (old window killed, new dispatch starts)
+    --   - RetryResume (only once replacement succeeds, never on refusal)
     --   - DetachTmux (the agent is paused; its pane is respawned too)
     --   - a move back a column, and an epic moved to Done (its subtasks'
     --     windows are released)
@@ -1271,7 +1271,8 @@ rule PinTaskInSplitPane {
         --
         -- The same holds when the board clears the pinned task's window
         -- (SplitPaneRespawnOnWindowCleared's paths: detach, confirm done, a
-        -- move back, an epic to Done, retry). The KillTmuxWindow those
+        -- move back, an epic to Done). RetryResume refuses a leftover
+        -- altogether and leaves the pin intact. The KillTmuxWindow those
         -- handlers emit names the task's window, and a leftover window is
         -- the one live window under that name. The kill therefore skips a
         -- window carrying the awaiting tag (any value) and clears the tag

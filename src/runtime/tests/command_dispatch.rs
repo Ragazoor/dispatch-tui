@@ -74,6 +74,10 @@ impl AnnouncingRunner {
 }
 
 impl ProcessRunner for AnnouncingRunner {
+    fn claude_json_path(&self) -> Option<std::path::PathBuf> {
+        self.inner.claude_json_path()
+    }
+
     fn run(&self, program: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
         let result = self.inner.run(program, args);
         self.announce(program, args);

@@ -13,6 +13,13 @@ pub use fold::*;
 pub use layout::*;
 pub use state::*;
 
+/// What the board should do once a resume succeeds.
+pub(in crate::tui) enum ResumeFollowUp {
+    Stay,
+    GoTo,
+    Retry,
+}
+
 // ---------------------------------------------------------------------------
 // MoveDirection
 // ---------------------------------------------------------------------------

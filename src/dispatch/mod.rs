@@ -116,6 +116,7 @@ pub use agents::{
     resume_agent_with_message, resync_agent_tree_pane, run_agent_for_mode, toggle_agent_tree_pane,
     DispatchInputs, REVIEW_COMMAND_KEY,
 };
+pub(crate) use agents::{resume_agent_for, ResumeAction};
 pub use board_orchestrator_prompt::{
     build_board_orchestrator_prompt, BoardPromptInputs, BoardPromptOrchestrator,
 };

@@ -1552,7 +1552,10 @@ async fn exec_quick_dispatch_failure_leaves_the_created_task_in_backlog() {
 async fn exec_resume_sends_resumed_message() {
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let mock = DispatchScript::resume().shared_runner();
+    let home = tempfile::tempdir().unwrap();
+    let (path, _) = crate::dispatch::tests::make_linked_worktree(home.path(), "resume");
+    let config = crate::dispatch::tests::claude_json_with_dispatch_entry(home.path());
+    let mock = Arc::new(DispatchScript::resume().runner().with_claude_json(config));
     let rt = make_runtime(db.clone(), tx, mock).await;
 
     let mut task = create_task_returning(
@@ -1566,10 +1569,19 @@ async fn exec_resume_sends_resumed_message() {
     .await
     .unwrap();
     let agent = give_current_agent(&rt, task.id).await;
-    task.worktree = Some("/repo/.worktrees/1-resume-me".into());
+    let session = db
+        .get_task(task.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .dispatch_session_id
+        .unwrap();
+    crate::dispatch::tests::bind_claude_fixture(home.path(), &path, session);
+    task.worktree = Some(path);
     let id = task.id;
 
-    rt.exec_resume(task.id, task.worktree.clone(), None).await;
+    rt.exec_resume(task.id, task.worktree.clone(), None, None)
+        .await;
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
@@ -1612,7 +1624,8 @@ async fn exec_resume_sends_error_on_failure() {
     .await
     .unwrap();
     give_current_agent(&rt, task.id).await;
-    rt.exec_resume(task.id, task.worktree.clone(), None).await;
+    rt.exec_resume(task.id, task.worktree.clone(), None, None)
+        .await;
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
@@ -1647,7 +1660,7 @@ async fn exec_resume_without_a_current_agent_sends_error() {
     .await
     .unwrap();
 
-    rt.exec_resume(task.id, Some("/repo/.worktrees/x".into()), None)
+    rt.exec_resume(task.id, Some("/repo/.worktrees/x".into()), None, None)
         .await;
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())

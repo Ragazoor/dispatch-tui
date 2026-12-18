@@ -177,7 +177,9 @@ fn no_task_agent_passes_a_permission_mode_flag() {
         ("resume_agent", || {
             let (_dir, worktree_path) = make_test_repo();
             let script = DispatchScript::resume();
-            let mock = script.runner();
+            let mock = script
+                .runner()
+                .with_claude_json(resume_config(&worktree_path));
             resume_agent(
                 (
                     TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),

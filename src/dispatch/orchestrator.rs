@@ -403,14 +403,17 @@ pub fn holds_a_conversation(claude_json: &Path, dir: &Path) -> bool {
     claude_history(claude_json, dir).is_ok_and(|found| found)
 }
 
-fn claude_history(claude_json: &Path, dir: &Path) -> Result<bool> {
-    let home = claude_json.parent().context("missing home")?;
+pub(super) fn claude_project(home: &Path, dir: &Path) -> PathBuf {
     let key: String = dir
         .to_string_lossy()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    let projects = crate::setup::claude_dir_in(home).join("projects").join(key);
+    crate::setup::claude_dir_in(home).join("projects").join(key)
+}
+
+fn claude_history(claude_json: &Path, dir: &Path) -> Result<bool> {
+    let projects = claude_project(claude_json.parent().context("missing home")?, dir);
     let entries = match std::fs::read_dir(projects) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),

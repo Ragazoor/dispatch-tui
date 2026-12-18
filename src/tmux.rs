@@ -384,6 +384,16 @@ pub fn kill_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -
 /// like a live window had vanished, bypassing the retry and the callers that
 /// do nothing on a failed query.
 fn list_all(args: &[&str], runner: &dyn ProcessRunner) -> Result<Vec<String>> {
+    Ok(String::from_utf8_lossy(&list_all_output(args, runner)?)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Preserve whitespace when the last field is an exact window name.
+fn list_all_output(args: &[&str], runner: &dyn ProcessRunner) -> Result<Vec<u8>> {
     let output = runner.run_with_timeout("tmux", args, SUBPROCESS_TIMEOUT)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -392,12 +402,7 @@ fn list_all(args: &[&str], runner: &dyn ProcessRunner) -> Result<Vec<String>> {
         }
         anyhow::bail!("tmux {} failed: {}", args.join(" "), stderr.trim());
     }
-    let lines = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect();
-    Ok(lines)
+    Ok(output.stdout)
 }
 
 /// Whether a checked tmux call failed because no server was running: the
@@ -496,15 +501,31 @@ pub(crate) fn session_windows(runner: &dyn ProcessRunner) -> Result<SessionWindo
     Ok(windows)
 }
 
-/// Kill the tmux window with the given name.
-///
-/// The name is resolved by [`window_target`] first, so an absent window fails
-/// instead of destroying a prefix-matched sibling's agent. That makes this safe
-/// on its own; [`kill_window_if_present`] remains the wrapper for callers whose
-/// cleanup must not abort when the window is simply already gone.
-pub fn kill_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    let target = pane_id_for_window(window, runner)?;
-    kill_window_at(&target, runner)
+/// A normal name lookup or a task window already resolved and checked
+/// for ownership, board panes and split leftovers in a single snapshot.
+pub enum KillTarget<'a> {
+    Named(&'a TmuxWindow),
+    Verified(ResumeWindow),
+}
+
+impl<'a> From<&'a TmuxWindow> for KillTarget<'a> {
+    fn from(window: &'a TmuxWindow) -> Self {
+        Self::Named(window)
+    }
+}
+
+/// Resolve names exactly. Keep the stable window id for a verified retry,
+/// even if the name is reused or the agent pane moves to the board.
+pub fn kill_window<'a>(
+    window: impl Into<KillTarget<'a>>,
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
+    match window.into() {
+        KillTarget::Named(name) => kill_window_at(&pane_id_for_window(name, runner)?, runner),
+        KillTarget::Verified(window) => {
+            run_checked(runner, &["kill-window", "-t", &window.id], "kill-window").map(drop)
+        }
+    }
 }
 
 /// [`kill_window`] against a target already resolved to a pane ID.
@@ -1195,6 +1216,81 @@ pub fn hide_open_agent_windows(session: &str, runner: &dyn ProcessRunner) {
 /// because it may hold tabs.
 pub(crate) const AGENT_WINDOW_LISTING_FORMAT: &str =
     "#{window_id}\t#{pane_id}\t#{@dispatch_board}\t#{@dispatch_owner}\t#{window_name}";
+
+/// A retry must target the window we inspected even if its name is reused.
+#[derive(PartialEq, Eq)]
+pub struct ResumeWindow {
+    pub(crate) name: TmuxWindow,
+    id: String,
+}
+
+/// Read names and ownership together. Unlike status-bar discovery, a legacy
+/// name is a candidate only, never evidence of ownership.
+pub(crate) fn task_resume_window(
+    task: crate::models::TaskId,
+    agent: &TmuxWindow,
+    stored: Option<&TmuxWindow>,
+    runner: &dyn ProcessRunner,
+) -> Result<Option<ResumeWindow>> {
+    let legacy = TmuxWindow::legacy_for_task(task);
+    let owner = WindowOwner::Task(task).tag();
+    let mut found: Option<ResumeWindow> = None;
+    let mut tagged = false;
+    // A leftover split window and a board pane both forbid adoption or teardown.
+    let format = "#{window_id}\t#{pane_id}\t#{@dispatch_board}#{@dispatch_awaits_pane}\t#{@dispatch_owner}\t#{window_name}";
+    let listing = list_all_output(&["list-panes", "-a", "-F", format], runner)
+        .with_context(|| format!("cannot verify ownership of tmux window {agent}"))?;
+    for row in String::from_utf8_lossy(&listing).split_terminator('\n') {
+        let mut fields = row.splitn(5, '\t');
+        let (Some(id), Some(pane), Some(board), Some(tag), Some(name)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            bail!("incomplete tmux pane listing while checking window {agent}");
+        };
+        anyhow::ensure!(
+            id.strip_prefix('@')
+                .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+                && PaneId::parse(pane).is_some(),
+            "invalid tmux pane listing while checking window {agent}"
+        );
+        let window = if name == agent.as_str() {
+            agent
+        } else if name == legacy.as_str() {
+            &legacy
+        } else {
+            if tag == owner || stored.is_some_and(|w| w.as_str() == name) {
+                bail!("tmux window {name} is still open outside the expected task window {agent}. Check window ownership before retrying");
+            }
+            continue;
+        };
+        if let Some(first) = &found {
+            if first.id != id || first.name != *window {
+                bail!("multiple candidate tmux windows for {agent} ({} and {window}). Resolve the conflict before retrying", first.name);
+            }
+        } else {
+            found = Some(ResumeWindow {
+                name: window.clone(),
+                id: id.into(),
+            });
+        }
+        if !board.is_empty() || (!tag.is_empty() && (tag != owner || tagged)) {
+            bail!("conflicting ownership of tmux window {window}. Check its panes before retrying");
+        }
+        tagged |= tag == owner;
+    }
+    if let Some(window) = &found {
+        anyhow::ensure!(
+            tagged,
+            "tmux window {} has no task owner. Repair or close it before retrying",
+            window.name
+        );
+    }
+    Ok(found)
+}
 
 /// One `(pane, name)` per agent window in a listing formatted with
 /// [`AGENT_WINDOW_LISTING_FORMAT`]: a window with a pane tagged for an owner,

@@ -399,7 +399,7 @@ fn render_input_form_confirm_retry_shows_options() {
         "'crashed' label should be visible"
     );
     assert!(
-        buffer_contains(&buf, "Resume"),
+        buffer_contains(&buf, "Resume (continue the conversation in this worktree)"),
         "'Resume' option should be visible"
     );
     assert!(

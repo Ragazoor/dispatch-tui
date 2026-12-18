@@ -708,7 +708,7 @@ pub(in crate::tui) fn confirm_retry_lines(app: &App, id: TaskId) -> Vec<Line<'st
         Line::from(""),
         Line::from(Span::styled(
             format!(
-                "  [{}] Resume (--continue in existing worktree)",
+                "  [{}] Resume (continue the conversation in this worktree)",
                 key("confirm_retry_resume", "r")
             ),
             hint,

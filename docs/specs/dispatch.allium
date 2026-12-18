@@ -1096,7 +1096,7 @@ rule ResumeTask {
     let window_name = if has_window(name: legacy_task_window(task)): legacy_task_window(task)
                       else: current_agent(task).name
     let window_alive = has_window(name: window_name)
-    requires: window_alive or not has_live_pane_tagged_for(task)
+    requires: if window_alive: uniquely_owned_window(task, window_name) else: not has_live_pane_tagged_for(task)
 
     ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: window_name)
     ensures: task.status = running
@@ -1127,7 +1127,7 @@ rule ResumeTask {
         -- and the dispatch claim writes running before provisioning starts.
         -- So for the length of a dispatch the card reads running, with a
         -- worktree and no window: every other precondition here holds. A
-        -- resume then starts `claude --continue` in the OLD worktree (which
+        -- resume then starts `claude --resume <token>` in the OLD worktree (which
         -- may be in a repository the task no longer names), and provisioning
         -- fails when it finds the window the resume made
         -- (TmuxWindowNamesAreUnique). The board refuses the resume with a
@@ -1144,7 +1144,7 @@ rule ResumeTask {
         -- flight, and the live has_window() re-check and the launch are
         -- separate steps. A second ask in that gap (Space pressed twice, a
         -- pane resume next to MCP task_resume, RetryResume pressed twice)
-        -- would start a second `claude --continue` in the same worktree. So
+        -- would start a second `claude --resume <token>` in the same worktree. So
         -- the board keeps the set of tasks with a resume in flight, refuses
         -- another resume of such a task with a status message, and drops the
         -- task from the set when the launch reports success (Resumed) or
@@ -1155,17 +1155,17 @@ rule ResumeTask {
         -- sending the launch keys) kills that half-created window before it
         -- reports ResumeFailed, as a failed fresh dispatch does. Left alone,
         -- the bare shell in `task-N` would be found by the next resume's
-        -- has_window check, which would "reattach", mark the task Running with
+        -- ownership check once tagged, which could mark the task Running with
         -- no agent in it, and drop the message. If the kill itself fails, that
         -- is logged and the original failure is the one reported.
         --
         -- A message is delivered as the FIRST INPUT of the resumed session:
-        -- it is the positional prompt of the same `claude ... --continue`
+        -- it is the positional prompt of the same `claude ... --resume <token>`
         -- launch, behind the bare `--` PromptIsSeparatedFromTheLaunchFlags
         -- requires. It is not typed into the pane afterwards: keys sent into
         -- a pane can land on a dialog instead of the chat input (see the
         -- note on inter-agent messaging in mcp-task-tools.allium). With no
-        -- message the launch is unchanged. When a live window is found
+        -- message the launch is unchanged. On verified reattachment
         -- nothing is launched, so a message has nowhere to go and is
         -- dropped. The board says so: after the Resumed report it sets the
         -- status line to "<task> already running: the message was not
@@ -1191,7 +1191,14 @@ rule ResumeTask {
         -- moves the task back to running, reusing the same ensures as a
         -- Running/Review resume regardless of which status the task came from.
         --
-        -- When a live window IS found under the deterministic name, resume
+        -- uniquely_owned_window requires exactly one window across the agent
+        -- and legacy names. It must contain the only pane tagged for this
+        -- task, no conflicting owner and no board pane. Untagged companion
+        -- panes are allowed. A name alone never suffices, even for an old
+        -- task window. On uncertainty, name the window for manual repair,
+        -- leave it and the task untouched and report failure to the board.
+        --
+        -- When a verified live window is found, resume
         -- does not spawn a second one: AgentLaunched does not fire, so no new
         -- window is created, no keys are sent, and no new companion pane is
         -- spawned. current_agent(task).tmux_window is still (re)pointed at the window so the
@@ -1226,46 +1233,36 @@ rule ResumeNeedsASessionOfTheModelsHarness {
     when: ResumeLaunchRequested(task)
     let harness = harness_of(task.model ?? opus)
 
-    requires: holds_a_session(dir: task.worktree, harness: harness)
+    requires: can_resume_conversation(task, harness)
 
     ensures: AgentLaunched(task: task, mode: resume)
 
     @guidance
         -- ResumeLaunchRequested is ResumeTask's (and RetryResume's) launch
-        -- step: no live window was found, so an agent is about to be
-        -- launched. A reattach to a live window launches nothing and is not
-        -- judged.
+        -- step. Only a new launch needs conversation lookup. Reattachment
+        -- verifies the existing window and launches nothing.
         --
-        -- holds_a_session reads the harness's own session store on this
-        -- machine. Claude Code keeps a directory's conversations under
-        -- ~/.claude/projects/<the directory with every character that is
-        -- not a letter or a digit replaced by '-'>/, one .jsonl file each,
-        -- the same test the orchestrator relaunch uses. Codex keeps
-        -- sessions under $CODEX_HOME/sessions (default ~/.codex/sessions),
-        -- one rollout-*.jsonl file each, whose first line records the cwd
-        -- the session ran in. Resume targets the SessionStart id
-        -- if a rollout in this worktree still identifies that user session.
-        -- A missing marker (older launches) permits exactly one distinct
-        -- user session in that worktree, by its explicit id. Ignore reviewer
-        -- and child rollouts. An unreadable, invalid or unmatched marker,
-        -- an unavailable store or an ambiguous choice refuses the resume
-        -- before opening a window, explaining why. Never guess with --last.
+        -- can_resume_conversation checks the Dispatch session binding
+        -- (identifiers.allium: IdentifyConversation) and the selected
+        -- harness's store before opening a window. Require a known home.
+        -- Claude Code requires the bound token and its readable .jsonl
+        -- in this worktree's project directory. Always pass --resume <token>,
+        -- even when another conversation is newer. Unbound Claude sessions,
+        -- including migrated ones, require Retry fresh.
         --
-        -- Refused, the resume launches nothing and opens no window (the
-        -- check runs before the window is created): it reports ResumeFailed.
-        -- ResumeTask's and RetryResume's window, status and sub_status writes
-        -- land only when the launch reports Resumed, so a refused resume
-        -- leaves the task as it was (after RetryResume's kill of its old
-        -- window). The status line reads "<task>: no <Claude Code|Codex> session in this
-        -- worktree to resume; its model may have changed harness. Retry
-        -- fresh to start a new session." RetryFresh dispatches a new agent
-        -- on the model's harness. Without the refusal a Claude resume
-        -- would end at once (`--continue` with nothing to continue) and a
-        -- Codex one would start an empty session that looks resumed.
+        -- Codex requires a user rollout for this worktree under
+        -- $CODEX_HOME/sessions (default ~/.codex/sessions). Use the bound
+        -- thread or the worktree SessionStart marker, requiring agreement
+        -- when both exist. An invalid, unreadable or unmatched id refuses
+        -- resume. An exact match does not require a complete scan.
+        -- Only when both ids are absent may one distinct user thread in
+        -- the worktree suffice. Any incomplete traversal, unreadable file
+        -- or malformed metadata defeats that proof, even elsewhere in the
+        -- store. Exclude reviewer and child sessions. Pass the explicit id.
         --
-        -- A board told no location for Claude Code's configuration (a
-        -- launch with no claude.json) cannot look, and launches without the
-        -- check. Such isolated runners have no MCP configuration.
+        -- On refusal report ResumeFailed with the reason and Retry fresh
+        -- advice. Only a successful Resumed report updates the window,
+        -- status, sub_status and activity for ResumeTask or RetryResume.
 }
 
 -- == Retry ==
@@ -1276,8 +1273,9 @@ rule RetryResume {
     requires: task.status = running
     requires: task.worktree != null
 
+    requires: stored_window_absent(task) or uniquely_owned_window(task, current_agent(task).tmux_window.name)
     ensures:
-        if current_agent(task).tmux_window != null:
+        if not stored_window_absent(task):
             OldTmuxWindow.killed(window: current_agent(task).tmux_window)
     ensures: task.sub_status = active
     ensures: current_agent(task).last_pre_tool_use_at = now
@@ -1285,17 +1283,15 @@ rule RetryResume {
     ensures: ResumeLaunchRequested(task: task)
 
     @guidance
-        -- If the task still references a tmux window (e.g. a stale session
-        -- whose window is alive but idle), that window is killed before a
-        -- fresh one is created. This tears down the old process cleanly.
-        -- The kill is finished before the launch looks for a window: the
-        -- launch reattaches to any live window under the agent's name instead
-        -- of creating one,
-        -- so a kill still in flight would leave the task marked running on a
-        -- window that then dies.
-        -- The kill is conditional because a crashed task has no window
-        -- reference left: DetectCrashedAgent (agent-health.allium) clears
-        -- tmux_window when it observes the window is gone.
+        -- The dialog describes Resume as continuing the conversation
+        -- in the existing worktree, independent of the harness.
+        -- A missing stored window needs no teardown. The usual ResumeTask
+        -- checks apply, including reattachment to a verified live window.
+        -- Before replacing a live stored window, verify its ownership as
+        -- in ResumeTask and resolve the conversation to launch. On refusal
+        -- leave the window, task and any split pane untouched. Complete the
+        -- kill before creating the replacement to avoid reattaching to a
+        -- dying window. A failed kill aborts the retry.
 }
 
 -- The write that clears the worktree also ends the task's current agent as
@@ -1500,9 +1496,8 @@ rule RetryFresh {
 --
 -- Refuse, never reattach — with ResumeTask the one exception, and the reason
 -- it is one says where the line falls. Reattaching is a decision only a caller
--- that knows what the window is FOR can make, and a live window under the
--- agent's name (or its task's older `task-<id>` name) is by definition the
--- agent ResumeTask was going to resume. Neither of the other two
+-- that knows what the window is FOR can make, and ResumeTask verifies unique
+-- ownership before adopting either the agent or legacy name. Neither of the other two
 -- paths is in that position: a dispatch
 -- would be handing a fresh prompt to a session it knows nothing about, and an
 -- exiting split pane has a live pane that must go somewhere, so there is
@@ -1527,7 +1522,7 @@ rule RetryFresh {
 -- TmuxWindowTargetedExactly: every tmux operation aimed at a named window acts
 -- on that window or fails. It never acts on a different window. This covers all
 -- of them — killing the window, selecting it, renaming it, typing into it (the
--- agent command, a resume `--continue`, a notification), reading its pane,
+-- agent command, a resume `--resume <token>`, a notification), reading its pane,
 -- joining it into the split pane, splitting a companion pane inside it, and
 -- setting its @dispatch_dir option. It holds for every named window — the
 -- board's own and the editor windows as much as a task's.
@@ -1724,7 +1719,7 @@ surface AgentLaunchCommand {
         -- task.model, or opus when task.model is null (core/TaskModel).
         -- This holds for DispatchTask, DispatchResearchTask, quick dispatch
         -- and ResumeTask alike — the flag is part of the launch flags every
-        -- launcher shares, so ResumeTask's `--continue` carries it too, and a
+        -- launcher shares, so ResumeTask's `--resume <token>` carries it too, and a
         -- model changed while the agent was stopped takes effect on resume.
         -- The flag is always passed, never left to Claude Code's own
         -- configured default: "opus unless the task says otherwise" must
@@ -1740,7 +1735,7 @@ surface AgentLaunchCommand {
         -- dispatch and ResumeTask alike: an agent edits files without a
         -- per-edit approval prompt, so an unattended launch is not left
         -- blocked on a dialog nobody is watching.
-        -- ResumeTask builds its own outer command (`--continue`), but its
+        -- ResumeTask builds its own outer command (`--resume <token>`), but its
         -- flags come from the same composition every launcher uses, so the
         -- guarantee holds for it by construction.
         -- What differentiates the modes is the prompt content, never the
@@ -2236,7 +2231,7 @@ surface AgentLaunchCommand {
         -- added; nothing about the flag string would say why the order mattered.
         --
         -- Every launch that carries a prompt has it, including a resume with a
-        -- message (`--continue -- <message>`). A resume with no message
+        -- message (`--resume <token> -- <message>`). A resume with no message
         -- passes no positional text, so it needs none.
 }
 

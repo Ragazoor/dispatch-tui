@@ -301,6 +301,8 @@ pub enum TaskCommand {
     Resume {
         id: TaskId,
         worktree: Option<String>,
+        /// Retry may replace this window only after proving task ownership.
+        retry_window: Option<TmuxWindow>,
         /// First input of the resumed session (`dispatch.allium: ResumeTask`).
         message: Option<String>,
     },

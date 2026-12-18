@@ -615,8 +615,8 @@ fn handle_key_confirm_retry_resume() {
     app.input.mode = InputMode::ConfirmRetry(TaskId(10));
 
     let cmds = app.handle_key(make_key(KeyCode::Char('r')));
-    // Should produce KillTmuxWindow + Resume
-    assert!(cmds.iter().any(|c| matches!(
+    // The resume worker must verify ownership before any kill.
+    assert!(!cmds.iter().any(|c| matches!(
         c,
         Command::Task(crate::tui::commands::TaskCommand::KillTmuxWindow { .. })
     )));

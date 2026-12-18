@@ -35,47 +35,29 @@ impl App {
     pub(in crate::tui) fn handle_retry_resume(&mut self, id: TaskId) -> Vec<Command> {
         self.input.mode = InputMode::Normal;
         self.status.clear();
-        self.clear_agent_tracking(id);
-
-        if let Some(task) = self.find_task_mut(id) {
-            if task.status != TaskStatus::Running {
-                return vec![];
-            }
-            if task.worktree.is_none() {
-                self.status
-                    .set("Cannot resume: task has no worktree".to_string());
-                return vec![];
-            }
-            task.sub_status = SubStatus::Active;
-            // Seed in-memory so a tick that fires between this handler and the
-            // arriving Resumed message does not reclassify the task back to
-            // Stale from an old timestamp. The DB row is updated by the
-            // subsequent Resumed → handle_resumed path.
-            task.last_pre_tool_use_at = Some(chrono::Utc::now());
-            let old_window = task.tmux_window.take();
-            let worktree = task.worktree.clone();
-
-            let mut cmds = Vec::new();
-            if let Some(window) = old_window {
-                cmds.push(Command::Task(
-                    crate::tui::commands::TaskCommand::KillTmuxWindow { window },
-                ));
-            }
-            // One resume per task at a time, here too: a double press must not
-            // start a second `claude --continue`.
-            if let std::collections::hash_map::Entry::Vacant(entry) = self.resuming.entry(id) {
-                entry.insert((false, crate::models::ChangeActor::Operator));
-                cmds.push(Command::Task(crate::tui::commands::TaskCommand::Resume {
-                    id,
-                    worktree,
-                    message: None,
-                }));
-            }
-            cmds.extend(self.maybe_respawn_split_pane(id));
-            cmds
-        } else {
-            vec![]
+        let Some(task) = self.board.find_task(id) else {
+            return vec![];
+        };
+        if task.status != TaskStatus::Running {
+            return vec![];
         }
+        if task.worktree.is_none() {
+            self.status
+                .set("Cannot resume: task has no worktree".to_string());
+            return vec![];
+        }
+        let std::collections::hash_map::Entry::Vacant(entry) = self.resuming.entry(id) else {
+            return vec![];
+        };
+        entry.insert((ResumeFollowUp::Retry, crate::models::ChangeActor::Operator));
+        // The worker verifies ownership before replacing the old window.
+        // Leave the card and split alone until we receive Resumed.
+        vec![Command::Task(crate::tui::commands::TaskCommand::Resume {
+            id,
+            worktree: task.worktree.clone(),
+            retry_window: task.tmux_window.clone(),
+            message: None,
+        })]
     }
 
     pub(in crate::tui) fn handle_retry_fresh(&mut self, id: TaskId) -> Vec<Command> {

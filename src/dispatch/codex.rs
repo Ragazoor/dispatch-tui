@@ -4,6 +4,7 @@
 use anyhow::Context;
 use std::path::{Path, PathBuf};
 
+use crate::models::message::{read_session_record, valid_session_token};
 use crate::models::{DispatchSessionId, TaskModel};
 use crate::process::{shell_quote, ProcessRunner};
 
@@ -217,40 +218,51 @@ pub(super) fn resume_command(
     }
 }
 
-/// A saved SessionStart id is authoritative. Pre-hook worktrees can only
-/// resume if the rollout store itself identifies a unique user session.
-pub(super) fn resume_thread(home: &Path, worktree: &str) -> anyhow::Result<String> {
-    let dir = Path::new(worktree);
-    let mut ids = user_threads(home, dir).map(|(_, id)| id);
-    if let Some(admin) = crate::worktree_admin::worktree_admin_dir(worktree) {
-        match std::fs::read_to_string(admin.join("dispatch-codex-session")) {
-            Ok(raw) => {
-                let saved = raw.trim_end();
-                anyhow::ensure!(valid_thread_id(saved), "invalid saved Codex session id");
-                return ids
-                    .find(|id| id == saved)
-                    .context("saved Codex session not found in this worktree");
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err).context("cannot read saved Codex session id"),
-        }
+/// A saved SessionStart id and a Dispatch binding must agree. Only a
+/// pre-hook worktree needs proof of uniqueness across the whole store.
+pub(super) fn resume_thread(
+    home: &Path,
+    worktree: &str,
+    bound: Option<&str>,
+) -> anyhow::Result<String> {
+    let mut ids = user_threads(home, Path::new(worktree)).map(|result| result.map(|(_, id)| id));
+    let saved = saved_thread(worktree)?;
+    if let (Some(saved), Some(bound)) = (saved.as_deref(), bound) {
+        anyhow::ensure!(
+            saved == bound,
+            "saved Codex session conflicts with the Dispatch binding"
+        );
     }
-    let id = ids.next().context(
+    if let Some(expected) = bound.or(saved.as_deref()) {
+        // Unrelated errors cannot invalidate a positive match for an exact id.
+        return ids
+            .flatten()
+            .find(|id| id == expected)
+            .context("saved or bound Codex session not found in this worktree");
+    }
+    let id = ids.next().transpose()?.context(
         "no Codex session in this worktree to resume; its model may have changed harness",
     )?;
-    anyhow::ensure!(
-        !ids.any(|other| other != id),
-        "multiple Codex sessions in this worktree and no saved session id"
-    );
+    for other in ids {
+        anyhow::ensure!(
+            other? == id,
+            "multiple Codex sessions in this worktree and no saved session id"
+        );
+    }
     Ok(id)
 }
 
-fn valid_thread_id(id: &str) -> bool {
-    !id.is_empty()
-        && !id.starts_with('-')
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+fn saved_thread(worktree: &str) -> anyhow::Result<Option<String>> {
+    let Some(admin) = crate::worktree_admin::worktree_admin_dir(worktree) else {
+        return Ok(None);
+    };
+    let marker = admin.join("dispatch-codex-session");
+    let saved = read_session_record(marker).context("cannot read saved Codex session id")?;
+    anyhow::ensure!(
+        saved.as_deref().is_none_or(valid_session_token),
+        "invalid saved Codex session id"
+    );
+    Ok(saved)
 }
 
 /// Require one user rollout matching both the launch directory and the bound thread.
@@ -259,7 +271,9 @@ pub(crate) fn bound_thread(
     dir: &Path,
     thread: &str,
 ) -> anyhow::Result<(PathBuf, String)> {
-    let mut matches = user_threads(home, dir).filter(|(_, id)| id == thread);
+    let mut matches = user_threads(home, dir)
+        .flatten()
+        .filter(|(_, id)| id == thread);
     let Some(found) = matches.next() else {
         anyhow::bail!("unknown Codex session binding {thread}")
     };
@@ -272,36 +286,55 @@ pub(crate) fn bound_thread(
 fn user_threads<'a>(
     codex_home: &Path,
     dir: &'a Path,
-) -> impl Iterator<Item = (PathBuf, String)> + 'a {
-    rollouts(codex_home).filter_map(move |path| {
-        let meta = session_meta(&path)?;
-        if meta.get("cwd")?.as_str().map(Path::new) != Some(dir) {
-            return None;
-        }
-        // Codex's approval reviewer writes its own rollouts in the same
-        // cwd; only the session the operator's window runs takes messages.
-        if meta.pointer("/source/subagent").is_some()
-            || meta.get("thread_source").is_some_and(|s| s != "user")
-        {
-            return None;
-        }
-        let id = meta
-            .get("id")?
-            .as_str()
-            .filter(|id| valid_thread_id(id))?
-            .to_string();
-        Some((path, id))
+) -> impl Iterator<Item = anyhow::Result<(PathBuf, String)>> + 'a {
+    rollout_results(codex_home).filter_map(move |entry| {
+        entry
+            .context("incomplete Codex session search")
+            .and_then(|path| {
+                let id = user_thread(&path, dir)
+                    .with_context(|| format!("cannot verify Codex rollout {}", path.display()))?;
+                Ok(id.map(|id| (path, id)))
+            })
+            .transpose()
     })
 }
 
-/// Every `rollout-*.jsonl` under `<codex_home>/sessions`, at any depth.
-fn rollouts(codex_home: &Path) -> impl Iterator<Item = PathBuf> {
-    rollout_results(codex_home).flatten()
+fn user_thread(path: &Path, dir: &Path) -> anyhow::Result<Option<String>> {
+    use std::io::BufRead;
+    let mut first = String::new();
+    std::io::BufReader::new(std::fs::File::open(path)?).read_line(&mut first)?;
+    let record: serde_json::Value = serde_json::from_str(&first)?;
+    anyhow::ensure!(
+        record.get("type").is_none_or(|kind| kind == "session_meta"),
+        "expected session metadata"
+    );
+    let meta = &record["payload"];
+    let cwd = meta["cwd"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .context("missing cwd")?;
+    let id = meta["id"]
+        .as_str()
+        .filter(|id| valid_session_token(id))
+        .context("invalid thread id")?;
+    // Reviewer and child rollouts can have exactly the user's cwd.
+    let source = meta
+        .get("thread_source")
+        .map(|s| s.as_str().context("invalid thread source"))
+        .transpose()?;
+    if Path::new(cwd) != dir
+        || meta.pointer("/source/subagent").is_some()
+        || source.is_some_and(|s| s != "user")
+    {
+        return Ok(None);
+    }
+    Ok(Some(id.to_owned()))
 }
 
 /// Keep discovery errors for the board's Codex availability indicator.
 pub(crate) fn rollout_results(codex_home: &Path) -> impl Iterator<Item = std::io::Result<PathBuf>> {
-    let mut pending = vec![codex_home.join("sessions")];
+    let root = codex_home.join("sessions");
+    let mut pending = vec![root.clone()];
     let mut files = Vec::new().into_iter();
     std::iter::from_fn(move || loop {
         if let Some(path) = files.next() {
@@ -310,7 +343,7 @@ pub(crate) fn rollout_results(codex_home: &Path) -> impl Iterator<Item = std::io
         let dir = pending.pop()?;
         let entries = match std::fs::read_dir(&dir) {
             Ok(entries) => entries,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) if dir == root && e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Some(Err(e)),
         };
         let mut found = Vec::new();
@@ -323,10 +356,11 @@ pub(crate) fn rollout_results(codex_home: &Path) -> impl Iterator<Item = std::io
                 }
             };
             let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                pending.push(path);
-            } else if is_rollout(&path) {
-                found.push(Ok(path));
+            match entry.file_type() {
+                Err(e) => found.push(Err(e)),
+                Ok(kind) if kind.is_dir() => pending.push(path),
+                Ok(_) if is_rollout(&path) => found.push(Ok(path)),
+                _ => {}
             }
         }
         files = found.into_iter();
@@ -337,23 +371,6 @@ fn is_rollout(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.starts_with("rollout-") && n.ends_with(".jsonl"))
-}
-
-/// The session meta (`payload`) of a rollout file's first line, if it can be
-/// read.
-fn session_meta(path: &Path) -> Option<serde_json::Value> {
-    use std::io::BufRead;
-    let Ok(file) = std::fs::File::open(path) else {
-        return None;
-    };
-    let mut first = String::new();
-    if std::io::BufReader::new(file).read_line(&mut first).is_err() {
-        return None;
-    }
-    let Ok(mut meta) = serde_json::from_str::<serde_json::Value>(&first) else {
-        return None;
-    };
-    Some(meta.get_mut("payload")?.take())
 }
 
 #[cfg(test)]
@@ -586,14 +603,14 @@ mod tests {
         )
         .unwrap();
 
-        assert!(resume_thread(home.path(), "/w/a").is_ok());
-        assert!(resume_thread(home.path(), "/w/b").is_err());
-        assert!(resume_thread(home.path(), "/w").is_err());
+        assert!(resume_thread(home.path(), "/w/a", None).is_ok());
+        assert!(resume_thread(home.path(), "/w/b", None).is_err());
+        assert!(resume_thread(home.path(), "/w", None).is_err());
     }
 
     #[test]
     fn no_sessions_directory_holds_no_session() {
         let home = tempfile::tempdir().unwrap();
-        assert!(resume_thread(home.path(), "/w/a").is_err());
+        assert!(resume_thread(home.path(), "/w/a", None).is_err());
     }
 }

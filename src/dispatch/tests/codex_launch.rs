@@ -434,12 +434,21 @@ fn codex_resume_uses_only_a_recorded_session_of_this_worktree() {
             .iter()
             .any(|(_, args)| args.contains(&"new-window".to_string())));
     };
+    let child =
+        serde_json::json!({"payload":{"id":"child","cwd":path,"source":{"subagent":"review"}}});
+    std::fs::write(
+        home.path().join("sessions/rollout-child.jsonl"),
+        child.to_string(),
+    )
+    .unwrap();
     write("guardian_review");
     let mock = DispatchScript::resume()
         .runner()
         .with_codex_home(home.path());
     resume_codex(&mock, &path, None).unwrap();
     std::fs::write(&record, "other").unwrap();
+    refused("saved");
+    std::fs::write(&record, "child").unwrap();
     refused("saved");
     write("user");
     std::fs::remove_file(&record).unwrap();
@@ -448,6 +457,8 @@ fn codex_resume_uses_only_a_recorded_session_of_this_worktree() {
     refused("cannot read");
     std::fs::remove_dir(&record).unwrap();
     std::fs::write(&record, "--bad").unwrap();
+    refused("invalid");
+    std::fs::write(&record, "0199aaaa-bbbb \n").unwrap();
     refused("invalid");
     std::fs::write(&record, "missing").unwrap();
     refused("saved");
@@ -477,4 +488,72 @@ fn live_codex_session() {
         .status()
         .unwrap();
     assert!(status.success());
+}
+
+#[test]
+fn codex_resume_requires_a_complete_search_only_without_an_exact_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, admin) = make_linked_worktree(dir.path(), "task");
+    let home = codex_home_with_a_session_in(&path);
+    let bad = home.path().join("sessions/rollout-bad.jsonl");
+    let config = claude_json_with_dispatch_entry(home.path());
+    let runner = || {
+        DispatchScript::resume()
+            .runner()
+            .with_codex_home(home.path())
+            .with_claude_json(&config)
+    };
+    let refuse = || {
+        let mock = runner();
+        let err = resume_codex(&mock, &path, None).unwrap_err();
+        assert!(err.to_string().contains("Retry fresh"), "{err:#}");
+        assert_eq!(mock.recorded_calls().len(), 1);
+    };
+    for data in ["", "not-json", "{}", r#"{"payload":{"id":"unknown"}}"#] {
+        std::fs::write(&bad, data).unwrap();
+        refuse();
+    }
+    std::fs::remove_file(&bad).unwrap();
+    std::os::unix::fs::symlink("missing", &bad).unwrap();
+    refuse();
+    let marker = admin.join("dispatch-codex-session");
+    std::fs::write(&marker, "0199aaaa-bbbb\n").unwrap();
+    resume_codex(&runner(), &path, None).unwrap();
+    std::fs::remove_file(&marker).unwrap();
+    let bindings = home.path().join(".local/state/dispatch/bindings");
+    std::fs::create_dir_all(&bindings).unwrap();
+    std::fs::write(bindings.join(RESUME_SESSION.to_string()), "0199aaaa-bbbb\n").unwrap();
+    resume_codex(&runner(), &path, None).unwrap();
+    std::fs::write(
+        bindings.join(format!("{RESUME_SESSION}.harness")),
+        "claude_code\n",
+    )
+    .unwrap();
+    refuse();
+    std::fs::write(
+        bindings.join(format!("{RESUME_SESSION}.harness")),
+        "codex\n",
+    )
+    .unwrap();
+    std::fs::write(marker, "other\n").unwrap();
+    std::fs::write(
+        bad.with_file_name("rollout-other.jsonl"),
+        serde_json::json!({"payload":{"id":"other","cwd":path}}).to_string(),
+    )
+    .unwrap();
+    refuse();
+}
+
+#[test]
+fn codex_resume_scan_reports_a_directory_lost_during_traversal() {
+    let home = codex_home_with_a_session_in("/task");
+    let sessions = home.path().join("sessions");
+    std::fs::write(sessions.join("rollout-first.jsonl"), "{}").unwrap();
+    let mut files = crate::dispatch::codex_rollouts(home.path());
+    assert!(files.next().unwrap().is_ok());
+    std::fs::rename(sessions.join("2026"), home.path().join("moved")).unwrap();
+    assert_eq!(
+        files.next().unwrap().unwrap_err().kind(),
+        std::io::ErrorKind::NotFound
+    );
 }

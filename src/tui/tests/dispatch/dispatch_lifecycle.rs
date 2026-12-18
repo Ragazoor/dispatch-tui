@@ -104,41 +104,34 @@ fn kill_and_retry_enters_confirm_mode() {
 }
 
 #[test]
-fn retry_resume_emits_kill_and_resume() {
+fn retry_resume_waits_for_verified_ownership_before_changing_the_card() {
+    let id = TaskId(4);
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
     app.board.tasks[0].sub_status = SubStatus::Stale;
-    // Pretend this stale task's last activity was 5 minutes ago — well past
-    // ACTIVE_THRESHOLD. Without the seed in handle_retry_resume, a tick that
-    // fires before the Resumed message arrives would flip the task back to
-    // Stale on the basis of this old timestamp.
-    app.board.tasks[0].last_pre_tool_use_at =
-        Some(chrono::Utc::now() - chrono::Duration::minutes(5));
-    app.input.mode = InputMode::ConfirmRetry(TaskId(4));
-
-    let cmds = app.update(Message::Task(TaskMessage::RetryResume(TaskId(4))));
-
-    // After retry resume, sub_status is no longer stale/crashed
-    assert!(!app.is_stale(TaskId(4)));
-    assert!(!app.is_crashed(TaskId(4)));
-    // last_pre_tool_use_at must be seeded so the tick classifier sees a
-    // fresh activity stamp through the ACTIVE_THRESHOLD window.
-    let stamped = app.board.tasks[0]
-        .last_pre_tool_use_at
-        .expect("last_pre_tool_use_at seeded on retry resume");
-    assert!(
-        chrono::Utc::now()
-            .signed_duration_since(stamped)
-            .num_seconds()
-            < 5,
-        "expected fresh seed, got {stamped}"
-    );
+    let before = app.board.tasks[0].clone();
+    app.board.split.active = true;
+    app.board.split.pinned_task_id = Some(id);
+    app.input.mode = InputMode::ConfirmRetry(id);
+    let cmds = app.update(Message::Task(TaskMessage::RetryResume(id)));
     assert_eq!(app.input.mode, InputMode::Normal);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Command::Task(TaskCommand::KillTmuxWindow { .. }))));
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Command::Task(TaskCommand::Resume { .. }))));
+    assert!(matches!(
+        cmds.as_slice(),
+        [Command::Task(TaskCommand::Resume { .. })]
+    ));
+    assert!(app
+        .update(Message::Task(TaskMessage::RetryResume(id)))
+        .is_empty());
+    assert!(app
+        .update(Message::Task(TaskMessage::ResumeFailed {
+            id,
+            error: "wrong owner".into()
+        }))
+        .is_empty());
+    let after = &app.board.tasks[0];
+    assert_eq!(after.tmux_window, before.tmux_window);
+    assert_eq!(after.sub_status, before.sub_status);
+    assert_eq!(after.last_pre_tool_use_at, before.last_pre_tool_use_at);
+    assert_eq!(app.board.split.pinned_task_id, Some(id));
 }
 
 #[test]
@@ -559,8 +552,7 @@ fn is_resume(cmd: &Command) -> bool {
 }
 
 /// One resume per task at a time: the window is only recorded when `Resumed`
-/// comes back, so until then a second ask would start a second `claude
-/// --continue` in the same worktree.
+/// comes back, so until then a second ask would start a second agent in the same worktree.
 #[test]
 fn a_second_resume_while_one_is_in_flight_is_refused() {
     let mut app = resumable_app();

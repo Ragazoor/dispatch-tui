@@ -1,53 +1,5 @@
 use super::*;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
-
-// RetryResume and RetryFresh (docs/specs/dispatch.allium) start a teardown and
-// then a launch. The teardown must finish before the launch looks at tmux or
-// the worktree, so the command drain waits for it.
-
-/// A tmux that answers `list-windows` from state and takes a while to kill a
-/// window, like a real window with a process that is slow to die.
-struct SlowKillTmux {
-    inner: Arc<MockProcessRunner>,
-    alive: AtomicBool,
-}
-
-impl SlowKillTmux {
-    fn call(&self, program: &str, args: &[&str]) -> Option<anyhow::Result<std::process::Output>> {
-        if args.contains(&"list-windows") {
-            let stdout: &[u8] = if self.alive.load(AtomicOrdering::SeqCst) {
-                b"task-1\n"
-            } else {
-                b""
-            };
-            return Some(MockProcessRunner::ok_with_stdout(stdout));
-        }
-        if args.contains(&"kill-window") {
-            // allow-test-sleep: models a slow kill; nothing measures the time, the assertion is on call order.
-            std::thread::sleep(Duration::from_millis(300));
-            self.alive.store(false, AtomicOrdering::SeqCst);
-        }
-        let _ = program;
-        None
-    }
-}
-
-impl ProcessRunner for SlowKillTmux {
-    fn run(&self, program: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
-        self.call(program, args)
-            .unwrap_or_else(|| self.inner.run(program, args))
-    }
-
-    fn run_with_timeout(
-        &self,
-        program: &str,
-        args: &[&str],
-        timeout: Duration,
-    ) -> anyhow::Result<std::process::Output> {
-        self.call(program, args)
-            .unwrap_or_else(|| self.inner.run_with_timeout(program, args, timeout))
-    }
-}
+use crate::store::AgentRead;
 
 /// Task 1's teardown of a worktree and a window.
 fn cleanup(follow_up: crate::tui::commands::CleanupFollowUp) -> Command {
@@ -62,52 +14,79 @@ fn cleanup(follow_up: crate::tui::commands::CleanupFollowUp) -> Command {
 }
 
 #[tokio::test]
-async fn retry_resume_launches_only_after_the_old_window_is_gone() {
-    let dir = tempfile::tempdir().unwrap();
-    let worktree = dir.path().to_string_lossy().into_owned();
-    let db = test_db().await;
-    let (tx, mut msgs) = mpsc::unbounded_channel();
-    let inner = Arc::new(MockProcessRunner::new(
-        (0..60).map(|_| MockProcessRunner::ok()).collect(),
-    ));
-    let runner = Arc::new(SlowKillTmux {
-        inner: Arc::clone(&inner),
-        alive: AtomicBool::new(true),
-    });
-    let rt = make_runtime(db.clone(), tx, runner.clone()).await;
-    let mut app = App::new(db.list_all().await);
-    let task = seed(&rt, "Stale", models::TaskStatus::Running).await;
-
-    // What handle_retry_resume emits for a task whose window is still alive.
-    drain(
-        &rt,
-        &mut app,
-        Command::Task(TaskCommand::KillTmuxWindow {
-            window: test_tmux_window("task-1"),
-        }),
-    )
-    .await;
-    drain(
-        &rt,
-        &mut app,
-        Command::Task(TaskCommand::Resume {
-            id: task.id,
-            worktree: Some(worktree),
-            message: None,
-        }),
-    )
-    .await;
-
-    // Resume reports through the message channel once its launch settles.
-    tokio::time::timeout(TEST_TIMEOUT, msgs.recv())
+async fn retry_resume_kills_only_the_verified_window_before_relaunch() {
+    for (owned, changed) in [(false, false), (true, false), (true, true)] {
+        let home = tempfile::tempdir().unwrap();
+        let (path, _) = crate::dispatch::tests::make_linked_worktree(home.path(), "retry");
+        let config = crate::dispatch::tests::claude_json_with_dispatch_entry(home.path());
+        let db = test_db().await;
+        let task = create_task_returning(
+            &*db,
+            "Stale",
+            "desc",
+            "/repo",
+            None,
+            models::TaskStatus::Running,
+        )
         .await
-        .expect("resume must report")
-        .expect("sender alive");
-    let calls = inner.flattened_calls();
-    assert!(
-        calls.iter().any(|c| c.contains("new-window")),
-        "a retry-resume must launch a new window, not reattach to the dying one; calls: {calls:?}"
-    );
+        .unwrap();
+        db.give_agent(task.id);
+        let agent = db.current_agent(task.id).await.unwrap();
+        let session = agent.dispatch_session_id.unwrap();
+        crate::dispatch::tests::bind_claude_fixture(home.path(), &path, session);
+        let owner = if owned {
+            format!("task:{}", task.id)
+        } else {
+            String::new()
+        };
+        let row = format!("@7\t%3\t\t{owner}\t{}\n", agent.name);
+        let mut responses = DispatchScript::resume().responses();
+        responses[0].1 = MockProcessRunner::ok_with_stdout(row.as_bytes());
+        let current = if changed {
+            row.replace("@7", "@8")
+        } else {
+            row.clone()
+        };
+        responses.insert(
+            1,
+            (None, MockProcessRunner::ok_with_stdout(current.as_bytes())),
+        );
+        responses.insert(2, (None, MockProcessRunner::ok()));
+        let mut h = harness_over(
+            db,
+            MockProcessRunner::new_with_delays(responses).with_claude_json(config),
+        )
+        .await;
+        h.dispatch(Command::Task(TaskCommand::Resume {
+            id: task.id,
+            worktree: Some(path),
+            retry_window: Some(test_tmux_window(&agent.name)),
+            message: None,
+        }))
+        .await;
+        let msg = h.next_msg().await;
+        let calls = h.mock.flattened_calls();
+        if owned && !changed {
+            assert!(
+                matches!(
+                    msg,
+                    Message::Task(crate::tui::messages::TaskMessage::Resumed { .. })
+                ),
+                "{msg:?}"
+            );
+            assert!(calls[2].contains("kill-window -t @7"), "{calls:?}");
+            assert!(calls[4].contains("new-window"), "{calls:?}");
+        } else {
+            assert!(
+                matches!(
+                    msg,
+                    Message::Task(crate::tui::messages::TaskMessage::ResumeFailed { .. })
+                ),
+                "{msg:?}"
+            );
+            assert_eq!(calls.len(), if changed { 2 } else { 1 });
+        }
+    }
 }
 
 /// A runner whose first tmux call (the teardown's window probe) blocks until

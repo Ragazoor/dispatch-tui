@@ -539,7 +539,7 @@ pub(super) fn prompt_launch_command(claude: &str, flags: &LaunchFlags) -> String
 }
 
 /// [`prompt_launch_command`] with `extra` flags after the fixed ones, e.g. the
-/// `--continue` of a resume that carries a message.
+/// `--resume <token>` of a resume that carries a message.
 pub(super) fn prompt_launch_command_with(claude: &str, flags: &LaunchFlags, extra: &str) -> String {
     let base = format!("{}{extra}", flags.base);
     // The config path is a positional (`$1`) after the body, like `$0`, so it is
@@ -1003,20 +1003,9 @@ pub async fn fetch_verify_command(
     db.get_verify_command(repo_path).await
 }
 
-/// Re-open a tmux window for an existing worktree and resume the most recent
-/// Claude conversation with `claude --continue`.
-///
-/// `task.tmux_window = null` is a persisted-field precondition, not proof
-/// that no live tmux window exists: the field can go stale (a race, or a
-/// persist that never landed) while the window it used to name survives. So
-/// before creating anything, this checks liveness live against tmux on the
-/// window name — the agent's, or the task's older `task-<id>` while a window
-/// under it lives; if a window already answers to it, this
-/// returns immediately without creating a second one, sending keys, or
-/// spawning a companion pane — reattachment then happens the normal way, via
-/// the existing "has a window" branch of Space on the next keypress. A query
-/// failure is returned as an error: creating blind could duplicate a live
-/// window, and the caller can retry.
+/// Reattach only to a uniquely task-owned window. Otherwise launch the
+/// identified conversation in its existing worktree, or fail before creating
+/// a window if either ownership or conversation identity is uncertain.
 /// See `docs/specs/dispatch.allium`'s `ResumeTask` rule.
 ///
 /// This function is **synchronous** and should be called via
@@ -1042,11 +1031,11 @@ pub fn resume_agent(
 
 /// [`resume_agent`] that hands the resumed session `message` as its first
 /// input (`dispatch.allium: ResumeTask`). The message is the positional
-/// prompt of the `--continue` launch, read from `.claude-prompt` like a
+/// prompt of the explicit resume launch, read from `.claude-prompt` like a
 /// dispatch prompt, so it is never typed into the pane. A live window means
 /// nothing is launched and the message is dropped.
 pub fn resume_agent_with_message(
-    (task_id, session): (TaskId, crate::models::DispatchSessionId),
+    identity: (TaskId, crate::models::DispatchSessionId),
     tag: Option<TaskTag>,
     agent_name: &str,
     choices: AgentChoices,
@@ -1054,61 +1043,87 @@ pub fn resume_agent_with_message(
     message: Option<&str>,
     runner: &dyn ProcessRunner,
 ) -> Result<ResumeResult> {
-    let model = choices.model;
-    let live = tmux::list_all_window_names(runner)
-        .context("failed to check for a live tmux window before resume")?;
-    // A window opened before windows took their agent's name keeps it
-    // (`dispatch.allium: ResumeTask`).
-    let legacy = TmuxWindow::legacy_for_task(task_id);
-    let tmux_window = if live.iter().any(|name| *name == legacy.as_str()) {
-        legacy
-    } else {
-        TmuxWindow::parse(agent_name)
-            .with_context(|| format!("agent name {agent_name:?} cannot name a tmux window"))?
-    };
+    resume_agent_for(
+        identity,
+        tag,
+        agent_name,
+        choices,
+        worktree_path,
+        ResumeAction::Resume(message),
+        runner,
+    )
+}
 
-    if live.iter().any(|name| *name == tmux_window.as_str()) {
-        tracing::info!(
-            task_id = task_id.0,
-            %tmux_window,
-            "resume found a live tmux window; reattaching instead of duplicating"
-        );
-        return Ok(ResumeResult {
-            tmux_window,
-            reattached: true,
-        });
+pub(crate) enum ResumeAction<'a> {
+    Resume(Option<&'a str>),
+    Retry(&'a TmuxWindow),
+}
+
+fn resume_token(
+    session: crate::models::DispatchSessionId,
+    harness: Harness,
+    worktree: &str,
+    runner: &dyn ProcessRunner,
+) -> Result<String> {
+    let config = runner.claude_json_path();
+    let home = config.as_deref().and_then(std::path::Path::parent);
+    let bound = home
+        .map(|home| crate::models::message::resume_binding(home, session, harness))
+        .transpose()
+        .map_err(anyhow::Error::msg)?
+        .flatten();
+    match harness {
+        Harness::ClaudeCode => {
+            let home = home.context("missing home for Claude Code session lookup")?;
+            let token = bound.context(
+                "no Claude Code session in this worktree to resume without a conversation binding",
+            )?;
+            let history = super::orchestrator::claude_project(home, std::path::Path::new(worktree))
+                .join(format!("{token}.jsonl"));
+            anyhow::ensure!(
+                history.is_file() && fs::File::open(&history).is_ok(),
+                "no readable bound Claude Code session in this worktree"
+            );
+            Ok(token)
+        }
+        Harness::Codex => super::codex::resume_thread(
+            &super::codex::required_home(runner)?,
+            worktree,
+            bound.as_deref(),
+        ),
+    }
+}
+
+pub(crate) fn resume_agent_for(
+    (task_id, session): (TaskId, crate::models::DispatchSessionId),
+    tag: Option<TaskTag>,
+    agent_name: &str,
+    choices: AgentChoices,
+    worktree_path: &str,
+    action: ResumeAction<'_>,
+    runner: &dyn ProcessRunner,
+) -> Result<ResumeResult> {
+    let model = choices.model;
+    let tmux_window = TmuxWindow::parse(agent_name)
+        .with_context(|| format!("agent name {agent_name:?} cannot name a tmux window"))?;
+    let (message, retry) = match action {
+        ResumeAction::Resume(message) => (message, None),
+        ResumeAction::Retry(window) => (None, Some(window)),
+    };
+    let live = tmux::task_resume_window(task_id, &tmux_window, retry, runner)?;
+    if let Some(window) = &live {
+        if retry != Some(&window.name) {
+            tracing::info!(task_id = task_id.0, window = %window.name, "reattaching to verified task window");
+            return Ok(ResumeResult {
+                tmux_window: window.name.clone(),
+                reattached: true,
+            });
+        }
     }
 
-    // A rename hides the old window from the name check, but its pane
-    // still carries the task's owner tag.
-    super::worktree::refuse_second_window(task_id, runner)?;
-
-    // Resolve before new_window: a failed lookup must leave no window behind.
-    let codex_session = match model.harness() {
-        Harness::ClaudeCode => {
-            if runner.claude_json_path().is_some_and(|json| {
-                !super::holds_a_conversation(&json, std::path::Path::new(worktree_path))
-            }) {
-                anyhow::bail!("task {task_id}: no Claude Code session in this worktree to resume; its model may have changed harness. Retry fresh to start a new session.");
-            }
-            None
-        }
-        Harness::Codex => {
-            let home = super::codex::required_home(runner)?;
-            let thread = super::codex::resume_thread(&home, worktree_path).map_err(|why| {
-                anyhow::anyhow!("task {task_id}: {why}. Retry fresh to start a new session.")
-            })?;
-            let flags = super::codex::codex_flags(
-                session,
-                model,
-                &main_repo_of(worktree_path),
-                runner.claude_json_path().as_deref(),
-                &home,
-            )?;
-            Some((thread, flags))
-        }
-    };
-
+    let token = resume_token(session, model.harness(), worktree_path, runner).map_err(|why| {
+        anyhow::anyhow!("task {task_id}: {why:#}. Retry fresh to start a new session.")
+    })?;
     let combined = runner
         .claude_json_path()
         .and_then(|json| json.parent().map(std::path::Path::to_owned))
@@ -1116,8 +1131,45 @@ pub fn resume_agent_with_message(
         .transpose()?
         .flatten();
     let message = combined.as_deref().or(message);
+    let launch = match model.harness() {
+        Harness::ClaudeCode => {
+            let claude = runner.agent_binaries().claude_quoted();
+            let flags = agent_launch_flags(session, tag, agent_name, model, worktree_path, runner)?;
+            let extra = format!(" --resume {token}");
+            match message {
+                Some(_) => prompt_launch_command_with(&claude, &flags, &extra),
+                None => format!("{claude} {}{extra}", flags.inline()),
+            }
+        }
+        Harness::Codex => {
+            let flags = super::codex::codex_flags(
+                session,
+                model,
+                &main_repo_of(worktree_path),
+                runner.claude_json_path().as_deref(),
+                &super::codex::required_home(runner)?,
+            )?;
+            super::codex::resume_command(
+                &token,
+                &runner.agent_binaries().codex_quoted(),
+                &flags,
+                message.is_some(),
+            )
+        }
+    };
     let launch_env =
         super::agent_launch_env(runner, task_id, Some(session), worktree_path, choices)?;
+    if let Some(window) = live {
+        // Session discovery can take time. A replacement with the same name
+        // must never inherit the earlier permission to kill.
+        let current = tmux::task_resume_window(task_id, &tmux_window, retry, runner)?;
+        anyhow::ensure!(
+            current.as_ref() == Some(&window),
+            "tmux window {} changed during retry",
+            window.name
+        );
+        super::kill_task_window(tmux::KillTarget::Verified(window), runner)?;
+    }
     tmux::new_window(
         &tmux_window,
         worktree_path,
@@ -1145,25 +1197,6 @@ pub fn resume_agent_with_message(
             fs::write(&prompt_file, message)
                 .with_context(|| format!("failed to write {prompt_file}"))?;
         }
-        let launch = match codex_session {
-            None => {
-                let claude = runner.agent_binaries().claude_quoted();
-                // Below the live-window early return above, deliberately: these flags
-                // cost a config write, and a resume that only reattaches launches nothing.
-                let launch_flags =
-                    agent_launch_flags(session, tag, agent_name, model, worktree_path, runner)?;
-                match message {
-                    Some(_) => prompt_launch_command_with(&claude, &launch_flags, " --continue"),
-                    None => format!("{claude} {} --continue", launch_flags.inline()),
-                }
-            }
-            Some((thread, flags)) => super::codex::resume_command(
-                &thread,
-                &runner.agent_binaries().codex_quoted(),
-                &flags,
-                message.is_some(),
-            ),
-        };
         let launch = super::in_agent_scope(launch, runner);
         tmux::send_keys(&tmux_window, &launch, runner)
             .context("failed to send resume keys to tmux window")?;

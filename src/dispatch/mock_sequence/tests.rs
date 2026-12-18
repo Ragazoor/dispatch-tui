@@ -63,7 +63,11 @@ fn dispatch_script_matches_a_real_dispatch() {
 fn resume_script_matches_a_real_resume() {
     let (dir, _repo_path) = bare_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(crate::dispatch::tests::resume_config(
+            dir.path().to_str().unwrap(),
+        ));
 
     resume_agent(
         (
@@ -640,9 +644,6 @@ fn assert_matches_rejects_a_missing_call() {
 #[should_panic(expected = "should be HasWindowQuery")]
 fn assert_matches_rejects_a_reordered_call() {
     let mut calls = recorded_resume_calls();
-    // Against call 2 (`new-window`), not call 1: since `tmux::new_window`
-    // gained its own duplicate-name guard, calls 0 and 1 are both
-    // `list-windows` and swapping them is not a reordering at all.
     calls.swap(0, 2);
     DispatchScript::resume().assert_matches(&calls);
 }
@@ -650,7 +651,12 @@ fn assert_matches_rejects_a_reordered_call() {
 /// A real resume's calls, as raw material for the rejection tests above.
 fn recorded_resume_calls() -> Vec<(String, Vec<String>)> {
     let (dir, _repo_path) = bare_repo();
-    let mock = DispatchScript::resume().runner();
+    let mock =
+        DispatchScript::resume()
+            .runner()
+            .with_claude_json(crate::dispatch::tests::resume_config(
+                dir.path().to_str().unwrap(),
+            ));
     resume_agent(
         (
             TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),

@@ -132,10 +132,7 @@ fn rev_list_counts(left: u32, right: u32) -> Vec<u8> {
 /// `fetch_origin`); [`DispatchScript::index_of`] reports its first attempt.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Step {
-    /// `tmux list-windows -a -F #{window_name}` — `resume_agent`'s live
-    /// `has_window` check for a stray already-running window under the
-    /// deterministic name, issued before anything else. Resume-only: a fresh
-    /// [`DispatchScript::dispatch`] never issues this.
+    /// The server-wide pane listing checks window ownership before resume.
     HasWindowQuery,
     /// `git symbolic-ref refs/remotes/origin/HEAD` — only when the caller passed
     /// no base branch, i.e. quick dispatch.
@@ -179,11 +176,7 @@ pub(crate) enum Step {
     WorktreeAdd,
     /// `tmux list-windows -a -F #{window_name}` — `tmux::new_window`'s own
     /// duplicate-name refusal (dispatch.allium: `TmuxWindowNamesAreUnique`),
-    /// issued immediately before the create. Its own variant despite sharing
-    /// [`Step::HasWindowQuery`]'s argv, because the two are separately
-    /// addressable: that one is `resume_agent`'s caller-level liveness check
-    /// and can end the sequence, this one precedes *every* creation. A resume
-    /// that creates a window issues both.
+    /// issued immediately before every create.
     NewWindowNameCheck,
     /// `tmux new-window`
     NewWindow,
@@ -247,7 +240,7 @@ impl Step {
         let has = |needle: &str| args.iter().any(|a| a == needle);
         let command_is = |name: &str| args.first().is_some_and(|a| a == name);
         match self {
-            Step::HasWindowQuery => program == "tmux" && command_is("list-windows"),
+            Step::HasWindowQuery => program == "tmux" && command_is("list-panes"),
             Step::DetectDefaultBranch => program == "git" && has("symbolic-ref"),
             Step::PrHeadLookup => program == "gh" && has("view"),
             Step::Fetch => program == "git" && has("fetch"),
@@ -737,9 +730,9 @@ pub(crate) struct DispatchScript {
     reused_branch: ReusedBranch,
     /// Whether this shape is a resume (as opposed to a fresh dispatch) — the
     /// only shape that issues [`Step::HasWindowQuery`], since the live
-    /// `has_window` check lives in `resume_agent`, not `dispatch_agent`.
+    /// ownership check lives in `resume_agent`, not `dispatch_agent`.
     is_resume: bool,
-    /// Only meaningful when `is_resume`: the window `has_window` looks for is
+    /// Only meaningful when `is_resume`: the task window is
     /// already alive, so `resume_agent` short-circuits after the check —
     /// see [`Self::window_already_alive`].
     window_already_alive: bool,
@@ -1029,7 +1022,7 @@ impl DispatchScript {
         script
     }
 
-    /// The window `resume_agent`'s `has_window` check looks for (the
+    /// The window `resume_agent`'s ownership check looks for (the
     /// deterministic `task-<id>`, matching every resume test's `TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae)` —
     /// see `resume_script_matches_a_real_resume`) is already alive. Resume
     /// then reports success without creating a window, sending keys, or
@@ -1440,7 +1433,7 @@ impl DispatchScript {
                         // Matches TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae) -> "task-0194ed5b-f38a-71a7-93fe-7d246f201bae", the id every resume
                         // test drives (see resume_script_matches_a_real_resume).
                         MockProcessRunner::ok_with_stdout(
-                            b"task-0194ed5b-f38a-71a7-93fe-7d246f201bae\n",
+                            b"@1\t%1\t\ttask:0194ed5b-f38a-71a7-93fe-7d246f201bae\ttask-0194ed5b-f38a-71a7-93fe-7d246f201bae\n",
                         )
                     } else {
                         MockProcessRunner::ok()

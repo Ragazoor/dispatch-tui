@@ -149,11 +149,18 @@ fn awaits_pane(window: &TmuxWindow, pane_id: &PaneId, runner: &dyn ProcessRunner
 /// waited for is being respawned and will not rejoin. A window that cannot be
 /// told apart from a leftover is not killed. See "Leftover window" in
 /// docs/specs/split-pane.allium.
-pub fn kill_task_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    if tmux::window_awaits_any_pane(window, runner)? {
-        return tmux::clear_window_awaits_pane(window, runner);
+pub fn kill_task_window<'a>(
+    window: impl Into<tmux::KillTarget<'a>>,
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
+    let target = window.into();
+    // A verified retry has already refused any awaiting tag in the pane listing.
+    if let tmux::KillTarget::Named(name) = target {
+        if tmux::window_awaits_any_pane(name, runner)? {
+            return tmux::clear_window_awaits_pane(name, runner);
+        }
     }
-    tmux::kill_window(window, runner)
+    tmux::kill_window(target, runner)
 }
 
 /// [`kill_task_window`] for callers that only want the window gone when it is

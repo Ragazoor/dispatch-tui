@@ -670,11 +670,17 @@ impl App {
                 .set(format!("Cannot resume: {label} is being dispatched"));
             return vec![];
         }
-        self.resuming.insert(id, (go_to, actor));
+        let follow_up = if go_to {
+            ResumeFollowUp::GoTo
+        } else {
+            ResumeFollowUp::Stay
+        };
+        self.resuming.insert(id, (follow_up, actor));
         let worktree = self.board.find_task(id).and_then(|t| t.worktree.clone());
         vec![Command::Task(crate::tui::commands::TaskCommand::Resume {
             id,
             worktree,
+            retry_window: None,
             message,
         })]
     }
@@ -712,13 +718,13 @@ impl App {
         id: TaskId,
         tmux_window: TmuxWindow,
     ) -> Vec<Command> {
-        let (go_to, actor) = self.resuming.remove(&id).unwrap_or_else(|| {
+        let (follow_up, actor) = self.resuming.remove(&id).unwrap_or_else(|| {
             tracing::warn!(
                 task_id = id.0,
                 "a resume landed with no pending entry; naming the reactor"
             );
             (
-                false,
+                ResumeFollowUp::Stay,
                 crate::models::ChangeActor::System(crate::models::SystemComponent::Reactor),
             )
         });
@@ -742,8 +748,13 @@ impl App {
                 Command::Task(crate::tui::commands::TaskCommand::Persist(fields)),
                 Command::Task(crate::tui::commands::TaskCommand::SeedActivity { id, at: seed_at }),
             ];
-            if go_to {
-                cmds.extend(self.go_to_resumed_task(id));
+            match follow_up {
+                ResumeFollowUp::Stay => {}
+                ResumeFollowUp::GoTo => cmds.extend(self.go_to_resumed_task(id)),
+                ResumeFollowUp::Retry => {
+                    self.clear_agent_tracking(id);
+                    cmds.extend(self.maybe_respawn_split_pane(id));
+                }
             }
             cmds
         } else {

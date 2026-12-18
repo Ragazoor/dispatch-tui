@@ -25,6 +25,12 @@ rule IdentifyConversation {
         -- A fresh conversation invalidates the previous delivery address.
         -- Harness resume tokens remain separate. A resume requires a known
         -- previous identity. Reopening a window alone does not mint an id.
+        -- A task launch under that identity must match its write-once
+        -- conversation token and harness when recorded. Older token-only
+        -- bindings require that exact conversation in the selected store.
+        -- A missing token permits only the Codex recovery described in
+        -- dispatch.allium: ResumeNeedsASessionOfTheModelsHarness. Never
+        -- replace a missing or conflicting binding with the latest session.
 }
 
 rule RequireExactAddress {

@@ -30,7 +30,9 @@ fn resume_agent_includes_plugin_dir() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent(
         (
@@ -65,7 +67,9 @@ fn resume_agent_with_message_continues_and_passes_the_message_as_the_prompt() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent_with_message(
         (
@@ -84,7 +88,7 @@ fn resume_agent_with_message_continues_and_passes_the_message_as_the_prompt() {
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
     assert!(
-        send_keys_arg.contains("--continue"),
+        send_keys_arg.contains("--resume session"),
         "the message must ride on the resumed conversation, got: {send_keys_arg}"
     );
     assert!(
@@ -111,7 +115,8 @@ fn resume_agent_kills_the_window_it_created_when_a_later_step_fails() {
     responses.push((None, MockProcessRunner::ok_with_stdout(b"atlas\n")));
     responses.push((None, MockProcessRunner::ok())); // show-options: no awaiting tag
     responses.push((None, MockProcessRunner::ok()));
-    let mock = MockProcessRunner::new_with_delays(responses);
+    let mock = MockProcessRunner::new_with_delays(responses)
+        .with_claude_json(resume_config(&worktree_path));
 
     let result = resume_agent(
         (
@@ -139,7 +144,9 @@ fn resume_agent_kills_the_window_it_created_when_a_later_step_fails() {
 fn resume_agent_without_message_writes_no_prompt_file() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent_with_message(
         (
@@ -205,7 +212,9 @@ fn dispatch_agent_turns_code_mode_off_for_a_task_that_asks() {
 fn resume_agent_keeps_code_mode_on_by_default() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_with(&mock, &worktree_path, None);
 
@@ -222,7 +231,9 @@ fn resume_agent_keeps_code_mode_on_by_default() {
 fn resume_agent_turns_code_mode_off_for_a_task_that_asks() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent(
         (
@@ -278,7 +289,9 @@ fn dispatch_agent_defaults_sub_agents_to_sonnet() {
 fn resume_agent_defaults_sub_agents_to_sonnet() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_with(&mock, &worktree_path, None);
 
@@ -464,7 +477,9 @@ fn dispatch_agent_never_asks_for_more_jobs_than_the_machine_has_cores() {
 fn resume_agent_sets_default_cargo_build_jobs() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_with(&mock, &worktree_path, None);
 
@@ -495,7 +510,10 @@ fn dispatch_agent_starts_the_sccache_server_when_sccache_available() {
 fn resume_agent_starts_the_sccache_server_when_sccache_available() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner().with_sccache_available(true);
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path))
+        .with_sccache_available(true);
 
     resume_with(&mock, &worktree_path, None);
 
@@ -533,21 +551,29 @@ fn dispatch_agent_runs_claude_inside_the_agent_scope() {
 fn resume_agent_runs_claude_inside_the_agent_scope() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = scoped(script.runner());
+    let mock = scoped(
+        script
+            .runner()
+            .with_claude_json(resume_config(&worktree_path)),
+    );
 
     resume_with(&mock, &worktree_path, None);
 
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
     assert!(launch.starts_with(SCOPE_PREFIX), "got: {launch}");
-    assert!(launch.ends_with(" --continue'"), "got: {launch}");
+    assert!(launch.ends_with(" --resume session'"), "got: {launch}");
 }
 
 #[test]
 fn resume_agent_with_message_runs_claude_inside_the_agent_scope() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = scoped(script.runner());
+    let mock = scoped(
+        script
+            .runner()
+            .with_claude_json(resume_config(&worktree_path)),
+    );
 
     resume_with(&mock, &worktree_path, Some("rebase on main"));
 
@@ -578,7 +604,10 @@ fn resume_agent_sets_rustc_wrapper_when_sccache_available() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner().with_sccache_available(true);
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path))
+        .with_sccache_available(true);
 
     resume_agent(
         (
@@ -658,7 +687,9 @@ fn resume_agent_launches_on_the_model_it_is_given() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent(
         (
@@ -716,7 +747,9 @@ fn resume_agent_names_the_session_after_the_agent() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent(
         (
@@ -742,7 +775,7 @@ fn resume_agent_names_the_session_after_the_agent() {
         "the session is not named after the tmux window, got: {send_keys_arg}"
     );
     // Nothing may follow the flags here: the variadic `--mcp-config` would
-    // swallow it instead of claude receiving it as an operand. `--continue` is
+    // swallow it instead of claude receiving it as an operand. `--resume session` is
     // `-`-prefixed and ends the variadic by itself, so resume needs no `--`;
     // one that grew an operand would (see PromptIsSeparatedFromTheLaunchFlags
     // in docs/specs/dispatch.allium).
@@ -752,7 +785,7 @@ fn resume_agent_names_the_session_after_the_agent() {
     // at all, so no skeleton is owed to it. A prompt appearing here would fail
     // this assertion before it reached that rule.
     assert!(
-        send_keys_arg.ends_with("--continue"),
+        send_keys_arg.ends_with("--resume session"),
         "nothing may follow the resume flags, got: {send_keys_arg}"
     );
 }
@@ -811,7 +844,10 @@ fn dispatch_agent_launches_the_runners_dispatch_binary_in_the_companion_pane() {
 fn resume_agent_launches_the_runners_claude_binary() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner().with_agent_binaries(AgentBinaries::stub());
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path))
+        .with_agent_binaries(AgentBinaries::stub());
 
     resume_agent(
         (
@@ -834,7 +870,7 @@ fn resume_agent_launches_the_runners_claude_binary() {
     );
     // Nothing may follow the flags here — see the sibling resume test above.
     assert!(
-        send_keys_arg.ends_with("--continue"),
+        send_keys_arg.ends_with("--resume session"),
         "nothing may follow the resume flags, got: {send_keys_arg}"
     );
 }
@@ -1829,7 +1865,8 @@ fn dispatch_agent_rolls_back_a_fresh_worktree_when_the_prompt_write_fails() {
 
 #[test]
 fn resume_agent_propagates_new_window_failure() {
-    // Two `list-windows` queries precede the create: `resume_agent`'s own
+    let (_dir, worktree_path) = make_test_repo();
+    // Two tmux queries precede the create: `resume_agent`'s own
     // liveness check, then `tmux::new_window`'s duplicate-name guard. Both
     // report no window alive; the `new-window` that follows fails, and the
     // error should bubble up.
@@ -1837,7 +1874,8 @@ fn resume_agent_propagates_new_window_failure() {
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
         MockProcessRunner::fail("no server running on /tmp/tmux-1000/default"),
-    ]);
+    ])
+    .with_claude_json(resume_config(&worktree_path));
 
     let result = resume_agent(
         (
@@ -1847,7 +1885,7 @@ fn resume_agent_propagates_new_window_failure() {
         None,
         "atlas",
         crate::dispatch::tests::DEFAULT_CHOICES,
-        "/repo/.worktrees/0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug",
+        &worktree_path,
         &mock,
     );
 
@@ -1894,7 +1932,9 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
         crate::dispatch::tests::DEFAULT_CHOICES,
         &worktree_path,
         Some("rebase on main"),
-        &DispatchScript::resume().runner(),
+        &DispatchScript::resume()
+            .runner()
+            .with_claude_json(resume_config(&worktree_path)),
     )
     .unwrap();
     assert!(!launched.reattached);
@@ -1905,9 +1945,9 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
 fn resume_agent_refuses_a_second_launch_after_the_window_was_renamed() {
     let (_dir, worktree) = make_test_repo();
     let id = TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
-    let mock = DispatchScript::resume()
-        .runner()
-        .with_live_owners(&[&format!("task:{id}")]);
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+        format!("@1\t%1\t\ttask:{id}\tmoved\n").as_bytes(),
+    )]);
     let err = resume_agent(
         (
             id,
@@ -2207,7 +2247,9 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
     // 2. resume_agent
     let (_resume_dir, worktree_path) = make_test_repo();
     let resume_script = DispatchScript::resume();
-    let mock = resume_script.runner();
+    let mock = resume_script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
     resume_agent(
         (
             TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
@@ -2254,7 +2296,9 @@ fn resume_of_a_review_task_launches_with_its_tags_settings_file() {
     ] {
         let (_dir, worktree_path) = make_test_repo();
         let script = DispatchScript::resume();
-        let mock = script.runner();
+        let mock = script
+            .runner()
+            .with_claude_json(resume_config(&worktree_path));
         resume_agent(
             (
                 TaskId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae),
@@ -2364,7 +2408,7 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
     let mock = script
         .runner()
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
-    claude_conversation_in(dir.path(), &worktree_path);
+    bind_claude_fixture(dir.path(), &worktree_path, RESUME_SESSION);
 
     resume_agent(
         (
@@ -2967,7 +3011,9 @@ fn dispatch_agent_names_the_launch_task_in_the_window_env() {
 fn resume_agent_names_the_launch_task_in_the_window_env() {
     let (_dir, worktree_path) = make_test_repo();
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_with(&mock, &worktree_path, None);
 

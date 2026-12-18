@@ -202,11 +202,27 @@ impl Fixture {
 
     /// Resume a task whose worktree exists but whose window does not.
     fn resume(&self, id: u128, worktree: &Path) -> dispatch_tui::models::ResumeResult {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join(".claude.json");
+        let entry = dispatch_tui::setup::merge_mcp_config(None, dispatch_tui::DEFAULT_PORT);
+        std::fs::write(&config, entry.value.to_string()).unwrap();
+        let session = task(id, &self.repo).dispatch_session_id.unwrap();
+        let bindings = home.path().join(".local/state/dispatch/bindings");
+        std::fs::create_dir_all(&bindings).unwrap();
+        std::fs::write(bindings.join(session.to_string()), "original\n").unwrap();
+        let key_name: String = worktree
+            .to_str()
+            .unwrap()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let project = home.path().join(".claude/projects").join(key_name);
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("original.jsonl"), "{}\n").unwrap();
+        let mut runner = self.server.runner();
+        runner.claude_json = Some(config);
         dispatch::resume_agent(
-            (
-                key(id),
-                dispatch_tui::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf),
-            ),
+            (key(id), session),
             None,
             &agent_name(id),
             dispatch_tui::models::AgentChoices {
@@ -214,7 +230,7 @@ impl Fixture {
                 code_mode_off: false,
             },
             worktree.to_str().unwrap(),
-            &self.server.runner(),
+            &runner,
         )
         .expect("resume_agent")
     }
@@ -618,6 +634,13 @@ fn resume_reattaches_to_a_live_window_without_creating_a_duplicate() {
     let Some(fx) = setup_or_skip() else { return };
     let worktree = fx.add_worktree(TASK_ID);
     let window = fx.bare_agent_window(TASK_ID);
+    dispatch_tui::tmux::mark_agent_window(
+        &window,
+        None,
+        dispatch_tui::models::WindowOwner::Task(key(TASK_ID)),
+        &fx.server.runner(),
+    )
+    .unwrap();
     fx.clear_stub_log();
 
     let result = fx.resume(TASK_ID, &worktree);
@@ -707,11 +730,11 @@ fn breaking_a_pinned_pane_out_refuses_a_name_a_live_window_already_holds() {
     );
 }
 
-/// `--continue` has to reach the agent's own pane, in the worktree. If it landed
+/// `--resume original` has to reach the agent's own pane, in the worktree. If it landed
 /// in the companion pane or resolved the wrong cwd, resume would silently start
 /// a fresh conversation instead of continuing the task's.
 #[test]
-fn resume_reaches_the_agent_pane_with_continue() {
+fn resume_reaches_the_agent_pane_with_the_bound_token() {
     let Some(fx) = setup_or_skip() else { return };
     let worktree = fx.add_worktree(TASK_ID);
 
@@ -719,8 +742,8 @@ fn resume_reaches_the_agent_pane_with_continue() {
 
     let line = stub_for(&fx, "claude");
     assert!(
-        line.args.contains("--continue"),
-        "resume must launch claude with --continue; line: {line:?}"
+        line.args.contains("--resume original"),
+        "resume must launch claude with --resume original; line: {line:?}"
     );
     assert_eq!(
         canonical(&line.cwd),
@@ -732,7 +755,7 @@ fn resume_reaches_the_agent_pane_with_continue() {
             .active_pane_id(fx.window(TASK_ID).as_str())
             .as_deref(),
         Some(line.pane.as_str()),
-        "--continue must reach the agent's own pane, not the companion"
+        "--resume original must reach the agent's own pane, not the companion"
     );
 }
 

@@ -88,7 +88,10 @@ async fn dispatch_task_batch_check_windows_reports_only_the_absent_one() {
 
 #[tokio::test]
 async fn dispatch_task_resume_relaunches_the_agent_window() {
-    let mut h = harness(DispatchScript::resume().runner()).await;
+    let home = tempfile::tempdir().unwrap();
+    let (path, _) = crate::dispatch::tests::make_linked_worktree(home.path(), "resume");
+    let config = crate::dispatch::tests::claude_json_with_dispatch_entry(home.path());
+    let mut h = harness(DispatchScript::resume().runner().with_claude_json(config)).await;
     let task = create_task_returning(
         &**h.rt.db_write(),
         "Resume Me",
@@ -101,11 +104,21 @@ async fn dispatch_task_resume_relaunches_the_agent_window() {
     .unwrap();
     let id = task.id;
     let agent = give_current_agent(&h.rt, id).await;
-    let worktree = Some("/repo/.worktrees/1-resume-me".to_string());
+    let session =
+        h.rt.database
+            .get_task(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .dispatch_session_id
+            .unwrap();
+    crate::dispatch::tests::bind_claude_fixture(home.path(), &path, session);
+    let worktree = Some(path);
 
     h.dispatch(Command::Task(TaskCommand::Resume {
         id,
         worktree,
+        retry_window: None,
         message: None,
     }))
     .await;

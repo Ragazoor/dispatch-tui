@@ -669,6 +669,13 @@ fn retry_resume_respawns_split_pane() {
         crate::tui::messages::TaskMessage::RetryResume(TaskId(1)),
     ));
 
+    assert!(!cmds.iter().any(|c| matches!(c, Command::Split(_))));
+    assert_eq!(app.board.split.pinned_task_id, Some(TaskId(1)));
+    let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Resumed {
+        id: TaskId(1),
+        tmux_window: test_tmux_window("new"),
+    }));
+
     assert!(
         cmds.iter()
             .any(|c| matches!(c, Command::Split(crate::tui::commands::SplitCommand::RespawnPane { pane_id }) if pane_id == "%5")),

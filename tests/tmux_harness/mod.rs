@@ -156,6 +156,7 @@ impl TmuxServer {
             socket: self.socket.clone(),
             binaries: self.agent_binaries(),
             inner: RealProcessRunner::default(),
+            claude_json: None,
         }
     }
 
@@ -324,9 +325,14 @@ pub struct SocketRunner {
     socket: String,
     binaries: AgentBinaries,
     inner: RealProcessRunner,
+    pub claude_json: Option<std::path::PathBuf>,
 }
 
 impl ProcessRunner for SocketRunner {
+    fn claude_json_path(&self) -> Option<std::path::PathBuf> {
+        self.claude_json.clone()
+    }
+
     /// The whole substitution seam — see the "Stub binaries" section below.
     fn agent_binaries(&self) -> AgentBinaries {
         self.binaries.clone()

@@ -1361,6 +1361,7 @@ impl TuiRuntime {
         id: models::TaskId,
         worktree: Option<String>,
         message: Option<String>,
+        retry_window: Option<models::TmuxWindow>,
     ) {
         let tx = self.msg_tx.clone();
         // The session is named after the current agent, so resume needs one.
@@ -1413,13 +1414,17 @@ impl TuiRuntime {
 
         tokio::task::spawn_blocking(move || {
             tracing::info!(task_id = id.0, "resuming task");
-            match dispatch::resume_agent_with_message(
+            let action = match retry_window.as_ref() {
+                Some(window) => dispatch::ResumeAction::Retry(window),
+                None => dispatch::ResumeAction::Resume(message.as_deref()),
+            };
+            match dispatch::resume_agent_for(
                 (id, session),
                 tag,
                 &agent_name,
                 model,
                 &worktree_path,
-                message.as_deref(),
+                action,
                 &*runner,
             ) {
                 Ok(result) => {

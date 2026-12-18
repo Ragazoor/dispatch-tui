@@ -266,6 +266,30 @@ pub(crate) fn make_test_repo_with_worktree(
 /// the pointer's shape changes.
 pub(crate) use crate::worktree_admin::tests::make_linked_worktree;
 
+const RESUME_SESSION: crate::models::DispatchSessionId =
+    crate::models::DispatchSessionId(0x0194ed5b_f38a_71a7_93fe_7d246f201baf);
+
+pub(crate) fn bind_claude_fixture(
+    home: &std::path::Path,
+    path: &str,
+    session: crate::models::DispatchSessionId,
+) {
+    claude_conversation_in(home, path);
+    let bindings = home.join(".local/state/dispatch/bindings");
+    std::fs::create_dir_all(&bindings).unwrap();
+    std::fs::write(bindings.join(session.to_string()), "session\n").unwrap();
+    std::fs::write(bindings.join(format!("{session}.harness")), "claude_code\n").unwrap();
+}
+
+pub(crate) fn resume_config(worktree: &str) -> std::path::PathBuf {
+    let dir = std::path::Path::new(worktree);
+    let home = dir.join("home");
+    std::fs::create_dir_all(dir.join("admin")).unwrap();
+    std::fs::write(dir.join(".git"), "gitdir: admin\n").unwrap();
+    bind_claude_fixture(&home, worktree, RESUME_SESSION);
+    claude_json_with_dispatch_entry(&home)
+}
+
 /// A Claude Code conversation kept for `worktree`, under the config home
 /// [`claude_json_with_dispatch_entry`] puts in `dir`, so a resume there has
 /// one to continue (`ResumeNeedsASessionOfTheModelsHarness`).
@@ -657,6 +681,7 @@ mod finish_and_guards;
 mod pr_review;
 mod pr_status;
 mod process_runner;
+mod resume;
 mod reused_branch;
 mod session_requests;
 mod stored_worktree;

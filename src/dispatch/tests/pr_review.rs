@@ -1276,11 +1276,13 @@ fn rebase_preamble_uses_given_target() {
 }
 
 #[test]
-fn resume_skips_git_issues_tmux_continue() {
+fn resume_skips_git_and_targets_the_bound_session() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent(
         (
@@ -1312,7 +1314,7 @@ fn resume_skips_git_issues_tmux_continue() {
     assert!(calls[script.index_of(Step::SendKeysLiteral)]
         .1
         .iter()
-        .any(|a| a.contains("--continue")));
+        .any(|a| a.contains("--resume session")));
 }
 
 #[test]
@@ -1320,7 +1322,9 @@ fn resume_agent_splits_agent_tree_companion_pane_after_send_keys() {
     let (_dir, worktree_path) = make_test_repo();
 
     let script = DispatchScript::resume();
-    let mock = script.runner();
+    let mock = script
+        .runner()
+        .with_claude_json(resume_config(&worktree_path));
 
     resume_agent(
         (
@@ -1365,7 +1369,8 @@ fn resume_agent_succeeds_even_if_companion_pane_split_fails() {
         MockProcessRunner::ok(), // tmux send-keys -l
         MockProcessRunner::ok(), // tmux send-keys Enter
         MockProcessRunner::fail("no target pane"), // tmux split-window fails
-    ]);
+    ])
+    .with_claude_json(resume_config(&worktree_path));
 
     let result = resume_agent(
         (

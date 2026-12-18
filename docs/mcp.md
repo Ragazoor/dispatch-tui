@@ -119,7 +119,9 @@ A crash before the closing call leaves no stranded state: the task simply hasn't
 
 Do not add new ad-hoc state machines on `McpState` without documenting them here.
 
-**`task_resume`** (`src/mcp/handlers/tasks/resume.rs`; `docs/specs/mcp-task-tools.allium`: `ResumeTaskViaMcp`) wakes a detached agent with its conversation. It is not a request row: the handler refuses what the task row already shows (not running, review or done; no worktree; a window already attached) in words that say there is "no resumable session", then sends `BoardEvent::ResumeTask { id, message }` and answers that the resume was requested, without waiting for the session. The runtime routes the event to `App::handle_resume_requested`, which applies the host gate and issues the same `TaskCommand::Resume` the Space key does, so `exec_resume` and `dispatch::resume_agent_with_message` are the one launch path. A message becomes the positional prompt of the `claude --continue` launch (via `.claude-prompt`, behind a bare `--`), never keys typed into the pane. For a task with no session to resume, `task_dispatch` after `task_update(status="backlog")` still starts a new agent with none of the old context.
+**`task_resume`** (`docs/specs/mcp-task-tools.allium` rule `ResumeTaskViaMcp`) wakes a detached agent with its conversation. The handler requires a Running, Review or Done task with a worktree and no attached window. It sends `BoardEvent::ResumeTask { id, message }` and acknowledges the request without waiting for the session.
+
+The board applies the same host check and `TaskCommand::Resume` as Space. `src/dispatch/agents.rs::resume_agent_for` checks window ownership before reattaching. On reattachment the board reports any undelivered message. On launch it passes the message as a prompt through `.claude-prompt`. Claude needs a bound conversation for `claude --resume <id>`. Codex needs a matching saved or bound thread, or a complete search establishing a unique user thread when neither ID exists. For a task with no session to resume, `task_dispatch` after `task_update(status="backlog")` still starts a new agent with none of the old context.
 
 ## MCP Error Codes
 

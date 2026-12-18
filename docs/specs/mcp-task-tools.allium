@@ -2328,7 +2328,7 @@ rule ResumeTaskViaMcp {
         -- suggests direct contact only where messaging is available.
         -- task_resume wakes a detached (paused) agent, or the kept agent
         -- of a done task, WITH its context. It
-        -- reattaches the task's worktree and starts `claude --continue`, so
+        -- resumes the identified conversation in the task's worktree, so
         -- the agent's previous conversation is restored, and puts the task
         -- back to running. The older route — task_update status=backlog,
         -- then task_dispatch — starts a NEW agent in the reused worktree
@@ -2365,8 +2365,8 @@ rule ResumeTaskViaMcp {
         --
         -- The reply is sent before the board checks tmux for a live window, so
         -- it cannot know whether a message will be delivered. When the call
-        -- carries a message, the reply says so: a live window under the task's
-        -- name means nothing is launched and the message is dropped, and the
+        -- carries a message, the reply says so: a verified live window
+        -- means nothing is launched and the message is dropped, and the
         -- board's status line reports "already running: the message was not
         -- delivered" (dispatch.allium: ResumeTask).
         --
