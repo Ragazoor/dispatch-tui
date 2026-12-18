@@ -346,7 +346,8 @@ async fn dispatch_epic(
         RefreshFromDb => rt.exec_refresh_epics_from_db(app).await,
         Reparent { id, new_parent } => rt.exec_reparent_epic(app, id, new_parent).await,
         SetReady { task, ready } => rt.exec_set_ready(app, task, ready).await,
-        SwitchOrchestratorOn(epic) => rt.exec_switch_orchestrator_on(app, epic).await,
+        SwitchOrchestratorOn(epic) => rt.exec_switch_orchestrator(app, epic, true).await,
+        SwitchOrchestratorOff(epic) => rt.exec_switch_orchestrator(app, epic, false).await,
         AnswerItem { item, option, text } => {
             rt.exec_answer_item(app, item, option, text.as_deref())
                 .await

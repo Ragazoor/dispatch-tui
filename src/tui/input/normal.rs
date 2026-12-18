@@ -202,6 +202,11 @@ impl App {
                 label,
             ),
             "open_orchestrator" => keyed(self, Message::Epic(EpicMessage::OpenOrchestrator)),
+            "toggle_orchestrator" => self.dispatch_prompting_handler_keyed(
+                Self::handle_toggle_orchestrator,
+                action,
+                label,
+            ),
             "open_board_orchestrator" => {
                 keyed(self, Message::Epic(EpicMessage::OpenBoardOrchestrator))
             }

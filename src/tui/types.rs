@@ -365,9 +365,10 @@ pub enum InputMode {
     InputDisplayName,
     /// `x` on a package card: delete the package (its links only).
     ConfirmDeleteWorkPackage(crate::models::WorkPackageId),
-    /// The orchestrator key in the view of an epic nothing orchestrates
-    /// (`orchestrators.allium: OrchestratorKey`).
+    /// The open or toggle key offered to start this epic's orchestrator.
     ConfirmStartOrchestrator(EpicId),
+    /// The toggle key offered to stop this epic's own orchestrator.
+    ConfirmStopOrchestrator(EpicId),
     /// The key editor (`keybindings.allium: KeyEditor`). Its state is
     /// `InputState::key_editor`, which the next three modes keep too.
     KeyEditor,

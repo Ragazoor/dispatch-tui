@@ -179,6 +179,40 @@ impl App {
         vec![Command::Epic(EpicCommand::OpenBoardOrchestrator)]
     }
 
+    /// `ToggleOrchestrator` acts on the epic itself, even when another
+    /// epic covers it. Capture both the target and direction before asking.
+    pub(in crate::tui) fn handle_toggle_orchestrator(&mut self) -> Vec<Command> {
+        let target = match self.selected_column_item() {
+            Some(ColumnItem::Epic(e) | ColumnItem::Orchestrator(e)) => Some(e.id),
+            _ => self.current_epic_id(),
+        };
+        let Some(epic) = target else {
+            self.status.set("No epic selected".to_string());
+            return vec![];
+        };
+        if self.board.orchestration.orchestration_of(epic).is_some() {
+            self.input.mode = InputMode::ConfirmStopOrchestrator(epic);
+            self.status.set(self.stop_orchestrator_prompt(epic));
+        } else {
+            self.ask_to_start_orchestrator(epic);
+        }
+        vec![]
+    }
+
+    fn ask_to_start_orchestrator(&mut self, epic: EpicId) {
+        self.input.mode = InputMode::ConfirmStartOrchestrator(epic);
+        self.status.set(start_orchestrator_prompt(self.key_table));
+    }
+
+    pub(in crate::tui) fn stop_orchestrator_prompt(&self, epic: EpicId) -> String {
+        let keys = crate::keybindings::yes_no_hint(
+            self.key_table,
+            crate::keybindings::KeyNamespace::BoardConfirmStopOrchestrator,
+        );
+        // Keep the keys visible even when the epic title fills the bar.
+        format!("Stop orchestrator? {keys}  {}", self.board.epic_label(epic))
+    }
+
     /// The orchestrator key (`OrchestratorKey`).
     pub(in crate::tui) fn handle_open_orchestrator(&mut self) -> Vec<Command> {
         let from_task = self.selected_orchestrator_epic_id().or_else(|| {
@@ -195,8 +229,7 @@ impl App {
                 Some(epic) => epic,
                 None => match self.orchestrated_below(view).as_slice() {
                     [] => {
-                        self.input.mode = InputMode::ConfirmStartOrchestrator(view);
-                        self.status.set(start_orchestrator_prompt(self.key_table));
+                        self.ask_to_start_orchestrator(view);
                         return vec![];
                     }
                     [one] => *one,
@@ -243,6 +276,17 @@ impl App {
     ) -> Vec<Command> {
         self.confirm_dialog(label, yes, "confirm_start_orchestrator", |_| {
             vec![Command::Epic(EpicCommand::SwitchOrchestratorOn(epic))]
+        })
+    }
+
+    pub(in crate::tui) fn handle_key_confirm_stop_orchestrator(
+        &mut self,
+        label: &str,
+        yes: bool,
+        epic: EpicId,
+    ) -> Vec<Command> {
+        self.confirm_dialog(label, yes, "confirm_stop_orchestrator", |_| {
+            vec![Command::Epic(EpicCommand::SwitchOrchestratorOff(epic))]
         })
     }
 }

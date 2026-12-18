@@ -40,6 +40,8 @@ pub enum EpicCommand {
     },
     /// "Start an orchestrator for this epic?" answered y.
     SwitchOrchestratorOn(EpicId),
+    /// The operator confirmed switching off this epic's orchestrator.
+    SwitchOrchestratorOff(EpicId),
     /// The operator's answer from the inbox (`board-orchestrator.allium:
     /// OperatorAnswersInTheInbox`): `option` counts from 1.
     AnswerItem {

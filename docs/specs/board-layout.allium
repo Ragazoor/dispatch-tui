@@ -916,7 +916,8 @@ given {
 -- Keys on a card (orchestrators.allium: KeysOnTheCard; keybindings.allium,
 -- on_orchestrator_card): Enter opens the epic view, which this lens
 -- reads flat; Space and O open the epic's orchestrator's window, as
--- Space on a task card goes to its agent; e opens the epic's edit form,
+-- Space on a task card goes to its agent. The o key offers to switch off
+-- that epic's orchestrator. The e key opens the epic's edit form,
 -- where the orchestrator's switch, start rule and limit live; x deletes the
 -- epic as x deletes an epic card (epics.allium: ConfirmDeleteEpic, under its
 -- every-task-done guard), so a finished orchestrated epic can be cleared from

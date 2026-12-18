@@ -384,6 +384,51 @@ fn b_opens_the_board_orchestrator_from_the_board_and_from_an_epic_view() {
 
 // ---- the orchestrator key ----
 
+fn key(app: &mut App, c: char) -> Vec<Command> {
+    without_usage(app.handle_key(make_key(crossterm::event::KeyCode::Char(c))))
+}
+
+// obligation: surface-provides.OrchestratorInEpicView
+#[test]
+fn toggle_orchestrator_prefers_the_highlighted_child_even_under_a_covering_parent() {
+    let mut child = make_epic(11);
+    child.parent_epic_id = Some(EpicId(10));
+    let mut app = App::new(vec![]);
+    app.board.epics = vec![make_epic(10), child];
+    app.board.orchestration = on_ten(true);
+    enter(&mut app, 10);
+    app.selection_mut().set_column(1);
+    assert_eq!(app.selected_epic_id(), Some(EpicId(11)));
+
+    assert!(key(&mut app, 'o').is_empty());
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmStartOrchestrator(EpicId(11))
+    );
+    app.selection_mut().set_column(2);
+    assert!(matches!(
+        key(&mut app, 'y').as_slice(),
+        [Command::Epic(EpicCommand::SwitchOrchestratorOn(EpicId(11)))]
+    ));
+}
+
+// obligation: surface-provides.OrchestratorInEpicView
+#[test]
+fn toggle_orchestrator_uses_the_open_epic_on_a_task_but_never_infers_one_from_a_task() {
+    let mut app = covered_app(on_ten(true));
+    app.selection_mut().set_column(2);
+    assert_eq!(app.selected_task().unwrap().id, TaskId(2));
+    assert!(key(&mut app, 'o').is_empty());
+    assert_eq!(app.status_message(), Some("No epic selected"));
+    assert_eq!(app.input.mode, InputMode::Normal);
+
+    select_task(&mut app, 2);
+    assert!(key(&mut app, 'o').is_empty());
+    assert!(app.status_message().unwrap().starts_with("Stop"));
+    assert!(key(&mut app, 'n').is_empty());
+    assert_eq!(app.input.mode, InputMode::Normal);
+}
+
 #[test]
 fn the_orchestrator_key_outside_an_epic_view_and_a_covered_task_says_where_it_works() {
     let mut app = covered_app(OrchestrationBoard::default());

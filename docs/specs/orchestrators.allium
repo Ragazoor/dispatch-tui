@@ -195,6 +195,7 @@
 --     card, placed by its orchestrator's state.
 --   - O15, one key in the epic view opens the orchestrator's window, or
 --     offers to start an orchestrator when the epic has none.
+--     A separate key toggles the selected epic's own switch after confirmation.
 --   - O16, notifications are for an item that waits for the operator and for
 --     a finished epic, and nothing else. An item of an epic notifies at its
 --     raise only while the board orchestrator is down; otherwise
@@ -2122,7 +2123,8 @@ surface OrchestratorView {
         -- as OrchestratorKey does in the epic view. Both wake a resting
         -- orchestrator even with no row yet. The edit key opens the
         -- epic's edit form, where the switch, the start rule and the limit
-        -- live. The delete key deletes the epic as on an epic card
+        -- live. The toggle key offers to switch off this epic's orchestrator
+        -- (ToggleOrchestrator). The delete key deletes the epic as on an epic card
         -- (epics.allium: ConfirmDeleteEpic, DeleteEpic), which switches its
         -- orchestrator off. The cursor keys move; every other card key does
         -- nothing here (keybindings.allium: on_orchestrator_card).
@@ -2135,9 +2137,10 @@ surface OrchestratorInEpicView {
     context epic: core/Epic
 
     provides:
-        -- The orchestrator key on an epic with no orchestrator above, below
-        -- or on it, then y.
+        -- Confirm a start offered by the open or toggle key.
         OrchestratorSwitchedOn(epic, start_rule?, max_parallel?)
+        -- Confirm a stop offered by the toggle key.
+        OrchestratorSwitchedOff(epic)
         -- The ready key on a backlog task card, in any view.
         TaskMarkedReady(task, marked_by, agent_name?)
         TaskReadyCleared(task)
@@ -2176,10 +2179,19 @@ surface OrchestratorInEpicView {
         -- orchestrator resolves it after acting on the answer, or when the
         -- switch goes off; never when its task ends (TaskEndLeavesItsItemsOpen).
 
-    @guarantee SwitchingOffIsNotAKey
-        -- The epic's edit form has an orchestrator section: on or off, the
-        -- start rule and the limit (epics.allium: EditEpic). There is no
-        -- one-key switch-off.
+    @guarantee ToggleOrchestrator
+        -- In board.normal, o targets the epic or orchestrator card under
+        -- the cursor, otherwise the open epic. With neither, it says
+        -- "No epic selected" and changes nothing. A task's epic, a covering
+        -- ancestor and a multi-selection never redirect the toggle.
+        -- With the target's own switch on, even if resting or down, ask
+        -- to switch it off (SwitchOrchestratorOff). Otherwise ask to start
+        -- it with the default rule and limit (SwitchOrchestratorOn).
+        -- Both prompts show [y/n]. Only yes acts, on the original epic
+        -- and in the original direction even if the board refreshes.
+        -- Report success or the store's refusal. The toggle never opens
+        -- a window. The edit form still sets the switch, start rule and
+        -- limit (epics.allium: EditEpic).
 
     @guarantee ReadyShowsOnTheCard
         -- A backlog card with a core/ReadyMark carries a ready marker; when

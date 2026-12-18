@@ -388,6 +388,12 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "Open the orchestrator's window: in an epic view, or on a task of an orchestrated epic. Starts its session first when it has none. In an epic nothing orchestrates, asks to switch one on",
     ),
     normal(
+        &["o"],
+        None,
+        "toggle_orchestrator",
+        "Switch the orchestrator on or off with confirmation. Uses the highlighted epic or orchestrator card, otherwise the open epic",
+    ),
+    normal(
         &["b"],
         None,
         "toggle_bookmark",
@@ -1396,6 +1402,19 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &[ANY_OTHER_KEY],
         "confirm_start_orchestrator_no",
         "Leave the epic without an orchestrator",
+    ),
+    // ---- BoardConfirmStopOrchestrator ----
+    r(
+        N::BoardConfirmStopOrchestrator,
+        &["y", "Y"],
+        "confirm_stop_orchestrator_yes",
+        "Switch off the epic's orchestrator and resolve its open items. Task agents keep running",
+    ),
+    r(
+        N::BoardConfirmStopOrchestrator,
+        &[ANY_OTHER_KEY],
+        "confirm_stop_orchestrator_no",
+        "Leave the epic's orchestrator on",
     ),
     // ---- BoardInbox ----
     r(

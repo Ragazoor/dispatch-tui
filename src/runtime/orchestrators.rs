@@ -1,7 +1,8 @@
 //! The board's orchestrator commands (`orchestrators.allium:
 //! OrchestratorInEpicView`).
 
-use crate::models::{EpicId, ReadyMarker, TaskId};
+use crate::models::{EpicId, OrchestrationChange, ReadyMarker, TaskId};
+use crate::service::UpdateEpicParams;
 use crate::tui::messages::{EpicMessage, SystemMessage};
 use crate::tui::{App, Message};
 
@@ -47,17 +48,30 @@ impl TuiRuntime {
         drop(self.spawn_refresh_from_db());
     }
 
-    /// "Start an orchestrator for this epic?" answered y.
-    pub(super) async fn exec_switch_orchestrator_on(&self, app: &mut App, epic: EpicId) {
-        match self.epic_svc.switch_orchestrator_on(epic, None, None).await {
+    /// A confirmed start uses the defaults. A stop is the editor's
+    /// switch-only save, leaving the epic's other fields untouched.
+    pub(super) async fn exec_switch_orchestrator(&self, app: &mut App, epic: EpicId, on: bool) {
+        let result = if on {
+            self.epic_svc.switch_orchestrator_on(epic, None, None).await
+        } else {
+            self.epic_svc
+                .edit_epic(
+                    UpdateEpicParams::for_epic(epic),
+                    None,
+                    Some(OrchestrationChange::Off),
+                )
+                .await
+        };
+        let direction = if on { "on" } else { "off" };
+        match result {
             Ok(()) => {
-                app.update(Message::System(SystemMessage::StatusInfo(
-                    "Orchestrator switched on".to_string(),
-                )));
+                app.update(Message::System(SystemMessage::StatusInfo(format!(
+                    "Orchestrator switched {direction}"
+                ))));
             }
             Err(e) => {
                 app.update(Message::System(SystemMessage::Error(format!(
-                    "Could not switch the orchestrator on: {e}"
+                    "Could not switch the orchestrator {direction}: {e}"
                 ))));
             }
         }

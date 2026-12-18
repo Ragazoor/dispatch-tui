@@ -778,6 +778,31 @@ fn a_detached_running_task_takes_no_slot_and_keeps_the_card_idle_in_backlog() {
     assert!(buffer_contains(&buf, "0/3"));
 }
 
+// obligation: surface-exposure.OrchestratorView
+#[test]
+fn toggle_orchestrator_offers_to_stop_a_resting_card_even_without_a_session_row() {
+    let mut board = on_ten();
+    board.orchestrators.clear();
+    let mut app = orchestrator_app(vec![], vec![make_epic(10)], board);
+    on_first_card(&mut app);
+    assert!(key(&mut app, KeyCode::Char('o')).is_empty());
+    assert!(app
+        .status_message()
+        .unwrap()
+        .starts_with("Stop orchestrator? [y/n]"));
+    assert!(key(&mut app, KeyCode::Esc).is_empty());
+    assert_eq!(app.input.mode, InputMode::Normal);
+
+    assert!(key(&mut app, KeyCode::Char('o')).is_empty());
+    // A refresh removes the card while the prompt is open.
+    refresh(&mut app, OrchestrationBoard::default());
+    let cmds = key(&mut app, KeyCode::Char('y'));
+    assert!(matches!(
+        cmds.as_slice(),
+        [Command::Epic(EpicCommand::SwitchOrchestratorOff(id))] if *id == EpicId(10)
+    ));
+}
+
 #[test]
 fn every_other_card_key_does_nothing() {
     let mut app = orchestrator_app(

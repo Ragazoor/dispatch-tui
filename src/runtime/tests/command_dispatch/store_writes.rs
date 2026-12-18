@@ -1405,6 +1405,54 @@ async fn dispatch_save_key_overrides_writes_the_file_and_clears_the_staging() {
     );
 }
 
+// obligation: surface-provides.OrchestratorInEpicView
+// obligation: rule-success.SwitchOrchestratorOn
+// obligation: rule-success.SwitchOrchestratorOff
+#[tokio::test]
+async fn toggle_orchestrator_confirms_each_direction_before_changing_the_store() {
+    use crate::tui::{messages::EpicMessage, Message};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let (rt, mut app) = test_runtime().await;
+    let epic = rt
+        .db_write()
+        .create_epic("Payments", "", None)
+        .await
+        .unwrap();
+    rt.exec_refresh_epics_from_db(&mut app).await;
+    app.update(Message::Epic(EpicMessage::Enter(epic.id)));
+    let press = |app: &mut App, c| {
+        app.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE))
+            .into_iter()
+            .filter(|cmd| matches!(cmd, Command::Epic(_)))
+            .collect::<Vec<_>>()
+    };
+
+    for (verb, answer, expected_on) in [
+        ("Start", 'n', false),
+        ("Start", 'y', true),
+        ("Stop", 'n', true),
+        ("Stop", 'y', false),
+    ] {
+        assert!(press(&mut app, 'o').is_empty());
+        let prompt = app.status_message().unwrap_or_default();
+        assert!(
+            prompt.starts_with(verb) && prompt.contains("[y/n]"),
+            "{prompt}"
+        );
+        let cmds = press(&mut app, answer);
+        assert_eq!(cmds.len(), usize::from(answer == 'y'));
+        for cmd in cmds {
+            dispatch_one(&rt, &mut app, cmd).await;
+        }
+        let board = rt.board_reads.orchestration_board().await;
+        assert_eq!(board.orchestration_of(epic.id).is_some(), expected_on);
+        app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
+            Box::new(board),
+        )));
+    }
+}
+
 /// `OperatorAnswersInTheInbox`: the inbox's answer is the operator's store
 /// write, and the board hears that it was taken; a refused one comes back as
 /// an error the operator sees.

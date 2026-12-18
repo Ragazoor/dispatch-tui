@@ -397,6 +397,9 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             &crate::tui::update::start_orchestrator_prompt(t),
             YELLOW,
         ),
+        InputMode::ConfirmStopOrchestrator(epic) => {
+            hint_text(app, &app.stop_orchestrator_prompt(*epic), RED)
+        }
     }
 }
 

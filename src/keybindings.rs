@@ -113,6 +113,7 @@ pub enum KeyNamespace {
     BoardConfirmTrustRepoQuickDispatch,
     BoardConfirmDeleteWorkPackage,
     BoardConfirmStartOrchestrator,
+    BoardConfirmStopOrchestrator,
     BoardInbox,
     BoardInboxAnswer,
     BoardKeyEditor,
@@ -133,7 +134,7 @@ pub enum KeyNamespace {
 impl KeyNamespace {
     /// Every namespace, in the order the spec's enum lists them. This is the
     /// order `keybinding_search` and the help overlay group by.
-    pub const ALL: [KeyNamespace; 48] = [
+    pub const ALL: [KeyNamespace; 49] = [
         Self::BoardNormal,
         Self::BoardDetail,
         Self::BoardSearch,
@@ -167,6 +168,7 @@ impl KeyNamespace {
         Self::BoardConfirmTrustRepoQuickDispatch,
         Self::BoardConfirmDeleteWorkPackage,
         Self::BoardConfirmStartOrchestrator,
+        Self::BoardConfirmStopOrchestrator,
         Self::BoardInbox,
         Self::BoardInboxAnswer,
         Self::BoardKeyEditor,
@@ -229,6 +231,7 @@ impl KeyNamespace {
             Self::BoardConfirmTrustRepoQuickDispatch => "board.confirm.trust_repo_quick_dispatch",
             Self::BoardConfirmDeleteWorkPackage => "board.confirm.delete_work_package",
             Self::BoardConfirmStartOrchestrator => "board.confirm.start_orchestrator",
+            Self::BoardConfirmStopOrchestrator => "board.confirm.stop_orchestrator",
             Self::BoardInbox => "board.inbox",
             Self::BoardInboxAnswer => "board.inbox_answer",
             Self::BoardKeyEditor => "board.key_editor",

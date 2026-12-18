@@ -249,6 +249,7 @@ fn app_for(binding: &KeyBinding) -> App {
             // group to fold.
             "toggle_epic_fold" => app_for(&in_context(C::OnFoldedEpicGroup)),
             "toggle_ready" => app_for(&in_context(C::OnUnflattenedTaskCard)),
+            "toggle_orchestrator" => make_app_with_epic_selected(),
             "reorder_task_down" | "reorder_task_up" => {
                 let mut app = make_app();
                 app.selection_mut().set_column(1);
@@ -592,6 +593,9 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
             let mut app = inside_epic_view();
             app.input.mode = InputMode::ConfirmStartOrchestrator(EpicId(10));
             one(app)
+        }
+        N::BoardConfirmStopOrchestrator => {
+            one(draft_app(InputMode::ConfirmStopOrchestrator(EpicId(10))))
         }
         N::BoardInbox => one(inbox_app(false)),
         N::BoardInboxAnswer => one(inbox_app(true)),

@@ -133,9 +133,8 @@ rule EditEpic {
     -- are not sent. A refused switch (an orchestrator above or below)
     -- refuses the whole save: the fields and the grouping stay as they
     -- were. An unparseable value is a parse error, which refuses the save.
-    -- This section is the only way the board
-    -- switches an orchestrator off (orchestrators.allium:
-    -- SwitchingOffIsNotAKey).
+    -- The board also offers the switch directly with confirmation
+    -- (orchestrators.allium: ToggleOrchestrator).
     --
     -- == The orchestrator's model ==
     -- == The orchestrator's model ==
