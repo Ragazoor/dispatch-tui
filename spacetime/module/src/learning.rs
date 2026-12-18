@@ -348,7 +348,8 @@ pub fn surviving_ancestor(
             .parent_epic_id;
     }
     Err(format!(
-        "epic {parent}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics"
+        "epic {}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics",
+        spacetimedb::Uuid::from_u128(parent)
     ))
 }
 
@@ -402,7 +403,8 @@ pub fn record_learning_retrieval(
         || ctx.db.learnings().id().find(learning_id).is_none()
     {
         return Err(format!(
-            "task {task_id} or learning {learning_id} does not exist"
+            "task {} or learning {learning_id} does not exist",
+            spacetimedb::Uuid::from_u128(task_id)
         ));
     }
     ctx.db.learning_retrievals().insert(LearningRetrieval {

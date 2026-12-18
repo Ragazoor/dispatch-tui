@@ -145,7 +145,7 @@ pub fn seed_agents(ctx: &ReducerContext, rows: Vec<Agent>) -> Result<(), String>
         {
             return Err(format!(
                 "agent {}: task {} already has an open agent",
-                row.id, row.task_id
+                row.id, spacetimedb::Uuid::from_u128(row.task_id)
             ));
         }
         if ctx.db.agents().id().find(row.id).is_some() {

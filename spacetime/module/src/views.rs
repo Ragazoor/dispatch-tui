@@ -577,10 +577,7 @@ pub fn delete_check_for(r: &impl StoreReads, task_ids: &[u128], epic_ids: &[u128
             |epic| r.epics_under(epic).into_iter().map(|e| e.id).collect(),
             crate::tasks_epics::MAX_EPIC_DEPTH,
         ) {
-            check.refusal = Some(format!(
-                "epic {id}: cannot delete a subtree nested more than {} levels deep",
-                crate::tasks_epics::MAX_EPIC_DEPTH
-            ));
+            check.refusal = Some(crate::tasks_epics::subtree_depth_refusal(id));
             return check;
         }
         let mut stack = vec![id];

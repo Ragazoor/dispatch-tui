@@ -72,7 +72,7 @@ pub fn check_start_orchestrator_session(
     if row.restarted_once && row.session_died {
         return Err(format!(
             "the orchestrator of epic {} died twice in a row; it waits for the operator",
-            row.epic_id
+            spacetimedb::Uuid::from_u128(row.epic_id)
         ));
     }
     Ok(Orchestrator {

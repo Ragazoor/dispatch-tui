@@ -7,7 +7,7 @@ use anyhow::Result;
 
 use dispatch_spacetime_module as module;
 
-use crate::models::EpicId;
+use crate::models::{EpicId, TaskId};
 use crate::spacetime::bindings;
 
 use super::super::writes::ReducerOutcome;
@@ -279,7 +279,7 @@ impl MemoryReducerCaller {
             .tasks
             .get(&task.id)
             .cloned()
-            .ok_or_else(|| format!("task {} not found", task.id))?;
+            .ok_or_else(|| format!("task {} not found", TaskId(task.id)))?;
         self.write_task(
             tables,
             module::Task {
@@ -301,7 +301,8 @@ impl MemoryReducerCaller {
     ) -> ReducerOutcome {
         if !tables.epics.contains_key(&epic_id) {
             return ReducerOutcome::Refused(format!(
-                "epic {epic_id} not found for upsert_feed_tasks"
+                "epic {} not found for upsert_feed_tasks",
+                EpicId(epic_id)
             ));
         }
         let feed_epic_id = Self::nearest_feed_epic(tables, epic_id);

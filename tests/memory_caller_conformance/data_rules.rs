@@ -161,6 +161,23 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         same_epic(sub);
         same_epic(root);
 
+        // Ownership is checked before a create gets an id. The task key is
+        // still nil, and the epic is the group the task was routed into.
+        for caller in [&real as &dyn ReducerCaller, &mem] {
+            let surplus_owner = bindings::Task {
+                owner: identity.clone(),
+                ..in_root("/x/alpha")
+            };
+            let why = caller
+                .create_task(surplus_owner, "operator".into())
+                .await
+                .unwrap_err()
+                .to_string();
+            let (prefix, epic) = why.split_once("task is in ").unwrap();
+            assert!(prefix.ends_with(&format!("task {}: ", TaskId(0))), "{why}");
+            assert_eq!(refusal_id::<EpicId>(epic), EpicId(sub));
+        }
+
         // -- sub-status legality -------------------------------------------------
         let illegal = bindings::TaskPatch {
             sub_status: Some("active".into()),
@@ -214,6 +231,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .unwrap(),
         );
         assert!(why.contains("unknown status \"archived\""), "{why}");
+        assert_eq!(refusal_id::<TaskId>(&why), task);
         same_task(task.0);
 
         // -- a base branch is a branch name (tasks.allium: BaseBranchIsABranchName)
@@ -233,6 +251,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             why.contains("'--octopus' is not a valid branch name"),
             "{why}"
         );
+        assert_eq!(refusal_id::<TaskId>(&why), task);
         same_task(task.0);
         let option_as_base_insert = bindings::Task {
             base_branch: "--octopus".into(),
@@ -270,6 +289,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .unwrap(),
         );
         assert!(why.contains("unknown model 'gpt-9'"), "{why}");
+        assert_eq!(refusal_id::<TaskId>(&why), task);
         same_task(task.0);
         let unknown_model_insert = bindings::Task {
             model: "gpt-9".into(),
@@ -333,6 +353,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 real.patch_epic(EpicId(root), patch.clone()).await.unwrap(),
                 mem.patch_epic(EpicId(root), patch).await.unwrap(),
             );
+            assert_eq!(refusal_id::<EpicId>(&why), EpicId(root));
             same_epic(root);
             let real_why = real
                 .create_epic(insert.clone())
@@ -365,6 +386,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .unwrap(),
         );
         assert!(why.contains("unknown status \"archived\""), "{why}");
+        assert_eq!(refusal_id::<EpicId>(&why), EpicId(root));
         same_epic(root);
 
         // -- reparent checks -----------------------------------------------------
@@ -814,6 +836,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             mem.delete_epic(EpicId(deep_root), vec![]).await.unwrap(),
         );
         assert!(why.contains("levels deep"), "{why}");
+        assert_eq!(refusal_id::<EpicId>(&why), EpicId(deep_root));
         let why = refused(
             real.batch_delete(vec![], vec![EpicId(deep_root)], vec![])
                 .await
@@ -823,6 +846,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .unwrap(),
         );
         assert!(why.contains("levels deep"), "{why}");
+        assert_eq!(refusal_id::<EpicId>(&why), EpicId(deep_root));
         same_epic(deep_root);
         same_epic(parent);
 
@@ -921,12 +945,34 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .check_deletable(tasks.clone(), epics.clone())
                 .await
                 .unwrap();
+            if epics == [EpicId(deep_root)] {
+                assert_eq!(
+                    refusal_id::<EpicId>(real_check.refusal.as_deref().unwrap()),
+                    EpicId(deep_root)
+                );
+            }
             let mem_check = mem.check_deletable(tasks, epics).await.unwrap();
             assert_eq!(real_check, mem_check);
         }
         let blocked = real.check_deletable(vec![lone_task], vec![]).await.unwrap();
         assert_eq!(blocked.blockers.len(), 1, "{blocked:?}");
         assert_eq!(blocked.blockers[0].status, "review");
+
+        for caller in [&real as &dyn ReducerCaller, &mem] {
+            for outcome in [
+                caller.delete_task(lone_task).await.unwrap(),
+                caller
+                    .batch_delete(vec![lone_task], vec![], vec![delete_target(lone_task)])
+                    .await
+                    .unwrap(),
+            ] {
+                let ReducerOutcome::Refused(why) = outcome else {
+                    panic!("expected an unfinished task to block deletion");
+                };
+                assert!(why.contains("not done"), "{why}");
+                assert_eq!(refusal_id::<TaskId>(&why), lone_task);
+            }
+        }
 
         // -- DeleteEpic has no status guard; BatchDelete takes a task selected
         // inside a selected epic whatever its status --------------------------

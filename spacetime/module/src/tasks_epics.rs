@@ -181,7 +181,8 @@ pub fn validate_task_ownership(epic_id: u128, owner: &str) -> Result<(), String>
     match (has_epic, has_owner) {
         (false, false) => Err("a task with no epic sits on a user board and needs an owner".into()),
         (true, true) => Err(format!(
-            "task is in epic {epic_id} and must not also carry the owner {owner:?}"
+            "task is in epic {} and must not also carry the owner {owner:?}",
+            spacetimedb::Uuid::from_u128(epic_id)
         )),
         _ => Ok(()),
     }
@@ -199,7 +200,7 @@ pub fn check_base_branch_write(prior: Option<&Task>, row: &Task) -> Result<(), S
     }
     Err(format!(
         "task {}: base branch '{}' is not a valid branch name",
-        row.id, row.base_branch
+        spacetimedb::Uuid::from_u128(row.id), row.base_branch
     ))
 }
 
@@ -223,8 +224,8 @@ fn check_model_alias(
         return Ok(());
     }
     Err(format!(
-        "{what} {id}: unknown {column} '{value}' (valid: {})",
-        valid.join(", ")
+        "{what} {}: unknown {column} '{value}' (valid: {})",
+        spacetimedb::Uuid::from_u128(id), valid.join(", ")
     ))
 }
 
@@ -284,10 +285,17 @@ pub fn with_epic_model_default(
     let mut seen = std::collections::HashSet::new();
     while row.model.is_empty() && id != 0 {
         if !seen.insert(id) {
-            return Err(format!("cannot determine task model: cycle at epic {id}"));
+            return Err(format!(
+                "cannot determine task model: cycle at epic {}",
+                spacetimedb::Uuid::from_u128(id)
+            ));
         }
-        let (parent, model) = lookup(id)
-            .ok_or_else(|| format!("cannot determine task model: epic {id} is missing"))?;
+        let (parent, model) = lookup(id).ok_or_else(|| {
+            format!(
+                "cannot determine task model: epic {} is missing",
+                spacetimedb::Uuid::from_u128(id)
+            )
+        })?;
         check_default_task_model_write(id, None, &model)?;
         row.model = model;
         id = parent;
@@ -752,6 +760,11 @@ pub(crate) fn patch_task_row(
     Ok(())
 }
 
+/// Shared by single and batch deletes in both stores.
+pub fn unfinished_task_delete_refusal(id: u128) -> String {
+    format!("task {}: cannot delete because it is not done", spacetimedb::Uuid::from_u128(id))
+}
+
 /// Delete a task and everything that only referred to it, keeping a
 /// read-only archive record of it (`tasks.allium: ArchiveDeletedTask`).
 ///
@@ -769,7 +782,7 @@ pub fn delete_task(ctx: &ReducerContext, id: u128) -> Result<(), String> {
         return Ok(());
     };
     if row.status != DONE {
-        return Err(format!("task {}: cannot delete because it is not done", spacetimedb::Uuid::from_u128(id)));
+        return Err(unfinished_task_delete_refusal(id));
     }
     let epic_id = row.epic_id;
     retire_task_if_feed_backed(ctx, epic_id, &row.external_id);
@@ -1442,7 +1455,7 @@ pub fn batch_delete(
     for &id in &task_ids {
         if let Some(row) = ctx.db.tasks().id().find(id) {
             if row.status != DONE && !batch_doomed.contains(&row.epic_id) {
-                return Err(format!("task {}: cannot delete because it is not done", spacetimedb::Uuid::from_u128(id)));
+                return Err(unfinished_task_delete_refusal(id));
             }
         }
     }
@@ -1524,11 +1537,15 @@ pub(crate) fn validate_epic_deletable(
         },
         MAX_EPIC_DEPTH,
     ) {
-        return Err(format!(
-            "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
-        ));
+        return Err(subtree_depth_refusal(id));
     }
     Ok(collect_epic_subtree_ids(ctx, id))
+}
+
+/// The pre-check and both delete paths report the same subtree root and limit.
+pub fn subtree_depth_refusal(id: u128) -> String {
+    let id = spacetimedb::Uuid::from_u128(id);
+    format!("epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep")
 }
 
 /// How deep a delete or a recalculation will walk before it gives up.
@@ -1551,9 +1568,7 @@ pub(crate) const MAX_EPIC_DEPTH: usize = 64;
 /// or the empty repo-group cleanup, whose subtree holds no task.
 pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: u128, depth: usize) -> Result<(), String> {
     if depth > MAX_EPIC_DEPTH {
-        return Err(format!(
-            "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
-        ));
+        return Err(subtree_depth_refusal(id));
     }
     for child in ctx
         .db
@@ -1649,8 +1664,8 @@ pub(crate) fn released_task(task: Task) -> Task {
 /// Which rows a claim accepts, used by
 /// `RequestDispatch` (`validate_dispatch_request`): a backlog task.
 pub fn validate_claim_acceptance(task: &Task) -> Result<(), String> {
-    let id = task.id;
     if task.status != BACKLOG {
+        let id = spacetimedb::Uuid::from_u128(task.id);
         return Err(format!(
             "task {id} is {} rather than backlog, so it is already claimed",
             task.status

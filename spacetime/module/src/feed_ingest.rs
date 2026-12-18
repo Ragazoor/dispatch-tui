@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 /// The refusal for a feed ingest that updates a task no longer in the store.
 pub fn ingest_task_gone(task_id: u128) -> String {
-    format!("feed ingest updated task {task_id}, which no longer exists")
+    format!("feed ingest updated task {}, which no longer exists", spacetimedb::Uuid::from_u128(task_id))
 }
 
 /// The refusal for an epic whose `feed_role` is one of the three role

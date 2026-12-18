@@ -85,7 +85,7 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(format!(
                 "{} {} is in both a link and an unlink list; name it in one",
                 both.kind(),
-                both.raw_id()
+                uuid::Uuid::from_u128(both.raw_id())
             )));
         }
         for item in &link {

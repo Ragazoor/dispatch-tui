@@ -70,7 +70,7 @@ use dispatch_tui::sync::{
 fn refusal_id<T: std::str::FromStr>(why: &str) -> T {
     why.split_whitespace()
         .nth(1)
-        .and_then(|id| id.trim_end_matches("'s").parse().ok())
+        .and_then(|id| id.trim_end_matches("'s").trim_end_matches(':').parse().ok())
         .unwrap_or_else(|| panic!("missing canonical UUID in {why:?}"))
 }
 

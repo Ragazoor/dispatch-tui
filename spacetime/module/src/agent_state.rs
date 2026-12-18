@@ -398,7 +398,8 @@ fn check_holds_window(
     });
     if !holds {
         return Err(format!(
-            "task {id} no longer holds window {window_seen:?} from launch {launch_seen}"
+            "task {} no longer holds window {window_seen:?} from launch {launch_seen}",
+            spacetimedb::Uuid::from_u128(id)
         ));
     }
     Ok(())

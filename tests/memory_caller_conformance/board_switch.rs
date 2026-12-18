@@ -140,6 +140,10 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
         assert_eq!(id, rows_mem.orchestrators()[0].id, "ids are assigned alike");
         let refused = both!(board_restart_orchestrator(id)).expect("not down");
         assert!(refused.contains("has not died twice in a row"), "{refused}");
+        assert_eq!(
+            refusal_id::<EpicId>(refused.strip_prefix("the orchestrator of ").unwrap()),
+            on
+        );
         assert_eq!(both!(start_orchestrator_session(id, false)), None);
         assert_eq!(
             both!(end_orchestrator_session(id, true, String::new())),

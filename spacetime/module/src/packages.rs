@@ -131,7 +131,7 @@ pub fn update_work_package_with_links(
     if let Some(both) = link.iter().find(|i| unlink.contains(i)) {
         return Err(format!(
             "{} {} is in both a link and an unlink list; name it in one",
-            both.kind, both.item_id
+            both.kind, spacetimedb::Uuid::from_u128(both.item_id)
         ));
     }
     for item in &link {

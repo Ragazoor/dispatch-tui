@@ -231,7 +231,7 @@ pub fn validate_dispatch_request(
     if has_open_request {
         return Err(format!(
             "task {} already holds an open dispatch request",
-            task.id
+            spacetimedb::Uuid::from_u128(task.id)
         ));
     }
     if origin == DISPATCH_ORIGIN_SCHEDULE && !task_is_due(task, now) {
@@ -391,7 +391,7 @@ pub fn validate_dispatched_report_for_task(task: &Task) -> Result<(), String> {
     match launch_given_up_in(&task.status) {
         Some(_) => Err(format!(
             "task {} was moved to {}, so the dispatched report is refused",
-            task.id, task.status
+            spacetimedb::Uuid::from_u128(task.id), task.status
         )),
         None => Ok(()),
     }

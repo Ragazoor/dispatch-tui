@@ -50,7 +50,7 @@ fn a_task_created_with_an_unknown_model_is_refused() {
     });
     assert_eq!(
         why,
-        "task 0: unknown model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
+        "task 00000000-0000-0000-0000-000000000000: unknown model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
     );
     assert_eq!(store.max_task_id(), 0);
 }
@@ -159,7 +159,7 @@ fn an_epic_created_with_an_unknown_orchestrator_model_is_refused() {
     });
     assert_eq!(
         why,
-        "epic 0: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
+        "epic 00000000-0000-0000-0000-000000000000: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
     );
     assert_eq!(store.db().epics().iter().count(), 0);
 }

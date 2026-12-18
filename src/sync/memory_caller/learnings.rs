@@ -242,11 +242,10 @@ impl MemoryReducerCaller {
         learning_id: LearningId,
         source: RetrievalSource,
     ) -> Result<ReducerOutcome> {
-        let task_id = task_id.0;
         let learning_id = learning_id.0;
         let source = source.as_str().to_string();
         let mut tables = self.lock();
-        if !tables.tasks.contains_key(&task_id) || !tables.learnings.contains_key(&learning_id) {
+        if !tables.tasks.contains_key(&task_id.0) || !tables.learnings.contains_key(&learning_id) {
             return Ok(ReducerOutcome::Refused(format!(
                 "task {task_id} or learning {learning_id} does not exist"
             )));
@@ -254,7 +253,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(0, &mut tables.next_learning_retrieval_id);
         let row = module::LearningRetrieval {
             id,
-            task_id,
+            task_id: task_id.0,
             learning_id,
             source,
             retrieved_at: self.now(),

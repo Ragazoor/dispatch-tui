@@ -35,7 +35,8 @@ fn the_four_known_statuses_are_accepted() {
 fn the_retired_archived_status_is_refused_naming_status_and_id() {
     let why = validate_status("epic", 100, "archived").unwrap_err();
     assert!(why.contains("archived"), "{why}");
-    assert!(why.contains("100"), "{why}");
+    let id = why.split_whitespace().nth(1).unwrap().trim_end_matches(':');
+    assert_eq!(spacetimedb::Uuid::parse_str(id).unwrap().as_u128(), 100);
     assert!(why.contains("epic"), "{why}");
 }
 
@@ -85,8 +86,19 @@ fn the_refusal_says_which_arm_failed() {
     assert!(missing.contains("no epic"), "{missing}");
 
     let surplus = validate_task_ownership(7, "user-1").unwrap_err();
-    assert!(surplus.contains("epic"), "{surplus}");
+    let id = surplus.split_once("epic ").unwrap().1.split_whitespace().next().unwrap();
+    assert_eq!(spacetimedb::Uuid::parse_str(id).unwrap().as_u128(), 7);
     assert_ne!(missing, surplus);
+}
+
+#[test]
+fn model_lookup_refusals_name_the_missing_or_repeated_epic() {
+    let task = Task { epic_id: 7, ..blank_task() };
+    for parent in [None, Some((7, String::new()))] {
+        let why = with_epic_model_default(task.clone(), |_| parent.clone()).unwrap_err();
+        let id = why.split_once("epic ").unwrap().1.split_whitespace().next().unwrap();
+        assert_eq!(spacetimedb::Uuid::parse_str(id).unwrap().as_u128(), 7);
+    }
 }
 
 // -----------------------------------------------------------------

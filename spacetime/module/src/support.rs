@@ -66,7 +66,8 @@ pub fn validate_status(kind: &str, id: u128, status: &str) -> Result<(), String>
         Ok(())
     } else {
         Err(format!(
-            "{kind} {id}: unknown status {status:?}; expected one of {KNOWN_STATUSES:?}"
+            "{kind} {}: unknown status {status:?}; expected one of {KNOWN_STATUSES:?}",
+            spacetimedb::Uuid::from_u128(id)
         ))
     }
 }

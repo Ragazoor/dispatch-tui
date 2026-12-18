@@ -102,7 +102,7 @@ impl MemoryReducerCaller {
         now: &str,
     ) -> Result<(), String> {
         module::validate_task_ownership(row.epic_id, &row.owner)
-            .map_err(|why| format!("task {}: {why}", row.id))?;
+            .map_err(|why| format!("task {}: {why}", TaskId(row.id)))?;
         module::validate_status("task", row.id, &row.status)?;
         module::check_sub_status_write(tables.tasks.get(&row.id), row)?;
         module::check_base_branch_write(tables.tasks.get(&row.id), row)?;
@@ -219,11 +219,7 @@ impl MemoryReducerCaller {
             },
             MAX_EPIC_DEPTH,
         )
-        .then(|| {
-            format!(
-                "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
-            )
-        })
+        .then(|| module::subtree_depth_refusal(id))
     }
 
     /// Mirrors the module's `delete_epic_subtree`: recurse into sub-epics
@@ -235,9 +231,7 @@ impl MemoryReducerCaller {
         depth: usize,
     ) -> Result<(), String> {
         if depth > MAX_EPIC_DEPTH {
-            return Err(format!(
-                "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
-            ));
+            return Err(module::subtree_depth_refusal(id));
         }
         let children: Vec<u128> = tables
             .epics
@@ -613,10 +607,9 @@ impl MemoryReducerCaller {
         // by the caller, on the same reasoning the module's own doc comment
         // gives for re-checking server-side.
         if row.status != DONE {
-            return Ok(ReducerOutcome::Refused(format!(
-                "task {}: cannot delete because it is not done",
-                id.0
-            )));
+            return Ok(ReducerOutcome::Refused(
+                module::unfinished_task_delete_refusal(id.0),
+            ));
         }
         Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
             let epic_id = row.epic_id;
@@ -912,9 +905,9 @@ impl MemoryReducerCaller {
         for &id in &task_ids {
             if let Some(row) = tables.tasks.get(&id).cloned() {
                 if row.status != DONE && !batch_doomed.contains(&row.epic_id) {
-                    return Ok(ReducerOutcome::Refused(format!(
-                        "task {id}: cannot delete because it is not done"
-                    )));
+                    return Ok(ReducerOutcome::Refused(
+                        module::unfinished_task_delete_refusal(id),
+                    ));
                 }
             }
         }

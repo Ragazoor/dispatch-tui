@@ -579,8 +579,14 @@ fn a_chain_that_loops_is_refused() {
         epics: vec![epic(1, 2, "alice"), epic(2, 1, "alice")],
         ..Store::default()
     };
-    let why = covering_orchestration(&store, 1).unwrap_err();
-    assert!(why.contains("deeper than"), "{why}");
+    for why in [
+        covering_orchestration(&store, 1).unwrap_err(),
+        surviving_ancestor(&store, 1, &[1, 2].into()).unwrap_err(),
+    ] {
+        assert!(why.contains("deeper than"), "{why}");
+        let id = why.strip_prefix("epic ").unwrap().split_once("'s").unwrap().0;
+        assert_eq!(spacetimedb::Uuid::parse_str(id).unwrap().as_u128(), 1);
+    }
 }
 
 #[test]

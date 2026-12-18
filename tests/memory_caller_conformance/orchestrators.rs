@@ -408,6 +408,10 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         );
         let refused = both!(start_orchestrator_session(id, false)).expect("died twice");
         assert!(refused.contains("died twice in a row"), "{refused}");
+        assert_eq!(
+            refusal_id::<EpicId>(refused.strip_prefix("the orchestrator of ").unwrap()),
+            epic
+        );
 
         // The operator's ask gives a fresh restart; a live one is refused.
         assert_eq!(both!(restart_orchestrator(id)), None);
@@ -1232,6 +1236,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let summary = "done".to_string();
         let refused = each!(record_orchestrator_summary(summary)).expect_err("not done");
         assert!(refused.contains("is not done"), "{refused}");
+        assert_eq!(refusal_id::<EpicId>(&refused), epic);
 
         both!(resolve_waiting_item(r_item[0])).expect("resolve");
         let again = both!(resolve_waiting_item(r_item[0])).expect_err("resolve again");

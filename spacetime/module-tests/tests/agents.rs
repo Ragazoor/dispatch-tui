@@ -409,9 +409,11 @@ fn a_seeded_agent_keeps_its_name_and_one_open_agent_per_task() {
         name: "grace".into(),
         ..assigned
     };
-    assert!(store
+    let why = store
         .call_as_scheduler(|ctx| seed_agents(ctx, vec![second]))
-        .is_err());
+        .unwrap_err();
+    let task = why.strip_prefix("agent 7: task ").unwrap().split_whitespace().next().unwrap();
+    assert_eq!(spacetimedb::Uuid::parse_str(task).unwrap().as_u128(), agent.task_id);
 }
 
 // -- agents A4: the live-session facts move onto the agent ---------------------

@@ -227,19 +227,19 @@ pub fn check_board_restart_orchestrator(
     if !row.tmux_window.is_empty() {
         return Err(format!(
             "the orchestrator of epic {} is running",
-            row.epic_id
+            spacetimedb::Uuid::from_u128(row.epic_id)
         ));
     }
     if !(row.restarted_once && row.session_died) {
         return Err(format!(
             "the orchestrator of epic {} has not died twice in a row: the board restarts it once itself",
-            row.epic_id
+            spacetimedb::Uuid::from_u128(row.epic_id)
         ));
     }
     if row.board_restarted && !worked_since_board_restart(&row) {
         return Err(format!(
             "the board orchestrator restarted the orchestrator of epic {} once already; pass its item on",
-            row.epic_id
+            spacetimedb::Uuid::from_u128(row.epic_id)
         ));
     }
     let entry = board_log_entry(BOARD_LOG_RESTARTED, 0, row.epic_id, BOARD_RESTARTED_TEXT);
@@ -275,13 +275,13 @@ pub fn check_board_resolve_down_item(
     if !o.board_restarted {
         return Err(format!(
             "you did not restart the orchestrator of epic {}: its orchestrator or the operator resolves item {id}",
-            item.epic_id
+            spacetimedb::Uuid::from_u128(item.epic_id)
         ));
     }
     if !worked_since_board_restart(&o) {
         return Err(format!(
             "the orchestrator of epic {} has completed no turn since you restarted it",
-            item.epic_id
+            spacetimedb::Uuid::from_u128(item.epic_id)
         ));
     }
     Ok((

@@ -183,24 +183,22 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         );
 
         // A second request while one is open: refused on both sides.
-        both_refuse(
-            real.request_dispatch(
-                research,
-                "user".into(),
-                "dispatch".into(),
-                "operator".to_string(),
-            )
-            .await
-            .unwrap(),
-            mem.request_dispatch(
-                research,
-                "user".into(),
-                "dispatch".into(),
-                "operator".to_string(),
-            )
-            .await
-            .unwrap(),
-        );
+        for caller in [&real as &dyn ReducerCaller, &mem] {
+            let outcome = caller
+                .request_dispatch(
+                    research,
+                    "user".into(),
+                    "dispatch".into(),
+                    "operator".to_string(),
+                )
+                .await
+                .unwrap();
+            let ReducerOutcome::Refused(why) = outcome else {
+                panic!("expected a second claim to be refused");
+            };
+            assert!(why.contains("already claimed"), "{why}");
+            assert_eq!(refusal_id::<TaskId>(&why), research);
+        }
         // An unknown origin: refused on both sides.
         let spare = create(mine("")).await;
         wait_for!(rows_real.task(spare).is_some());

@@ -336,7 +336,7 @@ pub fn check_board_resolve_item(r: &impl StoreReads, id: i64) -> Result<WaitingI
     if item.epic_id != 0 {
         return Err(format!(
             "waiting item {id} is of epic {}: its epic orchestrator resolves it",
-            item.epic_id
+            spacetimedb::Uuid::from_u128(item.epic_id)
         ));
     }
     if item.answered_at.is_empty() {

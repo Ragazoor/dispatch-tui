@@ -152,6 +152,8 @@ fn a_task_held_by_any_host_is_accepted() {
 fn a_task_with_an_open_request_is_refused_even_in_backlog() {
     let why = validate_dispatch_request(&backlog_task(), "user", true, NOW).unwrap_err();
     assert!(why.contains("open dispatch request"), "{why}");
+    let id = why.split_whitespace().nth(1).unwrap();
+    assert_eq!(spacetimedb::Uuid::parse_str(id).unwrap().as_u128(), backlog_task().id);
 }
 
 /// The request takes a phoenix task from any origin (`orchestrators.allium:

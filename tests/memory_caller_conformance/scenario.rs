@@ -982,6 +982,25 @@ fn memory_caller_matches_the_real_reducers() {
         mem.patch_learning(helped_mem, revise()).await.unwrap();
         compare_learning(helped_real);
 
+        for (caller, task) in [
+            (&real as &dyn ReducerCaller, task_id_real),
+            (&mem, task_id_mem),
+        ] {
+            let outcome = caller
+                .record_learning_retrieval(
+                    task,
+                    LearningId(99_999),
+                    RetrievalSource::QueryLearnings,
+                )
+                .await
+                .unwrap();
+            let ReducerOutcome::Refused(why) = outcome else {
+                panic!("expected a missing learning to be refused");
+            };
+            assert_eq!(refusal_id::<TaskId>(&why), task);
+            assert!(why.contains("or learning 99999 does not exist"), "{why}");
+        }
+
         real.record_learning_retrieval(task_id_real, helped_real, RetrievalSource::QueryLearnings)
             .await
             .unwrap();
@@ -1364,11 +1383,15 @@ fn memory_caller_matches_the_real_reducers() {
             .mark_pr_learnings_gate_shown(task_id_mem, ts("2026-01-01 00:00:07.000"))
             .await
             .unwrap();
-        assert_eq!(
-            real_gate_repeat.won(),
-            mem_gate_repeat.won(),
-            "repeat PR-learnings-gate outcome"
-        );
+        for (outcome, id) in [
+            (real_gate_repeat, task_id_real),
+            (mem_gate_repeat, task_id_mem),
+        ] {
+            let ReducerOutcome::Refused(why) = outcome else {
+                panic!("expected a repeated PR learnings gate to be refused");
+            };
+            assert_eq!(refusal_id::<TaskId>(&why), id);
+        }
 
         // batch_patch_sub_status: no recalculation, ignores a missing id.
         let updates = |task_id: TaskId| {
@@ -2062,6 +2085,7 @@ fn memory_caller_matches_the_real_reducers() {
             .into_iter()
             .zip(refusals(with_links_mem))
         {
+            let overlapping = ur.iter().any(|item| lr.contains(item));
             let r = real
                 .update_work_package_with_links(pr, retitle(), ur, lr)
                 .await
@@ -2070,7 +2094,14 @@ fn memory_caller_matches_the_real_reducers() {
                 .update_work_package_with_links(pm, retitle(), um, lm)
                 .await
                 .unwrap();
-            assert!(!r.won() && !m.won(), "refused update");
+            for outcome in [r, m] {
+                let ReducerOutcome::Refused(why) = outcome else {
+                    panic!("expected the package update to be refused");
+                };
+                if overlapping {
+                    assert_eq!(refusal_id::<EpicId>(&why), EpicId(epic_id_real));
+                }
+            }
         }
         assert_eq!(package_shapes(&rows_real), package_shapes(&rows_mem));
         assert_eq!(

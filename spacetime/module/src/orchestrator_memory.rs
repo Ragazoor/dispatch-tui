@@ -228,7 +228,7 @@ pub fn check_orchestrator_summary(
     if epic.status != DONE {
         return Err(format!(
             "epic {} is not done, so it has no closing summary yet",
-            o.epic_id
+            spacetimedb::Uuid::from_u128(o.epic_id)
         ));
     }
     let text = required("the summary", text)?;
@@ -567,7 +567,7 @@ fn writable_note(r: &impl StoreReads, name: &str, id: i64) -> Result<EpicNote, S
     if note.epic_id != o.epic_id {
         return Err(format!(
             "note {id} belongs to epic {}, not to epic {}, which {name} orchestrates",
-            note.epic_id, o.epic_id
+            spacetimedb::Uuid::from_u128(note.epic_id), spacetimedb::Uuid::from_u128(o.epic_id)
         ));
     }
     Ok(note)

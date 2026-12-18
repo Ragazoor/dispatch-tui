@@ -66,7 +66,8 @@ fn walk_up(
             .parent_epic_id;
     }
     Err(format!(
-        "epic {epic_id}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics"
+        "epic {}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics",
+        spacetimedb::Uuid::from_u128(epic_id)
     ))
 }
 

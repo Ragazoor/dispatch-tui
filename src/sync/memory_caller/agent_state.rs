@@ -497,11 +497,10 @@ impl MemoryReducerCaller {
         activity_at: DateTime<Utc>,
         prompt_at: DateTime<Utc>,
     ) -> Result<ReducerOutcome> {
-        let id = id.0;
         let activity_at = encode::stamp(activity_at);
         let prompt_at = encode::stamp(prompt_at);
         let mut tables = self.lock();
-        let Some(row) = tables.tasks.get(&id).cloned() else {
+        let Some(row) = tables.tasks.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("task {id} not found")));
         };
         if row.status != RUNNING && row.status != REVIEW {
@@ -512,7 +511,7 @@ impl MemoryReducerCaller {
         let resumed = row.status == REVIEW;
         let epic_id = row.epic_id;
         let mut sub_status = ACTIVE.to_string();
-        module::update_current_agent(&mut self.agent_store(&mut tables), id, |mut agent| {
+        module::update_current_agent(&mut self.agent_store(&mut tables), id.0, |mut agent| {
             module::stamp_activity(&mut agent, activity_at, &mut sub_status);
             let void_pending_stop = agent.stop_pending
                 && (agent.stop_pending_at.is_empty()
@@ -543,10 +542,9 @@ impl MemoryReducerCaller {
         id: TaskId,
         at: DateTime<Utc>,
     ) -> Result<ReducerOutcome> {
-        let id = id.0;
         let at = encode::stamp(at);
         let mut tables = self.lock();
-        let Some(row) = tables.tasks.get(&id).cloned() else {
+        let Some(row) = tables.tasks.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("task {id} not found")));
         };
         if !row.pr_learnings_gate_shown_at.is_empty() {
