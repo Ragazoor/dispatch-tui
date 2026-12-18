@@ -57,9 +57,11 @@ yield line: "N of M fixed".
 
 Check the tree, not the task state. A package can close with nothing landed: on
 2026-12-04 six of the 2026-11-25 packages had closed with no commit and no
-branch left. Their findings stay **Open**. Ask the user once whether to file
-them again (that day they chose to file them again, merged with the new
-findings on the same code).
+branch left. Their findings stay **Open**. Before proposing to refile them,
+check `task_search` for open tasks that already cover them. Name any match
+in the report and leave that finding out of the new packages. Ask the user
+once whether to refile the rest (that day they chose to merge them with the
+new findings on the same code).
 
 ## 2. Regression audit of the fix commits
 
