@@ -294,6 +294,7 @@ pub fn blank_agent() -> Agent {
         background_monitors: 0,
         background_mcp_tasks: 0,
         session_busy: false,
+        waiting_on_approval: false,
         window_launch: 0,
     }
 }

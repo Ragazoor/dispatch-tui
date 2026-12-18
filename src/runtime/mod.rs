@@ -29,6 +29,7 @@ const QUIT_RESTORE_TIMEOUT: Duration = Duration::from_secs(2);
 /// path that retires it — see [`crate::startup::BOARD_WINDOW_NAME`].
 const TUI_WINDOW_NAME: TmuxWindow = crate::startup::BOARD_WINDOW_NAME;
 
+mod codex_approvals;
 mod prefix_keys;
 pub use prefix_keys::{
     bind_prefix_keys, jump_back_command, unbind_prefix_keys, BoundPrefixKeys, PrefixKeys,

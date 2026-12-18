@@ -231,6 +231,21 @@ fn memory_caller_serves_agents_like_the_real_module() {
                 .applied()
                 .unwrap();
             wait_for!(rows.task(task).is_some_and(|t| t.session_busy));
+            // obligation: rule-success.ObserveCodexApproval
+            let launch = rows.current_agent(task).unwrap().window_launch;
+            for waiting in [true, false, true] {
+                caller
+                    .record_codex_approval(task, session, launch, waiting)
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+                wait_for!(rows
+                    .task(task)
+                    .is_some_and(|t| t.waiting_on_approval == waiting
+                        && (t.sub_status == dispatch_tui::models::SubStatus::NeedsInput)
+                            == waiting));
+            }
             caller
                 .try_record_stop(task, ts("2026-01-01 00:00:03.000"), Default::default())
                 .await

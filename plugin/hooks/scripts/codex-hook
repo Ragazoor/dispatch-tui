@@ -42,9 +42,6 @@ case "$EVENT" in
             "$(dirname "$0")/pr-gate-hook" --codex <<<"$INPUT"
         fi
         ;;
-    PermissionRequest)
-        dispatch hook "$ID" notification --kind permission_prompt || exit 1
-        ;;
     Stop)
         CHILD=$(jq -r '.agent_id // empty' <<<"$INPUT")
         [[ -z "$CHILD" ]] || exit 0

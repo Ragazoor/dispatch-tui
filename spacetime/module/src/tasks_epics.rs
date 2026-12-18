@@ -978,6 +978,10 @@ pub fn batch_patch_sub_status(
         let Some(row) = ctx.db.tasks().id().find(update.task_id) else {
             continue;
         };
+        // A tick can have read the card before a confirmed approval arrived.
+        if current_agent(&AgentTables(ctx), row.id).is_some_and(|a| a.waiting_on_approval) {
+            continue;
+        }
         // An entry the status does not allow is skipped, not fatal: the batch
         // is built from a board snapshot that may be a poll behind, and one
         // stale entry must not undo its neighbours. A refusal is decided

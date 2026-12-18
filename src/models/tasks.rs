@@ -435,6 +435,8 @@ pub struct Task {
     /// `classify_agent_activity`, which gives a busy session longer before
     /// it reads as stale.
     pub session_busy: bool,
+    /// The current Codex window has a confirmed human approval outstanding.
+    pub waiting_on_approval: bool,
     /// `core.allium: Agent.window_launch` of the current agent; read with
     /// `tmux_window` through [`Task::window_seen`].
     pub window_launch: i64,
@@ -817,6 +819,7 @@ impl Default for Task {
             stop_pending_at: None,
             background_work: BackgroundWork::default(),
             session_busy: false,
+            waiting_on_approval: false,
             window_launch: 0,
             agent_name: None,
         }

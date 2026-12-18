@@ -386,6 +386,14 @@ pub trait TaskCrud: TaskRead {
         session: crate::models::DispatchSessionId,
         busy: bool,
     ) -> Result<()>;
+
+    async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> Result<()>;
     /// Apply the `UserPromptSubmit` hook to `id`: resume a `Review` task to
     /// `Running`, or refresh an already-`Running` one, and void the deferred
     /// `Stop` the human's prompt supersedes.

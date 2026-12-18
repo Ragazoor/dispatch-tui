@@ -59,6 +59,7 @@ impl MemoryReducerCaller {
                 module::update_current_agent(&mut self.agent_store(&mut tables), task.0, |agent| {
                     module::Agent {
                         tmux_window: String::new(),
+                        waiting_on_approval: false,
                         ..agent
                     }
                 });

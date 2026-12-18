@@ -133,6 +133,7 @@ impl MemoryReducerCaller {
         module::update_current_agent(&mut self.agent_store(tables), id, |agent| module::Agent {
             last_pre_tool_use_at: String::new(),
             last_notification_at: String::new(),
+            waiting_on_approval: false,
             stop_pending: false,
             ..agent
         });
@@ -215,6 +216,7 @@ impl MemoryReducerCaller {
         module::update_current_agent(&mut self.agent_store(&mut tables), task_id, |agent| {
             module::Agent {
                 session_busy: false,
+                waiting_on_approval: false,
                 ..agent
             }
         });
@@ -244,6 +246,7 @@ impl MemoryReducerCaller {
             module::Agent {
                 stop_pending: false,
                 session_busy: false,
+                waiting_on_approval: false,
                 ..agent
             }
         });
@@ -403,6 +406,30 @@ impl MemoryReducerCaller {
         }
     }
 
+    pub(super) fn apply_record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        if let Some(task) = tables.tasks.get(&id.0).cloned().and_then(|task| {
+            module::apply_codex_approval(
+                &mut self.agent_store(&mut tables),
+                task,
+                session.0,
+                launch,
+                waiting,
+            )
+        }) {
+            if let Err(why) = self.write_hook_task(&mut tables, task) {
+                return Ok(ReducerOutcome::Refused(why));
+            }
+        }
+        Ok(ReducerOutcome::Applied(vec![]))
+    }
+
     pub(super) fn apply_record_session_state(
         &self,
         id: TaskId,
@@ -450,7 +477,9 @@ impl MemoryReducerCaller {
         }) {
             return Ok(ReducerOutcome::Applied(vec![]));
         }
-        let busy = agent.is_some_and(|a| a.live_subagents > 0 || a.waiting_on_background());
+        let busy = agent
+            .as_ref()
+            .is_some_and(|a| a.live_subagents > 0 || a.waiting_on_background());
         let raised = |row: module::Task| module::Task {
             sub_status: NEEDS_INPUT.into(),
             ..row
@@ -467,6 +496,9 @@ impl MemoryReducerCaller {
             NotificationWrite::Ignore => Ok(()),
             NotificationWrite::Clear => {
                 stamp(self, &mut tables, String::new());
+                if agent.is_some_and(|a| a.waiting_on_approval) {
+                    return Ok(ReducerOutcome::Applied(vec![]));
+                }
                 self.write_hook_task(
                     &mut tables,
                     module::Task {
@@ -584,6 +616,11 @@ impl MemoryReducerCaller {
             let Some(row) = tables.tasks.get(&update.task_id).cloned() else {
                 continue;
             };
+            if module::current_agent(&self.agent_store(&mut tables), row.id)
+                .is_some_and(|a| a.waiting_on_approval)
+            {
+                continue;
+            }
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "as the module: an entry the status does not allow is skipped"

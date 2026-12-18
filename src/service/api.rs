@@ -292,6 +292,14 @@ macro_rules! task_service_api {
                 reason: &str
             ) -> Result<(), $crate::service::ServiceError>;
 
+            async fn record_codex_approval(
+                &self,
+                id: $crate::models::TaskId,
+                session: $crate::models::DispatchSessionId,
+                launch: i64,
+                waiting: bool
+            ) -> Result<(), $crate::service::ServiceError>;
+
             async fn record_observed_hook(
                 &self,
                 id: $crate::models::TaskId,

@@ -117,6 +117,7 @@ pub mod raise_waiting_item_reducer;
 pub mod read_archived_task_procedure;
 pub mod ready_mark_type;
 pub mod record_base_branch_reducer;
+pub mod record_codex_approval_reducer;
 pub mod record_learning_retrieval_reducer;
 pub mod record_notification_reducer;
 pub mod record_orchestrator_answer_reducer;
@@ -359,6 +360,7 @@ pub use raise_waiting_item_reducer::raise_waiting_item;
 pub use read_archived_task_procedure::read_archived_task;
 pub use ready_mark_type::ReadyMark;
 pub use record_base_branch_reducer::record_base_branch;
+pub use record_codex_approval_reducer::record_codex_approval;
 pub use record_learning_retrieval_reducer::record_learning_retrieval;
 pub use record_notification_reducer::record_notification;
 pub use record_orchestrator_answer_reducer::record_orchestrator_answer;
@@ -743,6 +745,12 @@ pub enum Reducer {
         branch: String,
         last_used: String,
     },
+    RecordCodexApproval {
+        id: u128,
+        session: u128,
+        launch: i64,
+        waiting: bool,
+    },
     RecordLearningRetrieval {
         task_id: u128,
         learning_id: i64,
@@ -1117,6 +1125,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::RaiseOrchestratorDownItem { .. } => "raise_orchestrator_down_item",
             Reducer::RaiseWaitingItem { .. } => "raise_waiting_item",
             Reducer::RecordBaseBranch { .. } => "record_base_branch",
+            Reducer::RecordCodexApproval { .. } => "record_codex_approval",
             Reducer::RecordLearningRetrieval { .. } => "record_learning_retrieval",
             Reducer::RecordNotification { .. } => "record_notification",
             Reducer::RecordOrchestratorAnswer { .. } => "record_orchestrator_answer",
@@ -1630,6 +1639,17 @@ Reducer::RaiseBoardOrchestratorItem{
                 repo_path: repo_path.clone(),
                 branch: branch.clone(),
                 last_used: last_used.clone(),
+}),
+            Reducer::RecordCodexApproval{
+                id,
+                session,
+                launch,
+                waiting,
+}             => __sats::bsatn::to_vec(&record_codex_approval_reducer::RecordCodexApprovalArgs {
+                id: id.clone(),
+                session: session.clone(),
+                launch: launch.clone(),
+                waiting: waiting.clone(),
 }),
             Reducer::RecordLearningRetrieval{
                 task_id,

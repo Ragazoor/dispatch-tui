@@ -41,12 +41,12 @@ use crate::spacetime::bindings::{
     pass_on_waiting_item as _, patch_epic as _, patch_learning as _, patch_task as _,
     patch_work_package as _, raise_board_orchestrator_down_item as _,
     raise_board_orchestrator_item as _, raise_orchestrator_down_item as _, raise_waiting_item as _,
-    read_archived_task as _, record_base_branch as _, record_learning_retrieval as _,
-    record_notification as _, record_orchestrator_answer as _, record_orchestrator_summary as _,
-    record_orchestrator_trouble as _, record_pre_tool_use as _, record_session_state as _,
-    record_usage_event as _, record_user_prompt_submit as _, regroup_epic as _,
-    release_agent_window as _, remove_epic_note as _, report_dispatch_failed as _,
-    report_dispatch_provisioned as _, report_feed_request_done as _,
+    read_archived_task as _, record_base_branch as _, record_codex_approval as _,
+    record_learning_retrieval as _, record_notification as _, record_orchestrator_answer as _,
+    record_orchestrator_summary as _, record_orchestrator_trouble as _, record_pre_tool_use as _,
+    record_session_state as _, record_usage_event as _, record_user_prompt_submit as _,
+    regroup_epic as _, release_agent_window as _, remove_epic_note as _,
+    report_dispatch_failed as _, report_dispatch_provisioned as _, report_feed_request_done as _,
     report_feed_request_failed as _, report_pr_status as _, report_pr_unreadable as _,
     report_session_request_done as _, report_session_request_failed as _, request_dispatch as _,
     request_exit_session as _, request_wrap_up as _, resolve_waiting_item as _,
@@ -1331,6 +1331,20 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the session state",
             record_session_state_then(id.0, session.0, busy)
+        )
+    }
+
+    async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the Codex approval",
+            record_codex_approval_then(id.0, session.0, launch, waiting)
         )
     }
 

@@ -48,7 +48,7 @@ pub(crate) fn read_session_record(path: PathBuf) -> std::io::Result<Option<Strin
 }
 
 /// Older SessionStart hooks published only the conversation token.
-fn recorded_harness(
+pub(crate) fn recorded_harness(
     home: &std::path::Path,
     id: super::DispatchSessionId,
 ) -> Result<Option<super::Harness>, String> {

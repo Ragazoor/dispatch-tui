@@ -175,6 +175,7 @@ pub(super) async fn run_loop<B: Backend>(
 
     execute_commands(app, startup_commands(), rt, terminal, key_rx).await?;
 
+    let mut approvals = std::collections::HashMap::new();
     let mut last_render = std::time::Instant::now() - MIN_FRAME_INTERVAL; // allow first frame
 
     loop {
@@ -195,6 +196,9 @@ pub(super) async fn run_loop<B: Backend>(
         else {
             continue;
         };
+        if matches!(event, LoopEvent::Tick) {
+            rt.poll_codex_approvals(app.tasks(), &mut approvals);
+        }
         let commands = apply_loop_event(app, event, rt);
 
         execute_commands(app, commands, rt, terminal, key_rx).await?;

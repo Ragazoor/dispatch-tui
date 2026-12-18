@@ -378,6 +378,9 @@ async fn every_store_mutation_reaches_the_transport() {
     db.record_pre_tool_use(TaskId(1), SubStatus::Active, now)
         .await
         .unwrap();
+    db.record_codex_approval(TaskId(1), crate::models::DispatchSessionId(2), 3, true)
+        .await
+        .unwrap();
     db.record_notification(TaskId(1), NotificationWrite::Raise, now)
         .await
         .unwrap();
@@ -512,6 +515,7 @@ async fn every_store_mutation_reaches_the_transport() {
             "SubagentClearAndVoidPendingStop",
             "TryRecordStop",
             "RecordPreToolUse",
+            "RecordCodexApproval",
             "RecordNotification",
             "RecordUserPromptSubmit",
             "MarkPrLearningsGateShown",

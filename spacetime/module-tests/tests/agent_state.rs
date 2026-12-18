@@ -724,3 +724,114 @@ fn background_wait_cutoff_is_the_cap_before_now() {
         "2026-10-10 23:40:00.500"
     );
 }
+
+// obligation: derived.Agent.waiting_on_approval
+// obligation: rule-success.ObserveCodexApproval
+// obligation: rule-failure.ObserveCodexApproval.1
+// obligation: rule-failure.ObserveCodexApproval.4
+// obligation: rule-failure.ObserveCodexApproval.5
+// obligation: rule-success.HookPreToolUse
+// obligation: rule-success.HookUserPromptSubmit
+#[test]
+fn codex_approval_survives_parallel_activity_and_clears_without_a_tool_hook() {
+    let (store, id) = running_task();
+    let agent = current(&store, id);
+    assert!(!agent.waiting_on_approval);
+    let session = agent.dispatch_session_id.unwrap();
+    let launch = agent.window_launch;
+    let report = |key, window, waiting| {
+        store
+            .call("alice", |ctx| {
+                record_codex_approval(ctx, id, key, window, waiting)
+            })
+            .unwrap();
+    };
+    report(session ^ 1, launch, true);
+    report(session, launch - 1, true);
+    assert!(!current(&store, id).waiting_on_approval);
+    report(session, launch, true);
+    report(session, launch, true);
+    assert_eq!(store.task(id).sub_status, "needs_input");
+    // A tick based on an older snapshot cannot erase a newly observed wait.
+    store
+        .call("alice", |ctx| {
+            batch_patch_sub_status(
+                ctx,
+                vec![SubStatusUpdate {
+                    task_id: id,
+                    sub_status: "active".into(),
+                }],
+                "operator".into(),
+            )
+        })
+        .unwrap();
+    assert_eq!(store.task(id).sub_status, "needs_input");
+    let at = "2099-01-01 00:00:00.000";
+    store
+        .call("alice", |ctx| {
+            record_pre_tool_use(ctx, id, "active".into(), at.into())
+        })
+        .unwrap();
+    assert_eq!(store.task(id).sub_status, "needs_input");
+    store
+        .call("alice", |ctx| {
+            record_user_prompt_submit(ctx, id, at.into(), at.into())
+        })
+        .unwrap();
+    assert_eq!(store.task(id).sub_status, "needs_input");
+    report(session, launch, false);
+    assert_eq!(store.task(id).sub_status, "active");
+    assert_eq!(current(&store, id).last_pre_tool_use_at, at);
+    assert!(current(&store, id).last_notification_at.is_empty());
+    report(session, launch, true);
+    store
+        .call("alice", |ctx| {
+            record_notification(ctx, id, "raise".into(), at.into())
+        })
+        .unwrap();
+    report(session, launch, false);
+    assert_eq!(store.task(id).sub_status, "needs_input");
+    assert_eq!(current(&store, id).last_notification_at, at);
+    report(session, launch, true);
+    store
+        .call("alice", |ctx| {
+            record_notification(ctx, id, "clear".into(), "2099-01-01 00:00:00.001".into())
+        })
+        .unwrap();
+    assert!(current(&store, id).last_notification_at.is_empty());
+    assert_eq!(store.task(id).sub_status, "needs_input");
+    try_stop(&store, id, at).unwrap();
+    report(session, launch, true);
+    assert!(!current(&store, id).waiting_on_approval);
+    assert_eq!(store.task(id).status, "review");
+}
+
+// obligation: rule-failure.ObserveCodexApproval.2
+// obligation: rule-failure.ObserveCodexApproval.3
+#[test]
+fn codex_approval_belongs_to_one_live_window() {
+    let (store, id) = running_task();
+    let agent = current(&store, id);
+    let report = || {
+        store
+            .call("alice", |ctx| {
+                record_codex_approval(
+                    ctx,
+                    id,
+                    agent.dispatch_session_id.unwrap(),
+                    agent.window_launch,
+                    true,
+                )
+            })
+            .unwrap()
+    };
+    report();
+    assert!(current(&store, id).waiting_on_approval);
+    try_crash(&store, id, &agent.tmux_window).unwrap();
+    report();
+    assert!(!current(&store, id).waiting_on_approval);
+    assert_eq!(store.task(id).sub_status, "crashed");
+    give_window(&store, id, &agent.tmux_window);
+    report();
+    assert!(!current(&store, id).waiting_on_approval);
+}

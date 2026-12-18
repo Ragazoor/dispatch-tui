@@ -641,6 +641,14 @@ pub trait ReducerCaller: Send + Sync {
         session: crate::models::DispatchSessionId,
         busy: bool,
     ) -> Result<ReducerOutcome>;
+
+    async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> Result<ReducerOutcome>;
     async fn mark_pr_learnings_gate_shown(
         &self,
         id: TaskId,

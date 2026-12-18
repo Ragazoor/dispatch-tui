@@ -271,6 +271,7 @@ pub fn report_pr_status(
         // The merge took the window with it (`agents.allium`, A4: the agent's).
         update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
             tmux_window: String::new(),
+            waiting_on_approval: false,
             ..agent
         });
         recalculate_epic_chain(ctx, epic_id);

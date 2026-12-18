@@ -94,6 +94,7 @@ enum Sent {
     ReleaseAgentWindow(u128),
     RecordPreToolUse(u128, String, String),
     RecordSessionState(u128, u128, bool),
+    RecordCodexApproval(u128, u128, i64, bool),
     RecordNotification(u128, String, String),
     RecordUserPromptSubmit(u128, String, String),
     MarkPrLearningsGateShown(u128, String),
@@ -959,6 +960,16 @@ impl ReducerCaller for RecordingCaller {
         busy: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::RecordSessionState(id.0, session.0, busy))
+    }
+
+    async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::RecordCodexApproval(id.0, session.0, launch, waiting))
     }
 
     async fn record_notification(

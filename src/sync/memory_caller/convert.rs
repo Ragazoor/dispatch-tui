@@ -766,6 +766,7 @@ mirror!(
         background_monitors,
         background_mcp_tasks,
         session_busy,
+        waiting_on_approval,
         window_launch,
     }
 );

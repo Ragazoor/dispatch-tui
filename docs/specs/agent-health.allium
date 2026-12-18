@@ -43,11 +43,14 @@ config {
 -- == Agent Health ==
 
 rule ClassifyAgentActivity {
-    -- Derives sub_status for running tasks from hook event timestamps.
+    -- A confirmed human approval takes precedence over concurrent work.
+    -- Only a successful observation can end that wait on a live window.
     when: core/Tick()
     for task in core/Tasks where status = running and current_window != null and sub_status not in {crashed, conflict}:
         ensures:
-            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at >= current_agent(task).last_pre_tool_use_at):
+            if current_agent(task).waiting_on_approval:
+                task.sub_status = needs_input
+            else if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at >= current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
             else if current_agent(task).live_subagents > 0 or current_agent(task).waiting_on_background:
                 task.sub_status = active
@@ -338,6 +341,7 @@ rule FlipTaskToReview {
         if exists agent:
             agent.last_pre_tool_use_at = null
             agent.last_notification_at = null
+            agent.waiting_on_approval = false
             agent.stop_pending = false
 
     @guidance
@@ -349,6 +353,28 @@ rule FlipTaskToReview {
 -- == Notifications ==
 -- DesktopNotification, raised here, by DetectCrashedAgent and in other
 -- specs, is observable output; no rule listens.
+
+rule ObserveCodexApproval {
+    when: CodexApprovalObserved(task, session, launch, waiting)
+    let agent = current_agent(task)
+    requires: task.status = running
+    requires: task.sub_status not in {crashed, conflict}
+    requires: exists agent and agent.tmux_window != null
+    requires: agent.dispatch_session_id = session and agent.window_launch = launch
+    requires: agent.waiting_on_approval != waiting
+
+    ensures:
+        agent.waiting_on_approval = waiting
+        if waiting or (agent.last_notification_at != null and (agent.last_pre_tool_use_at = null or agent.last_notification_at >= agent.last_pre_tool_use_at)):
+            task.sub_status = needs_input
+        else:
+            task.sub_status = active
+
+    @guidance
+        -- Only this window's observation counts. Ending the wait releases
+        -- only the approval, leaving notification and activity clocks alone.
+        -- Stop, detach and a new window discard the previous wait.
+}
 
 rule NotifyNeedsInput {
     when: task: core/Task.sub_status transitions_to needs_input
@@ -372,10 +398,9 @@ rule NotifyNeedsInput {
         -- stale entries do not suppress notifications after re-enabling.
         -- The task is in running/needs_input (the "needs input" section of
         -- the Running column).
-        -- needs_input originates in HookNotification's raise path -- it is the
-        -- only rule that stamps last_notification_at -- though the writer that
-        -- produces the observed transition can be ClassifyAgentActivity, which
-        -- re-derives the same state from that stamp on every tick.
+        -- HookNotification raises a block through last_notification_at.
+        -- ObserveCodexApproval raises one for a confirmed human decision.
+        -- ClassifyAgentActivity preserves both across ticks.
         -- interrupt raises it too, the operator's own Esc included: the
         -- operator chose to keep the desktop notification and the
         -- orchestrator's wake for it (HookInterrupt).
@@ -452,7 +477,7 @@ rule HookPreToolUse {
     ensures:
         if exists agent:
             agent.last_pre_tool_use_at = latest_activity(agent, now)
-        if exists agent and agent.last_notification_at != null and agent.last_notification_at >= latest_activity(agent, now):
+        if exists agent and (agent.waiting_on_approval or (agent.last_notification_at != null and agent.last_notification_at >= latest_activity(agent, now))):
             task.sub_status = needs_input
         else:
             task.sub_status = default_sub_status(running)
@@ -898,6 +923,7 @@ rule ClearSubagentsOnSessionStart {
         SubagentsVoided(task: task)
         if exists current_agent(task):
             current_agent(task).session_busy = false
+            current_agent(task).waiting_on_approval = false
 
     @guidance
         -- Fires when a fresh claude process starts, a session is resumed,
@@ -937,7 +963,7 @@ rule HookUserPromptSubmit {
     ensures:
         if exists agent:
             agent.last_pre_tool_use_at = latest_activity(agent, now)
-        if exists agent and agent.last_notification_at != null and agent.last_notification_at >= latest_activity(agent, now):
+        if exists agent and (agent.waiting_on_approval or (agent.last_notification_at != null and agent.last_notification_at >= latest_activity(agent, now))):
             task.sub_status = needs_input
         else:
             task.sub_status = default_sub_status(running)
@@ -1044,7 +1070,10 @@ rule HookNotification {
             -- the HookPreToolUse resume path — return to active and drop the
             -- notification timestamp — so the card flips back the instant the
             -- user answers, without waiting for the next PreToolUse.
-            task.sub_status = default_sub_status(running)
+            if exists agent and agent.waiting_on_approval:
+                task.sub_status = needs_input
+            else:
+                task.sub_status = default_sub_status(running)
             if exists agent:
                 agent.last_notification_at = null
         -- Ignore: no branch matches, so sub_status and last_notification_at are
@@ -1118,7 +1147,7 @@ rule HookNotification {
         -- runs out, which is where the operator sees it.
         --
         -- Not stamping last_notification_at is the load-bearing half of the
-        -- suppression, not an incidental one. ClassifyAgentActivity reads only
+        -- suppression. ClassifyAgentActivity compares the two hook
         -- timestamps, so a stamped last_notification_at newer than
         -- last_pre_tool_use_at re-pins needs_input on every tick and the card
         -- cannot recover until the next PreToolUse. Leaving it null lets that
@@ -1425,6 +1454,7 @@ surface HookDelivery {
         SubagentStart(task: core/Task, agent_id: String, session_id: String)
         SubagentStop(task: core/Task, agent_id: String, session_id: String)
         SessionState(task: core/Task, status: String, session: String)
+        CodexApprovalObserved(task: core/Task, session: String, launch: Integer, waiting: Boolean)
         Interrupt(task: core/Task, source: String)
         SessionStart(task: core/Task)
         UserPromptSubmit(task: core/Task)
@@ -1443,18 +1473,22 @@ surface HookDelivery {
         -- session id in the worktree's Git administrative directory.
         -- UserPromptSubmit reports a prompt, then busy. PreToolUse and
         -- PostToolUse stamp activity except for dispatch MCP management.
-        -- PermissionRequest raises a permission_prompt notification. The
-        -- next activity stamp supersedes it. PermissionRequest also fires
-        -- during Codex's automatic approval review: the hook runs before
-        -- routing and carries no reviewer field, so needs_input can be
-        -- true while no human prompt is shown, for up to the review's
-        -- default 90 s budget (at most three attempts). Suppressing the
-        -- hook would hide real prompts, since managed rules can still
-        -- require a human. The operator accepts this as a known limit
-        -- until Codex gives a routing signal. Stop reports idle then
-        -- applies HookStop with no background work. A child cannot
-        -- replace the session id or end the parent's turn. Observer
-        -- failures never block the agent. A Bash PreToolUse also runs PrLearningsGate
+        -- PermissionRequest runs before reviewer selection. It never
+        -- signals a block. On each tick observe the live running task's
+        -- own Codex thread. Only waitingOnApproval in its active flags
+        -- confirms a human decision. Automatic review and a command still
+        -- running after approval must not raise needs_input.
+        -- Raise once per observed wait. Keep it through other tool activity
+        -- and clear it on the first successful observation without the flag,
+        -- even before PostToolUse. A wait between observations can pass
+        -- silently. On an unreadable status, including missing active flags
+        -- on an active thread, log a warning naming the task UUID and error,
+        -- leave the last confirmed state alone and retry while live.
+        -- This observer never handles orchestrators or Claude Code.
+        -- Stop reports idle then applies HookStop with no background work.
+        -- A child cannot replace the session id or end the parent's turn.
+        -- Observer failures never block the agent.
+        -- A Bash PreToolUse also runs PrLearningsGate
         -- (pr-workflow.allium).
 
     @guarantee DispatchMcpToolsAreTransparent

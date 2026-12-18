@@ -87,6 +87,9 @@ pub struct Agent {
     #[default(0)]
     pub window_launch: i64,
     pub dispatch_session_id: Option<u128>,
+    /// Confirmed by the Codex server for this window (ObserveCodexApproval).
+    #[default(false)]
+    pub waiting_on_approval: bool,
 }
 
 /// `core.allium: BackgroundWork`: one Stop payload's in-flight background
@@ -434,6 +437,7 @@ pub fn ended_agent(agent: Agent, reason: &str, now: &str) -> Agent {
         ended_at: now.into(),
         end_reason: reason.into(),
         tmux_window: String::new(),
+        waiting_on_approval: false,
         live_subagents: 0,
         stop_pending: false,
         ..agent
@@ -445,6 +449,7 @@ pub fn ended_agent(agent: Agent, reason: &str, now: &str) -> Agent {
 pub fn agent_holds_session_facts(agent: &Agent) -> bool {
     !agent.tmux_window.is_empty()
         || !agent.last_pre_tool_use_at.is_empty()
+        || agent.waiting_on_approval
         || !agent.last_notification_at.is_empty()
         || agent.live_subagents != 0
         || agent.stop_pending
@@ -534,6 +539,7 @@ pub fn current_window(r: &impl StoreReads, task_id: u128) -> String {
 pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: u128) {
     update_current_agent(store, task_id, |agent| Agent {
         tmux_window: String::new(),
+        waiting_on_approval: false,
         stop_pending: false,
         ..agent
     });
@@ -543,6 +549,7 @@ pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: u128)
 pub fn apply_session_patch(agent: Agent, patch: &TaskPatch) -> Agent {
     let gives_window = patch.tmux_window.as_deref().is_some_and(|w| !w.is_empty());
     Agent {
+        waiting_on_approval: agent.waiting_on_approval && patch.tmux_window.is_none(),
         window_launch: agent.window_launch + i64::from(gives_window),
         tmux_window: patch.tmux_window.clone().unwrap_or(agent.tmux_window),
         last_pre_tool_use_at: patch
@@ -567,6 +574,7 @@ pub fn apply_session_patch(agent: Agent, patch: &TaskPatch) -> Agent {
 pub fn with_window(agent: Agent, window: &str) -> Agent {
     Agent {
         tmux_window: window.into(),
+        waiting_on_approval: false,
         window_launch: agent.window_launch + 1,
         ..agent
     }
@@ -631,6 +639,9 @@ pub fn validate_seeded_agent(row: &Agent) -> Result<(), String> {
             "agent {id}: end reason {:?} does not fit state {}",
             row.end_reason, row.state
         ));
+    }
+    if ended && row.waiting_on_approval {
+        return Err(format!("agent {id}: an ended agent holds no approval"));
     }
     if ended && !row.tmux_window.is_empty() {
         return Err(format!("agent {id}: an ended agent holds no window"));

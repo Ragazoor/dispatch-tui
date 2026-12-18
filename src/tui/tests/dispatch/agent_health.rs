@@ -353,3 +353,16 @@ fn window_gone_ignored_for_split_pinned_task() {
         "split-pinned task should not be marked as crashed"
     );
 }
+
+// obligation: rule-success.ClassifyAgentActivity
+#[test]
+fn tick_keeps_a_confirmed_codex_approval_above_busy_and_tool_activity() {
+    let mut app = App::new(vec![make_task(3, TaskStatus::Running)]);
+    let task = &mut app.board.tasks[0];
+    task.tmux_window = Some(test_tmux_window("win-3"));
+    task.waiting_on_approval = true;
+    task.session_busy = true;
+    task.last_pre_tool_use_at = Some(chrono::Utc::now());
+    app.update(Message::System(SystemMessage::Tick));
+    assert_eq!(app.board.tasks[0].sub_status, SubStatus::NeedsInput);
+}

@@ -945,6 +945,7 @@ mod tests {
             stop_pending_at: None,
             background_work: crate::models::BackgroundWork::default(),
             session_busy: false,
+            waiting_on_approval: false,
             window_launch: 0,
         }
     }

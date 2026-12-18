@@ -383,6 +383,7 @@ fn a_seeded_agent_keeps_its_name_and_one_open_agent_per_task() {
         background_monitors: 0,
         background_mcp_tasks: 0,
         session_busy: false,
+        waiting_on_approval: false,
         window_launch: 0,
     };
     store

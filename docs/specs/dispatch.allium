@@ -1855,7 +1855,7 @@ surface AgentLaunchCommand {
 
     @guarantee CodexHookTrust
         -- Every launch and resume supplies SessionStart, UserPromptSubmit,
-        -- PreToolUse, PermissionRequest, PostToolUse and Stop handlers and
+        -- PreToolUse, PostToolUse and Stop handlers and
         -- trust for those exact definitions in Codex's session flags. No
         -- trust interaction is needed for them. The operator's hooks and
         -- trust settings stay untouched. No blanket trust bypass.

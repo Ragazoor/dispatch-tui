@@ -29,6 +29,7 @@ pub struct Agent {
     pub session_busy: bool,
     pub window_launch: i64,
     pub dispatch_session_id: Option<u128>,
+    pub waiting_on_approval: bool,
 }
 
 impl __sdk::InModule for Agent {
@@ -61,6 +62,7 @@ pub struct AgentCols {
     pub session_busy: __sdk::__query_builder::Col<Agent, bool>,
     pub window_launch: __sdk::__query_builder::Col<Agent, i64>,
     pub dispatch_session_id: __sdk::__query_builder::Col<Agent, Option<u128>>,
+    pub waiting_on_approval: __sdk::__query_builder::Col<Agent, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for Agent {
@@ -106,6 +108,10 @@ impl __sdk::__query_builder::HasCols for Agent {
             dispatch_session_id: __sdk::__query_builder::Col::new(
                 table_name,
                 "dispatch_session_id",
+            ),
+            waiting_on_approval: __sdk::__query_builder::Col::new(
+                table_name,
+                "waiting_on_approval",
             ),
         }
     }

@@ -1919,3 +1919,86 @@ async fn exec_clear_build_output_removes_tagged_dirs_only() {
     assert!(!target.exists());
     assert!(wt.path().join("Cargo.toml").exists());
 }
+
+// obligation: HookDelivery.CodexActivity
+// obligation: rule-success.ObserveCodexApproval
+#[tokio::test]
+async fn codex_approval_retries_after_bad_reads_and_only_changes_on_confirmed_edges() {
+    use crate::codex_server::{fake, socket};
+    use models::{ChangeActor, SubStatus, TaskStatus};
+    use serde_json::json;
+    let (mut rt, _) = test_runtime().await;
+    let home = tempfile::tempdir().unwrap();
+    rt.home = home.path().to_owned();
+    let task = create_task_returning(
+        &**rt.db_write(),
+        "Check",
+        "",
+        "/repo",
+        None,
+        TaskStatus::Backlog,
+    )
+    .await
+    .unwrap();
+    let id = task.id;
+    give_current_agent(&rt, id).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &TaskPatch::new().tmux_window(Some(&test_tmux_window("codex"))),
+            &ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let read = || async { rt.database.get_task(id).await.unwrap().unwrap() };
+    let key = read().await.dispatch_session_id.unwrap();
+    let bindings = home.path().join(".local/state/dispatch/bindings");
+    std::fs::create_dir_all(&bindings).unwrap();
+    std::fs::write(bindings.join(key.to_string()), "test-thread").unwrap();
+    let harness = bindings.join(format!("{key}.harness"));
+    std::fs::write(&harness, "codex").unwrap();
+    let server = fake::serve(&socket(home.path(), key), fake::Turn::Running, &[]);
+    let active = |flags| json!({"type":"active","activeFlags":flags});
+    let waiting = active(json!(["waitingOnApproval"]));
+    let poll = |status| async {
+        server.lock().unwrap().status = Some(status);
+        let task = read().await;
+        let mut pending = std::collections::HashMap::new();
+        rt.poll_codex_approvals(&[task], &mut pending);
+        pending.remove(&id).unwrap().await.unwrap();
+        read().await.sub_status
+    };
+    assert_eq!(poll(active(json!([]))).await, SubStatus::Active);
+    assert_eq!(
+        poll(active(json!(["waitingOnUserInput"]))).await,
+        SubStatus::Active
+    );
+    let log = crate::test_log::logged_during(|| async {
+        assert_eq!(poll(json!({"type":"active"})).await, SubStatus::Active);
+    })
+    .await;
+    assert!(
+        log.lines().any(|line| line.contains("WARN")
+            && line.contains(&id.to_string())
+            && line.contains("missing Codex activeFlags")),
+        "{log}"
+    );
+    assert_eq!(poll(waiting.clone()).await, SubStatus::NeedsInput);
+    server.lock().unwrap().hang_up_on = Some("thread/read");
+    assert_eq!(poll(active(json!([]))).await, SubStatus::NeedsInput);
+    server.lock().unwrap().hang_up_on = None;
+    for status in [
+        waiting.clone(),
+        json!({"type":"active"}),
+        active(json!([null])),
+        json!({}),
+        json!({"type":"unknown"}),
+    ] {
+        assert_eq!(poll(status).await, SubStatus::NeedsInput);
+    }
+    assert_eq!(poll(active(json!([]))).await, SubStatus::Active);
+    assert_eq!(poll(waiting.clone()).await, SubStatus::NeedsInput);
+    assert_eq!(poll(json!({"type":"idle"})).await, SubStatus::Active);
+    std::fs::write(harness, "claude_code").unwrap();
+    assert_eq!(poll(waiting).await, SubStatus::Active);
+}

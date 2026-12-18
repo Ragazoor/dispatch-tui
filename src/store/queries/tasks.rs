@@ -455,6 +455,19 @@ impl TaskCrud for Store {
             .applied()
     }
 
+    async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> Result<()> {
+        self.caller
+            .record_codex_approval(id, session, launch, waiting)
+            .await?
+            .applied()
+    }
+
     /// Resumed vs. Refreshed is NOT decodable from the row the module writes
     /// — both write the identical field set (`status = running`, `sub_status
     /// = active`, `last_pre_tool_use_at`). Classified instead from a PRE-read

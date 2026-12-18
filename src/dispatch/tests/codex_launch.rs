@@ -387,8 +387,9 @@ fn codex_prompts_explain_available_tools_in_every_mode() {
     }
 }
 
+// obligation: CodexAgentLaunch.CodexHookTrust
 #[test]
-fn codex_trusts_only_the_six_launch_hooks() {
+fn codex_trusts_only_the_five_launch_hooks() {
     let (dir, repo, _) =
         make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
     let launch = dispatch_codex(&codex_runner(dir.path()), &repo);
@@ -396,13 +397,13 @@ fn codex_trusts_only_the_six_launch_hooks() {
         "SessionStart",
         "UserPromptSubmit",
         "PreToolUse",
-        "PermissionRequest",
         "PostToolUse",
         "Stop",
     ] {
         assert!(launch.contains(&format!("{event}=[{{hooks=")), "{event}");
     }
-    assert_eq!(launch.matches("trusted_hash=").count(), 6);
+    assert!(!launch.contains("PermissionRequest"));
+    assert_eq!(launch.matches("trusted_hash=").count(), 5);
     // Codex CLI 0.177.4 hooks/list for this exact installed command.
     assert!(launch.contains("/<session-flags>/config.toml:stop:0:0"));
     assert!(

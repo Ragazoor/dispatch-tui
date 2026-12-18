@@ -1049,6 +1049,16 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_record_session_state(id, session, busy)
     }
 
+    async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> Result<ReducerOutcome> {
+        self.apply_record_codex_approval(id, session, launch, waiting)
+    }
+
     async fn record_user_prompt_submit(
         &self,
         id: TaskId,

@@ -134,6 +134,7 @@ pub(crate) fn flip_to_review(ctx: &ReducerContext, row: Task) -> Result<(), Stri
     update_current_agent(&mut AgentTables(ctx), id, |agent| Agent {
         last_pre_tool_use_at: String::new(),
         last_notification_at: String::new(),
+        waiting_on_approval: false,
         stop_pending: false,
         ..agent
     });
@@ -240,6 +241,7 @@ pub fn subagent_clear(ctx: &ReducerContext, task_id: u128) -> Result<(), String>
     sync_subagent_count(ctx, task_id)?;
     update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
         session_busy: false,
+        waiting_on_approval: false,
         ..agent
     });
     apply_pending_stop_if_drained(ctx, task_id)?;
@@ -265,6 +267,7 @@ pub fn subagent_clear_and_void_pending_stop(
     update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
         stop_pending: false,
         session_busy: false,
+        waiting_on_approval: false,
         ..agent
     });
     Ok(())
@@ -469,6 +472,56 @@ pub fn background_wait_expired(row: &Task, agent: &Agent, cutoff: &str) -> bool 
         && (agent.last_pre_tool_use_at.is_empty() || agent.last_pre_tool_use_at.as_str() <= cutoff)
 }
 
+/// A live approval and a hook notification are independent reasons to wait.
+/// Activity can supersede only the latter.
+fn needs_input(agent: &Agent) -> bool {
+    agent.waiting_on_approval
+        || (!agent.last_notification_at.is_empty()
+            && agent.last_notification_at >= agent.last_pre_tool_use_at)
+}
+
+/// ObserveCodexApproval. A read may finish after a resume into a window
+/// with the same name. Compare both identities in the write.
+pub fn apply_codex_approval(
+    agents: &mut impl AgentStore,
+    mut task: Task,
+    session: u128,
+    launch: i64,
+    waiting: bool,
+) -> Option<Task> {
+    if task.status != RUNNING || matches!(task.sub_status.as_str(), "crashed" | "conflict") {
+        return None;
+    }
+    let mut agent = current_agent(agents, task.id)?;
+    if agent.tmux_window.is_empty()
+        || agent.dispatch_session_id != Some(session)
+        || agent.window_launch != launch
+        || agent.waiting_on_approval == waiting
+    {
+        return None;
+    }
+    agent.waiting_on_approval = waiting;
+    task.sub_status = if needs_input(&agent) { NEEDS_INPUT } else { ACTIVE }.into();
+    agents.update_agent(agent);
+    Some(task)
+}
+
+#[spacetimedb::reducer]
+pub fn record_codex_approval(
+    ctx: &ReducerContext,
+    id: u128,
+    session: u128,
+    launch: i64,
+    waiting: bool,
+) -> Result<(), String> {
+    if let Some(task) = ctx.db.tasks().id().find(id).and_then(|task| {
+        apply_codex_approval(&mut AgentTables(ctx), task, session, launch, waiting)
+    }) {
+        write_hook_task(ctx, task)?;
+    }
+    Ok(())
+}
+
 /// Tool use and prompt submission share the same activity clock. A later
 /// write can describe an earlier event. Decide against the committed agent,
 /// including a notification that arrived after the board read its snapshot.
@@ -476,9 +529,7 @@ pub fn stamp_activity(agent: &mut Agent, at: String, sub_status: &mut String) {
     if at > agent.last_pre_tool_use_at {
         agent.last_pre_tool_use_at = at;
     }
-    if !agent.last_notification_at.is_empty()
-        && agent.last_notification_at >= agent.last_pre_tool_use_at
-    {
+    if needs_input(agent) {
         *sub_status = NEEDS_INPUT.into();
     } else if sub_status == NEEDS_INPUT {
         *sub_status = ACTIVE.into();
@@ -541,8 +592,8 @@ pub fn record_notification(
     if row.status != RUNNING {
         return Ok(());
     }
-    if current_agent(&AgentTables(ctx), id)
-        .is_some_and(|agent| notification_is_stale(&agent, &at, mode == "clear"))
+    let agent = current_agent(&AgentTables(ctx), id);
+    if agent.as_ref().is_some_and(|agent| notification_is_stale(agent, &at, mode == "clear"))
     {
         return Ok(());
     }
@@ -555,6 +606,9 @@ pub fn record_notification(
     match mode.as_str() {
         "clear" => {
             stamp(ctx, String::new());
+            if agent.is_some_and(|a| a.waiting_on_approval) {
+                return Ok(());
+            }
             write_hook_task(
                 ctx,
                 Task {

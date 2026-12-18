@@ -367,14 +367,18 @@ impl App {
             .filter(|t| t.status == TaskStatus::Running && t.tmux_window.is_some())
             .filter(|t| !matches!(t.sub_status, SubStatus::Crashed | SubStatus::Conflict))
             .filter_map(|t| {
-                let activity = crate::models::classify_agent_activity(
-                    t.last_pre_tool_use_at,
-                    t.last_notification_at,
-                    t.live_work(),
-                    t.session_busy,
-                    now,
-                );
-                let target = activity.to_sub_status();
+                let target = if t.waiting_on_approval {
+                    SubStatus::NeedsInput
+                } else {
+                    crate::models::classify_agent_activity(
+                        t.last_pre_tool_use_at,
+                        t.last_notification_at,
+                        t.live_work(),
+                        t.session_busy,
+                        now,
+                    )
+                    .to_sub_status()
+                };
                 (t.sub_status != target).then_some((t.id, target))
             })
             .collect();

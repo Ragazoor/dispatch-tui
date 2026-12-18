@@ -910,6 +910,7 @@ fn hook_passes_a_dash_leading_body_as_a_value() {
 }
 
 #[cfg(unix)]
+// obligation: HookDelivery.CodexActivity
 #[test]
 fn codex_hook_reports_a_turn_and_gates_only_pr_creation() {
     use std::io::Write;
@@ -967,7 +968,6 @@ fn codex_hook_reports_a_turn_and_gates_only_pr_creation() {
             "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae user_prompt_submit",
             "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae session_busy",
             "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use",
-            "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae notification --kind permission_prompt",
             "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use",
             "hook 0194ed5b-f38a-71a7-93fe-7d246f201bae pre_tool_use",
             "pr-gate 0194ed5b-f38a-71a7-93fe-7d246f201bae",

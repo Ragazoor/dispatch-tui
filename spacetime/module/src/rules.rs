@@ -685,8 +685,11 @@ use super::*;
 /// Bumped for session-checked busy reports in running and review and
 /// occurrence ordering of hook activity against notifications.
 ///
+/// Bumped for window-scoped Codex approval observations and their priority
+/// over concurrent activity.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 126;
+pub const RULES_VERSION: i64 = 127;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

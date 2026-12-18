@@ -37,6 +37,27 @@ impl CodexSession {
     }
 }
 
+/// Only a request routed to a person sets this flag. PermissionRequest
+/// itself runs before routing, including for automatic reviews.
+pub(crate) fn waiting_on_approval(session: &CodexSession) -> Result<bool> {
+    let mut server = Server::connect(&session.socket)?;
+    let status = server.thread_status(session)?;
+    match status["type"].as_str() {
+        Some("idle") => Ok(false),
+        Some("active") => {
+            let flags = status["activeFlags"]
+                .as_array()
+                .context("missing Codex activeFlags")?;
+            anyhow::ensure!(
+                flags.iter().all(Value::is_string),
+                "invalid Codex activeFlags"
+            );
+            Ok(flags.iter().any(|flag| flag == "waitingOnApproval"))
+        }
+        _ => bail!("unavailable Codex thread status: {}", status["type"]),
+    }
+}
+
 /// What became of a message the server accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Sent {
@@ -366,9 +387,14 @@ dispatch gave each one a server has none, until the operator closes its window a
         Ok(self.queue(session)?.iter().any(|item| item["id"] == id))
     }
 
-    fn is_active(&mut self, session: &CodexSession) -> Result<bool> {
+    fn thread_status(&mut self, session: &CodexSession) -> Result<Value> {
         let read = self.call("thread/read", json!({"threadId": session.thread}))?;
-        let status = read["thread"]["status"]["type"]
+        Ok(read["thread"]["status"].clone())
+    }
+
+    fn is_active(&mut self, session: &CodexSession) -> Result<bool> {
+        let thread = self.thread_status(session)?;
+        let status = thread["type"]
             .as_str()
             .context("Codex gave no thread status")?;
         Ok(status == "active")
@@ -431,6 +457,7 @@ pub(crate) mod fake {
 
     pub(crate) struct State {
         pub(crate) turn: Turn,
+        pub(crate) status: Option<Value>,
         pub(crate) queue: Vec<(String, String)>,
         /// The messages that started a turn, oldest first.
         pub(crate) started: Vec<String>,
@@ -513,6 +540,9 @@ pub(crate) mod fake {
                     json!({"deleted": self.queue.len() < before})
                 }
                 "thread/read" => {
+                    if let Some(status) = &self.status {
+                        return Ok(json!({"thread": {"status": status}}));
+                    }
                     let status = if self.turn == Turn::Running {
                         "active"
                     } else {
@@ -534,6 +564,7 @@ pub(crate) mod fake {
         let listener = UnixListener::bind(socket).unwrap();
         let mut state = State {
             turn,
+            status: None,
             queue: Vec::new(),
             started: Vec::new(),
             threads: Vec::new(),

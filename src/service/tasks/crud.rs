@@ -777,6 +777,20 @@ impl TaskService {
         Ok(())
     }
 
+    /// Report an observed transition for the window the board checked.
+    pub async fn record_codex_approval(
+        &self,
+        id: TaskId,
+        session: crate::models::DispatchSessionId,
+        launch: i64,
+        waiting: bool,
+    ) -> Result<(), ServiceError> {
+        self.db
+            .record_codex_approval(id, session, launch, waiting)
+            .await?;
+        Ok(())
+    }
+
     /// `HookStop` with the Stop payload's background work, counted by kind.
     /// Background work in the list defers the Stop like live subagents do;
     /// the store decides at write time (`agent-health.allium: HookStop`).
