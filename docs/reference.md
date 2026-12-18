@@ -1219,6 +1219,37 @@ writes only its own epic's notes.
 
 ## Orchestrator Rules
 
-Every epic orchestrator loads the operator's rules for orchestrators from `$DISPATCH_ORCHESTRATOR_CONTEXT`, else `~/.local/share/dispatch/orchestrator-context` (read from the board's environment when it starts; it does not follow `--data-dir`). It reads `general.md` (every orchestrator), `epic.md` (epic orchestrators) and `repos/<owner>__<repo>.md` for each repository its epic's tasks use, named by the repository's saved GitHub path; `board.md` is reserved for a board orchestrator. The text goes into the orchestrator's start prompt with each line numbered, and the `orchestrator-rules_read` MCP tool reads it again; the orchestrator re-reads before each answer or pass-on and cites a rule as `<file>:<line>`. A missing folder means no rules. When the operator corrects an orchestrator ("rule N covers this", "that should have come to me") it proposes a rule change with `orchestrator-rule_propose`, which raises a waiting item whose Write it option shows the exact change, and writes it with `orchestrator-rule_write`, which refuses unless the operator picked Write it on the board and the change matches what it shows; the write resolves the item, so one answer allows one write. `waiting-item_answer` refuses an epic orchestrator or a task agent. No rule lifts what an orchestrator must pass on. See `docs/specs/orchestrator-rules.allium` and ADR 0004.
+The board reads `$DISPATCH_ORCHESTRATOR_CONTEXT` from its environment at
+startup. The default is `~/.local/share/dispatch/orchestrator-context`,
+independent of `--data-dir`. An epic orchestrator reads the following files
+in order, skipping missing and blank files.
+
+| File | Tool argument `file` | Who uses it |
+| --- | --- | --- |
+| `general.md` | `general` | All orchestrators |
+| `epic.md` | `epic` | All epic orchestrators |
+| `epics/<full epic UUID>.md` | `this_epic` | Only the orchestrator of that epic |
+| `repos/<owner>__<repo>.md` | `repo` | Epic orchestrators whose subtree tasks use the repository, in saved GitHub path order |
+
+The board orchestrator reads only `general.md` and `board.md` (`board`).
+A parent and a sub-epic never inherit each other's rules, even if they
+share a repository. Use `this_epic` for standing instructions limited to one
+epic and `epic-note_create` for current facts and to-dos. Dispatch derives
+the filename from the caller's epic. Omit both `epic_id` and `github_path`
+for `this_epic`. No rules move automatically and the file stays when the
+epic ends.
+
+The start prompt numbers the lines in each file. Before each answer or
+pass-on, the orchestrator calls `orchestrator-rules_read` for the latest
+text and cites a rule as `<file>:<line>` with the text quoted. A missing
+folder means no rules. No rule lifts what an orchestrator must pass on.
+
+When corrected, the orchestrator calls `orchestrator-rule_propose`. The
+waiting item's **Write it** option shows the exact path and change.
+**Do not** leaves the file alone. Only an unqualified **Write it** from
+the operator on the board allows `orchestrator-rule_write` with that item
+and the same change. The write resolves the item, so one answer allows one
+write. `waiting-item_answer` refuses an epic orchestrator or a task agent.
+See `docs/specs/orchestrator-rules.allium` and ADR 0004.
 
 The `/dispatch:curate-knowledge` skill sorts knowledge-base entries out of the store: a fold-in task per repo for each entry with a home there, a preferences task for the operator's personal preferences, a keep for an outside-system fact, and a delete for the rest. An epic's orchestrator runs it when its epic is done, and the weekly knowledge gardener task runs it over the entries no open epic with an orchestrator holds. It edits no file. See `CurationSkill` and `GardenerRun` in `docs/specs/learnings.allium`.

@@ -14,12 +14,18 @@ way to turn a correction into a rule.
 
 ## Decision
 
-Every correction that would hold in another epic becomes a proposed rule change
-at once: the exact lines, the text they replace, and the file's path, raised as a
-waiting item. The orchestrator writes it with `orchestrator-rule_write` only on
-the operator's yes. A correction about one epic alone is an epic note. Before each
+An orchestrator proposes a rule change as soon as the operator corrects it.
+The waiting item shows the exact lines, the text they replace, and the file's
+path. The orchestrator writes it with `orchestrator-rule_write` only on
+the operator's yes. Before each
 answer or pass-on the orchestrator reads the rules again and names the rule that
 decided, so a needless question shows at once and is corrected in a word.
+
+Amended 2026-12-18. Standing instructions for a single epic go through the
+same approval process with `file` set to `this_epic`. Only that epic's
+orchestrator loads `epics/<full epic UUID>.md`. Neither parent nor child
+inherits it, since they may work to different instructions even in the same
+repository. Epic notes remain the place for current facts and to-dos.
 
 Rejected:
 

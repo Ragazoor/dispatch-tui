@@ -2035,7 +2035,9 @@ surface OrchestratorSessionPrompt {
         --     a waiting item for such a task instead;
         --   the epic's description, and its plan path when it has one;
         --   the operator's rules for orchestrators (orchestrator-rules.allium:
-        --     WhatAnEpicOrchestratorLoads), read when the session starts, with
+        --     WhatAnEpicOrchestratorLoads), read when the session starts,
+        --     the files and their scopes including this_epic for standing
+        --     instructions limited to the caller's own epic, with
         --     how to cite a rule (RulesAreCitedByFileAndLine), that it reads
         --     them again with orchestrator-rules_read before each answer or
         --     pass-on and in which order it checks (EachDecisionChecksTheRulesFresh,

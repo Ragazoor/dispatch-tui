@@ -54,6 +54,7 @@ pub fn subtree_github_paths(
 pub enum RulesFile {
     General,
     Epic,
+    ThisEpic(EpicId),
     Board,
     Repo(RepoFile),
 }
@@ -73,12 +74,13 @@ impl RepoFile {
 
 impl RulesFile {
     /// The file's path relative to the folder.
-    pub fn relative(&self) -> &str {
+    pub fn relative(&self) -> String {
         match self {
-            RulesFile::General => GENERAL_FILE,
-            RulesFile::Epic => EPIC_FILE,
-            RulesFile::Board => BOARD_FILE,
-            RulesFile::Repo(RepoFile(rel)) => rel,
+            RulesFile::General => GENERAL_FILE.into(),
+            RulesFile::Epic => EPIC_FILE.into(),
+            RulesFile::ThisEpic(id) => format!("epics/{id}.md"),
+            RulesFile::Board => BOARD_FILE.into(),
+            RulesFile::Repo(RepoFile(rel)) => rel.clone(),
         }
     }
 }
@@ -103,8 +105,16 @@ fn shown_folder(folder: &Path) -> PathBuf {
 /// `WhatAnEpicOrchestratorLoads`, `NoFolderIsNormal`: the rules text of an
 /// epic orchestrator whose subtree's tasks use the repositories
 /// `github_paths`.
-pub fn epic_orchestrator_rules_text(folder: &Path, github_paths: &BTreeSet<String>) -> String {
-    let mut files = vec![GENERAL_FILE.to_string(), EPIC_FILE.to_string()];
+pub fn epic_orchestrator_rules_text(
+    folder: &Path,
+    epic: EpicId,
+    github_paths: &BTreeSet<String>,
+) -> String {
+    let mut files = vec![
+        RulesFile::General.relative(),
+        RulesFile::Epic.relative(),
+        RulesFile::ThisEpic(epic).relative(),
+    ];
     files.extend(github_paths.iter().filter_map(|g| repo_file(g)));
     rules_text(folder, files)
 }
@@ -113,7 +123,7 @@ pub fn epic_orchestrator_rules_text(folder: &Path, github_paths: &BTreeSet<Strin
 pub fn board_orchestrator_rules_text(folder: &Path) -> String {
     rules_text(
         folder,
-        vec![GENERAL_FILE.to_string(), BOARD_FILE.to_string()],
+        vec![RulesFile::General.relative(), RulesFile::Board.relative()],
     )
 }
 
@@ -353,9 +363,10 @@ pub fn write_rule(
     item_id: i64,
     raised_at: chrono::DateTime<chrono::Utc>,
 ) -> Result<(PathBuf, std::fs::File), RuleWriteError> {
-    let path = folder.join(file.relative());
+    let relative = file.relative();
+    let path = folder.join(&relative);
     let lock = atomic_write::lock_beside(&path).map_err(RuleWriteError::Io)?;
-    let path = shown_folder(folder).join(file.relative());
+    let path = shown_folder(folder).join(relative);
     let dir = folder.join(".dispatch-rule-writes");
     let journal = dir.join(format!("{item_id}-{}.json", raised_at.timestamp_micros()));
     let change = fingerprint(&render_change_at(&path, lines, replaces));

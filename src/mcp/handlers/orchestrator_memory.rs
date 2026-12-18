@@ -1032,7 +1032,7 @@ pub(super) async fn handle_rules_read(
     let repos = subtree_github_paths(state, o.epic_id).await;
     text(
         id,
-        crate::dispatch::epic_orchestrator_rules_text(&state.orchestrator_rules, &repos),
+        crate::dispatch::epic_orchestrator_rules_text(&state.orchestrator_rules, o.epic_id, &repos),
     )
 }
 
@@ -1041,6 +1041,7 @@ pub(super) async fn handle_rules_read(
 enum RuleFileArg {
     General,
     Epic,
+    ThisEpic,
     Board,
     Repo,
 }
@@ -1088,13 +1089,14 @@ async fn rule_file(
             Err("file repo needs github_path, the repository's owner/repo".into())
         }
         (_, Some(_)) => {
-            Err("github_path belongs only to file repo; leave it out for general and epic".into())
+            Err("github_path belongs only to file repo; leave it out for other files".into())
         }
         (RuleFileArg::Board, None) => Err(
             "board.md is the board orchestrator's: an epic orchestrator does not change it".into(),
         ),
         (RuleFileArg::General, None) => Ok(crate::dispatch::RulesFile::General),
         (RuleFileArg::Epic, None) => Ok(crate::dispatch::RulesFile::Epic),
+        (RuleFileArg::ThisEpic, None) => Ok(crate::dispatch::RulesFile::ThisEpic(epic)),
     }
 }
 

@@ -21,7 +21,8 @@
 --
 -- Design decisions (the learning model: docs/adr/0004):
 --   - One folder for every orchestrator role: general.md for all of them,
---     epic.md for epic orchestrators, board.md for the board
+--     epic.md for all epic orchestrators, epics/<epic id>.md for one
+--     epic's orchestrator, board.md for the board
 --     orchestrator, and repos/<owner>__<repo>.md per repository, as the
 --     review folder names them (preference-review.allium). Like the review
 --     and voice folders it comes from the environment, else a fixed default
@@ -40,8 +41,7 @@
 --     lines, written only on the operator's yes. There is no observation
 --     stage and no repeat count: the operator states a correction outright
 --     and approves its wording, so waiting for a repeat only loses the
---     first lesson. A correction that would not hold in another epic is an
---     epic note, not a rule.
+--     first lesson. Standing instructions can apply to just one epic.
 --   - An orchestrator edits no file (O2). It writes the folder through one
 --     MCP tool, never with a file edit, so the write needs no permission
 --     prompt in an unattended session and the board owns where it lands.
@@ -59,7 +59,7 @@ use "./core.allium" as core
 -- orchestrator; no epic orchestrator writes it. The board orchestrator
 -- proposes changes to general and board only (board-orchestrator.allium,
 -- B27).
-enum RulesFile { general | epic | board | repo }
+enum RulesFile { general | epic | this_epic | board | repo }
 
 -- A change to the rules an orchestrator proposed to the operator: an epic
 -- orchestrator, or the board orchestrator.
@@ -98,6 +98,7 @@ config {
     default_folder: String = "~/.local/share/dispatch/orchestrator-context"
     general_file: String = "general.md"
     epic_file: String = "epic.md"
+    this_epic_file_pattern: String = "epics/<epic id>.md"
     board_file: String = "board.md"
     repo_file_pattern: String = "repos/<owner>__<repo>.md"
 }
@@ -138,9 +139,9 @@ rule ProposeRuleChange {
         --     may-answer text, a new rule that sends such questions to the
         --     operator;
         --   any other correction: a new rule or a change, as it says.
-        -- A correction that would not hold in another epic of the same
-        -- repositories is a note of this epic (epic-note_create), not a
-        -- proposal. The orchestrator proposes with orchestrator-rule_propose,
+        -- Standing instructions for this epic alone go to this_epic.
+        -- Current facts and to-dos stay in notes (epic-note_create).
+        -- The orchestrator proposes with orchestrator-rule_propose,
         -- which refuses a change that would not apply to the file as it is
         -- and raises a waiting item (orchestrators.allium:
         -- OrchestratorPassesOnToTheOperator): about names the file, tried
@@ -174,7 +175,7 @@ rule BoardOrchestratorProposesRuleChange {
 
     @guidance
         -- As ProposeRuleChange, through the same orchestrator-rule_propose,
-        -- with three differences. The file is general or board: epic and
+        -- with three differences. The file is general or board: epic, this_epic and
         -- repo are refused ("the board orchestrator proposes changes to
         -- general.md and board.md only"). The proposal's waiting item is
         -- its own item, with no epic (board-orchestrator.allium:
@@ -260,7 +261,8 @@ surface OrchestratorRulesLoading {
 
     @guarantee WhatAnEpicOrchestratorLoads
         -- In this order, each that exists and holds more than blank lines:
-        -- general.md, epic.md, then the repo file of each repository the
+        -- general.md, epic.md, epics/<epic id>.md for the orchestrator's
+        -- own epic, then the repo file of each repository the
         -- epic's subtree tasks use, ordered by GitHub path. Each is headed by
         -- its path relative to the folder, and each of its lines carries its
         -- line number. board.md never loads for an epic orchestrator. A
@@ -269,9 +271,15 @@ surface OrchestratorRulesLoading {
         -- and the rest still loads. The text names the folder's absolute
         -- path.
 
+    @guarantee OnlyTheEpicsOwnOrchestratorLoadsItsFile
+        -- The file name uses the full epic UUID. Neither parent nor child
+        -- loads the other's file, even when they share repositories.
+        -- Dispatch never automatically moves rules into these files or
+        -- deletes the files when epics end.
+
     @guarantee WhatTheBoardOrchestratorLoads
         -- board-orchestrator.allium, B6: general.md, then board.md, each
-        -- shown as WhatAnEpicOrchestratorLoads shows a file. epic.md and the
+        -- shown as WhatAnEpicOrchestratorLoads shows a file. epic.md, epics/ and the
         -- repo files never load for it. Its start prompt and its
         -- orchestrator-rules_read carry this text.
 
@@ -321,8 +329,9 @@ surface OrchestratorRulesLoading {
         -- dialog, and written with orchestrator-rule_write naming that item
         -- and passing the same change once the operator picks Write it
         -- (WriteNeedsTheOperatorsAnswer); that an answer asking for other
-        -- wording is a new proposal; and that a correction about this epic
-        -- alone is a note.
+        -- wording is a new proposal. It lists the files and their scopes,
+        -- distinguishing this_epic for standing instructions from notes for
+        -- current facts and to-dos.
 }
 
 -- The operator's side of a proposal.
@@ -405,7 +414,10 @@ surface OrchestratorRulesMcp {
 
     @guarantee RuleWriteLandsInTheNamedFile
         -- orchestrator-rule_write(waiting_item_id, file, github_path?, lines,
-        -- replaces?) writes into general.md, epic.md or the repo file of github_path.
+        -- replaces?) writes into general.md, epic.md, the caller's own
+        -- epics/<epic id>.md or the repo file of github_path. Both proposal
+        -- and write derive this_epic solely from the calling orchestrator's
+        -- epic. Neither accepts an epic id argument.
         -- file board is refused from an epic orchestrator; the board
         -- orchestrator writes general.md and board.md only. github_path is required for repo and
         -- refused for the others; it must be the GitHub path of a

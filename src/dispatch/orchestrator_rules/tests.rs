@@ -56,7 +56,7 @@ fn the_folder_is_the_variable_else_the_default_under_home() {
 fn a_missing_folder_says_there_are_no_rules_yet_and_names_it() {
     let dir = folder();
     let missing = dir.path().join("nope");
-    let text = epic_orchestrator_rules_text(&missing, &BTreeSet::new());
+    let text = epic_orchestrator_rules_text(&missing, EpicId(1), &BTreeSet::new());
     assert_eq!(
         text,
         format!(
@@ -66,11 +66,12 @@ fn a_missing_folder_says_there_are_no_rules_yet_and_names_it() {
     );
 }
 
-/// WhatAnEpicOrchestratorLoads, RulesAreCitedByFileAndLine: general, epic,
+/// WhatAnEpicOrchestratorLoads, RulesAreCitedByFileAndLine: general, epic, this_epic,
 /// then the repo files by GitHub path; never board.md; lines numbered as in
 /// their file; blank files skipped.
+// obligation: surface-exposure.OrchestratorRulesLoading
 #[test]
-fn the_text_loads_general_epic_and_the_subtree_repos_in_order_with_line_numbers() {
+fn the_text_loads_shared_epic_specific_and_repo_rules_in_order_with_line_numbers() {
     let dir = folder();
     let f = dir.path();
     std::fs::create_dir_all(f.join("repos")).unwrap();
@@ -80,13 +81,16 @@ fn the_text_loads_general_epic_and_the_subtree_repos_in_order_with_line_numbers(
     )
     .unwrap();
     std::fs::write(f.join("epic.md"), "- Never ask about X\n").unwrap();
+    let epic = EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f201bae);
+    std::fs::create_dir(f.join("epics")).unwrap();
+    std::fs::write(f.join(format!("epics/{epic}.md")), "- Just here\n").unwrap();
     std::fs::write(f.join("board.md"), "- board only\n").unwrap();
     std::fs::write(f.join("repos/zed__z.md"), "- z rule\n").unwrap();
     std::fs::write(f.join("repos/acme__a.md"), "- a rule\n").unwrap();
     std::fs::write(f.join("repos/other__o.md"), "- not this epic's\n").unwrap();
     std::fs::write(f.join("repos/acme__blank.md"), "\n  \n").unwrap();
 
-    let text = epic_orchestrator_rules_text(f, &paths(&["zed/z", "acme/a", "acme/blank"]));
+    let text = epic_orchestrator_rules_text(f, epic, &paths(&["zed/z", "acme/a", "acme/blank"]));
 
     let shown = std::fs::canonicalize(f).unwrap();
     assert_eq!(
@@ -96,6 +100,7 @@ fn the_text_loads_general_epic_and_the_subtree_repos_in_order_with_line_numbers(
              its file; cite a rule as <file>:<line> with its text quoted.\n\
              \ngeneral.md\n1: # General\n3: - Answer wrap-up with rebase\n\
              \nepic.md\n1: - Never ask about X\n\
+             \nepics/0194ed5b-f38a-71a7-93fe-7d246f201bae.md\n1: - Just here\n\
              \nrepos/acme__a.md\n1: - a rule\n\
              \nrepos/zed__z.md\n1: - z rule\n",
             shown.display()

@@ -93,6 +93,13 @@ async fn the_board_orchestrator_reads_general_and_board_rules() {
     std::fs::write(rules.path().join("general.md"), "- everyone\n").unwrap();
     std::fs::write(rules.path().join("board.md"), "- board only\n").unwrap();
     std::fs::write(rules.path().join("epic.md"), "- epics only\n").unwrap();
+    std::fs::create_dir(rules.path().join("epics")).unwrap();
+    let epic = state.db_write().create_epic("E", "", None).await.unwrap();
+    std::fs::write(
+        rules.path().join(format!("epics/{}.md", epic.id)),
+        "private rule",
+    )
+    .unwrap();
     Arc::get_mut(&mut state)
         .expect("the fixture's state is not shared yet")
         .orchestrator_rules = rules.path().to_path_buf();
@@ -110,6 +117,7 @@ async fn the_board_orchestrator_reads_general_and_board_rules() {
     assert!(text.contains("general.md\n1: - everyone"), "{text}");
     assert!(text.contains("board.md\n1: - board only"), "{text}");
     assert!(!text.contains("epics only"), "{text}");
+    assert!(!text.contains("private rule"), "{text}");
 }
 
 fn text_of(resp: &JsonRpcResponse) -> String {
@@ -691,19 +699,23 @@ async fn the_board_orchestrator_proposes_and_writes_a_board_rule() {
             "lines": "- rebase"
         })
     };
-    let epic_file = tool_as(
-        &state,
-        "orchestrator-rule_propose",
-        change("epic"),
-        board.clone(),
-    )
-    .await;
-    assert!(
-        error_message(&epic_file)
-            .contains("the board orchestrator proposes changes to general.md and board.md only"),
-        "{}",
-        error_message(&epic_file)
-    );
+    // obligation: rule-failure.BoardOrchestratorProposesRuleChange.1
+    for file in ["epic", "this_epic"] {
+        let refused = tool_as(
+            &state,
+            "orchestrator-rule_propose",
+            change(file),
+            board.clone(),
+        )
+        .await;
+        assert!(
+            error_message(&refused).contains(
+                "the board orchestrator proposes changes to general.md and board.md only"
+            ),
+            "{}",
+            error_message(&refused)
+        );
+    }
 
     text_of(
         &tool_as(
@@ -743,6 +755,10 @@ async fn the_board_orchestrator_proposes_and_writes_a_board_rule() {
         .await
         .unwrap();
 
+    let mut wrong_file = write.clone();
+    wrong_file["file"] = json!("this_epic");
+    let refused = tool_as(&state, "orchestrator-rule_write", wrong_file, board.clone()).await;
+    assert!(error_message(&refused).contains("general.md and board.md only"));
     text_of(&tool_as(&state, "orchestrator-rule_write", write, board).await);
 
     let written = std::fs::read_to_string(rules.path().join("board.md")).unwrap();

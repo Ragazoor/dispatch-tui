@@ -520,8 +520,14 @@ pub fn build_orchestrator_prompt(
          it touches, the file, the exact text it replaces and the exact lines. \"Rule N covers \
          this\" asks for clearer or wider wording of that rule; \"that should have come to me\" \
          asks for narrower wording of the rule you answered by, its removal, or a new rule that \
-         sends such questions to the operator. A correction that would not hold in another epic \
-         is a note (epic-note_create), not a rule. The operator answers a proposal on the board: \
+         sends such questions to the operator.\n\
+         You read general.md for all orchestrators, epic.md for all epic orchestrators, \
+         epics/<your epic UUID>.md for your epic, then repos/<owner>__<repo>.md for each \
+         repository your subtree uses. The matching file values are general, epic, this_epic \
+         and repo. Only repo takes github_path. Use this_epic for standing instructions for \
+         this epic alone. Parent and child epics never load each other's epic-specific files. \
+         Use epic-note_create for current facts and to-dos.\n\
+         The operator answers a proposal on the board: \
          the write needs the answer the board keeps. Once \
          they pick Write it, write the change with orchestrator-rule_write, naming that item and \
          passing the same change; when their answer asks for other wording, propose that as a new \
@@ -842,6 +848,7 @@ mod tests {
     /// (orchestrator-rules.allium: OrchestratorRulesLoading): the rules text
     /// sits after the plan and before the answer line, whose must-pass-on
     /// list comes after it and wins.
+    // obligation: surface-actor.OrchestratorSessionPrompt
     #[test]
     fn the_prompt_carries_the_rules_and_how_to_use_them() {
         let epic = EpicBuilder::new(7)
@@ -883,7 +890,9 @@ mod tests {
             "with the nearest rule cited and why it does not apply",
             "\"Rule N covers this\" asks for clearer or wider wording of that rule",
             "\"that should have come to me\" asks for narrower wording",
-            "A correction that would not hold in another epic is a note (epic-note_create)",
+            "epic.md for all epic orchestrators",
+            "Use this_epic for standing instructions for this epic alone",
+            "Use epic-note_create for current facts and to-dos",
             "propose a rule change at once with orchestrator-rule_propose",
             "the write needs the answer the board keeps",
             "Once they pick Write it, write the change with orchestrator-rule_write",

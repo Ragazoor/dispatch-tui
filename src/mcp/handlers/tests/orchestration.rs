@@ -2601,6 +2601,18 @@ async fn answer(state: &Arc<McpState>, item: i64, option: u32) {
     );
 }
 
+async fn read_rules(state: &Arc<McpState>, name: &str) -> String {
+    ok_text(
+        &tool_as(
+            state,
+            "orchestrator-rules_read",
+            json!({}),
+            as_orchestrator(name),
+        )
+        .await,
+    )
+}
+
 async fn write_rule(
     state: &Arc<McpState>,
     name: &str,
@@ -2785,6 +2797,7 @@ async fn a_proposal_raises_an_item_showing_the_change() {
 }
 
 /// ProposeRuleChange: a change that would not apply is refused before any item.
+// obligation: rule-failure.ProposeRuleChange.2
 #[tokio::test]
 async fn a_proposal_that_would_not_apply_is_refused() {
     let (state, _rules) = state_with_rules().await;
@@ -2793,6 +2806,14 @@ async fn a_proposal_that_would_not_apply_is_refused() {
 
     for (change, why) in [
         (json!({"file": "general", "lines": ""}), "lines is empty"),
+        (
+            json!({"file": "this_epic", "github_path": "acme/api", "lines": "- x"}),
+            "github_path belongs only to file repo",
+        ),
+        (
+            json!({"file": "this_epic", "epic_id": e, "lines": "- x"}),
+            "epic_id",
+        ),
         (
             json!({"file": "epic", "lines": "- x", "replaces": "- not there"}),
             "does not contain the replaces text",
@@ -2824,6 +2845,89 @@ async fn a_proposal_that_would_not_apply_is_refused() {
     assert!(state.db.list_waiting_items().await.is_empty());
 }
 
+// obligation: enum-comparable.RulesFile
+#[test]
+fn both_rule_tools_offer_this_epic_separately_from_epic() {
+    for name in ["orchestrator-rule_propose", "orchestrator-rule_write"] {
+        let def = tool_def(name);
+        let files = def["inputSchema"]["properties"]["file"]["enum"]
+            .as_array()
+            .unwrap();
+        assert!(
+            files.contains(&json!("epic")) && files.contains(&json!("this_epic")),
+            "{name}"
+        );
+    }
+}
+
+// obligation: config-default.this_epic_file_pattern
+// obligation: rule-success.ProposeRuleChange
+// obligation: rule-success.OperatorApprovesRule
+// obligation: rule-success.OperatorDeclinesRule
+// obligation: surface-actor.OrchestratorRulesMcp
+#[tokio::test]
+async fn this_epic_binds_the_approval_and_the_numbered_read_to_the_callers_epic() {
+    let (state, _rules) = state_with_rules().await;
+    let parent = epic(&state, "Parent", None).await;
+    let child = epic(&state, "Child", Some(parent)).await;
+    let name = orchestrator_of(&state, parent).await;
+    let unrelated = epic(&state, "Other", None).await;
+    let other = orchestrator_of(&state, unrelated).await;
+    let change = json!({"file": "this_epic", "lines": "Parent only\n\nAnother instruction"});
+    let path = state.orchestrator_rules.join(format!("epics/{parent}.md"));
+    let declined = propose(&state, &name, change.clone()).await;
+    answer(&state, declined, 2).await;
+    assert!(is_error(
+        &write_rule(&state, &name, declined, change.clone()).await
+    ));
+
+    let item = propose(&state, &name, change.clone()).await;
+    let proposal = state.db.waiting_item(item).await.unwrap().unwrap();
+    assert!(proposal.options[0]
+        .leads_to
+        .contains(&path.display().to_string()));
+    assert!(!path.exists());
+    answer(&state, item, 1).await;
+    assert!(is_error(
+        &write_rule(&state, &other, item, change.clone()).await
+    ));
+    let mut redirected = change.clone();
+    redirected["epic_id"] = json!(child);
+    assert!(is_error(&write_rule(&state, &name, item, redirected).await));
+    ok_text(&write_rule(&state, &name, item, change).await);
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        "Parent only\n\nAnother instruction\n"
+    );
+
+    std::fs::write(
+        state.orchestrator_rules.join(format!("epics/{child}.md")),
+        "Child only\n",
+    )
+    .unwrap();
+    let read = read_rules(&state, &name).await;
+    assert!(
+        read.contains(&format!(
+            "epics/{parent}.md\n1: Parent only\n3: Another instruction"
+        )),
+        "{read}"
+    );
+    assert!(!read.contains("Child only"), "{read}");
+
+    state
+        .db_write()
+        .switch_orchestrator_off(parent)
+        .await
+        .unwrap();
+    let child_name = orchestrator_of(&state, child).await;
+    let read = read_rules(&state, &child_name).await;
+    assert!(
+        read.contains(&format!("epics/{child}.md\n1: Child only")),
+        "{read}"
+    );
+    assert!(!read.contains("Parent only"), "{read}");
+}
+
 /// NoFolderIsNormal, RuleWriteLandsInTheNamedFile, ThePromptAndTheReadAgree,
 /// WriteNeedsTheOperatorsAnswer: once the operator picked Write it, the write
 /// lands in the repo file of a repository the epic's tasks use, resolves the
@@ -2836,15 +2940,7 @@ async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
     let (_clone, path) = saved_clone(&state, "acme/api").await;
     task_in(&state, e, json!({ "repo_path": path })).await;
 
-    let empty = ok_text(
-        &tool_as(
-            &state,
-            "orchestrator-rules_read",
-            json!({}),
-            as_orchestrator(&name),
-        )
-        .await,
-    );
+    let empty = read_rules(&state, &name).await;
     assert!(
         empty.contains("The operator has no rules for orchestrators yet"),
         "{empty}"
@@ -2868,15 +2964,7 @@ async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
         .iter()
         .all(|i| i.id != item || !i.is_open()));
 
-    let read = ok_text(
-        &tool_as(
-            &state,
-            "orchestrator-rules_read",
-            json!({}),
-            as_orchestrator(&name),
-        )
-        .await,
-    );
+    let read = read_rules(&state, &name).await;
     assert!(
         read.contains("repos/acme__api.md\n1: - Answer wrap-up with rebase\n"),
         "{read}"

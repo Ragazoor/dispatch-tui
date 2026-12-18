@@ -1351,7 +1351,11 @@ impl OrchestratorRunner {
             notes,
             open_items: snapshot.items.clone(),
             log: log_of(snapshot, epic.id).to_vec(),
-            rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
+            rules: crate::dispatch::epic_orchestrator_rules_text(
+                &self.rules_folder,
+                o.epic_id,
+                &github_paths,
+            ),
         };
         let prompt =
             crate::dispatch::build_orchestrator_prompt(&o.name, epic, on, &listed, &memory);
@@ -4317,11 +4321,15 @@ mod tests {
 
     /// orchestrator-rules.allium: ThePromptAndTheReadAgree — the start prompt
     /// carries the operator's rules as the folder holds them at the start.
+    // obligation: surface-actor.OrchestratorRulesLoading
     #[tokio::test]
     async fn the_start_prompt_carries_the_operators_rules() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic_id, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
-        std::fs::create_dir_all(tmp.path().join("rules")).unwrap();
+        let files = tmp.path().join("rules/epics");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join(format!("{epic_id}.md")), "\nOnly here\n").unwrap();
+        std::fs::write(files.join(format!("{}.md", EpicId(42))), "Other epic\n").unwrap();
         std::fs::write(
             tmp.path().join("rules/general.md"),
             "- Answer wrap-up with rebase\n",
@@ -4339,6 +4347,11 @@ mod tests {
             prompt.contains("\ngeneral.md\n1: - Answer wrap-up with rebase\n"),
             "{prompt}"
         );
+        assert!(
+            prompt.contains(&format!("\nepics/{epic_id}.md\n2: Only here\n")),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("Other epic"), "{prompt}");
         assert!(!prompt.contains("board only"), "{prompt}");
     }
 
