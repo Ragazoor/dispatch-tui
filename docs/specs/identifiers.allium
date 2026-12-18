@@ -71,6 +71,8 @@ rule PresentIdentity {
         -- list, lead with the name and extend the suffix until distinct;
         -- the waiting list shows the suffix only for a task with no name.
         -- Details, CLI, MCP and agent prompts give the full copyable UUID.
+        -- Board orchestrator wakes identify tasks and epics by that UUID
+        -- alone. Waiting item numbers stay numeric.
         -- Store refusals and suggested commands spell task and epic keys
         -- as full lowercase hyphenated UUIDs, including repeated references.
         -- Names are display labels only.

@@ -147,7 +147,7 @@ pub(super) enum OrchestratorAction {
     Restart(Orchestrator),
     /// The window of a row this board saw on this machine that has gone (its
     /// switch went off).
-    CloseGone(TmuxWindow),
+    CloseGone(EpicId, TmuxWindow),
 }
 
 /// Sessions needed for work in the subtree or a waiting item of the epic.
@@ -176,7 +176,7 @@ fn sessions_needed(epics: &[Epic], tasks: &[Task], items: &[WaitingItem]) -> Has
 /// Decide this tick's actions. `windows` is every tmux window
 /// name on this machine, or `None` when tmux could not be asked: then no
 /// window counts as lost. `seen_here` is the epics of the rows this board
-/// saw at its last tick, so the window of one that has gone is
+/// saw at its last tick or still owes a close, so the window of one that has gone is
 /// closed (`SwitchOrchestratorOff`); a window this board never saw a row for
 /// is not its to close. `hidden` is this machine's hidden-epic closure: an
 /// epic in it has no session wanted here (`wanted`).
@@ -247,7 +247,7 @@ fn plan_orchestrators(
             let window = window
                 .clone()
                 .unwrap_or_else(|| TmuxWindow::legacy_for_orchestrator(*epic));
-            actions.push(OrchestratorAction::CloseGone(window));
+            actions.push(OrchestratorAction::CloseGone(*epic, window));
         }
     }
     actions
@@ -266,7 +266,7 @@ pub(super) struct OrchestratorRunner {
     /// The operator's rules folder (`orchestrator-rules.allium:
     /// FolderComesFromTheEnvironment`).
     rules_folder: PathBuf,
-    /// The epics of the rows at the last tick
+    /// The epics of the rows at the last tick and any outstanding closes
     /// (`plan_orchestrators`' `seen_here`).
     seen_here: Arc<std::sync::Mutex<BTreeMap<EpicId, Option<TmuxWindow>>>>,
     wakes: Arc<std::sync::Mutex<std::collections::HashMap<EpicId, WakeState>>>,
@@ -565,7 +565,7 @@ impl OrchestratorRunner {
                         continue;
                     }
                 }
-                OrchestratorAction::Ensure(_) | OrchestratorAction::CloseGone(_) => {}
+                OrchestratorAction::Ensure(_) | OrchestratorAction::CloseGone(..) => {}
             }
             self.apply(action, &snapshot, &hidden).await;
         }
@@ -938,7 +938,8 @@ impl OrchestratorRunner {
                     if let Some(window) = &row.tmux_window {
                         self.enter(&row, window.clone()).await;
                     } else {
-                        self.start_and_select(&row, snapshot, hidden, true).await;
+                        self.start_and_select(&row, snapshot, hidden, true, None)
+                            .await;
                     }
                 }
             }
@@ -953,7 +954,8 @@ impl OrchestratorRunner {
             }
             OrchestratorAction::Start(o) => {
                 let opening = self.opener.take_open(o.epic_id);
-                self.start_and_select(&o, snapshot, hidden, opening).await;
+                self.start_and_select(&o, snapshot, hidden, opening, None)
+                    .await;
             }
             OrchestratorAction::End(o) => {
                 let visible = orchestrations
@@ -1006,7 +1008,13 @@ impl OrchestratorRunner {
                     restart_asked_at: None,
                     ..o
                 };
-                self.start_and_select(&ended, snapshot, hidden, opening)
+                // keep_visits already discarded expired visits. All other
+                // state, especially the retirement marker, belongs to the old run.
+                let visit = self
+                    .wake_states()
+                    .remove(&ended.epic_id)
+                    .and_then(|state| state.visit);
+                self.start_and_select(&ended, snapshot, hidden, opening, visit)
                     .await;
             }
             OrchestratorAction::GiveUp(o) => {
@@ -1026,15 +1034,22 @@ impl OrchestratorRunner {
                     ));
                 }
             }
-            OrchestratorAction::CloseGone(window) => {
-                let name = window.as_str().to_string();
-                match self.close_window(window).await {
-                    Ok(()) => {
-                        tracing::info!(window = %name, "closed the window of an orchestrator that was switched off")
-                    }
-                    Err(e) => self.failed(format!(
-                        "Could not close {name}, the window of an orchestrator that was switched off: {e:#}"
-                    )),
+            OrchestratorAction::CloseGone(epic, window) => {
+                let runner = self.runner.clone();
+                let target = window.clone();
+                let result = run_blocking(move || {
+                    tmux::close_orphaned_orchestrator(epic, &target, &*runner)
+                })
+                .await;
+                if let Err(e) = result {
+                    // The switch row is gone. Keep its last window until a
+                    // complete tick can establish that it no longer needs us.
+                    self.seen_here
+                        .lock_unpoisoned()
+                        .insert(epic, Some(window.clone()));
+                    self.failed(format!(
+                        "Could not close {window}, the window of an orchestrator that was switched off: {e:#}"
+                    ));
                 }
             }
         }
@@ -1094,6 +1109,7 @@ impl OrchestratorRunner {
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
         opening: bool,
+        visit: Option<Visit>,
     ) {
         if opening {
             if let Err(e) = self.database.restart_orchestrator(o.id).await {
@@ -1108,6 +1124,7 @@ impl OrchestratorRunner {
             self.wake_states().insert(
                 o.epic_id,
                 WakeState {
+                    visit,
                     started_here: true,
                     ..WakeState::default()
                 },
@@ -1116,6 +1133,51 @@ impl OrchestratorRunner {
                 self.enter(o, window).await;
             }
         }
+    }
+
+    // A start write can span a reconnect, even when its UUID is visible
+    // afterwards. Check again at handoff before launching either harness.
+    async fn launch_session_id(
+        &self,
+        snapshot: &store::OrchestratorTickInputs,
+        session: anyhow::Result<Option<DispatchSessionId>>,
+    ) -> anyhow::Result<DispatchSessionId> {
+        self.check_launch_subscription(snapshot).await?;
+        session?.ok_or_else(|| anyhow::anyhow!("missing orchestrator session UUID"))
+    }
+
+    async fn check_launch_subscription(
+        &self,
+        snapshot: &store::OrchestratorTickInputs,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.database.still_seeded(Some(snapshot.seeding)).await,
+            "launch deferred because the store subscription disconnected or changed"
+        );
+        Ok(())
+    }
+
+    /// Prompt-only reads must belong to the tick that chose this launch.
+    /// Bulk reads otherwise silently omit rows on a disconnect or decode error.
+    async fn check_launch_reads(
+        &self,
+        snapshot: &store::OrchestratorTickInputs,
+        extra_kinds: &[&str],
+    ) -> anyhow::Result<()> {
+        let unreadable = self.database.unreadable_rows().await;
+        self.check_launch_subscription(snapshot).await?;
+        if let Some(row) = unreadable.iter().find(|row| {
+            extra_kinds.contains(&row.kind)
+                || crate::models::ORCHESTRATOR_TICK_KINDS.contains(&row.kind)
+        }) {
+            anyhow::bail!(
+                "launch deferred because this board cannot decode {} {}: {}",
+                row.kind,
+                row.key,
+                row.reason
+            );
+        }
+        Ok(())
     }
 
     async fn start_session(
@@ -1127,7 +1189,6 @@ impl OrchestratorRunner {
         let store::OrchestratorTickInputs {
             epics,
             orchestrations,
-            tasks,
             ..
         } = snapshot;
         let db = &self.database;
@@ -1175,24 +1236,33 @@ impl OrchestratorRunner {
                 return None;
             }
         };
+        let prompt = match self.prompt(o, epic, on, snapshot, hidden).await {
+            Ok(prompt) => prompt,
+            Err(e) => {
+                self.start_failed(o, &format!("{e:#}"));
+                return None;
+            }
+        };
         if let Err(e) = db.start_orchestrator_session(o.id, resume).await {
             self.start_failed(o, &format!("the store refused the start: {e:#}"));
             return None;
         }
-        let Some(session) = db
+        let session = db
             .list_orchestrators()
             .await
             .into_iter()
             .find(|row| row.id == o.id)
-            .and_then(|row| row.dispatch_session_id)
-        else {
-            self.start_failed(o, "missing orchestrator session UUID");
-            if let Err(e) = db.end_orchestrator_session(o.id, true).await {
-                self.start_failed(o, &format!("cannot close session: {e}"));
+            .and_then(|row| row.dispatch_session_id);
+        let session = match self.launch_session_id(snapshot, Ok(session)).await {
+            Ok(session) => session,
+            Err(e) => {
+                self.start_failed(o, &format!("{e:#}"));
+                if let Err(e) = db.end_orchestrator_session(o.id, true).await {
+                    self.start_failed(o, &format!("cannot close session: {e}"));
+                }
+                return None;
             }
-            return None;
         };
-        let prompt = self.prompt(o, epic, on, epics, tasks, hidden).await;
         let prompt = format!("{prompt}\nYour Dispatch session UUID is {session}.\n");
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
@@ -1248,10 +1318,11 @@ impl OrchestratorRunner {
         o: &Orchestrator,
         epic: &Epic,
         on: &EpicOrchestration,
-        epics: &[Epic],
-        tasks: &[Task],
+        snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
-    ) -> String {
+    ) -> anyhow::Result<String> {
+        use crate::models::row_kind;
+        let store::OrchestratorTickInputs { epics, tasks, .. } = snapshot;
         let ids = crate::models::epics::descendant_epic_ids(o.epic_id, epics);
         let mut mine: Vec<&Task> = tasks
             .iter()
@@ -1260,13 +1331,7 @@ impl OrchestratorRunner {
         mine.sort_by_key(|t| (t.sort_order.unwrap_or(i64::MAX), t.id.0));
         let mut listed = Vec::with_capacity(mine.len());
         for t in mine {
-            let ready = match self.database.ready_mark(t.id).await {
-                Ok(mark) => mark.map(|m| m.marked_by),
-                Err(e) => {
-                    tracing::warn!(task = t.id.0, "could not read a task's ready mark: {e:#}");
-                    None
-                }
-            };
+            let ready = self.database.ready_mark(t.id).await?.map(|m| m.marked_by);
             listed.push(crate::dispatch::OrchestratorPromptTask {
                 id: t.id,
                 title: t.title.clone(),
@@ -1277,31 +1342,22 @@ impl OrchestratorRunner {
                 hidden: crate::models::task_hidden_by_epics(hidden, t),
             });
         }
-        let memory = self.memory(epic, epics, tasks).await;
-        crate::dispatch::build_orchestrator_prompt(&o.name, epic, on, &listed, &memory)
-    }
-
-    /// `orchestrators.allium: EnoughForAFreshStart`.
-    async fn memory(
-        &self,
-        epic: &Epic,
-        epics: &[Epic],
-        tasks: &[Task],
-    ) -> crate::dispatch::OrchestratorMemory {
-        let db = &self.database;
-        let (notes, open_items, log, github) = tokio::join!(
-            db.list_epic_notes(),
-            db.list_waiting_items(),
-            db.orchestrator_log_of_epic(epic.id),
-            db.list_repo_github_paths()
+        let (notes, github) = tokio::join!(
+            self.database.list_epic_notes(),
+            self.database.list_repo_github_paths()
         );
         let github_paths = crate::dispatch::subtree_github_paths(epic.id, epics, tasks, &github);
-        crate::dispatch::OrchestratorMemory {
+        let memory = crate::dispatch::OrchestratorMemory {
             notes,
-            open_items,
-            log,
+            open_items: snapshot.items.clone(),
+            log: log_of(snapshot, epic.id).to_vec(),
             rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
-        }
+        };
+        let prompt =
+            crate::dispatch::build_orchestrator_prompt(&o.name, epic, on, &listed, &memory);
+        self.check_launch_reads(snapshot, &[row_kind::EPIC_NOTE, row_kind::REPO_PATH])
+            .await?;
+        Ok(prompt)
     }
 }
 
@@ -1871,7 +1927,10 @@ mod tests {
 
         assert_eq!(
             actions,
-            vec![CloseGone(TmuxWindow::legacy_for_orchestrator(EpicId(7)))]
+            vec![CloseGone(
+                EpicId(7),
+                TmuxWindow::legacy_for_orchestrator(EpicId(7))
+            )]
         );
     }
 
@@ -1892,7 +1951,10 @@ mod tests {
             &HashSet::new(),
         );
 
-        assert_eq!(actions, vec![CloseGone(test_tmux_window("orch-7"))]);
+        assert_eq!(
+            actions,
+            vec![CloseGone(EpicId(7), test_tmux_window("orch-7"))]
+        );
     }
 
     /// Another board on the same tmux server, or this board before its rows
@@ -2409,7 +2471,7 @@ mod tests {
                 // Tick 3: the plan's listing, the close's window check, the
                 // kill.
                 listing(""),
-                listing(&format!("{}\n", window.as_str())),
+                listing(&format!("@7\t%4\t\t\t{window}\n")),
                 MockProcessRunner::ok(),
             ])
             .with_windows(&[window.as_str()]),
@@ -2634,6 +2696,76 @@ mod tests {
         assert_eq!(tail, ["restart asked", "session ended", "session started"]);
     }
 
+    #[tokio::test]
+    async fn a_deliberate_restart_carries_only_the_still_active_visit() {
+        for (selected, elapsed) in [(true, 0), (false, 299), (false, 300)] {
+            let db = crate::runtime::tests::test_db().await;
+            let epic = db.create_epic("Quiet", "", None).await.unwrap();
+            db.switch_orchestrator_on(epic.id, None, None)
+                .await
+                .unwrap();
+            let window = orchestrator_window(&db, epic.id).await;
+            let id = db.list_orchestrators().await[0].id;
+            db.start_orchestrator_session(id, false).await.unwrap();
+            let rows = snapshot(&db).await;
+            let mut script = vec![listing(window.as_str()), MockProcessRunner::ok()];
+            script.extend(open_script().into_iter().skip(1).take(7));
+            let runner = Arc::new(MockProcessRunner::new(script).with_windows(&[window.as_str()]));
+            let tmp = tempfile::tempdir().unwrap();
+            let host = OrchestratorRunner::new(
+                db.clone(),
+                runner,
+                tmp.path().join("data"),
+                crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+                tmp.path().join("sessions"),
+                tmp.path().join("rules"),
+            );
+            let start = Instant::now();
+            let state = WakeState {
+                visit: Some(Visit {
+                    away_since: Some(start),
+                    last_turn: None,
+                }),
+                summary_request: "old".into(),
+                ..WakeState::default()
+            };
+            let marker = state.retired.clone();
+            host.wake_states().insert(epic.id, state);
+            let shown = tmux::SessionWindows {
+                names: windows(&[window.as_str()]),
+                selected: if selected {
+                    windows(&[window.as_str()])
+                } else {
+                    HashSet::new()
+                },
+            };
+            let mut needed = HashSet::new();
+            host.keep_visits(
+                &mut needed,
+                &rows,
+                Some(&shown),
+                start + Duration::from_secs(elapsed),
+            );
+            assert_eq!(needed.contains(&epic.id), elapsed < 300);
+            host.apply(
+                Restart(rows.orchestrators[0].clone()),
+                &rows,
+                &HashSet::new(),
+            )
+            .await;
+            assert!(db.list_orchestrators().await[0].is_live());
+            let states = host.wake_states();
+            let state = &states[&epic.id];
+            assert!(!Arc::ptr_eq(&state.retired, &marker));
+            assert!(state.summary_request.is_empty());
+            assert_eq!(state.visit.is_some(), elapsed < 300);
+            assert_eq!(
+                state.visit.as_ref().and_then(|v| v.away_since),
+                (!selected && elapsed < 300).then_some(start)
+            );
+        }
+    }
+
     /// agent-health.allium: WokenByItsSubtreeOnly, the restart ask, then
     /// orchestrators.allium: RestartARunningOrchestratorAfterItsTurn at the
     /// first tick after a turn ends. The new session is told nothing its
@@ -2828,7 +2960,7 @@ mod tests {
                 // Tick 3: the plan's listing, the close's window check, the
                 // kill.
                 listing(""),
-                listing(&format!("{}\n", window.as_str())),
+                listing(&format!("@7\t%4\t\t\t{window}\n")),
                 MockProcessRunner::ok(),
             ])
             .with_windows(&[window.as_str()]),
@@ -2865,6 +2997,69 @@ mod tests {
             "{:?}",
             runner.flattened_calls()
         );
+    }
+
+    #[tokio::test]
+    async fn switched_off_close_retries_after_outage_unless_the_owner_changed() {
+        use crate::models::WindowOwner;
+        for replaced in [false, true] {
+            let db = crate::runtime::tests::test_db().await;
+            board_orchestrator_down(&db).await;
+            let epic = db.create_epic("E", "", None).await.unwrap();
+            db.switch_orchestrator_on(epic.id, None, None)
+                .await
+                .unwrap();
+            let window = orchestrator_window(&db, epic.id).await;
+            let owner = WindowOwner::Epic(epic.id);
+            let panes = |who: WindowOwner| listing(&format!("@7\t%4\t\t{}\t{window}\n", who.tag()));
+            let mut script = vec![
+                listing(""),
+                MockProcessRunner::fail("lookup failed"),
+                listing(""),
+                panes(owner),
+                MockProcessRunner::fail("kill failed"),
+                listing(""),
+                panes(if replaced {
+                    WindowOwner::BoardOrchestrator
+                } else {
+                    owner
+                }),
+            ];
+            if !replaced {
+                script.push(MockProcessRunner::ok());
+            }
+            let runner = Arc::new(MockProcessRunner::new(script));
+            let tmp = tempfile::tempdir().unwrap();
+            let host = OrchestratorRunner::new(
+                db.clone(),
+                runner.clone(),
+                tmp.path().join("data"),
+                tmp.path().join(".claude.json"),
+                tmp.path().join("sessions"),
+                tmp.path().join("rules"),
+            );
+            host.seen_here
+                .lock_unpoisoned()
+                .insert(epic.id, Some(window));
+            db.switch_orchestrator_off(epic.id).await.unwrap();
+            host.tick().await;
+            db.notice_the_drop();
+            host.tick().await;
+            db.finish_the_reseed(&[]);
+            host.tick().await;
+            host.tick().await;
+            let calls = runner.flattened_calls();
+            assert_eq!(
+                calls
+                    .iter()
+                    .filter(|c| c.contains("kill-window -t @7"))
+                    .count(),
+                if replaced { 1 } else { 2 },
+                "{calls:?}"
+            );
+            host.tick().await;
+            assert_eq!(calls, runner.flattened_calls(), "the close is settled");
+        }
     }
 
     /// A row the reconnect delivers again keeps its window.
@@ -4048,6 +4243,78 @@ mod tests {
         (db, epic.id, row, host, heard)
     }
 
+    #[tokio::test]
+    async fn a_drop_during_the_start_write_stops_the_launch_even_with_a_session_id() {
+        // The memory reducer timestamps the start before publishing its row.
+        #[derive(Default)]
+        struct DropAtStart(std::sync::Mutex<std::sync::Weak<store::Store>>);
+        impl crate::clock::Clock for DropAtStart {
+            fn now(&self) -> chrono::DateTime<chrono::Utc> {
+                if let Some(db) = std::mem::take(&mut *self.0.lock().unwrap()).upgrade() {
+                    db.notice_the_drop();
+                }
+                chrono::Utc::now()
+            }
+        }
+        for board in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let clock = Arc::new(DropAtStart::default());
+            let db = Arc::new(store::Store::in_memory_with_clock(
+                tmp.path(),
+                clock.clone(),
+            ));
+            db.ensure_board_orchestrator().await.unwrap();
+            db.open_board_orchestrator().await.unwrap();
+            let epic = db.create_epic("E", "", None).await.unwrap();
+            db.switch_orchestrator_on(epic.id, None, None)
+                .await
+                .unwrap();
+            db.ensure_orchestrator(epic.id).await.unwrap();
+            let runner = Arc::new(MockProcessRunner::new(vec![]));
+            let host = OrchestratorRunner::new(
+                db.clone(),
+                runner.clone(),
+                tmp.path().join("data"),
+                crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+                tmp.path().join("sessions"),
+                tmp.path().join("rules"),
+            );
+            let rows = snapshot(&db).await;
+            *clock.0.lock().unwrap() = Arc::downgrade(&db);
+            if board {
+                host.tick_board(&rows, &HashSet::new()).await;
+            } else {
+                host.apply(Start(rows.orchestrators[0].clone()), &rows, &HashSet::new())
+                    .await;
+            }
+            assert!(runner.flattened_calls().is_empty(), "board={board}");
+            assert!(!db.list_orchestrators().await[0].is_live());
+            assert!(!db.board_orchestrator().await.unwrap().unwrap().is_live());
+        }
+    }
+
+    #[tokio::test]
+    async fn an_epic_launch_defers_if_the_tick_lost_its_subscription() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, _, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
+        db.end_orchestrator_session(row.id, false).await.unwrap();
+        let rows = snapshot(&db).await;
+        let before = db.orchestrator_log_of_epic(row.epic_id).await.len();
+        db.notice_the_drop();
+        for _ in 0..2 {
+            assert!(host
+                .start_session(&rows.orchestrators[0], &rows, &HashSet::new())
+                .await
+                .is_none());
+            assert!(!db.list_orchestrators().await[0].is_live());
+            db.finish_the_reseed(&[]);
+        }
+        assert_eq!(db.orchestrator_log_of_epic(row.epic_id).await.len(), before);
+        assert!(errors(&mut heard)
+            .iter()
+            .any(|e| e.contains("subscription")));
+    }
+
     /// orchestrator-rules.allium: ThePromptAndTheReadAgree — the start prompt
     /// carries the operator's rules as the folder holds them at the start.
     #[tokio::test]
@@ -4061,20 +4328,12 @@ mod tests {
         )
         .unwrap();
         std::fs::write(tmp.path().join("rules/board.md"), "- board only\n").unwrap();
-        let epics = crate::store::EpicRead::list_epics(&*db).await;
-        let epic = epics.iter().find(|e| e.id == epic_id).unwrap().clone();
-        let tasks = db.list_all().await;
-
+        let rows = snapshot(&db).await;
+        let epic = rows.epics.iter().find(|e| e.id == epic_id).unwrap();
         let prompt = host
-            .prompt(
-                &row,
-                &epic,
-                &switch(epic_id.0),
-                &epics,
-                &tasks,
-                &HashSet::new(),
-            )
-            .await;
+            .prompt(&row, epic, &switch(epic_id.0), &rows, &HashSet::new())
+            .await
+            .unwrap();
 
         assert!(
             prompt.contains("\ngeneral.md\n1: - Answer wrap-up with rebase\n"),
@@ -4348,7 +4607,7 @@ mod tests {
     }
 
     /// The errors a tick told the board.
-    fn errors(
+    pub(super) fn errors(
         heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>,
     ) -> Vec<String> {
         std::iter::from_fn(|| heard.try_recv().ok())

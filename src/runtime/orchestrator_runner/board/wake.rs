@@ -124,26 +124,22 @@ pub(in crate::runtime::orchestrator_runner) fn board_events(
     }
     for epic in now.down.difference(&prev.down) {
         events.push(format!(
-            "the orchestrator of epic #{} is down (board-orchestrator_read)",
-            epic.0
+            "the orchestrator of epic #{epic} is down (board-orchestrator_read)"
         ));
     }
     for (epic, _) in now.summaries.difference(&prev.summaries) {
         events.push(format!(
-            "epic #{} recorded its closing summary (epic_search)",
-            epic.0
+            "epic #{epic} recorded its closing summary (epic_search)"
         ));
     }
     for (epic, task) in now.ready_uncovered.difference(&prev.ready_uncovered) {
         events.push(format!(
-            "task #{} was marked ready in epic #{}, which no orchestrator covers (task_search)",
-            task.0, epic.0
+            "task #{task} was marked ready in epic #{epic}, which no orchestrator covers (task_search)"
         ));
     }
     for epic in now.working_again.difference(&prev.working_again) {
         events.push(format!(
-            "the orchestrator of epic {} completed a turn while its keeps-dying item is open (board-orchestrator_read)",
-            epic.0
+            "the orchestrator of epic {epic} completed a turn while its keeps-dying item is open (board-orchestrator_read)"
         ));
     }
     if prev.full && !now.full && !now.ready_uncovered.is_empty() {
@@ -191,6 +187,7 @@ mod tests {
     #[test]
     fn only_a_spent_restart_reads_as_down() {
         let s = OrchestratorTickInputs {
+            seeding: 1,
             orchestrations: Vec::new(),
             orchestrators: vec![
                 orchestrator(1, false, false),
@@ -216,6 +213,7 @@ mod tests {
         let mut task = crate::models::TaskBuilder::new(9).build();
         task.epic_id = Some(EpicId(4));
         let s = OrchestratorTickInputs {
+            seeding: 1,
             orchestrations: vec![crate::models::EpicOrchestration {
                 epic_id: EpicId(4),
                 host: "desktop".into(),
@@ -278,7 +276,7 @@ mod tests {
 
         assert_eq!(
             board_events(&open, &working),
-            ["the orchestrator of epic 7 completed a turn while its keeps-dying item is open (board-orchestrator_read)"]
+            [format!("the orchestrator of epic {} completed a turn while its keeps-dying item is open (board-orchestrator_read)", EpicId(7))]
         );
         assert!(board_events(&working, &working).is_empty());
     }
@@ -318,6 +316,7 @@ mod tests {
         };
         let seen = |turn| {
             let s = OrchestratorTickInputs {
+                seeding: 1,
                 orchestrations: Vec::new(),
                 orchestrators: vec![orchestrator(turn)],
                 epics: Vec::new(),
@@ -342,6 +341,7 @@ mod tests {
     #[test]
     fn four_switches_with_open_work_fill_the_limit() {
         let mut s = OrchestratorTickInputs {
+            seeding: 1,
             orchestrations: Vec::new(),
             orchestrators: Vec::new(),
             epics: Vec::new(),
@@ -387,26 +387,41 @@ mod tests {
 
     #[test]
     fn each_new_thing_is_one_event_naming_ids_only() {
+        let epic: EpicId = "0194ed5b-f38a-71a7-93fe-7d246f200007".parse().unwrap();
+        let task: TaskId = "0194ed5b-f38a-71a7-93fe-7d246f200008".parse().unwrap();
         let now = BoardSeen {
-            restart_asked_at: None,
             open_items: [5].into(),
             answered_own: [6].into(),
-            down: [EpicId(7)].into(),
-            summaries: [(EpicId(8), 30)].into(),
-            ready_uncovered: [(EpicId(9), TaskId(40))].into(),
-            full: false,
-            working_again: BTreeSet::new(),
+            down: [epic].into(),
+            summaries: [(epic, 30)].into(),
+            ready_uncovered: [(epic, task)].into(),
+            working_again: [epic].into(),
+            ..BoardSeen::default()
         };
-
-        let line = board_wake_line(&board_events(&BoardSeen::default(), &now));
-
-        assert_eq!(
-            line,
-            "[dispatch] Board: item #5 was raised (board-orchestrator_read); \
-             the operator answered your item #6 (board-orchestrator_read); \
-             the orchestrator of epic #7 is down (board-orchestrator_read); \
-             epic #8 recorded its closing summary (epic_search); \
-             task #40 was marked ready in epic #9, which no orchestrator covers (task_search)."
-        );
+        let events = board_events(&BoardSeen::default(), &now);
+        let line = board_wake_line(&events);
+        assert!(line.starts_with("[dispatch] Board: item #5 was raised (board-orchestrator_read); the operator answered your item #6 (board-orchestrator_read); "));
+        assert_eq!(events.len(), 6);
+        for event in &events[2..] {
+            let address = event
+                .split_once("epic ")
+                .unwrap()
+                .1
+                .split_whitespace()
+                .next()
+                .unwrap();
+            assert_eq!(
+                address.trim_matches(['#', ',']).parse::<EpicId>(),
+                Ok(epic),
+                "{event}"
+            );
+        }
+        let address = events[4]
+            .strip_prefix("task #")
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap();
+        assert_eq!(address.parse::<TaskId>(), Ok(task));
     }
 }

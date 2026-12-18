@@ -426,7 +426,7 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
         lines,
         vec![format!(
             "[dispatch] Board: task #{} was marked ready in epic #{}, which no orchestrator covers (task_search).",
-            task.0, epic.id.0
+            task, epic.id
         )]
     );
     assert!(!lines[0].contains("Ignore") && !lines[0].contains("Answer yes"));
@@ -434,6 +434,7 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
 
 fn inputs() -> store::OrchestratorTickInputs {
     store::OrchestratorTickInputs {
+        seeding: 1,
         orchestrations: Vec::new(),
         orchestrators: Vec::new(),
         epics: vec![crate::models::EpicBuilder::new(4).build()],
@@ -716,4 +717,49 @@ async fn board_restart_wakes_once_and_resumes_the_open_conversation() {
             "session resumed"
         ]
     );
+}
+
+#[tokio::test]
+async fn a_board_launch_defers_if_the_tick_lost_its_subscription() {
+    let db = crate::runtime::tests::test_db().await;
+    db.ensure_board_orchestrator().await.unwrap();
+    db.open_board_orchestrator().await.unwrap();
+    let store::OrchestratorTickReads::Ready(rows) = db.orchestrator_tick_reads().await else {
+        panic!()
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let runner = Arc::new(crate::process::MockProcessRunner::new(vec![]));
+    let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let host = OrchestratorRunner::new(
+        db.clone(),
+        runner.clone(),
+        tmp.path().join("data"),
+        crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+        tmp.path().join("sessions"),
+        tmp.path().join("rules"),
+    )
+    .reporting_to(board);
+    db.notice_the_drop();
+    for _ in 0..2 {
+        assert!(
+            !host
+                .start_board_session(
+                    rows.board_orchestrator.as_ref().unwrap(),
+                    &rows,
+                    &HashSet::new()
+                )
+                .await
+        );
+        assert!(runner.flattened_calls().is_empty());
+        assert!(!db.board_orchestrator().await.unwrap().unwrap().is_live());
+        db.finish_the_reseed(&[]);
+    }
+    assert!(db
+        .board_log()
+        .await
+        .iter()
+        .all(|e| !e.text.contains("session started")));
+    assert!(super::super::tests::errors(&mut heard)
+        .iter()
+        .any(|e| e.contains("subscription")));
 }

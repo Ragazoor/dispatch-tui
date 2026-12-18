@@ -1052,6 +1052,9 @@ surface BoardOrchestratorPrompt {
         -- waiting count; the candidate epics; the limit; the rules text
         -- (orchestrator-rules.allium: ThePromptAndTheReadAgree, with
         -- general.md and board.md); and the newest lines of its log.
+        -- Before starting, read the current rows together, including the
+        -- ready marks that order candidates. On disconnect or an incomplete
+        -- read, defer and log why. Never reuse an earlier read.
 
     @guarantee RefreshesItsTools
         -- Explain that a session keeps its tool list across board upgrades.
@@ -1081,7 +1084,8 @@ surface BoardOrchestratorWakeEvents {
         -- HOST-SIDE, as agent-health.allium: WakeTheOrchestrator. The events
         -- of a tick go as one message to its inbox, a line that starts
         -- "[dispatch] " and names each event by item id, epic id or task id
-        -- and what to do. It carries no title and no free text of an item.
+        -- and what to do. Use full canonical UUIDs for epics and tasks
+        -- and numeric item ids. It carries no title and no free text of an item.
 }
 
 -- The board's status bar (B15).

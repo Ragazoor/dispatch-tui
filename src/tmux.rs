@@ -1224,6 +1224,80 @@ pub struct ResumeWindow {
     id: String,
 }
 
+fn ownership_listing(agent: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<Vec<u8>> {
+    // A leftover split window and a board pane both forbid adoption or teardown.
+    let format = "#{window_id}\t#{pane_id}\t#{@dispatch_board}#{@dispatch_awaits_pane}\t#{@dispatch_owner}\t#{window_name}";
+    list_all_output(&["list-panes", "-a", "-F", format], runner)
+        .with_context(|| format!("cannot verify ownership of tmux window {agent}"))
+}
+
+fn ownership_row<'a>(
+    row: &'a str,
+    agent: &TmuxWindow,
+) -> Result<(&'a str, &'a str, &'a str, &'a str)> {
+    let mut fields = row.splitn(5, '\t');
+    let (Some(id), Some(pane), Some(board), Some(tag), Some(name)) = (
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+    ) else {
+        bail!("incomplete tmux pane listing while checking window {agent}");
+    };
+    anyhow::ensure!(
+        id.strip_prefix('@')
+            .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            && PaneId::parse(pane).is_some(),
+        "invalid tmux pane listing while checking window {agent}"
+    );
+    Ok((id, board, tag, name))
+}
+
+/// A switched-off row cannot vouch for a reused name. Check all panes
+/// together and address only the window id from that same observation.
+pub(crate) fn close_orphaned_orchestrator(
+    epic: crate::models::EpicId,
+    window: &TmuxWindow,
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
+    let owner = WindowOwner::Epic(epic).tag();
+    let listing = ownership_listing(window, runner)?;
+    let listing = String::from_utf8_lossy(&listing);
+    let mut target = None;
+    let mut tagged = false;
+    let mut replaced = false;
+    for row in listing.split_terminator('\n') {
+        let (id, board, tag, name) = ownership_row(row, window)?;
+        if name != window.as_str() {
+            continue;
+        }
+        if target.is_some_and(|first| first != id) {
+            bail!("multiple tmux windows named {window}");
+        }
+        target = Some(id);
+        replaced |= !board.is_empty() || (!tag.is_empty() && tag != owner);
+        tagged |= tag == owner;
+    }
+    let Some(id) = target else { return Ok(()) };
+    if replaced {
+        return Ok(());
+    }
+    if !tagged
+        && window != &TmuxWindow::legacy_for_orchestrator(epic)
+        && window.as_str() != format!("orch-{epic}")
+    {
+        bail!("cannot verify ownership of tmux window {window}");
+    }
+    kill_window(
+        KillTarget::Verified(ResumeWindow {
+            name: window.clone(),
+            id: id.into(),
+        }),
+        runner,
+    )
+}
+
 /// Read names and ownership together. Unlike status-bar discovery, a legacy
 /// name is a candidate only, never evidence of ownership.
 pub(crate) fn task_resume_window(
@@ -1236,27 +1310,9 @@ pub(crate) fn task_resume_window(
     let owner = WindowOwner::Task(task).tag();
     let mut found: Option<ResumeWindow> = None;
     let mut tagged = false;
-    // A leftover split window and a board pane both forbid adoption or teardown.
-    let format = "#{window_id}\t#{pane_id}\t#{@dispatch_board}#{@dispatch_awaits_pane}\t#{@dispatch_owner}\t#{window_name}";
-    let listing = list_all_output(&["list-panes", "-a", "-F", format], runner)
-        .with_context(|| format!("cannot verify ownership of tmux window {agent}"))?;
+    let listing = ownership_listing(agent, runner)?;
     for row in String::from_utf8_lossy(&listing).split_terminator('\n') {
-        let mut fields = row.splitn(5, '\t');
-        let (Some(id), Some(pane), Some(board), Some(tag), Some(name)) = (
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-            fields.next(),
-        ) else {
-            bail!("incomplete tmux pane listing while checking window {agent}");
-        };
-        anyhow::ensure!(
-            id.strip_prefix('@')
-                .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
-                && PaneId::parse(pane).is_some(),
-            "invalid tmux pane listing while checking window {agent}"
-        );
+        let (id, board, tag, name) = ownership_row(row, agent)?;
         let window = if name == agent.as_str() {
             agent
         } else if name == legacy.as_str() {

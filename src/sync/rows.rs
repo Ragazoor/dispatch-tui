@@ -78,6 +78,7 @@ pub struct RepoBaseBranchRow {
 /// ([`SharedRows::orchestrator_tick`]).
 #[derive(Default)]
 pub struct OrchestratorTickRows {
+    pub seeding: u64,
     pub unreadable: Vec<crate::models::UnreadableRow>,
     pub orchestrations: Vec<bindings::HostOrchestration>,
     pub orchestrators: Vec<bindings::Orchestrator>,
@@ -1675,6 +1676,7 @@ impl SharedRows {
             let orchestrated =
                 !orchestrations.is_empty() || !rows.orchestrators.is_empty() || board.is_some();
             let mut tick = OrchestratorTickRows {
+                seeding: self.seedings.load(std::sync::atomic::Ordering::SeqCst),
                 unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
                 orchestrations,
                 orchestrators: rows.orchestrators.values().cloned().collect(),

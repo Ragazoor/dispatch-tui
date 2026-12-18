@@ -901,7 +901,9 @@ rule RestartARunningOrchestratorAfterItsTurn {
         -- is ended by EndOrchestratorSession instead, and the ask goes with
         -- it. A window that goes before the restart is a death
         -- (OrchestratorWindowGone), and the ask goes with it too: the next
-        -- session loads the tools anyway.
+        -- session loads the tools anyway. A successful deliberate restart
+        -- carries over only a visit still in progress, keeping its original
+        -- idle deadline. The new session has its own wakes and retirement.
 }
 
 rule NotifyEpicFinished {
@@ -995,7 +997,10 @@ rule EndOrchestratorSession {
         -- on the board, and the next check tries again. So is every other
         -- write of a tick that fails: a row it cannot create, a lost window
         -- or an end it cannot record, an item it cannot raise, and the
-        -- window of a switched-off orchestrator it cannot close. For a pending
+        -- window of a switched-off orchestrator it cannot close. Remember
+        -- that window through outages and retry on each complete check until
+        -- it is confirmed gone or ownership changes. Log each failure and
+        -- never close a replacement owner's window. For a pending
         -- close the board asks the orchestrator for its closing summary
         -- before it closes the window
         -- (OrchestratorAskedForItsSummary), and the orchestrator records it
@@ -1919,6 +1924,9 @@ surface OrchestratorPrompt {
         -- Each task of the subtree with its id, title, status, sub-status,
         -- ready mark and agent name; every note; every open item; and the
         -- newest log entries. The rest of the log is read through MCP.
+        -- Before starting, read these and the repository paths for the
+        -- rules together from complete current rows. On disconnect or an
+        -- incomplete read, defer and log why. Never reuse an earlier read.
 
     @guarantee HiddenWorkIsLeftAlone
         -- The prompt says that work marked hidden sits under an epic the

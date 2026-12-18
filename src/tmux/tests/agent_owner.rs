@@ -210,3 +210,28 @@ fn the_owner_formats_read_the_options_dispatch_writes() {
     assert!(AGENT_WINDOW_LISTING_FORMAT.contains(&format!("{board}\t{owner}")));
     assert!(OWNER_FILTER_PREFIX.contains(&owner));
 }
+
+#[test]
+fn an_orphan_close_requires_an_unambiguous_window_or_confirmed_replacement() {
+    let epic = EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007);
+    let name = test_tmux_window("ada");
+    let ours = format!("@1\t%1\t\t{}\tada\n", WindowOwner::Epic(epic).tag());
+    let other = "@2\t%2\t\tboard-orchestrator\tada\n";
+    for (listing, settled) in [
+        ("".to_owned(), true),
+        (other.to_owned(), true),
+        (format!("{other}{ours}"), false),
+        (format!("{ours}{other}"), false),
+        ("@1\t%1\t\t\tada\n".to_owned(), false),
+        ("invalid".to_owned(), false),
+    ] {
+        let mock =
+            MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(listing.as_bytes())]);
+        assert_eq!(
+            close_orphaned_orchestrator(epic, &name, &mock).is_ok(),
+            settled,
+            "{listing:?}"
+        );
+        assert_eq!(mock.recorded_calls().len(), 1);
+    }
+}

@@ -789,6 +789,8 @@ pub enum OrchestratorTickReads {
 }
 
 pub struct OrchestratorTickInputs {
+    /// Launch reads must finish under this same applied subscription.
+    pub seeding: u64,
     pub orchestrations: Vec<crate::models::EpicOrchestration>,
     pub orchestrators: Vec<crate::models::Orchestrator>,
     pub epics: Vec<crate::models::Epic>,

@@ -350,28 +350,31 @@ impl OrchestratorRunner {
             b,
             crate::dispatch::holds_a_conversation(&self.claude_json, &dir),
         );
+        let prompt = match self.board_prompt(b, snapshot, hidden).await {
+            Ok(prompt) => prompt,
+            Err(e) => {
+                failed(&format!("{e:#}"));
+                return false;
+            }
+        };
         if let Err(e) = db.start_board_orchestrator_session(resume).await {
             failed(&format!("the store refused the start: {e:#}"));
             return false;
         }
-        let session = match db.board_orchestrator().await {
-            Ok(Some(row)) if row.dispatch_session_id.is_some() => row.dispatch_session_id,
-            Ok(_) => {
-                failed("missing board session UUID");
-                None
-            }
+        let session = db
+            .board_orchestrator()
+            .await
+            .map(|row| row.and_then(|b| b.dispatch_session_id));
+        let session = match self.launch_session_id(snapshot, session).await {
+            Ok(session) => session,
             Err(e) => {
-                failed(&format!("cannot read board session UUID: {e}"));
-                None
+                failed(&format!("{e:#}"));
+                if let Err(e) = db.end_board_orchestrator_session(true).await {
+                    failed(&format!("cannot close board session: {e}"));
+                }
+                return false;
             }
         };
-        let Some(session) = session else {
-            if let Err(e) = db.end_board_orchestrator_session(true).await {
-                failed(&format!("cannot close board session: {e}"));
-            }
-            return false;
-        };
-        let prompt = self.board_prompt(b, snapshot, hidden).await;
         let prompt = format!("{prompt}\nYour Dispatch session UUID is {session}.\n");
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
@@ -411,12 +414,14 @@ impl OrchestratorRunner {
         b: &BoardOrchestrator,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
-    ) -> String {
-        let (items, log) = tokio::join!(
-            self.database.list_waiting_items(),
-            self.database.board_log()
-        );
-        let items: Vec<_> = items.into_iter().filter(|i| i.is_open()).collect();
+    ) -> anyhow::Result<String> {
+        let log = self.database.board_log().await;
+        let items: Vec<_> = snapshot
+            .items
+            .iter()
+            .filter(|i| i.is_open())
+            .cloned()
+            .collect();
         let orchestrators: Vec<_> = snapshot
             .orchestrators
             .iter()
@@ -445,26 +450,30 @@ impl OrchestratorRunner {
             })
             .collect();
         let rules = crate::dispatch::board_orchestrator_rules_text(&self.rules_folder);
-        let candidates = self.board_candidates(snapshot, hidden).await;
+        let candidates = self.board_candidates(snapshot, hidden).await?;
         let slots_taken = wake::slots_in(snapshot, &items, hidden);
-        crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
-            name: &b.name,
-            rules: &rules,
-            items: &items,
-            orchestrators: &orchestrators,
-            candidates: &candidates,
-            slots_taken,
-            log: &log,
-        })
+        let prompt =
+            crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
+                name: &b.name,
+                rules: &rules,
+                items: &items,
+                orchestrators: &orchestrators,
+                candidates: &candidates,
+                slots_taken,
+                log: &log,
+            });
+        self.check_launch_reads(snapshot, &[crate::models::row_kind::BOARD_LOG_ENTRY])
+            .await?;
+        Ok(prompt)
     }
 
     /// `board-orchestrator.allium: is_candidate`, oldest ready first, with
-    /// their titles. A ready mark that cannot be read leaves its epic out.
+    /// their titles. A missing mark invalidates the candidate list.
     async fn board_candidates(
         &self,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
-    ) -> Vec<(EpicId, String)> {
+    ) -> anyhow::Result<Vec<(EpicId, String)>> {
         let switched: HashSet<EpicId> = snapshot.orchestrations.iter().map(|o| o.epic_id).collect();
         let mut marked = Vec::new();
         for task in snapshot
@@ -473,22 +482,28 @@ impl OrchestratorRunner {
             .filter(|t| snapshot.ready.contains(&t.id))
         {
             let Some(epic) = task.epic_id else { continue };
-            if let Ok(Some(mark)) = self.database.ready_mark(task.id).await {
-                marked.push((epic, mark.marked_at));
-            }
+            let Some(mark) = self.database.ready_mark(task.id).await? else {
+                anyhow::bail!(
+                    "launch deferred because the ready mark of task {} is no longer available",
+                    task.id
+                );
+            };
+            marked.push((epic, mark.marked_at));
         }
-        crate::models::candidate_epics(&marked, &switched, hidden, &snapshot.epics)
-            .into_iter()
-            .map(|epic| {
-                let title = snapshot
-                    .epics
-                    .iter()
-                    .find(|e| e.id == epic)
-                    .map(|e| e.title.clone())
-                    .unwrap_or_default();
-                (epic, title)
-            })
-            .collect()
+        Ok(
+            crate::models::candidate_epics(&marked, &switched, hidden, &snapshot.epics)
+                .into_iter()
+                .map(|epic| {
+                    let title = snapshot
+                        .epics
+                        .iter()
+                        .find(|e| e.id == epic)
+                        .map(|e| e.title.clone())
+                        .unwrap_or_default();
+                    (epic, title)
+                })
+                .collect(),
+        )
     }
 }
 
