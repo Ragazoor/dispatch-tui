@@ -64,7 +64,7 @@ impl TuiRuntime {
     pub(super) async fn exec_open_board_orchestrator(
         &self,
         app: &mut App,
-        target: crate::tui::BoardOrchestratorTarget,
+        target: crate::tui::OrchestratorTarget,
     ) {
         if let Err(e) = self.database.open_board_orchestrator().await {
             app.update(Message::System(SystemMessage::Error(format!(

@@ -513,6 +513,8 @@ enum KeyReceiver { dispatch | tmux }
 --   task card of a covered epic (orchestrators.allium: OrchestratorKey) and
 --   on an orchestrator card (orchestrators.allium: KeysOnTheCard),
 --   and anywhere else it changes nothing and says where it works.
+--   d (open_epic_decisions) on an epic or orchestrator card opens its
+--   covering orchestrator at Decisions (epic-pane.allium: OpenEpicDecisions).
 --   o (toggle_orchestrator) has no context. It asks to switch the epic
 --   under the cursor or the open epic on or off, or reports no epic
 --   selected (orchestrators.allium: ToggleOrchestrator).

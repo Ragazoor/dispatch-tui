@@ -9,7 +9,10 @@ use crate::models::EpicId;
 async fn epic_pane_view_for(state: &Arc<McpState>, epic_id: EpicId) -> EpicPaneView {
     let axum::Json(view) = crate::mcp::handlers::handle_epic_pane_view(
         axum::extract::State(state.clone()),
-        axum::Json(crate::hooks::wire::EpicPaneViewRequest { epic_id }),
+        axum::Json(crate::hooks::wire::EpicPaneViewRequest {
+            epic_id,
+            pane: None,
+        }),
     )
     .await
     .unwrap();
@@ -21,6 +24,47 @@ async fn an_epic_the_board_does_not_hold_has_no_agents_or_decisions() {
     let state = test_state().await;
     let view = epic_pane_view_for(&state, EpicId(999)).await;
     assert_eq!(view, EpicPaneView::default());
+}
+
+#[tokio::test]
+async fn decisions_request_reaches_only_the_requested_epic_and_pane() {
+    let state = test_state().await;
+    let read = |epic_id, pane: &str| {
+        crate::mcp::handlers::handle_epic_pane_view(
+            axum::extract::State(state.clone()),
+            axum::Json(crate::hooks::wire::EpicPaneViewRequest {
+                epic_id,
+                pane: Some(pane.into()),
+            }),
+        )
+    };
+    for (epic, pane) in [(10, "%1"), (20, "%2")] {
+        state
+            .decisions_requests
+            .request(Some(EpicId(epic)), crate::models::test_pane_id(pane));
+    }
+    let first = read(EpicId(10), "%1")
+        .await
+        .unwrap()
+        .0
+        .decisions_request
+        .unwrap();
+    assert_eq!(
+        read(EpicId(10), "%1").await.unwrap().0.decisions_request,
+        Some(first)
+    );
+    assert!(read(EpicId(10), "%2")
+        .await
+        .unwrap()
+        .0
+        .decisions_request
+        .is_none());
+    assert!(read(EpicId(20), "%2")
+        .await
+        .unwrap()
+        .0
+        .decisions_request
+        .is_some());
 }
 
 // -- epic-pane.allium: AgentsAreTheSubtreesAgents (E5) ------------------------

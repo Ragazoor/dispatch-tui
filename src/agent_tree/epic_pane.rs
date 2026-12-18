@@ -49,7 +49,7 @@ pub(crate) fn adopt_epic_read(
         Ok(view) => {
             state.decisions.adopt(view.items);
             let waiting = state.decisions.any_waiting();
-            state.choose_first_focus(waiting, Focus::Agents);
+            state.choose_orchestrator_focus(view.decisions_request, waiting, Focus::Agents);
             let own = state.agents.orchestrator_epic.map(AgentRowId::Orchestrator);
             state.adopt_agent_read(Ok(agent_list_from(view.agents, own)))
         }
@@ -170,15 +170,19 @@ pub(crate) fn session_gone(
 /// Read the board on a timer beside the render loop and send each read to it.
 fn spawn_epic_view_poller(
     port: u16,
+    pane: Option<PaneId>,
     epic: EpicId,
     every: Duration,
 ) -> (EpicReads, tokio::task::JoinHandle<()>) {
-    let (reads, poller) = crate::agent_tree::run::spawn_board_poller(every, move || async move {
-        crate::hooks::fetch_epic_pane_view(port, epic)
-            .await
-            .map_err(|e| {
-                format!("could not read the epic from the board at 127.0.0.1:{port}: {e:#}")
-            })
+    let (reads, poller) = crate::agent_tree::run::spawn_board_poller(every, move || {
+        let pane = pane.as_ref().map(ToString::to_string);
+        async move {
+            crate::hooks::fetch_epic_pane_view(port, epic, pane)
+                .await
+                .map_err(|e| {
+                    format!("could not read the epic from the board at 127.0.0.1:{port}: {e:#}")
+                })
+        }
     });
     (crate::agent_tree::pane::Feed::new(reads), poller)
 }
@@ -288,7 +292,12 @@ where
 /// Entry point for `dispatch epic-pane <epic_id>`.
 pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
     let source = std::sync::Arc::new(crate::agent_tree::pane::BoardPaneSource { port: board_port });
-    let (reads, poller) = spawn_epic_view_poller(board_port, epic, REFRESH_INTERVAL);
+    let (reads, poller) = spawn_epic_view_poller(
+        board_port,
+        crate::tmux::self_pane_id(),
+        epic,
+        REFRESH_INTERVAL,
+    );
     let (resumes, resume_worker) = spawn_resume_worker(source);
     let (answers, answer_sender) = spawn_answer_sender(board_port);
     let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port);
@@ -335,6 +344,7 @@ mod tests {
 
     fn view() -> EpicPaneView {
         EpicPaneView {
+            decisions_request: None,
             agents: PaneView {
                 live_agents: vec![PaneAgent {
                     id: TaskId(9),
@@ -379,6 +389,25 @@ mod tests {
             }),
             passed_on: None,
         }
+    }
+
+    // obligation: rule-success.OpenEpicDecisions
+    #[test]
+    fn d_focuses_empty_decisions_once_per_visit() {
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(10));
+        let reply = |request: &str| {
+            Ok(EpicPaneView {
+                decisions_request: Some(request.into()),
+                ..Default::default()
+            })
+        };
+        adopt_epic_read(&mut state, reply("first"));
+        assert_eq!(state.focus, Focus::Decisions);
+        press(&mut state, "s");
+        adopt_epic_read(&mut state, reply("first"));
+        assert_eq!(state.focus, Focus::Agents);
+        adopt_epic_read(&mut state, reply("second"));
+        assert_eq!(state.focus, Focus::Decisions);
     }
 
     fn view_with(items: Vec<EpicPaneItem>) -> EpicPaneView {

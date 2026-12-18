@@ -38,16 +38,7 @@ pub(crate) fn adopt_board_read(state: &mut RenderState, read: Result<BoardPaneVi
         Ok(view) => {
             state.board.adopt(&view);
             state.decisions.adopt(view.items);
-            if view.decisions_request.is_some()
-                && state.board.last_decisions_request != view.decisions_request
-            {
-                state.board.last_decisions_request = view.decisions_request;
-                state.focus = Focus::Decisions;
-                state.focus_chosen = true;
-                state.pending_chord = None;
-            } else {
-                state.choose_first_focus(view.waiting > 0, Focus::Board);
-            }
+            state.choose_orchestrator_focus(view.decisions_request, view.waiting > 0, Focus::Board);
             if matches!(state.notice, Some(Notice::AgentList(_))) {
                 state.notice = None;
             }

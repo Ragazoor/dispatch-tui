@@ -13,9 +13,9 @@ pub use fold::*;
 pub use layout::*;
 pub use state::*;
 
-/// Where to land when opening the board orchestrator.
+/// Where to land when visiting an orchestrator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoardOrchestratorTarget {
+pub enum OrchestratorTarget {
     Window,
     Decisions,
 }

@@ -374,14 +374,14 @@ fn b_opens_the_board_orchestrator_from_the_board_and_from_an_epic_view() {
     assert!(matches!(
         b(&mut app).as_slice(),
         [Command::Epic(EpicCommand::OpenBoardOrchestrator(
-            crate::tui::BoardOrchestratorTarget::Window
+            crate::tui::OrchestratorTarget::Window
         ))]
     ));
     enter(&mut app, 10);
     assert!(matches!(
         b(&mut app).as_slice(),
         [Command::Epic(EpicCommand::OpenBoardOrchestrator(
-            crate::tui::BoardOrchestratorTarget::Window
+            crate::tui::OrchestratorTarget::Window
         ))]
     ));
 }
@@ -390,6 +390,40 @@ fn b_opens_the_board_orchestrator_from_the_board_and_from_an_epic_view() {
 
 fn key(app: &mut App, c: char) -> Vec<Command> {
     without_usage(app.handle_key(make_key(crossterm::event::KeyCode::Char(c))))
+}
+
+// obligation: rule-success.OpenEpicDecisions
+#[test]
+fn d_visits_decisions_for_the_highlighted_epic() {
+    let child = make_epic(10);
+    let mut app = App::new(vec![epic_task(1, 10, TaskStatus::Backlog)]);
+    app.board.epics = vec![child];
+    app.board.orchestration = on_ten(true);
+    app.selection_mut().set_column(1);
+    assert_eq!(app.selected_epic_id(), Some(EpicId(10)));
+    let commands = key(&mut app, 'd');
+    assert!(matches!(
+        commands.as_slice(),
+        [Command::Epic(EpicCommand::OpenOrchestrator(
+            EpicId(10),
+            crate::tui::OrchestratorTarget::Decisions
+        ))]
+    ));
+    assert_eq!(app.current_epic_id(), None);
+}
+
+#[test]
+fn d_explains_when_no_orchestrator_covers_the_highlighted_epic() {
+    let mut app = App::new(vec![epic_task(1, 10, TaskStatus::Backlog)]);
+    app.board.epics = vec![make_epic(10)];
+    app.selection_mut().set_column(1);
+    assert_eq!(app.selected_epic_id(), Some(EpicId(10)));
+    assert!(key(&mut app, 'd').is_empty());
+    assert_eq!(app.input.mode, InputMode::Normal);
+    assert_eq!(
+        app.status_message(),
+        Some("No orchestrator covers this epic")
+    );
 }
 
 // obligation: surface-provides.OrchestratorInEpicView
@@ -480,7 +514,10 @@ fn a_live_orchestrator_opens_its_window() {
     assert!(
         matches!(
             cmds.as_slice(),
-            [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10)))]
+            [Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(10),
+                crate::tui::OrchestratorTarget::Window
+            ))]
         ),
         "{cmds:?}"
     );
@@ -496,7 +533,10 @@ fn an_orchestrator_with_no_session_is_restarted_from_a_covered_task_card() {
     assert!(
         matches!(
             cmds.as_slice(),
-            [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10)))]
+            [Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(10),
+                crate::tui::OrchestratorTarget::Window
+            ))]
         ),
         "{cmds:?}"
     );
@@ -516,7 +556,10 @@ fn opening_a_resting_orchestrator_requests_its_window() {
     assert!(
         matches!(
             cmds.as_slice(),
-            [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10)))]
+            [Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(10),
+                crate::tui::OrchestratorTarget::Window
+            ))]
         ),
         "{cmds:?}"
     );
@@ -539,7 +582,10 @@ fn an_orchestrator_with_an_open_item_here_and_no_open_work_is_restarted() {
     assert!(
         matches!(
             cmds.as_slice(),
-            [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10)))]
+            [Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(10),
+                crate::tui::OrchestratorTarget::Window
+            ))]
         ),
         "{cmds:?}"
     );
@@ -581,7 +627,10 @@ fn a_view_above_one_orchestrator_opens_it_and_above_several_names_them() {
     assert!(
         matches!(
             cmds.as_slice(),
-            [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(11)))]
+            [Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(11),
+                crate::tui::OrchestratorTarget::Window
+            ))]
         ),
         "{cmds:?}"
     );
@@ -617,7 +666,7 @@ fn i_in_an_epic_view_with_a_waiting_item_resolves_nothing() {
     assert!(matches!(
         cmds.as_slice(),
         [Command::Epic(EpicCommand::OpenBoardOrchestrator(
-            crate::tui::BoardOrchestratorTarget::Decisions
+            crate::tui::OrchestratorTarget::Decisions
         ))]
     ));
     assert_eq!(app.current_epic_id(), Some(EpicId(10)));

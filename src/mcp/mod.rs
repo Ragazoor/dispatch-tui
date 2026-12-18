@@ -99,7 +99,7 @@ pub const DISPATCH_TASK_WAIT_CAP: std::time::Duration = std::time::Duration::fro
 pub const WRAP_UP_WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(120 + 10);
 
 pub struct McpState {
-    pub(crate) board_decisions: crate::hooks::BoardDecisions,
+    pub(crate) decisions_requests: crate::hooks::DecisionsRequests,
     /// Last incomplete subscription for which a task hook logged a warning.
     hook_outage_warned: std::sync::atomic::AtomicU64,
     /// Order message delivery and self-close for the same recipient.
@@ -210,7 +210,7 @@ impl McpState {
         // consumers are allowed to touch. Mutations go through the services above.
         let db: Arc<dyn store::TaskReadStore> = deps.db.clone();
         Self {
-            board_decisions: Default::default(),
+            decisions_requests: Default::default(),
             hook_outage_warned: Default::default(),
             session_locks: Default::default(),
             db,
@@ -362,11 +362,11 @@ pub async fn serve_on(
     deps: McpDeps,
     services: Services,
     notify_tx: mpsc::UnboundedSender<BoardEvent>,
-    board_decisions: crate::hooks::BoardDecisions,
+    decisions_requests: crate::hooks::DecisionsRequests,
 ) -> anyhow::Result<()> {
     let bound_port = listener.local_addr()?.port();
     let mut state = McpState::with_services(deps, services, Some(notify_tx));
-    state.board_decisions = board_decisions;
+    state.decisions_requests = decisions_requests;
     let app = router_over(state, Some(bound_port));
     axum::serve(listener, app).await?;
     Ok(())

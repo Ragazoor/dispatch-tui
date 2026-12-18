@@ -2407,7 +2407,10 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
 async fn pane_items(state: &Arc<McpState>, epic: EpicId) -> Vec<crate::hooks::wire::EpicPaneItem> {
     let axum::Json(view) = crate::mcp::handlers::handle_epic_pane_view(
         axum::extract::State(state.clone()),
-        axum::Json(crate::hooks::wire::EpicPaneViewRequest { epic_id: epic }),
+        axum::Json(crate::hooks::wire::EpicPaneViewRequest {
+            epic_id: epic,
+            pane: None,
+        }),
     )
     .await
     .unwrap();

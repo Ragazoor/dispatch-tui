@@ -209,27 +209,19 @@ impl OrchestratorRunner {
             _ => None,
         };
         match shown {
-            Some(window) if target == BoardOrchestratorTarget::Decisions => {
-                let runner = self.runner.clone();
-                match run_blocking(move || {
-                    crate::dispatch::focus_board_decisions(&window, &*runner)
-                })
-                .await
-                {
-                    Ok(pane) => self.opener.decisions.request(pane),
-                    Err(e) => self.failed(format!("Could not open the inbox: {e:#}")),
-                }
+            Some(window) if target == OrchestratorTarget::Decisions => {
+                self.select_decisions(window, None).await;
             }
             Some(window) => self.switch_to(window, "the board orchestrator").await,
             None => self.board_open_failed(target, "The board orchestrator did not start"),
         }
     }
 
-    pub(super) fn board_open_failed(&self, target: BoardOrchestratorTarget, reason: &str) {
+    pub(super) fn board_open_failed(&self, target: OrchestratorTarget, reason: &str) {
         use crate::tui::messages::SystemMessage;
         self.tell_board(crate::tui::Message::System(match target {
-            BoardOrchestratorTarget::Decisions => SystemMessage::Error(reason.into()),
-            BoardOrchestratorTarget::Window => SystemMessage::StatusInfo(reason.into()),
+            OrchestratorTarget::Decisions => SystemMessage::Error(reason.into()),
+            OrchestratorTarget::Window => SystemMessage::StatusInfo(reason.into()),
         }));
     }
 

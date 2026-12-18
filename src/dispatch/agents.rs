@@ -213,24 +213,33 @@ pub(crate) fn spawn_board_pane(
     spawn_marked_or_closed(tmux_window, &[BOARD_PANE_SUBCOMMAND], dir, runner);
 }
 
-/// I targets the board companion by role, even if another pane has focus.
+/// Target the orchestrator companion by role, even if another pane has focus.
 /// Select its window last so a failed split or focus leaves the error visible.
-pub(crate) fn focus_board_decisions(
+pub(crate) fn focus_decisions(
     window: &TmuxWindow,
+    epic: Option<crate::models::EpicId>,
     runner: &dyn ProcessRunner,
 ) -> Result<PaneId> {
     let (roles, owner) = tmux::pane_roles_and_owner(window, tmux::PANE_ROLE_OPTION, runner)?;
     anyhow::ensure!(
-        owner == Some(WindowOwner::BoardOrchestrator),
-        "the window does not belong to the board orchestrator"
+        owner == Some(epic.map_or(WindowOwner::BoardOrchestrator, WindowOwner::Epic)),
+        "the window does not belong to the requested orchestrator"
     );
     let pane = match roles
         .into_iter()
         .find(|(_, role)| role == tmux::PANE_ROLE_AGENT_TREE)
     {
         Some((pane, _)) => pane,
-        None => spawn_marked_or_closed(window, &[BOARD_PANE_SUBCOMMAND], None, runner)
-            .context("could not show the board orchestrator's companion pane")?,
+        None => match epic {
+            Some(id) => spawn_marked_or_closed(
+                window,
+                &[EPIC_PANE_SUBCOMMAND, &id.to_string()],
+                None,
+                runner,
+            ),
+            None => spawn_marked_or_closed(window, &[BOARD_PANE_SUBCOMMAND], None, runner),
+        }
+        .context("could not show the orchestrator's companion pane")?,
     };
     tmux::select_pane(&pane, runner)?;
     tmux::select_window_of_pane(&pane, runner)?;
@@ -1298,7 +1307,7 @@ mod tests {
             }
             rows.extend([MockProcessRunner::ok(), MockProcessRunner::ok()]);
             let mock = MockProcessRunner::new(rows);
-            let pane = focus_board_decisions(&test_tmux_window("bo"), &mock).unwrap();
+            let pane = focus_decisions(&test_tmux_window("bo"), None, &mock).unwrap();
             assert_eq!(pane.as_str(), "%20");
             let calls = mock.flattened_calls();
             assert_eq!(calls.iter().any(|c| c.contains("split-window")), !shown);
@@ -1313,6 +1322,50 @@ mod tests {
         }
     }
 
+    #[test]
+    fn epic_decisions_restores_the_hidden_companion_for_that_epic() {
+        let epic = crate::models::EpicId(0x0194ed5b_f38a_71a7_93fe_7d246f200007);
+        let listing = format!("%1 \t\tepic:{epic}\n");
+        let mock = MockProcessRunner::new(vec![
+            MockProcessRunner::ok_with_stdout(listing.as_bytes()),
+            MockProcessRunner::ok_with_stdout(b"%20\n"),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+        ]);
+        assert_eq!(
+            focus_decisions(&test_tmux_window("ada"), Some(epic), &mock)
+                .unwrap()
+                .as_str(),
+            "%20"
+        );
+        let calls = mock.flattened_calls();
+        assert!(
+            calls
+                .iter()
+                .any(|c| c.contains(&format!("epic-pane {epic}"))),
+            "{calls:?}"
+        );
+        assert!(calls.iter().any(|c| c.contains("select-pane -t %20")));
+        assert!(calls.iter().any(|c| c.contains("select-window -t %20")));
+    }
+
+    // obligation: rule-failure.OpenEpicDecisions.1
+    // obligation: rule-failure.OpenEpicDecisions.2
+    #[test]
+    fn epic_decisions_refuses_to_focus_another_orchestrators_window() {
+        let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+            b"%1 \t\tboard-orchestrator\n%20 agent_tree\t\t\n",
+        )]);
+        assert!(focus_decisions(
+            &test_tmux_window("ada"),
+            Some(crate::models::EpicId(10)),
+            &mock
+        )
+        .is_err());
+        assert_eq!(mock.recorded_calls().len(), 1);
+    }
+
     // obligation: rule-failure.OpenBoardDecisions.1
     // obligation: rule-failure.OpenBoardDecisions.2
     #[test]
@@ -1325,7 +1378,7 @@ mod tests {
                 MockProcessRunner::ok_with_stdout(listing.as_bytes()),
                 MockProcessRunner::fail("pane unavailable"),
             ]);
-            assert!(focus_board_decisions(&test_tmux_window("bo"), &mock).is_err());
+            assert!(focus_decisions(&test_tmux_window("bo"), None, &mock).is_err());
             assert!(!mock
                 .flattened_calls()
                 .iter()

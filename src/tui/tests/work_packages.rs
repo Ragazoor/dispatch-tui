@@ -118,7 +118,7 @@ fn the_package_stays_flat_on_the_orchestrators_step_and_i_keeps_its_place() {
         cmds.as_slice(),
         [Command::Epic(
             crate::tui::commands::EpicCommand::OpenBoardOrchestrator(
-                crate::tui::BoardOrchestratorTarget::Decisions
+                crate::tui::OrchestratorTarget::Decisions
             )
         )]
     ));

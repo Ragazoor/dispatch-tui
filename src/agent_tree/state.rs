@@ -205,6 +205,7 @@ pub struct RenderState {
     /// Whether the view has been chosen, by an orchestrator pane's first
     /// successful read or by the switch key (`epic-pane.allium`: E9).
     pub focus_chosen: bool,
+    last_decisions_request: Option<String>,
     /// Which change the tree and the diff pane show.
     pub source: Source,
     /// The fork point the last working commits read resolved, the whole
@@ -246,9 +247,19 @@ pub const RESUME_JUMP_MAX_READS: u32 = 30;
 impl RenderState {
     /// An orchestrator's pane's view on its first read (E13): Decisions when
     /// something waits for the operator, else `otherwise`. Later reads and
-    /// a view the operator chose leave the focus alone.
-    pub(crate) fn choose_first_focus(&mut self, waiting: bool, otherwise: Focus) {
-        if !self.focus_chosen {
+    /// a view the operator chose keep that focus until another explicit visit.
+    pub(crate) fn choose_orchestrator_focus(
+        &mut self,
+        request: Option<String>,
+        waiting: bool,
+        otherwise: Focus,
+    ) {
+        if request.is_some() && self.last_decisions_request != request {
+            self.last_decisions_request = request;
+            self.focus = Focus::Decisions;
+            self.focus_chosen = true;
+            self.pending_chord = None;
+        } else if !self.focus_chosen {
             self.focus_chosen = true;
             self.focus = if waiting { Focus::Decisions } else { otherwise };
         }
@@ -272,6 +283,7 @@ impl RenderState {
             decisions: Default::default(),
             board: Default::default(),
             focus_chosen: false,
+            last_decisions_request: None,
             source: Source::Branch,
             fork_point: None,
             usage: Vec::new(),

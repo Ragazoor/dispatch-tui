@@ -395,11 +395,15 @@ pub async fn fetch_pane_view(port: u16, task_id: TaskId) -> Result<wire::PaneVie
 /// Ask the running board on `port` for epic `epic_id`'s
 /// [`wire::EpicPaneView`] (epic-pane.allium: BoardEpicPaneView). Every failure
 /// is an `Err` naming the address tried, never an empty view.
-pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::EpicPaneView> {
+pub async fn fetch_epic_pane_view(
+    port: u16,
+    epic_id: EpicId,
+    pane: Option<String>,
+) -> Result<wire::EpicPaneView> {
     ask_board(
         port,
         wire::EPIC_PANE_VIEW_PATH,
-        &wire::EpicPaneViewRequest { epic_id },
+        &wire::EpicPaneViewRequest { epic_id, pane },
     )
     .await
 }
@@ -408,25 +412,30 @@ pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::Ep
 /// pane endpoint. Keep it across failed reads and dropped replies. A new
 /// board process generates fresh request ids even if the pane survives.
 #[derive(Clone, Default)]
-pub struct BoardDecisions(std::sync::Arc<std::sync::Mutex<Option<DecisionsRequest>>>);
+pub struct DecisionsRequests(
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<Option<EpicId>, DecisionsRequest>>>,
+);
 
 struct DecisionsRequest {
     pane: crate::models::PaneId,
     id: String,
 }
 
-impl BoardDecisions {
-    pub(crate) fn request(&self, pane: crate::models::PaneId) {
-        *self.0.lock_unpoisoned() = Some(DecisionsRequest {
-            pane,
-            id: uuid::Uuid::now_v7().to_string(),
-        });
+impl DecisionsRequests {
+    pub(crate) fn request(&self, epic: Option<EpicId>, pane: crate::models::PaneId) {
+        self.0.lock_unpoisoned().insert(
+            epic,
+            DecisionsRequest {
+                pane,
+                id: uuid::Uuid::now_v7().to_string(),
+            },
+        );
     }
 
-    pub(crate) fn for_pane(&self, pane: Option<&str>) -> Option<String> {
+    pub(crate) fn for_pane(&self, epic: Option<EpicId>, pane: Option<&str>) -> Option<String> {
         self.0
             .lock_unpoisoned()
-            .as_ref()
+            .get(&epic)
             .filter(|request| Some(request.pane.as_str()) == pane)
             .map(|request| request.id.clone())
     }

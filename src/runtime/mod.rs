@@ -492,7 +492,7 @@ async fn start_services_after_connect(
     mcp_deps: mcp::McpDeps,
     services: crate::service::Services,
     mcp_notify_tx: mpsc::UnboundedSender<crate::board_event::BoardEvent>,
-    decisions: crate::hooks::BoardDecisions,
+    decisions: crate::hooks::DecisionsRequests,
 ) {
     // Provision the managed feed-epic tree from the reviews/CVE config. It
     // creates shared rows, which needs the identity settled just above

@@ -126,8 +126,8 @@ async fn inbox_key_reaches_only_the_requested_pane_and_survives_repeat_reads() {
         )
     };
     state
-        .board_decisions
-        .request(crate::models::test_pane_id("%2"));
+        .decisions_requests
+        .request(None, crate::models::test_pane_id("%2"));
     let first = read("%2").await.unwrap().0.decisions_request.unwrap();
     assert_eq!(
         read("%2").await.unwrap().0.decisions_request,
@@ -135,8 +135,8 @@ async fn inbox_key_reaches_only_the_requested_pane_and_survives_repeat_reads() {
     );
     assert!(read("%3").await.unwrap().0.decisions_request.is_none());
     state
-        .board_decisions
-        .request(crate::models::test_pane_id("%2"));
+        .decisions_requests
+        .request(None, crate::models::test_pane_id("%2"));
     assert_ne!(
         read("%2").await.unwrap().0.decisions_request.unwrap(),
         first

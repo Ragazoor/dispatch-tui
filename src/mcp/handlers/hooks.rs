@@ -168,7 +168,13 @@ pub async fn handle_epic_pane_view(
         .into_iter()
         .map(|item| crate::hooks::wire::EpicPaneItem::from_waiting_item(item, &tasks))
         .collect();
-    Ok(Json(EpicPaneView { agents, items }))
+    Ok(Json(EpicPaneView {
+        agents,
+        items,
+        decisions_request: state
+            .decisions_requests
+            .for_pane(Some(request.epic_id), request.pane.as_deref()),
+    }))
 }
 
 /// `BoardBoardPaneView` (`docs/specs/epic-pane.allium`): the board
@@ -231,7 +237,9 @@ pub async fn handle_board_pane_view(
         })
         .unzip();
     Ok(Json(BoardPaneView {
-        decisions_request: state.board_decisions.for_pane(request.pane.as_deref()),
+        decisions_request: state
+            .decisions_requests
+            .for_pane(None, request.pane.as_deref()),
         rows,
         slots_taken: crate::models::slots_taken(&board, &epics, &tasks, &epic_hidden),
         limit: crate::models::BOARD_MAX_ORCHESTRATORS,

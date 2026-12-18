@@ -100,6 +100,8 @@ value PaneItemAnswer {
 -- reported as definition.unused, as agent-tree.allium's PaneView once was:
 -- allium check does not count a bare contract return type as a use.
 value EpicPaneView {
+    -- Latest request for this epic and companion only.
+    decisions_request: String?
     -- The Decisions view's list.
     items: [core/WaitingItem]
     agents: tree/PaneView
@@ -116,7 +118,7 @@ contract BoardEpicPaneView {
     -- Incomplete rows or a reseed during the read also fail it. Keep
     -- the last successful view visibly labelled stale until a complete
     -- read succeeds. Before the first success show the failure alone.
-    epic_pane_view: (epic_id: String) -> EpicPaneView
+    epic_pane_view: (epic_id: String, pane: core/TmuxPane?) -> EpicPaneView
 
     @invariant AskingChangesNothing
         -- As BoardPaneView's: answering writes nothing anywhere.
@@ -431,7 +433,7 @@ rule RefreshEpicPaneRows {
             pane.writing = false
     -- E9: the first successful read picks the view.
     ensures:
-        if not pane.focus_chosen:
+        if not pane.focus_chosen and answer.decisions_request = null:
             pane.focus_chosen = true
             pane.focus = if answer.items.any(i => i.waits_for_operator): decisions else: agents
 
@@ -455,6 +457,25 @@ rule EpicPaneReadFailureKeepsLastRows {
         -- epic_read_failed_reason() names the board's address, as the agents
         -- section's failed read does (tree/AgentTreeAgentListFailureKeepsLastList).
         -- Both views keep their last successful read.
+}
+
+rule OpenEpicDecisions {
+    when: EpicDecisionsRequested(epic)
+
+    let pane = EpicPane{epic: epic}
+    requires: exists pane
+    requires: pane.status = shown
+
+    ensures: pane.focus = decisions
+    ensures: pane.focus_chosen = true
+
+    @guidance
+        -- The board's d key on a highlighted epic or orchestrator card visits
+        -- its covering orchestrator. Without coverage it reports that on the
+        -- board. The visit wakes a resting session and shows the companion
+        -- if hidden. Keyboard focus lands there. Every press selects Decisions
+        -- on the next successful read, even when empty. Keep any draft and
+        -- respect a later manual switch. Report failures to the operator.
 }
 
 rule SwitchEpicPaneView {
@@ -644,6 +665,8 @@ surface EpicPaneSurface {
         demands BoardEpicPaneView
 
     provides:
+        -- The board requests this after a visit from a highlighted card.
+        EpicDecisionsRequested(pane.epic)
         ExitEpicPaneKeyPressed(user, pane)
         SwitchEpicPaneViewKeyPressed(user, pane)
         DecisionsCursorMoved(user, pane, target)

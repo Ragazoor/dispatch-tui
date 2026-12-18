@@ -28,9 +28,10 @@ pub enum EpicMessage {
     ToggleReady,
     /// The orchestrator key (`OrchestratorKey`).
     OpenOrchestrator,
+    OpenEpicDecisions,
     /// The board orchestrator key (`board-orchestrator.allium:
     /// OperatorOpensTheBoardOrchestrator`).
-    OpenBoardOrchestrator(crate::tui::BoardOrchestratorTarget),
+    OpenBoardOrchestrator(crate::tui::OrchestratorTarget),
     /// An epic's orchestrator ended on a done epic (`NotifyEpicFinished`).
     EpicFinished(EpicId),
     /// Splice a single fresh epic into `app.board.epics`.
@@ -66,6 +67,7 @@ impl EpicMessage {
                 app.handle_orchestration_refreshed(*board)
             }
             EpicMessage::ToggleReady => app.handle_toggle_ready(),
+            EpicMessage::OpenEpicDecisions => app.handle_open_epic_decisions(),
             EpicMessage::OpenOrchestrator => app.handle_open_orchestrator(),
             EpicMessage::OpenBoardOrchestrator(target) => {
                 app.handle_open_board_orchestrator(target)

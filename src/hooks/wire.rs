@@ -327,12 +327,15 @@ pub const EPIC_PANE_VIEW_PATH: &str = "/epic-pane-view";
 /// The epic whose agents and decisions the pane requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpicPaneViewRequest {
+    pub pane: Option<String>,
     pub epic_id: EpicId,
 }
 
 /// `epic-pane.allium`'s `EpicPaneView`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpicPaneView {
+    /// Latest explicit Decisions visit for this companion.
+    pub decisions_request: Option<String>,
     /// The Agents view's answer, as a task's pane gets it, with no task.
     pub agents: PaneView,
     /// The Decisions view's items. Absent from a board older than the pane.

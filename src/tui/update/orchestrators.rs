@@ -172,7 +172,7 @@ impl App {
     /// switches to its window (`OperatorOpensTheBoardOrchestrator`).
     pub(in crate::tui) fn handle_open_board_orchestrator(
         &mut self,
-        target: BoardOrchestratorTarget,
+        target: OrchestratorTarget,
     ) -> Vec<Command> {
         self.status
             .set("Opening the board orchestrator\u{2026}".to_string());
@@ -213,6 +213,21 @@ impl App {
         format!("Stop orchestrator? {keys}  {}", self.board.epic_label(epic))
     }
 
+    pub(in crate::tui) fn handle_open_epic_decisions(&mut self) -> Vec<Command> {
+        let epic = self
+            .selected_epic_id()
+            .or_else(|| self.selected_orchestrator_epic_id());
+        let Some(target) = self.covering_epic(epic) else {
+            self.status
+                .set("No orchestrator covers this epic".to_owned());
+            return vec![];
+        };
+        vec![Command::Epic(EpicCommand::OpenOrchestrator(
+            target,
+            OrchestratorTarget::Decisions,
+        ))]
+    }
+
     /// The orchestrator key (`OrchestratorKey`).
     pub(in crate::tui) fn handle_open_orchestrator(&mut self) -> Vec<Command> {
         let from_task = self.selected_orchestrator_epic_id().or_else(|| {
@@ -248,7 +263,10 @@ impl App {
         let title = self.board.epic_label(target);
         self.status
             .set(format!("Opening the orchestrator of {title}\u{2026}"));
-        vec![Command::Epic(EpicCommand::OpenOrchestrator(target))]
+        vec![Command::Epic(EpicCommand::OpenOrchestrator(
+            target,
+            OrchestratorTarget::Window,
+        ))]
     }
 
     /// The switched-on epics strictly below `epic`, by id.

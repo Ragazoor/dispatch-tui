@@ -589,11 +589,29 @@ fn space_opens_the_orchestrators_window_and_stays_on_the_board() {
     on_first_card(&mut app);
     let cmds = key(&mut app, KeyCode::Char(' '));
     assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10))))),
+        cmds.iter().any(|c| matches!(
+            c,
+            Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(10),
+                crate::tui::OrchestratorTarget::Window
+            ))
+        )),
         "{cmds:?}"
     );
     assert_eq!(app.current_epic_id(), None);
+}
+
+#[test]
+fn d_opens_decisions_from_an_orchestrator_card() {
+    let mut app = orchestrator_app(vec![], vec![make_epic(10)], on_ten());
+    on_first_card(&mut app);
+    assert!(matches!(
+        key(&mut app, KeyCode::Char('d')).as_slice(),
+        [Command::Epic(EpicCommand::OpenOrchestrator(
+            EpicId(10),
+            crate::tui::OrchestratorTarget::Decisions
+        ))]
+    ));
 }
 
 #[test]
@@ -602,8 +620,13 @@ fn the_orchestrator_key_opens_its_window() {
     on_first_card(&mut app);
     let cmds = key(&mut app, KeyCode::Char('O'));
     assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10))))),
+        cmds.iter().any(|c| matches!(
+            c,
+            Command::Epic(EpicCommand::OpenOrchestrator(
+                EpicId(10),
+                crate::tui::OrchestratorTarget::Window
+            ))
+        )),
         "{cmds:?}"
     );
 }
@@ -622,7 +645,10 @@ fn space_and_the_orchestrator_key_wake_a_resting_card_with_no_row() {
         assert!(
             matches!(
                 cmds.as_slice(),
-                [Command::Epic(EpicCommand::OpenOrchestrator(EpicId(10)))]
+                [Command::Epic(EpicCommand::OpenOrchestrator(
+                    EpicId(10),
+                    crate::tui::OrchestratorTarget::Window
+                ))]
             ),
             "{code:?}: {cmds:?}"
         );

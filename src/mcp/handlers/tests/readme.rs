@@ -222,16 +222,13 @@ fn readme_slash_commands_are_plugin_skills() {
 /// the README and are gone from the code.
 #[test]
 fn the_readme_checks_catch_names_the_code_no_longer_has() {
-    assert_eq!(
-        bad_keys("Press `d` to dispatch and `S` to split."),
-        ["d", "S"]
-    );
+    assert_eq!(bad_keys("Press `S` to split."), ["S"]);
     assert_eq!(bad_tags("**Tags** — `bug`, `epic`."), ["epic"]);
     assert_eq!(bad_tools("Use `agent_message` to talk."), ["agent_message"]);
     assert_eq!(bad_skills("Type `/wrap-down`."), ["/wrap-down"]);
     assert_eq!(
-        key_meaning_drift("Press `n`.", &[("n", &["delete_task"])]),
-        [r#"n: runs none of ["delete_task"]; it runs ["create_task"]"#],
+        key_meaning_drift("Press `d` to dispatch.", &[("d", &["dispatch_task"])]),
+        [r#"d: runs none of ["dispatch_task"]; it runs ["open_epic_decisions"]"#],
         "a key still bound but to another action"
     );
     assert_eq!(

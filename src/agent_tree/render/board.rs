@@ -41,7 +41,6 @@ impl From<BoardPaneOrchestrator> for BoardRow {
 /// the view's own cursor.
 #[derive(Debug, Default)]
 pub struct BoardSection {
-    pub(crate) last_decisions_request: Option<String>,
     read_once: bool,
     rows: Vec<BoardRow>,
     slots_taken: usize,

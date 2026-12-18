@@ -9,7 +9,7 @@
 //! change to a row; this runner only opens and closes windows around it.
 
 use crate::notify::notify;
-use crate::tui::BoardOrchestratorTarget;
+use crate::tui::OrchestratorTarget;
 use crate::unpoisoned::Unpoisoned;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
@@ -319,47 +319,47 @@ async fn watch_wake(
 pub(super) struct OrchestratorOpener {
     now: Arc<tokio::sync::Notify>,
     /// Epics the operator wants to enter, whether live or resting.
-    open: Arc<std::sync::Mutex<BTreeSet<EpicId>>>,
+    open: Arc<std::sync::Mutex<BTreeMap<EpicId, OrchestratorTarget>>>,
     /// The opens the running tick took at its start. An open asked while a
     /// tick runs waits in `open` for the next tick.
-    taken: Arc<std::sync::Mutex<BTreeSet<EpicId>>>,
+    taken: Arc<std::sync::Mutex<BTreeMap<EpicId, OrchestratorTarget>>>,
     /// The board orchestrator's key asked for its window
     /// (`board-orchestrator.allium: OperatorOpensTheBoardOrchestrator`), and
     /// whether the running tick took that ask.
     board: Arc<std::sync::Mutex<BoardOpens>>,
-    pub(super) decisions: crate::hooks::BoardDecisions,
+    pub(super) decisions: crate::hooks::DecisionsRequests,
 }
 
 #[derive(Default)]
 struct BoardOpens {
-    pending: Option<BoardOrchestratorTarget>,
-    taken: Option<BoardOrchestratorTarget>,
+    pending: Option<OrchestratorTarget>,
+    taken: Option<OrchestratorTarget>,
 }
 
 impl OrchestratorOpener {
     /// Run the next check now and enter `epic`'s session, starting it if needed.
-    pub(super) fn open_epic(&self, epic: EpicId) {
-        self.pending().insert(epic);
+    pub(super) fn open_epic(&self, epic: EpicId, target: OrchestratorTarget) {
+        self.pending().insert(epic, target);
         self.now.notify_one();
     }
 
     /// Run the next check now, and switch to the board orchestrator's window
     /// once it runs. Called after the open is written, so the tick reads it.
-    pub(super) fn open_board_after_start(&self, target: BoardOrchestratorTarget) {
+    pub(super) fn open_board_after_start(&self, target: OrchestratorTarget) {
         self.board.lock_unpoisoned().pending = Some(target);
         self.now.notify_one();
     }
 
     /// Claim this tick's board open once.
-    fn board_taken(&self) -> Option<BoardOrchestratorTarget> {
+    fn board_taken(&self) -> Option<OrchestratorTarget> {
         self.board.lock_unpoisoned().taken.take()
     }
 
-    fn pending(&self) -> std::sync::MutexGuard<'_, BTreeSet<EpicId>> {
+    fn pending(&self) -> std::sync::MutexGuard<'_, BTreeMap<EpicId, OrchestratorTarget>> {
         self.open.lock_unpoisoned()
     }
 
-    fn this_tick(&self) -> std::sync::MutexGuard<'_, BTreeSet<EpicId>> {
+    fn this_tick(&self) -> std::sync::MutexGuard<'_, BTreeMap<EpicId, OrchestratorTarget>> {
         self.taken.lock_unpoisoned()
     }
 
@@ -372,12 +372,12 @@ impl OrchestratorOpener {
     }
 
     /// Claim this tick's request once, for a start or a live window.
-    fn take_open(&self, epic: EpicId) -> bool {
+    fn take_open(&self, epic: EpicId) -> Option<OrchestratorTarget> {
         self.this_tick().remove(&epic)
     }
 
     /// The opens this tick took and did not start.
-    fn unopened(&self) -> BTreeSet<EpicId> {
+    fn unopened(&self) -> BTreeMap<EpicId, OrchestratorTarget> {
         std::mem::take(&mut *self.this_tick())
     }
 }
@@ -540,7 +540,7 @@ impl OrchestratorRunner {
                 None
             }
         };
-        let mut opening = self.opener.this_tick().clone();
+        let mut opening: BTreeSet<_> = self.opener.this_tick().keys().copied().collect();
         opening
             .retain(|id| !hidden.contains(id) && orchestrations.iter().any(|s| s.epic_id == *id));
         let mut needed = sessions_needed(epics, tasks, items);
@@ -582,9 +582,11 @@ impl OrchestratorRunner {
             .filter(|o| o.is_live() && !acted_on.contains(&o.epic_id))
             .collect();
         for o in &live {
-            if opening.contains(&o.epic_id) && self.opener.take_open(o.epic_id) {
-                if let Some(window) = &o.tmux_window {
-                    self.enter(o, window.clone()).await;
+            if opening.contains(&o.epic_id) {
+                if let (Some(target), Some(window)) =
+                    (self.opener.take_open(o.epic_id), &o.tmux_window)
+                {
+                    self.enter(o, window.clone(), target).await;
                 }
             }
         }
@@ -640,7 +642,7 @@ impl OrchestratorRunner {
                 "The board orchestrator did not start: this board cannot read its rows yet",
             );
         }
-        for epic in self.opener.unopened() {
+        for epic in self.opener.unopened().into_keys() {
             self.tell_board(crate::tui::Message::System(
                 crate::tui::messages::SystemMessage::StatusInfo(why(epic)),
             ));
@@ -920,13 +922,17 @@ impl OrchestratorRunner {
         } = snapshot;
         match action {
             OrchestratorAction::Ensure(epic) => {
-                let opening = !hidden.contains(&epic) && self.opener.take_open(epic);
+                let opening = if hidden.contains(&epic) {
+                    None
+                } else {
+                    self.opener.take_open(epic)
+                };
                 if let Err(e) = db.ensure_orchestrator(epic).await {
                     self.failed(format!(
                         "Could not create the orchestrator of epic {}: {e:#}",
                         epic
                     ));
-                } else if opening {
+                } else if let Some(target) = opening {
                     // Only the result of this write is new. All other inputs
                     // still come from the complete tick snapshot.
                     let Some(row) = db
@@ -942,9 +948,9 @@ impl OrchestratorRunner {
                         return;
                     };
                     if let Some(window) = &row.tmux_window {
-                        self.enter(&row, window.clone()).await;
+                        self.enter(&row, window.clone(), target).await;
                     } else {
-                        self.start_and_select(&row, snapshot, hidden, true, None)
+                        self.start_and_select(&row, snapshot, hidden, Some(target), None)
                             .await;
                     }
                 }
@@ -1096,6 +1102,16 @@ impl OrchestratorRunner {
         }
     }
 
+    /// Show Decisions in the companion for this orchestrator visit.
+    async fn select_decisions(&self, window: TmuxWindow, epic: Option<EpicId>) {
+        let runner = self.runner.clone();
+        match run_blocking(move || crate::dispatch::focus_decisions(&window, epic, &*runner)).await
+        {
+            Ok(pane) => self.opener.decisions.request(epic, pane),
+            Err(e) => self.failed(format!("Could not open Decisions: {e:#}")),
+        }
+    }
+
     /// Close an orchestrator's window off the async runtime; `Ok` when it is
     /// gone.
     async fn close_window(&self, window: TmuxWindow) -> anyhow::Result<()> {
@@ -1103,9 +1119,14 @@ impl OrchestratorRunner {
         run_blocking(move || crate::dispatch::end_orchestrator(&window, &*runner)).await
     }
 
-    async fn enter(&self, o: &Orchestrator, window: TmuxWindow) {
-        self.switch_to(window, &format!("orchestrator {}", o.name))
-            .await;
+    async fn enter(&self, o: &Orchestrator, window: TmuxWindow, target: OrchestratorTarget) {
+        match target {
+            OrchestratorTarget::Window => {
+                self.switch_to(window, &format!("orchestrator {}", o.name))
+                    .await
+            }
+            OrchestratorTarget::Decisions => self.select_decisions(window, Some(o.epic_id)).await,
+        }
         self.wake_states().entry(o.epic_id).or_default().visit = Some(Visit::default());
     }
 
@@ -1114,10 +1135,10 @@ impl OrchestratorRunner {
         o: &Orchestrator,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
-        opening: bool,
+        opening: Option<OrchestratorTarget>,
         visit: Option<Visit>,
     ) {
-        if opening {
+        if opening.is_some() {
             if let Err(e) = self.database.restart_orchestrator(o.id).await {
                 self.failed(format!("Could not start orchestrator {}: {e:#}", o.name));
                 return;
@@ -1135,8 +1156,8 @@ impl OrchestratorRunner {
                     ..WakeState::default()
                 },
             );
-            if opening {
-                self.enter(o, window).await;
+            if let Some(target) = opening {
+                self.enter(o, window, target).await;
             }
         }
     }
@@ -2939,7 +2960,7 @@ mod tests {
             tmp.path().join("rules"),
         )
         .reporting_to(board);
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
         let said = status_lines(&mut heard);
         assert!(
@@ -3130,7 +3151,7 @@ mod tests {
             tmp.path().join("rules"),
         )
         .reporting_to(board);
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
         assert!(runner.flattened_calls().is_empty());
         let said = status_lines(&mut heard);
@@ -3158,7 +3179,7 @@ mod tests {
             tmp.path().join("rules"),
         )
         .reporting_to(board);
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
         let said = status_lines(&mut heard);
         assert!(said.iter().any(|t| t.contains("did not start")), "{said:?}");
@@ -3887,7 +3908,7 @@ mod tests {
             tmp.path().join("rules"),
         );
 
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
 
         assert!(db.list_orchestrators().await[0].is_live());
@@ -3905,47 +3926,72 @@ mod tests {
     #[test]
     fn an_open_asked_during_a_tick_waits_for_the_next() {
         let opener = OrchestratorOpener::default();
-        opener.open_epic(EpicId(1));
+        opener.open_epic(EpicId(1), OrchestratorTarget::Window);
         opener.take_for_tick();
-        opener.open_epic(EpicId(2));
+        opener.open_epic(EpicId(2), OrchestratorTarget::Window);
 
-        assert!(!opener.take_open(EpicId(2)));
-        assert_eq!(opener.unopened(), BTreeSet::from([EpicId(1)]));
+        assert!(opener.take_open(EpicId(2)).is_none());
+        assert_eq!(
+            opener.unopened(),
+            BTreeMap::from([(EpicId(1), OrchestratorTarget::Window)])
+        );
         opener.take_for_tick();
-        assert!(opener.take_open(EpicId(2)));
+        assert_eq!(
+            opener.take_open(EpicId(2)),
+            Some(OrchestratorTarget::Window)
+        );
     }
 
     // obligation: rule-success.BoardRunsItsOrchestrators
     #[tokio::test]
     async fn opening_a_resting_epic_creates_and_selects_one_session() {
-        let db = crate::runtime::tests::test_db().await;
-        board_orchestrator_down(&db).await;
-        let epic = db.create_epic("Quiet", "", None).await.unwrap();
-        db.switch_orchestrator_on(epic.id, None, None)
-            .await
-            .unwrap();
-        let runner = Arc::new(MockProcessRunner::new(open_script()));
-        let tmp = tempfile::tempdir().unwrap();
-        let host = OrchestratorRunner::new(
-            db.clone(),
-            runner.clone(),
-            tmp.path().join("data"),
-            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
-            tmp.path().join("sessions"),
-            tmp.path().join("rules"),
-        );
+        for target in [OrchestratorTarget::Window, OrchestratorTarget::Decisions] {
+            let db = crate::runtime::tests::test_db().await;
+            board_orchestrator_down(&db).await;
+            let epic = db.create_epic("Quiet", "", None).await.unwrap();
+            db.switch_orchestrator_on(epic.id, None, None)
+                .await
+                .unwrap();
+            let mut script = open_script();
+            if target == OrchestratorTarget::Decisions {
+                script.pop(); // Replace ordinary window selection with companion lookup and selection.
+                script.extend([
+                    listing(&format!("%1 \t\tepic:{}\n%9 agent_tree\t\t\n", epic.id)),
+                    MockProcessRunner::ok(),
+                    MockProcessRunner::ok(),
+                ]);
+            }
+            let runner = Arc::new(MockProcessRunner::new(script));
+            let tmp = tempfile::tempdir().unwrap();
+            let host = OrchestratorRunner::new(
+                db.clone(),
+                runner.clone(),
+                tmp.path().join("data"),
+                crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+                tmp.path().join("sessions"),
+                tmp.path().join("rules"),
+            );
 
-        host.opener().open_epic(epic.id);
-        host.opener().open_epic(epic.id);
-        host.tick().await;
-        let rows = db.list_orchestrators().await;
-        assert_eq!(rows.len(), 1);
-        assert!(rows[0].is_live());
-        let calls = runner.flattened_calls();
-        for command in ["new-window", "select-window"] {
+            host.opener().open_epic(epic.id, target);
+            host.opener().open_epic(epic.id, target);
+            host.tick().await;
+            let rows = db.list_orchestrators().await;
+            assert_eq!(rows.len(), 1);
+            assert!(rows[0].is_live());
+            let calls = runner.flattened_calls();
+            for command in ["new-window", "select-window"] {
+                assert_eq!(
+                    calls.iter().filter(|c| c.contains(command)).count(),
+                    1,
+                    "{calls:?}"
+                );
+            }
             assert_eq!(
-                calls.iter().filter(|c| c.contains(command)).count(),
-                1,
+                host.opener()
+                    .decisions
+                    .for_pane(Some(epic.id), Some("%9"))
+                    .is_some(),
+                target == OrchestratorTarget::Decisions,
                 "{calls:?}"
             );
         }
@@ -3991,12 +4037,12 @@ mod tests {
         );
         let start = std::time::Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         for seconds in [0, 1, 301, 302] {
             host.tick_at(at(seconds)).await;
             assert!(db.list_orchestrators().await[0].is_live(), "at {seconds}");
         }
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick_at(at(602)).await;
         host.tick_at(at(603)).await;
         db.orchestrator_turn_completed(name).await.unwrap();
@@ -4067,7 +4113,7 @@ mod tests {
         .reporting_to(board);
         host.tick().await;
 
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
 
         let said = status_lines(&mut heard);
@@ -4114,7 +4160,7 @@ mod tests {
         )
         .reporting_to(board);
 
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
         host.tick().await;
 
@@ -4672,7 +4718,7 @@ mod tests {
         .reporting_to(board);
 
         host.tick().await;
-        host.opener().open_epic(epic.id);
+        host.opener().open_epic(epic.id, OrchestratorTarget::Window);
         host.tick().await;
 
         let row = db.list_orchestrators().await.remove(0);

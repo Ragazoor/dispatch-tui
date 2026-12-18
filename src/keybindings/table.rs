@@ -279,6 +279,14 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "activate_unavailable",
         "Report that there is no worktree to resume; move the task to Backlog and re-dispatch",
     ),
+    normal(
+        &["d"], Some(C::OnEpicCard), "open_epic_decisions",
+        "Open Decisions for the orchestrator covering this epic",
+    ),
+    normal(
+        &["d"], Some(C::OnOrchestratorCard), "open_epic_decisions",
+        "Open this orchestrator's Decisions pane",
+    ),
     // ---- board.normal: moving and reordering ----
     normal(
         &["L"],

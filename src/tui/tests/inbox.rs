@@ -80,7 +80,7 @@ fn i_requests_decisions_from_every_lens_without_leaving_the_epic() {
             assert!(matches!(
                 cmds.as_slice(),
                 [Command::Epic(EpicCommand::OpenBoardOrchestrator(
-                    crate::tui::BoardOrchestratorTarget::Decisions
+                    crate::tui::OrchestratorTarget::Decisions
                 ))]
             ));
         }

@@ -283,7 +283,7 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
 
     db.open_board_orchestrator().await.unwrap();
     host.opener()
-        .open_board_after_start(BoardOrchestratorTarget::Window);
+        .open_board_after_start(OrchestratorTarget::Window);
     host.tick().await;
 
     let row = db.board_orchestrator().await.unwrap().unwrap();
@@ -341,7 +341,7 @@ async fn an_open_as_its_window_goes_starts_it_again_and_shows_it() {
 
     db.open_board_orchestrator().await.unwrap();
     host.opener()
-        .open_board_after_start(BoardOrchestratorTarget::Window);
+        .open_board_after_start(OrchestratorTarget::Window);
     host.tick().await;
 
     let row = db.board_orchestrator().await.unwrap().unwrap();

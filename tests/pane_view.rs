@@ -374,7 +374,7 @@ async fn the_board_answers_an_orchestrators_pane_with_agents_and_decisions() {
         .await
         .unwrap();
 
-    let view = dispatch_tui::hooks::fetch_epic_pane_view(board.port, epic.id)
+    let view = dispatch_tui::hooks::fetch_epic_pane_view(board.port, epic.id, None)
         .await
         .expect("a running board must answer");
 

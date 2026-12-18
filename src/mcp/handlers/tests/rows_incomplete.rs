@@ -445,10 +445,16 @@ async fn all_pane_views_refuse_incomplete_rows_and_recover() {
                 expected
             );
             assert_eq!(
-                handle_epic_pane_view(app(), Json(EpicPaneViewRequest { epic_id }))
-                    .await
-                    .into_response()
-                    .status(),
+                handle_epic_pane_view(
+                    app(),
+                    Json(EpicPaneViewRequest {
+                        epic_id,
+                        pane: None
+                    })
+                )
+                .await
+                .into_response()
+                .status(),
                 expected
             );
             assert_eq!(

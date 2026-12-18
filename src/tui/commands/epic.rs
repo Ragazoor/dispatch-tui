@@ -43,8 +43,8 @@ pub enum EpicCommand {
     /// The operator confirmed switching off this epic's orchestrator.
     SwitchOrchestratorOff(EpicId),
     /// Open the current window or start a session and select it.
-    OpenOrchestrator(EpicId),
+    OpenOrchestrator(EpicId, crate::tui::OrchestratorTarget),
     /// The board orchestrator key: the open, then the session and its
     /// window now.
-    OpenBoardOrchestrator(crate::tui::BoardOrchestratorTarget),
+    OpenBoardOrchestrator(crate::tui::OrchestratorTarget),
 }

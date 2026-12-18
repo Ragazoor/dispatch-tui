@@ -1507,9 +1507,9 @@ async fn inbox_key_starts_the_session_and_targets_its_decisions_pane_even_withou
     assert!(row.is_live() && row.operator_opened);
     let focus = &rt.orchestrator_opener.decisions;
     assert!(
-        focus.for_pane(Some("%20")).is_some(),
+        focus.for_pane(None, Some("%20")).is_some(),
         "{:?}",
         runner.flattened_calls()
     );
-    assert!(focus.for_pane(Some("%1")).is_none());
+    assert!(focus.for_pane(None, Some("%1")).is_none());
 }

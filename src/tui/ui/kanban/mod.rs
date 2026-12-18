@@ -773,6 +773,12 @@ pub(in crate::tui) fn orchestrator_action_hints(
         "Space",
         "orchestrator",
     );
+    bar.push(
+        Some(C::OnOrchestratorCard),
+        "open_epic_decisions",
+        "d",
+        "decisions",
+    );
     bar.push(None, "edit_task", "e", "edit");
     bar.push(None, "delete_task", "x", "delete");
     bar.push(None, "cycle_lens_forward", "Tab", "lens");
@@ -794,6 +800,7 @@ pub(in crate::tui) fn epic_action_hints(
     // `Space` on an epic card enters the epic (`EpicMessage::Enter`). `U` is deliberately
     // absent: it needs `current_epic_id()`, so it only works from inside the epic view,
     // where the header badge advertises it instead.
+    bar.push(on_epic, "open_epic_decisions", "d", "decisions");
     bar.push(on_epic, "enter_epic", "Space", "enter");
     bar.push(on_epic, "jump_to_deepest_epic", "Enter", "deepest");
     bar.push(None, "edit_task", "e", "edit");

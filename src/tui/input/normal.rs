@@ -199,6 +199,7 @@ impl App {
                 action,
                 label,
             ),
+            "open_epic_decisions" => keyed(self, Message::Epic(EpicMessage::OpenEpicDecisions)),
             "open_orchestrator" => keyed(self, Message::Epic(EpicMessage::OpenOrchestrator)),
             "toggle_orchestrator" => self.dispatch_prompting_handler_keyed(
                 Self::handle_toggle_orchestrator,
@@ -208,13 +209,13 @@ impl App {
             "open_board_orchestrator" => keyed(
                 self,
                 Message::Epic(EpicMessage::OpenBoardOrchestrator(
-                    BoardOrchestratorTarget::Window,
+                    OrchestratorTarget::Window,
                 )),
             ),
             "jump_to_inbox" => keyed(
                 self,
                 Message::Epic(EpicMessage::OpenBoardOrchestrator(
-                    BoardOrchestratorTarget::Decisions,
+                    OrchestratorTarget::Decisions,
                 )),
             ),
             "reparent_epic" => match self.selected_epic_id() {

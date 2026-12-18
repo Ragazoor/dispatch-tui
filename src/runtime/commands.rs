@@ -348,7 +348,7 @@ async fn dispatch_epic(
         SetReady { task, ready } => rt.exec_set_ready(app, task, ready).await,
         SwitchOrchestratorOn(epic) => rt.exec_switch_orchestrator(app, epic, true).await,
         SwitchOrchestratorOff(epic) => rt.exec_switch_orchestrator(app, epic, false).await,
-        OpenOrchestrator(epic) => rt.orchestrator_opener.open_epic(epic),
+        OpenOrchestrator(epic, target) => rt.orchestrator_opener.open_epic(epic, target),
         OpenBoardOrchestrator(target) => rt.exec_open_board_orchestrator(app, target).await,
     }
 }
