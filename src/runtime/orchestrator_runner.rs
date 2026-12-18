@@ -292,9 +292,9 @@ async fn watch_wake(
 ) {
     let live = || async {
         if *retired.lock().await == Some(id) {
-            return false;
+            return crate::service::RecipientState::Exited;
         }
-        crate::service::orchestrator_is_live(&*database, id).await
+        crate::service::recipient_state(&*database, None, id).await
     };
     if let Err(why) = waiting.arrive(live).await {
         if why.is::<crate::service::tasks::AgentExited>() && *retired.lock().await == Some(id) {
@@ -3166,6 +3166,48 @@ mod tests {
         .unwrap();
         crate::setup::codex_skills::install_fixture(tmp);
         rollout
+    }
+
+    #[tokio::test]
+    async fn a_wake_watch_survives_cleared_rows_and_restarts_the_reseeded_queue() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, epic, row, host, _) = reviewed_epic_host(tmp.path()).await;
+        let key = row.dispatch_session_id.unwrap();
+        let path = bind_codex(tmp.path(), &host, &row);
+        let session = crate::codex_server::CodexSession::new(tmp.path(), key, "thread".into());
+        use crate::codex_server::fake::{serve, Turn};
+        let server = serve(&session.socket, Turn::Running, &[]);
+        let mut waiting = crate::service::tasks::push_message(
+            &MockProcessRunner::new(vec![]).with_codex_home(tmp.path()),
+            crate::models::MessageDestination::CodexWorktree {
+                worktree: crate::dispatch::orchestrator_dir(&host.data_dir, epic),
+                session,
+            },
+            "wake",
+        )
+        .unwrap()
+        .unwrap();
+        let live = || crate::service::recipient_state(&*db, None, key);
+        let held = db.lose_the_connection();
+        assert!(!waiting.check(live().await).unwrap());
+        db.finish_the_reseed(&held);
+        server.lock().unwrap().turn = Turn::Interrupted;
+        let mut file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+        use std::io::Write;
+        writeln!(
+            file,
+            "{}",
+            serde_json::json!({"type":"event_msg","payload":{"type":"turn_aborted"}})
+        )
+        .unwrap();
+        assert!(!waiting.check(live().await).unwrap());
+        assert_eq!(server.lock().unwrap().started, ["wake"]);
+        db.lose_the_connection();
+        db.finish_the_reseed(&[]);
+        assert_eq!(
+            waiting.check(live().await).unwrap_err().to_string(),
+            "agent exited"
+        );
     }
 
     #[derive(Debug, Clone, Copy)]

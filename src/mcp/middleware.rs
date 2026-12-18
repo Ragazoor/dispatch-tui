@@ -6,15 +6,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use crate::mcp::identity::{
-    CallerIdentity, IdentityError, HEADER_KIND, HEADER_SESSION_ID, KIND_SESSION,
-};
+use crate::mcp::identity::{Caller, IdentityError, HEADER_KIND, HEADER_SESSION_ID, KIND_SESSION};
 use crate::models::DispatchSessionId;
 use crate::store::TaskReadStore;
 use std::sync::Arc;
 
 /// Parse the two caller-identity headers and attach the result to the
-/// request extensions as `Result<CallerIdentity, IdentityError>`.
+/// request extensions as `Result<Caller, IdentityError>`.
 ///
 /// This is an **extractor**, not a gatekeeper: the request always flows
 /// through to the handler. Gating happens at the handler boundary, after
@@ -34,7 +32,7 @@ pub async fn extract_caller_identity(
 ) -> Response {
     let role = match caller_identity(&headers) {
         Ok(Some(key)) => super::identity::resolve(&*db, key).await,
-        Ok(None) => Ok(CallerIdentity::Session),
+        Ok(None) => Ok(Caller::session()),
         Err(e) => Err(e),
     };
     req.extensions_mut().insert(role);
@@ -175,8 +173,8 @@ mod tests {
     };
     use tower::util::ServiceExt;
 
-    async fn echo(Extension(result): Extension<Result<CallerIdentity, IdentityError>>) -> String {
-        format!("{result:?}")
+    async fn echo(Extension(result): Extension<Result<Caller, IdentityError>>) -> String {
+        format!("{:?}", result.map(|caller| caller.role))
     }
 
     fn app() -> Router {

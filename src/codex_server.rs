@@ -38,12 +38,12 @@ impl CodexSession {
 }
 
 /// What became of a message the server accepted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Sent {
     /// A turn started with it.
     Delivered,
     /// The session is busy: the message starts a turn after the current one.
-    Waiting,
+    Waiting(String),
 }
 
 /// The board handed the message over, but could not learn what became of it, so
@@ -198,14 +198,14 @@ fn outcome(
         .as_str()
         .context("Codex named no queued message")?;
     let started = server.start(session)?;
-    if !server.queue(session)?.iter().any(|item| item["id"] == id) {
+    if !server.contains(session, id)? {
         return Ok(Ok(Sent::Delivered));
     }
     let Err(why) = started else {
-        return Ok(Ok(Sent::Waiting));
+        return Ok(Ok(Sent::Waiting(id.to_owned())));
     };
     if server.is_active(session)? {
-        return Ok(Ok(Sent::Waiting));
+        return Ok(Ok(Sent::Waiting(id.to_owned())));
     }
     let deleted = server.call(
         "thread/queue/delete",
@@ -241,20 +241,56 @@ pub(crate) fn queued_text(session: &CodexSession) -> Result<Vec<String>> {
     Ok(lines)
 }
 
-/// Start the session's queue after an interrupted turn paused it. `false`
-/// means an idle session whose queue is empty.
-pub(crate) fn start_queue(session: &CodexSession) -> Result<bool> {
-    let mut server = Server::connect(&session.socket)?;
-    let Err(why) = server.start(session)? else {
-        return Ok(true);
-    };
-    if server.is_active(session)? {
-        return Ok(true);
+/// One queue listing for all the inputs just read from the rollout.
+pub(crate) struct QueueCheck<'a> {
+    server: Server,
+    session: &'a CodexSession,
+    ids: Vec<String>,
+}
+
+impl<'a> QueueCheck<'a> {
+    pub(crate) fn read(session: &'a CodexSession) -> Result<Self> {
+        let mut server = Server::connect(&session.socket)?;
+        let ids = server
+            .queue(session)?
+            .into_iter()
+            .map(|item| {
+                item["id"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .context("missing queued submission id")
+            })
+            .collect::<Result<_>>()?;
+        Ok(Self {
+            server,
+            session,
+            ids,
+        })
     }
-    if server.queue(session)?.is_empty() {
-        return Ok(false);
+
+    pub(crate) fn contains(&self, id: &str) -> bool {
+        self.ids.iter().any(|item| item == id)
     }
-    Err(why.into())
+
+    /// Only restart a paused queue while it still contains this submission.
+    pub(crate) fn absent_and_idle(mut self, id: &str, interrupted: bool) -> Result<bool> {
+        if !self.contains(id) {
+            return Ok(!self.server.is_active(self.session)?);
+        }
+        if !interrupted {
+            return Ok(false);
+        }
+        let Err(why) = self.server.start(self.session)? else {
+            return Ok(false);
+        };
+        if self.server.is_active(self.session)? {
+            return Ok(false);
+        }
+        if self.server.contains(self.session, id)? {
+            return Err(why.into());
+        }
+        Ok(true)
+    }
 }
 
 /// An error the server answered a request with.
@@ -324,6 +360,10 @@ dispatch gave each one a server has none, until the operator closes its window a
             Value::Array(items) => Ok(items),
             _ => bail!("Codex listed no queue"),
         }
+    }
+
+    fn contains(&mut self, session: &CodexSession, id: &str) -> Result<bool> {
+        Ok(self.queue(session)?.iter().any(|item| item["id"] == id))
     }
 
     fn is_active(&mut self, session: &CodexSession) -> Result<bool> {
@@ -569,7 +609,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let session = session(&dir);
         let server = serve(&session.socket, Turn::Running, &[]);
-        assert_eq!(send(&session, "ping").unwrap(), Sent::Waiting);
+        assert_eq!(send(&session, "ping").unwrap(), Sent::Waiting("q1".into()));
         assert_eq!(server.lock().unwrap().queue.len(), 1);
     }
 
@@ -578,7 +618,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let session = session(&dir);
         let server = serve(&session.socket, Turn::Interrupted, &["older"]);
-        assert_eq!(send(&session, "ping").unwrap(), Sent::Waiting);
+        assert_eq!(send(&session, "ping").unwrap(), Sent::Waiting("q2".into()));
         assert_eq!(server.lock().unwrap().started, ["older"]);
     }
 
@@ -623,21 +663,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let session = session(&dir);
         let server = serve(&session.socket, Turn::Interrupted, &["a", "b"]);
-        assert!(start_queue(&session).unwrap());
+        let check = |id| QueueCheck::read(&session)?.absent_and_idle(id, true);
+        assert!(!check("q2").unwrap());
         assert_eq!(server.lock().unwrap().started, ["a"]);
-        assert!(start_queue(&session).unwrap(), "busy");
+        assert!(!check("q2").unwrap(), "busy");
         {
             let mut state = server.lock().unwrap();
             state.turn = Turn::Interrupted;
             state.queue.clear();
         }
-        assert!(!start_queue(&session).unwrap(), "empty");
+        assert!(check("q2").unwrap(), "empty");
         let mut state = server.lock().unwrap();
         assert_eq!(state.started, ["a"]);
         state.queue.push(("z".into(), "z".into()));
         state.refuse_start = Some("broken");
         drop(state);
-        assert!(start_queue(&session).is_err());
+        assert!(check("z").is_err());
     }
 
     // obligation: CodexAgentLaunch.CodexApprovalLevel

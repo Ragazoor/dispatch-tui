@@ -123,6 +123,10 @@ rule SendAgentMessageViaMcp {
         -- Never resolve by label, entity key or harness token. Reject a
         -- self-send and report the reason for any failed selection.
         -- A plain session has no return address.
+        -- For every other sender, recheck the authenticated session UUID
+        -- after waiting for the recipient and just before delivery
+        -- (identifiers.allium RequireExactAddress). Refuse the send with
+        -- the reason if the sender can no longer be verified.
         -- SessionStart records the launched harness alongside the conversation.
         -- Route task messages to that harness even after task or epic edits.
         -- A missing, invalid or unreadable task harness (including an older
@@ -246,8 +250,18 @@ rule WaitingMessageSurvivesAnInterrupt {
 
     @guidance
         -- HOST-SIDE. The waiting line is an agent message or an orchestrator
-        -- wake (agent-health.allium: WakeGoesToTheInbox). While the board
-        -- runs it watches the rollout of a busy recipient for that line. After
+        -- wake (agent-health.allium: WakeGoesToTheInbox). Track each queued
+        -- submission by its queue id. While the board runs, each matching
+        -- user input in the rollout confirms one submission in queue order,
+        -- even when several lines are identical. Check for removal even
+        -- without an interrupt. Allow the turn to appear after dequeue.
+        -- Only two consecutive idle checks with that id absent and no
+        -- matching input establish removal without a turn.
+        --
+        -- During an incomplete subscription keep watching the original
+        -- session UUID without a deadline. Suspend queue actions and
+        -- decisions until a complete read. Resume for that same live UUID
+        -- or report unconfirmed delivery if it is gone. After
         -- a turn_aborted it starts the queue, and tries again each second
         -- until a turn starts, since Codex may still be closing the
         -- interrupted one. If the agent stops running before the line

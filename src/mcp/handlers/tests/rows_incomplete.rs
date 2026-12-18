@@ -361,7 +361,7 @@ async fn a_read_only_answer_from_rows_dropped_since_the_entry_check_is_refused()
     let resp = super::super::dispatch::answer_tool(
         &state,
         Some(json!(1)),
-        &CallerIdentity::Session,
+        &crate::mcp::identity::Caller::session(),
         "task_search",
         &mut json!({}),
         entry,
@@ -382,7 +382,7 @@ async fn a_read_only_answer_from_rows_complete_throughout_stands() {
     let resp = super::super::dispatch::answer_tool(
         &state,
         Some(json!(1)),
-        &CallerIdentity::Session,
+        &crate::mcp::identity::Caller::session(),
         "task_search",
         &mut json!({}),
         entry,

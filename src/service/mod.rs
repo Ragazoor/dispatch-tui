@@ -26,10 +26,10 @@ pub use managed_feeds::{
 };
 pub use people::PeopleService;
 pub use services::Services;
-pub(crate) use tasks::orchestrator_is_live;
 pub use tasks::wrap_up_block_message;
 pub use tasks::WaitingMessage;
 pub(crate) use tasks::{parse_peer_message_target_name, peer_message_target_name};
+pub(crate) use tasks::{recipient_state, RecipientState};
 pub use tasks::{
     CreateTaskParams, ListTasksFilter, ServedDispatch, ServedSession, SessionOutcome, TaskService,
     UpdateTaskParams, UpdateTaskResult,

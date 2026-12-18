@@ -1000,6 +1000,10 @@ rule EndOrchestratorSession {
         -- before it closes the window
         -- (OrchestratorAskedForItsSummary), and the orchestrator records it
         -- (OrchestratorRecordsItsSummary).
+        -- Only a successful normal end on this board with no summary
+        -- outstanding retires that session's queued wakes quietly.
+        -- A reconnect leaves them pending until a complete read
+        -- (mcp-task-tools.allium WaitingMessageSurvivesAnInterrupt).
 }
 
 rule BoardWaitsForTheSummary {

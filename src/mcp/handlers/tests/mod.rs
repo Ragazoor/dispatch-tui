@@ -255,9 +255,16 @@ async fn call_with_identity(
         method: method.to_string(),
         params,
     };
-    let response: Response = handle_mcp(State(state.clone()), Extension(identity), Json(req))
-        .await
-        .into_response();
+    let response: Response = handle_mcp(
+        State(state.clone()),
+        Extension(identity.map(|role| crate::mcp::identity::Caller {
+            role,
+            address: None,
+        })),
+        Json(req),
+    )
+    .await
+    .into_response();
     assert_eq!(response.status(), StatusCode::OK);
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     serde_json::from_slice(&bytes).unwrap()
@@ -277,7 +284,7 @@ async fn call_notification(
     };
     let response: Response = handle_mcp(
         State(state.clone()),
-        Extension(Ok(CallerIdentity::Session)),
+        Extension(Ok(crate::mcp::identity::Caller::session())),
         Json(req),
     )
     .await

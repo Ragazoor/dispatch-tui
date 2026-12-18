@@ -48,6 +48,10 @@ rule RequireExactAddress {
         -- numbers, names, abbreviations, malformed, unknown, wrong-kind,
         -- stale and ambiguous ids stop the operation with a specific error.
         -- Never retry resolution by another key or deliver to a successor.
+        -- The reply address on message_send is the original authenticated
+        -- caller UUID. At handoff a complete read must still resolve it to
+        -- exactly that live caller. Reject a stale, ambiguous or incomplete
+        -- lookup. Never omit the address or substitute a new session.
 }
 
 rule PresentIdentity {

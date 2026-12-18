@@ -9,7 +9,7 @@ use axum::{
 };
 use serde_json::{json, Value};
 
-use crate::mcp::identity::{CallerIdentity, IdentityError};
+use crate::mcp::identity::{Caller, CallerIdentity, IdentityError};
 use crate::mcp::trajectory;
 use crate::mcp::McpState;
 use chrono::Utc;
@@ -177,13 +177,13 @@ macro_rules! mcp_tools {
         pub(super) async fn dispatch_tool(
             state: &McpState,
             id: Option<Value>,
-            identity: &CallerIdentity,
+            caller: &Caller,
             tool_name: &str,
             args: Value,
         ) -> JsonRpcResponse {
             match tool_name {
                 $(
-                    $name => mcp_tools!(@call $kind, $handler, state, id, identity, args),
+                    $name => mcp_tools!(@call $kind, $handler, state, id, caller, args),
                 )+
                 other => JsonRpcResponse::err(id, INVALID_PARAMS, unknown_tool_message(other, OLD_TOOL_NAMES)),
             }
@@ -207,11 +207,14 @@ macro_rules! mcp_tools {
     (@access idempotent) => { Access::Idempotent };
     (@access destructive) => { Access::Destructive };
 
+    (@call addressed, $handler:path, $state:expr, $id:expr, $caller:expr, $args:expr) => {
+        $handler($state, $id, $caller, $args).await
+    };
     (@call sync, $handler:path, $state:expr, $id:expr, $identity:expr, $args:expr) => {
-        $handler($state, $id, $identity, $args)
+        $handler($state, $id, &$identity.role, $args)
     };
     (@call async, $handler:path, $state:expr, $id:expr, $identity:expr, $args:expr) => {
-        $handler($state, $id, $identity, $args).await
+        $handler($state, $id, &$identity.role, $args).await
     };
 }
 
@@ -1353,7 +1356,7 @@ Review and sets the PR url. The action must match the one passed to session_wrap
         }
 ;
 
-    async write "message_send" => message::handle_message_send,
+    addressed write "message_send" => message::handle_message_send,
         "Send a message to another agent by its full session UUIDv7: a task's agent, an epic's \
 orchestrator or the board orchestrator, whether it runs on Claude Code or Codex. The message goes \
 straight into that agent's running session, which reads it at once when idle or right after its \
@@ -1548,14 +1551,15 @@ async fn board_orchestrator_gate(
 async fn handle_tools_call(
     state: &McpState,
     id: Option<Value>,
-    identity_result: &Result<CallerIdentity, IdentityError>,
+    identity_result: &Result<Caller, IdentityError>,
     params: Option<Value>,
 ) -> JsonRpcResponse {
-    let identity = match identity_result.as_ref() {
+    let caller = match identity_result.as_ref() {
         Ok(i) => i,
         Err(e) => return JsonRpcResponse::err(id, INVALID_REQUEST, e.to_string()),
     };
 
+    let identity = &caller.role;
     let params = params.unwrap_or(Value::Null);
     let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
     // MCP lets a caller omit `arguments`; a missing or null one is "no arguments".
@@ -1579,7 +1583,7 @@ async fn handle_tools_call(
 
     let start = std::time::Instant::now();
     let start_utc = Utc::now();
-    let resp = answer_tool(state, id, identity, tool_name, &mut args, entry).await;
+    let resp = answer_tool(state, id, caller, tool_name, &mut args, entry).await;
 
     if let CallerIdentity::Task(task_id) = identity {
         let duration_ms = start.elapsed().as_millis() as u64;
@@ -1655,12 +1659,12 @@ async fn handle_tools_call(
 pub(super) async fn answer_tool(
     state: &McpState,
     id: Option<Value>,
-    identity: &CallerIdentity,
+    caller: &Caller,
     tool_name: &str,
     args: &mut Value,
     entry: Option<u64>,
 ) -> JsonRpcResponse {
-    let mut resp = dispatch_tool(state, id, identity, tool_name, args.clone()).await;
+    let mut resp = dispatch_tool(state, id, caller, tool_name, args.clone()).await;
     name_unreadable_rows(state, tool_name, &mut resp).await;
     if is_read_only(tool_name)
         && needs_complete_rows(tool_name)
@@ -1777,7 +1781,7 @@ async fn name_unreadable_rows(state: &McpState, tool_name: &str, resp: &mut Json
 
 pub async fn handle_mcp(
     State(state): State<Arc<McpState>>,
-    Extension(identity_result): Extension<Result<CallerIdentity, IdentityError>>,
+    Extension(identity_result): Extension<Result<Caller, IdentityError>>,
     Json(req): Json<JsonRpcRequest>,
 ) -> Response {
     // JSON-RPC 2.0 §4.1: a Notification (no `id`) must never receive a reply.
@@ -1798,7 +1802,15 @@ pub async fn handle_mcp(
         method @ ("resources/list" | "resources/read") => match state.db.seeding().await {
             None => JsonRpcResponse::err(id, INTERNAL_ERROR, ROWS_INCOMPLETE),
             entry => {
-                answer_resources(&state, id, &identity_result, method, req.params, entry).await
+                answer_resources(
+                    &state,
+                    id,
+                    &identity_result.map(|caller| caller.role),
+                    method,
+                    req.params,
+                    entry,
+                )
+                .await
             }
         },
         "tools/call" => handle_tools_call(&state, id, &identity_result, req.params).await,

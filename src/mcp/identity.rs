@@ -14,6 +14,23 @@ pub enum CallerIdentity {
     Session,
 }
 
+/// Keep the session that authenticated this request beside its role. A
+/// fresh launch can occupy the same role while a tool waits for a lock.
+#[derive(Clone, Debug)]
+pub struct Caller {
+    pub role: CallerIdentity,
+    pub address: Option<(DispatchSessionId, String)>,
+}
+
+impl Caller {
+    pub fn session() -> Self {
+        Self {
+            role: CallerIdentity::Session,
+            address: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum IdentityError {
     #[error("missing X-Caller-* identity header")]
@@ -37,7 +54,7 @@ pub enum IdentityError {
 pub(super) async fn resolve(
     db: &dyn crate::store::TaskReadStore,
     key: DispatchSessionId,
-) -> Result<CallerIdentity, IdentityError> {
+) -> Result<Caller, IdentityError> {
     let ((agents, orchestrators, board), complete) = crate::store::read_whole(db, async {
         (
             db.list_agents().await,
@@ -52,22 +69,25 @@ pub(super) async fn resolve(
     let mut roles = agents
         .into_iter()
         .filter(|a| a.dispatch_session_id == Some(key) && a.is_live())
-        .map(|a| CallerIdentity::Task(a.task_id))
+        .map(|a| (CallerIdentity::Task(a.task_id), a.name))
         .chain(
             orchestrators
                 .into_iter()
                 .filter(|o| o.dispatch_session_id == Some(key) && o.is_live())
-                .map(|o| CallerIdentity::Orchestrator(o.name)),
+                .map(|o| (CallerIdentity::Orchestrator(o.name.clone()), o.name)),
         )
         .chain(
             board
                 .map_err(|e| IdentityError::Store(e.to_string()))?
                 .into_iter()
                 .filter(|o| o.dispatch_session_id == Some(key) && o.is_live())
-                .map(|o| CallerIdentity::BoardOrchestrator(o.name)),
+                .map(|o| (CallerIdentity::BoardOrchestrator(o.name.clone()), o.name)),
         );
     match (roles.next(), roles.next()) {
-        (Some(role), None) => Ok(role),
+        (Some((role, name)), None) => Ok(Caller {
+            role,
+            address: Some((key, name)),
+        }),
         _ => Err(IdentityError::Stale(key)),
     }
 }

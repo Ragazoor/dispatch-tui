@@ -5,10 +5,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::codex_server::{self, CodexSession};
-use crate::mcp::identity::CallerIdentity;
+use crate::mcp::identity::{Caller, CallerIdentity};
 use crate::mcp::McpState;
 use crate::models::{DispatchSessionId, Harness, MessageDestination, TaskId};
-use crate::service::{orchestrator_is_live, ServiceError, WaitingMessage};
+use crate::service::{recipient_state, ServiceError, WaitingMessage};
 
 /// A "[message from" in any case or spacing, the header a body could fake.
 static FAKE_HEADER: std::sync::LazyLock<regex::Regex> =
@@ -38,9 +38,10 @@ struct Recipient {
 pub(super) async fn handle_message_send(
     state: &McpState,
     id: Option<Value>,
-    identity: &CallerIdentity,
+    caller: &Caller,
     args: Value,
 ) -> JsonRpcResponse {
+    let identity = &caller.role;
     let args: MessageSendArgs = match parse_args(&id, args) {
         Ok(a) => a,
         Err(e) => return e,
@@ -95,7 +96,7 @@ it to the epic's orchestrator instead."
             format!("'{to}' is yourself: message_send goes to another agent"),
         );
     }
-    let sender = match sender(state, identity).await {
+    let sender = match sender(state, caller).await {
         Ok(sender) => sender,
         Err(e) => return tool_error(id, format!("cannot resolve message sender: {e}")),
     };
@@ -242,42 +243,31 @@ struct Sender {
     answer_to: Option<String>,
 }
 
-async fn sender(state: &McpState, identity: &CallerIdentity) -> Result<Sender, String> {
-    Ok(match identity {
-        CallerIdentity::Task(id) => match state.db.current_agent(*id).await {
-            Some(agent) => Sender {
-                label: format!("{} (#{})", agent.name, id),
-                answer_to: agent.dispatch_session_id.map(|id| id.to_string()),
-            },
-            None => Sender {
-                label: format!("task #{id}"),
+async fn sender(state: &McpState, caller: &Caller) -> Result<Sender, String> {
+    let Some((key, name)) = &caller.address else {
+        return match caller.role {
+            CallerIdentity::Session => Ok(Sender {
+                label: "a session".into(),
                 answer_to: None,
-            },
-        },
-        CallerIdentity::Orchestrator(name) => Sender {
-            label: format!("orchestrator {name}"),
-            answer_to: state
-                .db
-                .orchestrator_named(name)
-                .await
-                .map_err(|e| e.to_string())?
-                .and_then(|o| o.dispatch_session_id)
-                .map(|id| id.to_string()),
-        },
-        CallerIdentity::BoardOrchestrator(name) => Sender {
-            label: format!("board orchestrator {name}"),
-            answer_to: state
-                .db
-                .board_orchestrator_named(name)
-                .await
-                .map_err(|e| e.to_string())?
-                .and_then(|o| o.dispatch_session_id)
-                .map(|id| id.to_string()),
-        },
-        CallerIdentity::Session => Sender {
-            label: "a session".to_string(),
-            answer_to: None,
-        },
+            }),
+            _ => Err("missing authenticated session UUID".into()),
+        };
+    };
+    let current = crate::mcp::identity::resolve(&*state.db, *key)
+        .await
+        .map_err(|e| e.to_string())?;
+    if current.role != caller.role {
+        return Err(format!("stale sender session UUID {key}"));
+    }
+    let label = match &caller.role {
+        CallerIdentity::Task(id) => format!("{name} (#{id})"),
+        CallerIdentity::Orchestrator(name) => format!("orchestrator {name}"),
+        CallerIdentity::BoardOrchestrator(name) => format!("board orchestrator {name}"),
+        CallerIdentity::Session => return Err("unexpected session address".into()),
+    };
+    Ok(Sender {
+        label,
+        answer_to: Some(key.to_string()),
     })
 }
 
@@ -328,15 +318,7 @@ fn watch_handoff(
     let db = state.db.clone();
     let tx = state.notify_tx.clone();
     tokio::spawn(async move {
-        let live = || async {
-            match task {
-                None => orchestrator_is_live(&*db, to).await,
-                Some(task) => db
-                    .current_agent(task)
-                    .await
-                    .is_some_and(|agent| agent.is_live() && agent.dispatch_session_id == Some(to)),
-            }
-        };
+        let live = || recipient_state(&*db, task, to);
         if let Err(reason) = waiting.arrive(live).await {
             let label = task.map(|id| format!(" (#{id})")).unwrap_or_default();
             let error =

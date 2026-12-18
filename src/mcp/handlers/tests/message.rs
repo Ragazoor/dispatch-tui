@@ -69,13 +69,96 @@ fn bind(state: &McpState, session: &str, conversation: &str) {
 }
 
 async fn send(state: &Arc<McpState>, who: CallerIdentity, to: &str, text: &str) -> JsonRpcResponse {
-    call_as(
-        state,
-        "tools/call",
-        Some(json!({ "name": "message_send", "arguments": { "to": to, "text": text } })),
-        who,
-    )
-    .await
+    use crate::mcp::identity::{HEADER_KIND, HEADER_SESSION_ID};
+    use axum::{body::Body, http::Request, middleware, routing::post, Router};
+    use tower::ServiceExt;
+    let app = Router::new()
+        .route("/mcp", post(handle_mcp))
+        .layer(middleware::from_fn_with_state(
+            state.db.clone(),
+            crate::mcp::middleware::extract_caller_identity,
+        ))
+        .with_state(state.clone());
+    let req = Request::post("/mcp").header("content-type", "application/json");
+    let key = match who {
+        CallerIdentity::Session => None,
+        CallerIdentity::Task(id) => {
+            state
+                .db
+                .current_agent(id)
+                .await
+                .unwrap()
+                .dispatch_session_id
+        }
+        CallerIdentity::Orchestrator(name) => {
+            state
+                .db
+                .orchestrator_named(&name)
+                .await
+                .unwrap()
+                .unwrap()
+                .dispatch_session_id
+        }
+        CallerIdentity::BoardOrchestrator(name) => {
+            state
+                .db
+                .board_orchestrator_named(&name)
+                .await
+                .unwrap()
+                .unwrap()
+                .dispatch_session_id
+        }
+    };
+    let req = match key {
+        Some(id) => req.header(HEADER_SESSION_ID, id.to_string()),
+        None => req.header(HEADER_KIND, "session"),
+    };
+    let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"message_send","arguments":{"to":to,"text":text}}});
+    let response = app
+        .oneshot(req.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn replacement_while_waiting_for_the_recipient_cannot_change_the_reply_address() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let from = create_running_task_with_window(&state).await;
+    let original = address(&state, from).await;
+    let to = address(&state, create_running_task_with_window(&state).await).await;
+    let inbox = fake::session(&sessions(&home), &to);
+    let lock = state.lock_session(to.parse().unwrap()).await;
+    let pending = send(&state, CallerIdentity::Task(from), &to, "hello");
+    tokio::pin!(pending);
+    tokio::select! {
+        biased;
+        resp = &mut pending => panic!("send bypassed the lock: {resp:?}"),
+        () = std::future::ready(()) => {}
+    }
+    // The map and guard own the lock. The blocked send owns the third reference.
+    assert_eq!(
+        Arc::strong_count(&state.session_locks.lock().await[&to.parse().unwrap()]),
+        3
+    );
+    state.db_write().give_agent(from);
+    let window = crate::models::TmuxWindow::legacy_for_task(from);
+    state
+        .db_write()
+        .patch_task(
+            from,
+            &crate::store::TaskPatch::new().tmux_window(Some(&window)),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    assert!(state.db.current_agent(from).await.unwrap().is_live());
+    assert_ne!(address(&state, from).await, original);
+    drop(lock);
+    let why = refused(&pending.await);
+    assert!(why.contains("stale") && why.contains(&original), "{why}");
+    assert!(inbox.lock().unwrap().is_empty());
 }
 
 fn refused(resp: &JsonRpcResponse) -> String {
@@ -218,6 +301,11 @@ async fn a_body_cannot_pose_as_a_message_from_someone_else() {
 async fn the_board_orchestrator_messages_no_task_agent() {
     let (state, _home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
     let board = super::board_orchestrator(&state).await;
+    state
+        .db
+        .start_board_orchestrator_session(false)
+        .await
+        .unwrap();
     let id = create_running_task_with_window(&state).await;
     let name = address(&state, id).await;
 
@@ -764,4 +852,136 @@ async fn missing_launched_harness_refuses_a_legacy_task_binding() {
     let why = refused(&send(&state, CallerIdentity::Session, &key, "hello").await);
     assert!(why.contains("harness"), "{why}");
     assert!(inbox.lock().unwrap().is_empty());
+}
+
+/// Drive one check at a time so a queue change and its rollout record can be
+/// separated without racing a background task.
+#[tokio::test]
+async fn identical_submissions_need_distinct_inputs_even_when_the_second_watch_runs_first() {
+    use crate::service::RecipientState;
+    let codex = tempfile::tempdir().unwrap();
+    let runner = MockProcessRunner::new(vec![]).with_codex_home(codex.path());
+    let (state, _home) = state_at_home(Arc::new(runner));
+    let (task, worktree) = codex_agent(&state).await;
+    let key = address(&state, task).await;
+    rollout(codex.path(), "now", "thread", &worktree);
+    let server = codex_server(&state, &key, Turn::Running);
+    let submit = || {
+        crate::service::tasks::push_message(
+            &MockProcessRunner::new(vec![]).with_codex_home(codex.path()),
+            crate::models::MessageDestination::CodexWorktree {
+                worktree: worktree.clone().into(),
+                session: crate::codex_server::CodexSession::new(
+                    &state.home,
+                    key.parse().unwrap(),
+                    "thread".into(),
+                ),
+            },
+            "ping",
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let mut first = submit();
+    let mut second = submit();
+    let mut third = submit();
+    let input = json!({"type":"response_item","payload":{"role":"user","content":[{"type":"input_text","text":"ping"}]}});
+    let aborted = json!({"type":"event_msg","payload":{"type":"turn_aborted"}});
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(
+            codex
+                .path()
+                .join("sessions/2026/12/14/rollout-now-thread.jsonl"),
+        )
+        .unwrap();
+    server.lock().unwrap().start_oldest();
+    writeln!(file, "{input}").unwrap();
+    assert!(!second.check(RecipientState::Live).unwrap());
+    assert!(first.check(RecipientState::Live).unwrap());
+    server.lock().unwrap().turn = Turn::Interrupted;
+    writeln!(file, "{aborted}").unwrap();
+    assert!(!second.check(RecipientState::Live).unwrap());
+    assert_eq!(server.lock().unwrap().started, ["ping", "ping"]);
+    // The second id has gone. One idle observation while the rollout
+    // catches up must not lose the acknowledgement.
+    server.lock().unwrap().turn = Turn::Idle;
+    writeln!(
+        file,
+        "{}",
+        json!({"type":"event_msg","payload":{"type":"task_started"}})
+    )
+    .unwrap();
+    assert!(!second.check(RecipientState::Live).unwrap());
+    writeln!(file, "{input}").unwrap();
+    assert!(second.check(RecipientState::Live).unwrap());
+    // A matching input unrelated to this still-queued id cannot acknowledge it.
+    writeln!(file, "{input}").unwrap();
+    assert!(!third.check(RecipientState::Live).unwrap());
+    server.lock().unwrap().queue = vec![("other".into(), "unrelated".into())];
+    assert!(!third.check(RecipientState::Live).unwrap());
+    assert!(third
+        .check(RecipientState::Live)
+        .unwrap_err()
+        .to_string()
+        .contains("left the queue"));
+    assert_eq!(server.lock().unwrap().started, ["ping", "ping"]);
+}
+
+#[tokio::test]
+async fn a_task_watch_pauses_during_a_drop_then_restarts_only_the_original_queue() {
+    use crate::service::recipient_state;
+    use std::io::Write;
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let state = test_state_over_db(db.clone());
+    let codex = tempfile::tempdir().unwrap();
+    let (task, worktree) = codex_agent(&state).await;
+    let key = state
+        .db
+        .current_agent(task)
+        .await
+        .unwrap()
+        .dispatch_session_id
+        .unwrap();
+    let session = crate::codex_server::CodexSession::new(codex.path(), key, "thread".into());
+    let server = serve(&session.socket, Turn::Running, &[]);
+    rollout(codex.path(), "now", "thread", &worktree);
+    let mut waiting = crate::service::tasks::push_message(
+        &MockProcessRunner::new(vec![]).with_codex_home(codex.path()),
+        crate::models::MessageDestination::CodexWorktree {
+            worktree: worktree.into(),
+            session,
+        },
+        "ping",
+    )
+    .unwrap()
+    .unwrap();
+    let live = || recipient_state(&*db, Some(task), key);
+    db.notice_the_drop();
+    server.lock().unwrap().turn = Turn::Interrupted;
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(
+            codex
+                .path()
+                .join("sessions/2026/12/14/rollout-now-thread.jsonl"),
+        )
+        .unwrap();
+    writeln!(
+        file,
+        "{}",
+        json!({"type":"event_msg","payload":{"type":"turn_aborted"}})
+    )
+    .unwrap();
+    assert!(!waiting.check(live().await).unwrap());
+    assert!(server.lock().unwrap().started.is_empty());
+    db.finish_the_reseed(&[]);
+    assert!(!waiting.check(live().await).unwrap());
+    assert_eq!(server.lock().unwrap().started, ["ping"]);
+    db.give_agent(task);
+    assert_eq!(
+        waiting.check(live().await).unwrap_err().to_string(),
+        "agent exited"
+    );
 }
