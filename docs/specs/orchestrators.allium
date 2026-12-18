@@ -1850,6 +1850,8 @@ surface OrchestratorAnswerLine {
         -- dispatch tools. The one file it changes is the operator's rules
         -- folder, through orchestrator-rule_write and only on the operator's
         -- yes (orchestrator-rules.allium: RuleWriteLandsInTheNamedFile).
+        -- If resolution fails, retry the same item and exact change
+        -- (orchestrator-rules.allium: OnePublicationPerApproval).
 
     @guarantee TheOperatorsRulesWidenMayAnswer
         -- The operator's rules for orchestrators (orchestrator-rules.allium)

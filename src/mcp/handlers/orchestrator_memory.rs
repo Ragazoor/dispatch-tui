@@ -1282,8 +1282,8 @@ pub(super) async fn handle_rule_write(
         Some(o) => i.epic_id == Some(o.epic_id),
         None => i.is_own_item(),
     });
-    if let Err(why) = item
-        .ok_or_else(|| match &o {
+    let Some(item) = item else {
+        return refuse(match &o {
             Some(o) => format!(
                 "waiting item {} is not an item of epic {}: name the item orchestrator-rule_propose raised",
                 a.waiting_item_id, o.epic_id
@@ -1292,17 +1292,30 @@ pub(super) async fn handle_rule_write(
                 "waiting item {} is not your own item: name the item orchestrator-rule_propose raised",
                 a.waiting_item_id
             ),
-        })
-        .and_then(|item| approved(item, &change))
-    {
+        });
+    };
+    if let Err(why) = approved(item, &change) {
         return refuse(why);
     }
-    let path =
-        match crate::dispatch::write_rule(&state.orchestrator_rules, &file, &a.lines, replaces) {
-            Ok(path) => path,
-            Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
-            Err(why) => return refuse(why.to_string()),
-        };
+    let folder = state.orchestrator_rules.clone();
+    let raised_at = item.raised_at;
+    let (path, _lock) = match tokio::task::spawn_blocking(move || {
+        crate::dispatch::write_rule(
+            &folder,
+            &file,
+            &a.lines,
+            a.replaces.as_deref(),
+            a.waiting_item_id,
+            raised_at,
+        )
+    })
+    .await
+    {
+        Ok(Ok(written)) => written,
+        Ok(Err(crate::dispatch::RuleWriteError::Io(e))) => return write_err(id, e),
+        Ok(Err(why)) => return refuse(why.to_string()),
+        Err(e) => return write_err(id, e.into()),
+    };
     let resolved = match &o {
         Some(_) => state.db.resolve_waiting_item(a.waiting_item_id).await,
         None => {
@@ -1367,7 +1380,7 @@ fn approved(item: &crate::models::WaitingItem, change: &str) -> Result<(), Strin
     }
     let picked = answer.option.and_then(|k| item.option(k));
     match picked {
-        Some(option) if option.label == WRITE_IT && option.leads_to == change.trim() => Ok(()),
+        Some(option) if option.label == WRITE_IT && option.leads_to == change => Ok(()),
         Some(option) if option.label == WRITE_IT => Err(format!(
             "waiting item {} proposed a different change than this write: pass the same file, \
              github_path, lines and replaces as the proposal",

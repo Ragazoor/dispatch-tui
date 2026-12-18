@@ -1965,6 +1965,11 @@ impl Store {
     }
 
     #[cfg(test)]
+    pub(crate) fn fail_next_item_resolution(&self) {
+        self.fail_next_unsent("resolve_waiting_item");
+    }
+
+    #[cfg(test)]
     fn fail_next_unsent(&self, call: &'static str) {
         self.memory_caller
             .as_ref()

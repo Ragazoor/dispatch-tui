@@ -4,6 +4,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use anyhow::Context;
+
 use crate::atomic_write;
 use crate::models::{Epic, EpicId, Task};
 
@@ -201,24 +203,52 @@ pub fn render_change(
     lines: &str,
     replaces: Option<&str>,
 ) -> String {
-    let path = shown_folder(folder).join(file.relative());
+    render_change_at(&shown_folder(folder).join(file.relative()), lines, replaces)
+}
+
+fn render_change_at(path: &Path, lines: &str, replaces: Option<&str>) -> String {
     let path = path.display();
     let removes = lines.is_empty();
-    let lines = block(lines);
+    let lines = lines.trim_end_matches('\n');
     match replaces {
-        None => format!("In {path}, add:\n{lines}"),
-        Some(old) if removes => format!("In {path}, remove:\n{}", block(old)),
-        Some(old) => format!("In {path}, replace:\n{}\nwith:\n{lines}", block(old)),
+        None => format!("In {path}, add{}", block(lines)),
+        Some(old) if removes => format!("In {path}, remove{}", block(old)),
+        Some(old) => format!("In {path}, replace{}\nwith{}", block(old), block(lines)),
     }
 }
 
-/// Each line indented, so a block's own text cannot read as the next heading.
+/// Keep ordinary proposals readable. Mark escaping in the heading, outside
+/// the indented text, so a literal escape cannot impersonate an encoded one.
 fn block(text: &str) -> String {
-    text.trim_end_matches('\n')
+    let escaped = text
         .split('\n')
-        .map(|l| format!("    {l}"))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .any(|line| line.trim() != line || line.chars().any(char::is_control));
+    let mut result = String::from(if escaped { " (escaped):" } else { ":" });
+    for line in text.split('\n') {
+        result.push_str("\n    ");
+        if !escaped {
+            result.push_str(line);
+            continue;
+        }
+        let start = line.len() - line.trim_start().len();
+        let end = line.trim_end().len();
+        for (i, c) in line.char_indices() {
+            if i < start || i >= end {
+                result.extend(c.escape_unicode());
+            } else {
+                result.extend(c.escape_debug());
+            }
+        }
+    }
+    result
+}
+
+fn read_optional(path: &Path) -> anyhow::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
+    }
 }
 
 /// The file's text after the change, or why the change does not apply.
@@ -228,6 +258,18 @@ pub fn changed_text(
     lines: &str,
     replaces: Option<&str>,
 ) -> Result<(PathBuf, String), RuleWriteError> {
+    let path = folder.join(file.relative());
+    let existing = read_optional(&path).map_err(RuleWriteError::Io)?;
+    let next = apply_change(&path, existing.unwrap_or_default(), lines, replaces)?;
+    Ok((path, next))
+}
+
+fn apply_change(
+    path: &Path,
+    existing: String,
+    lines: &str,
+    replaces: Option<&str>,
+) -> Result<String, RuleWriteError> {
     if (!lines.is_empty() && lines.trim().is_empty())
         || replaces.is_some_and(|old| old.ends_with('\n'))
     {
@@ -236,16 +278,6 @@ pub fn changed_text(
     if lines.is_empty() && replaces.is_none() {
         return Err(RuleWriteError::EmptyLines);
     }
-    let path = folder.join(file.relative());
-    let existing = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            return Err(RuleWriteError::Io(
-                anyhow::Error::new(e).context(format!("read {}", path.display())),
-            ))
-        }
-    };
     let next = match replaces {
         None => {
             let lines = lines.trim_end_matches('\n');
@@ -260,14 +292,17 @@ pub fn changed_text(
         Some("") => return Err(RuleWriteError::EmptyReplaces),
         Some(old) => {
             let shown = || path.display().to_string();
-            let mut found = existing.match_indices(old).map(|(at, _)| at);
+            let mut found = existing
+                .char_indices()
+                .map(|(at, _)| at)
+                .filter(|&at| existing[at..].starts_with(old));
             let at = match (found.next(), found.next()) {
                 (None, _) => return Err(RuleWriteError::NoMatch { path: shown() }),
                 (Some(at), None) => at,
                 (Some(_), Some(_)) => {
                     return Err(RuleWriteError::SeveralMatches {
                         path: shown(),
-                        count: existing.matches(old).count(),
+                        count: 2 + found.count(),
                     })
                 }
             };
@@ -281,30 +316,104 @@ pub fn changed_text(
             format!("{before}{lines}{after}")
         }
     };
-    Ok((path, next))
+    Ok(next)
 }
 
-/// `RuleWriteLandsInTheNamedFile`: append `lines`, or replace the one
-/// occurrence of `replaces` with them. Returns the file's absolute path.
+/// OnePublicationPerApproval. Keep the published record even after a
+/// successful resolve: another board may still have the open row cached.
+/// No rule text is stored in the journal.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Publication {
+    change: String,
+    before: Option<String>,
+    after: String,
+    published: bool,
+}
+
+fn fingerprint(text: &str) -> String {
+    crate::models::hex::encode(&hmac_sha256::Hash::hash(text.as_bytes()))
+}
+
+impl Publication {
+    fn save(&self, journal: &Path) -> Result<(), RuleWriteError> {
+        let bytes = serde_json::to_vec(self).map_err(|e| RuleWriteError::Io(e.into()))?;
+        atomic_write::write_bytes(journal, atomic_write::Mode::Fixed(0o600), &bytes)
+            .map_err(RuleWriteError::Io)
+    }
+}
+
+/// Lock the destination across read, publication and the caller's resolve.
+/// The item number and creation time distinguish approvals across stores
+/// that share the same personal rules folder.
 pub fn write_rule(
     folder: &Path,
     file: &RulesFile,
     lines: &str,
     replaces: Option<&str>,
-) -> Result<PathBuf, RuleWriteError> {
-    let (path, next) = changed_text(folder, file, lines, replaces)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| {
-            RuleWriteError::Io(
-                anyhow::Error::new(e).context(format!("create {}", parent.display())),
-            )
-        })?;
+    item_id: i64,
+    raised_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(PathBuf, std::fs::File), RuleWriteError> {
+    let path = folder.join(file.relative());
+    let lock = atomic_write::lock_beside(&path).map_err(RuleWriteError::Io)?;
+    let path = shown_folder(folder).join(file.relative());
+    let dir = folder.join(".dispatch-rule-writes");
+    let journal = dir.join(format!("{item_id}-{}.json", raised_at.timestamp_micros()));
+    let change = fingerprint(&render_change_at(&path, lines, replaces));
+    let existing = read_optional(&path).map_err(RuleWriteError::Io)?;
+    let before = existing.as_deref().map(fingerprint);
+    let drift = || {
+        RuleWriteError::Io(anyhow::anyhow!(
+            "the file or approved change for waiting item {item_id} differs from the journal for {}. \
+             Check the file before retrying",
+            path.display()
+        ))
+    };
+    let previous = read_optional(&journal).map_err(RuleWriteError::Io)?;
+    let mut previous = previous
+        .as_deref()
+        .map(serde_json::from_str::<Publication>)
+        .transpose()
+        .with_context(|| format!("read {} for {}", journal.display(), path.display()))
+        .map_err(RuleWriteError::Io)?;
+    if let Some(record) = &mut previous {
+        if record.change != change {
+            return Err(drift());
+        }
+        // Check the result first: a replacement or removal may no longer
+        // match, and recomputing an append would duplicate it.
+        if before.as_ref() == Some(&record.after) {
+            if !record.published {
+                record.published = true;
+                record.save(&journal)?;
+            }
+            return Ok((path, lock));
+        }
+        if record.published || record.before != before {
+            return Err(drift());
+        }
     }
+    let next = apply_change(&path, existing.unwrap_or_default(), lines, replaces)?;
+    let after = fingerprint(&next);
+    if previous.is_some_and(|record| record.after != after) {
+        return Err(drift());
+    }
+    let mut record = Publication {
+        change,
+        before,
+        after,
+        published: false,
+    };
+    std::fs::create_dir_all(&dir)
+        .with_context(|| format!("create {}", dir.display()))
+        .map_err(RuleWriteError::Io)?;
+    record.save(&journal)?;
     atomic_write::write_bytes(
         &path,
         atomic_write::Mode::KeepOr { default: 0o644 },
         next.as_bytes(),
     )
     .map_err(RuleWriteError::Io)?;
-    Ok(shown_folder(folder).join(file.relative()))
+    record.published = true;
+    record.save(&journal)?;
+    Ok((path, lock))
 }

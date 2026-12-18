@@ -1018,7 +1018,9 @@ surface BoardOrchestratorAnswerLine {
         -- proposal with orchestrator-rule_propose, whose options are "Write
         -- it" (recommended) and "Do not", and writes the change with
         -- orchestrator-rule_write naming that item, only once the operator
-        -- picked "Write it"; the write resolves the item. A change may be to
+        -- picked "Write it". The write resolves the item. If resolution
+        -- fails, retry the same item and exact change as in
+        -- orchestrator-rules.allium: OnePublicationPerApproval. A change may be to
         -- general.md or board.md (B27). A pattern is read from answered
         -- items in the store (answered_by = operator or
         -- operator_in_board_chat), never from session memory, with no

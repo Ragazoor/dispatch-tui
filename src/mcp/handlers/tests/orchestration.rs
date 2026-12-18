@@ -2508,6 +2508,10 @@ async fn state_with_rules() -> (Arc<McpState>, tempfile::TempDir) {
             .unwrap()
             .with_runner(Arc::new(crate::process::RealProcessRunner::default())),
     );
+    rules_over(db)
+}
+
+fn rules_over(db: Arc<dyn store::TaskStore>) -> (Arc<McpState>, tempfile::TempDir) {
     let mut state = test_state_over_db(db);
     let rules = tempfile::tempdir().unwrap();
     Arc::get_mut(&mut state)
@@ -2612,6 +2616,127 @@ async fn write_rule(
         as_orchestrator(name),
     )
     .await
+}
+
+#[tokio::test]
+async fn rule_write_requires_the_exact_spaces_for_replacement_and_removal() {
+    let (state, _rules) = state_with_rules().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    std::fs::create_dir_all(&state.orchestrator_rules).unwrap();
+    let path = state.orchestrator_rules.join("general.md");
+    for (before, old, lines, other_old, other_lines, after) in [
+        ("online", "on", "off", "on", "off ", "offline"),
+        ("online", "on", "off \n", "on", "off", "off line"),
+        ("on line", "on", "", "on ", "", " line"),
+        ("on line", "on ", "", "on", "", "line"),
+    ] {
+        std::fs::write(&path, before).unwrap();
+        let change = json!({"file":"general", "replaces":old, "lines":lines});
+        let item = propose(&state, &name, change.clone()).await;
+        answer(&state, item, 1).await;
+        let other = json!({"file":"general", "replaces":other_old, "lines":other_lines});
+        let refused = write_rule(&state, &name, item, other).await;
+        assert!(is_error(&refused));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        ok_text(&write_rule(&state, &name, item, change).await);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), after);
+    }
+}
+
+async fn item_is_open(state: &McpState, id: i64) -> bool {
+    state.db.waiting_item(id).await.unwrap().unwrap().is_open()
+}
+
+#[tokio::test]
+async fn rule_write_retries_only_resolution_after_publication_and_refuses_drift() {
+    use std::os::unix::fs::MetadataExt;
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (state, _rules) = rules_over(db.clone());
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let path = state.orchestrator_rules.join("general.md");
+    std::fs::create_dir_all(&state.orchestrator_rules).unwrap();
+    for (before, change, after) in [
+        ("", json!({"file":"general","lines":"one "}), "one \n"),
+        (
+            "a",
+            json!({"file":"general","replaces":"a","lines":"b"}),
+            "b",
+        ),
+        (
+            "a\nb",
+            json!({"file":"general","replaces":"a","lines":""}),
+            "b",
+        ),
+    ] {
+        std::fs::write(&path, before).unwrap();
+        let item = propose(&state, &name, change.clone()).await;
+        answer(&state, item, 1).await;
+        db.fail_next_item_resolution();
+        let failed = write_rule(&state, &name, item, change.clone()).await;
+        assert!(error_message(&failed).contains("could not resolve"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), after);
+        assert!(item_is_open(&state, item).await);
+
+        for drift in ["other", before] {
+            std::fs::write(&path, drift).unwrap();
+            let refused = write_rule(&state, &name, item, change.clone()).await;
+            assert!(is_error(&refused));
+            assert!(error_message(&refused).contains("general.md"));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), drift);
+            assert!(item_is_open(&state, item).await);
+        }
+
+        std::fs::write(&path, after).unwrap();
+        let published = std::fs::File::open(&path).unwrap();
+        ok_text(&write_rule(&state, &name, item, change).await);
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().ino(),
+            published.metadata().unwrap().ino()
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), after);
+        assert!(!item_is_open(&state, item).await);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn rule_write_racing_appends_publish_each_approval_once() {
+    let (state, _rules) = state_with_rules().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let a = json!({"file":"general","lines":"one"});
+    let b = json!({"file":"general","lines":"two"});
+    let first = propose(&state, &name, a.clone()).await;
+    let second = propose(&state, &name, b.clone()).await;
+    answer(&state, first, 1).await;
+    answer(&state, second, 1).await;
+    let start = Arc::new(tokio::sync::Barrier::new(3));
+    let launch = |item, change| {
+        let (state, name, start) = (state.clone(), name.clone(), start.clone());
+        tokio::spawn(async move {
+            start.wait().await;
+            write_rule(&state, &name, item, change).await
+        })
+    };
+    let (one, duplicate, two) = (
+        launch(first, a.clone()),
+        launch(first, a),
+        launch(second, b),
+    );
+    assert_ne!(
+        is_error(&one.await.unwrap()),
+        is_error(&duplicate.await.unwrap())
+    );
+    ok_text(&two.await.unwrap());
+    let bytes = std::fs::read_to_string(state.orchestrator_rules.join("general.md")).unwrap();
+    assert!(
+        matches!(bytes.as_str(), "one\ntwo\n" | "two\none\n"),
+        "{bytes:?}"
+    );
+    for id in [first, second] {
+        assert!(!item_is_open(&state, id).await);
+    }
 }
 
 /// ProposeRuleChange, ProposalsShowPathAndLines: the item's Write it option

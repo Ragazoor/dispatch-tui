@@ -274,7 +274,8 @@ impl MemoryReducerCaller {
     /// `claim_session_request`, `report_session_request_done`,
     /// `report_session_request_failed`, `request_exit_session`,
     /// `report_pr_status`, `report_pr_unreadable`), `save_repo_path`, and the reads
-    /// `check_deletable` and `read_archived_task`; queue it twice
+    /// `check_deletable` and `read_archived_task`, plus `answer_waiting_item` and
+    /// `resolve_waiting_item`; queue it twice
     /// to fail two calls.
     pub fn fail_next(&self, reducer: &'static str, fault: InjectedFault) {
         self.faults.lock_unpoisoned().push((reducer, fault));
@@ -684,7 +685,9 @@ impl ReducerCaller for MemoryReducerCaller {
     }
 
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome> {
-        self.apply_resolve_waiting_item(id)
+        self.faulted("resolve_waiting_item", || {
+            self.apply_resolve_waiting_item(id)
+        })
     }
 
     async fn write_epic_note(

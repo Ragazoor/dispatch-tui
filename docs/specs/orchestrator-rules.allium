@@ -345,8 +345,11 @@ surface RuleProposalApproval {
 
     @guarantee ProposalsShowPathAndLines
         -- Each proposal shows the file's absolute path, the text it
-        -- replaces and the exact lines to write, so the operator approves
-        -- what lands, not a summary.
+        -- replaces and the exact lines to write. A block with significant
+        -- edge whitespace or control characters is marked as escaped and
+        -- shows those characters explicitly. Literal escape sequences
+        -- remain distinguishable. Final line feeds on lines are discarded
+        -- both here and on write. An append supplies one final line feed.
 }
 
 -- The MCP side. Each tool is an orchestrator's own and refuses any other
@@ -369,7 +372,8 @@ surface OrchestratorRulesMcp {
         -- operator (answered_by = operator, never operator_in_board_chat),
         -- the operator picked its
         -- "Write it" option and typed nothing, and that option's leads_to
-        -- equals the change the board renders from the write's arguments. Any
+        -- equals the change the board renders from the write's arguments,
+        -- without trimming either side. Any
         -- item of the epic with such an option passes: the check is that the
         -- operator picked exactly this change, not which tool raised it. A write resolves the
         -- item, so one answer allows one write. A rule proposal is answered on
@@ -379,6 +383,18 @@ surface OrchestratorRulesMcp {
         -- holds as far as caller identity holds, which is a header the
         -- session sends: it stops an orchestrator an agent talked round, not
         -- a process forging its identity.
+
+    @guarantee OnePublicationPerApproval
+        -- Concurrent writes to a rules file take effect one at a time.
+        -- Each works from the result of earlier writes, including when
+        -- board and epic orchestrators both append to general.md.
+        -- The board remembers the before and after fingerprints for each
+        -- approval across restarts. If resolution failed after publication,
+        -- a retry of the same approved change checks the after fingerprint
+        -- and finishes resolution alone. A prepared write may proceed from
+        -- the unchanged original if publication was never recorded. If the
+        -- file has otherwise drifted, refuse the retry, name the file and
+        -- leave both it and the waiting item alone.
 
     @guarantee ProposeTheChange
         -- orchestrator-rule_propose(correction, reason, file, github_path?,
@@ -398,7 +414,9 @@ surface OrchestratorRulesMcp {
         -- and the file created when missing, and empty lines are refused.
         -- An empty replaces, a replaces ending in a newline, and lines of
         -- spaces only are refused, so what is shown is what is written.
-        -- With replaces the text must occur exactly once in the file and is
+        -- Count every character boundary where replaces starts, including
+        -- overlapping matches. With replaces the text must occur exactly
+        -- once in the file at proposal and again at publication and is
         -- replaced by the lines; empty lines remove it, and a line left
         -- blank by the removal goes with it. No match or several are
         -- refused and the file is left as it was. The reply names the

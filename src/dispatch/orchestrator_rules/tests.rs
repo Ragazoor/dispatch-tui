@@ -1,5 +1,24 @@
 use super::*;
 
+fn write_rule(
+    folder: &Path,
+    file: &RulesFile,
+    lines: &str,
+    replaces: Option<&str>,
+) -> Result<PathBuf, RuleWriteError> {
+    static NEXT_ITEM: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+    let id = NEXT_ITEM.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    super::write_rule(
+        folder,
+        file,
+        lines,
+        replaces,
+        id,
+        chrono::DateTime::UNIX_EPOCH,
+    )
+    .map(|(path, _)| path)
+}
+
 fn folder() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
 }
@@ -269,4 +288,65 @@ fn different_changes_never_render_alike() {
     let one = render_change(f, &RulesFile::Epic, "c", Some("a\nwith:\nb"));
     let two = render_change(f, &RulesFile::Epic, "b\nwith:\nc", Some("a"));
     assert_ne!(one, two);
+}
+
+#[test]
+fn rule_write_counts_overlapping_starts_including_multibyte_text() {
+    let dir = folder();
+    let path = dir.path().join("epic.md");
+    for (text, old, expected) in [("---", "--", 2), ("éééé", "éé", 3), ("ababa", "aba", 2)] {
+        std::fs::write(&path, text).unwrap();
+        for lines in ["new", ""] {
+            let result = write_rule(dir.path(), &RulesFile::Epic, lines, Some(old));
+            assert!(
+                matches!(result, Err(RuleWriteError::SeveralMatches { count, .. }) if count == expected),
+                "{result:?}"
+            );
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        }
+    }
+}
+
+#[test]
+fn rule_write_shows_significant_spaces_without_confusing_literal_escapes() {
+    let dir = folder();
+    let show = |s| render_change(dir.path(), &RulesFile::Epic, s, None);
+    assert_eq!(show("one \n\n"), show("one "));
+    assert_eq!(show("one ").trim(), show("one "));
+    assert!(show("one ").contains(r"one\u{20}"));
+    assert_ne!(show("one "), show(r"one\u{20}"));
+    assert_ne!(show("one\t"), show(r"one\t"));
+    assert_ne!(show("one \ntwo"), show("one\ntwo"));
+}
+
+#[test]
+fn rule_write_recovers_a_prepared_edit_on_either_side_of_the_rename() {
+    for landed in [false, true] {
+        let dir = folder();
+        let folder = dir.path();
+        let path = folder.join("general.md");
+        let journal = folder.join(".dispatch-rule-writes/7-0.json");
+        std::fs::create_dir(journal.parent().unwrap()).unwrap();
+        let file = RulesFile::General;
+        let record = Publication {
+            change: fingerprint(&render_change(folder, &file, "one", None)),
+            before: None,
+            after: fingerprint("one\n"),
+            published: false,
+        };
+        record.save(&journal).unwrap();
+        if landed {
+            std::fs::write(&path, "one\n").unwrap();
+        }
+        let write =
+            |lines| super::write_rule(folder, &file, lines, None, 7, chrono::DateTime::UNIX_EPOCH);
+        assert!(write("different").is_err());
+        drop(write("one").unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\n");
+        let saved: Publication = serde_json::from_slice(&std::fs::read(&journal).unwrap()).unwrap();
+        assert!(saved.published);
+        std::fs::write(&journal, "{").unwrap();
+        assert!(write("one").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\n");
+    }
 }
