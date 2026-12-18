@@ -222,11 +222,16 @@ impl TaskCrud for Store {
     /// `delete_epic` looped per item — one reducer call over both domains,
     /// which is where the joint guard runs. See
     /// `spacetime/module/src/tasks_epics.rs::batch_delete`'s doc comment.
-    async fn batch_delete(&self, task_ids: &[TaskId], epic_ids: &[EpicId]) -> Result<()> {
+    async fn batch_delete(
+        &self,
+        task_ids: &[TaskId],
+        epic_ids: &[EpicId],
+        targets: &[crate::models::TeardownTarget],
+    ) -> Result<()> {
         let task_ids = task_ids.to_vec();
         let epic_ids = epic_ids.to_vec();
         self.caller
-            .batch_delete(task_ids, epic_ids)
+            .batch_delete(task_ids, epic_ids, encode::delete_targets(targets))
             .await?
             .applied()
     }

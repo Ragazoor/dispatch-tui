@@ -334,57 +334,43 @@ impl App {
     /// must be `done`. One failing task refuses the whole batch, and the
     /// status bar names it ("No partial batches" in the spec's guidance).
     pub(in crate::tui) fn handle_batch_delete(&mut self) -> Vec<Command> {
-        let task_ids: Vec<TaskId> = self.select.tasks.iter().copied().collect();
         let epic_ids: Vec<EpicId> = self.select.epics.iter().copied().collect();
-
         let doomed = crate::models::epic_subtree_closure(&epic_ids, &self.board.epics);
-        let bad_task = task_ids.iter().copied().find(|id| {
-            self.board.find_task(*id).is_some_and(|t| {
-                t.status != TaskStatus::Done && !t.epic_id.is_some_and(|e| doomed.contains(&e))
-            })
-        });
-        if let Some(id) = bad_task {
-            let title = self
-                .board
-                .find_task(id)
-                .map(|t| crate::tui::truncate_title(&t.title, crate::tui::TITLE_DISPLAY_LENGTH))
-                .unwrap_or_default();
-            self.status
-                .set(format!("Cannot delete: {title} is not done"));
-            return vec![];
+        // A selected task already covered by a subtree must not turn into
+        // a plain delete if it moves away before commit. Keep a missing id
+        // so the store can detect a task the board could not decode.
+        let mut plain = self.select.tasks.clone();
+        let mut teardowns = Vec::new();
+        for task in &self.board.tasks {
+            if task.epic_id.is_some_and(|e| doomed.contains(&e)) {
+                plain.remove(&task.id);
+            } else if !plain.contains(&task.id) {
+                continue;
+            } else if task.status != TaskStatus::Done {
+                let title =
+                    crate::tui::truncate_title(&task.title, crate::tui::TITLE_DISPLAY_LENGTH);
+                self.status
+                    .set(format!("Cannot delete: {title} is not done"));
+                return vec![];
+            }
+            teardowns.push(crate::models::TeardownTarget::from(task));
         }
 
         // The runtime makes the batch's atomic delete first and starts the
         // teardowns only after it (tasks.allium: BatchDelete), so they carry no
         // guard of their own. The selection stays until the delete goes through, so
         // a refusal leaves it to be narrowed (`TaskMessage::BatchDeleted`).
-        let mut cleanups = Vec::new();
-        let mut cmds = Vec::new();
-        let mut collect = |found: Vec<Command>| {
-            let (rest, targets) = super::epics::split_teardowns(found);
-            cmds.extend(rest);
-            cleanups.extend(targets);
-        };
-        for &id in &epic_ids {
-            collect(self.teardown_epic_subtree(id, None));
-        }
-        let mut surviving_task_ids = Vec::new();
-        for id in task_ids {
-            // A task inside a deleted epic's subtree is already gone — the
-            // epic teardown above dropped it from the board.
-            if self.board.find_task(id).is_some() {
-                collect(self.teardown_task_for_batch(id));
-                surviving_task_ids.push(id);
-            }
-        }
+        let pin = self.delete_pin(&teardowns);
+        let mut cmds = self.drop_delete_cards(&doomed, &teardowns);
         // One atomic call for the whole batch — `tasks.allium: BatchDelete`'s
         // "one operation, or nothing at all" — rather than a
         // `Delete`/`EpicCommand::Delete` issued once per item.
         cmds.push(Command::Task(
             crate::tui::commands::TaskCommand::BatchDelete {
-                task_ids: surviving_task_ids,
+                task_ids: plain.into_iter().collect(),
                 epic_ids,
-                teardowns: cleanups,
+                teardowns,
+                pin,
             },
         ));
         cmds

@@ -164,14 +164,36 @@ fn learning_scope_refs_and_package_links_match_the_module() {
             },
         )
         .await;
-        p.real.delete_epic(sub).await.unwrap().applied().unwrap();
+        p.real
+            .delete_epic(
+                sub,
+                vec![bindings::DeleteTarget {
+                    repo_path: "/x/alpha".into(),
+                    ..delete_target(task)
+                }],
+            )
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         let root_ref = EpicId(root).to_string();
         p.wait(|r| {
             r.learning(scoped)
                 .is_some_and(|l| l.scope_ref.as_deref() == Some(root_ref.as_str()))
         })
         .await;
-        p.mem.delete_epic(sub).await.unwrap().applied().unwrap();
+        p.mem
+            .delete_epic(
+                sub,
+                vec![bindings::DeleteTarget {
+                    repo_path: "/x/alpha".into(),
+                    ..delete_target(task)
+                }],
+            )
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
         assert!(p.rows_mem.epic(sub).is_none());
         assert_eq!(
             p.rows_real.learning(scoped).map(|l| learning_shape(&l)),
@@ -199,7 +221,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
         )
         .await;
         p.real
-            .delete_epic(EpicId(sub))
+            .delete_epic(EpicId(sub), vec![])
             .await
             .unwrap()
             .applied()
@@ -211,7 +233,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
         })
         .await;
         p.mem
-            .delete_epic(EpicId(sub))
+            .delete_epic(EpicId(sub), vec![])
             .await
             .unwrap()
             .applied()
@@ -222,7 +244,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
             "the learning moved to the parent"
         );
         p.real
-            .delete_epic(EpicId(top))
+            .delete_epic(EpicId(top), vec![])
             .await
             .unwrap()
             .applied()
@@ -233,7 +255,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
         })
         .await;
         p.mem
-            .delete_epic(EpicId(top))
+            .delete_epic(EpicId(top), vec![])
             .await
             .unwrap()
             .applied()

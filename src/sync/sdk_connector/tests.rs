@@ -537,12 +537,12 @@ mod unconnected {
         );
         refused(
             "delete_epic",
-            caller.delete_epic(EpicId(1)).await.unwrap_err(),
+            caller.delete_epic(EpicId(1), vec![]).await.unwrap_err(),
         );
         refused(
             "batch_delete",
             caller
-                .batch_delete(vec![TaskId(1)], vec![EpicId(2)])
+                .batch_delete(vec![TaskId(1)], vec![EpicId(2)], vec![])
                 .await
                 .unwrap_err(),
         );

@@ -4,11 +4,14 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::delete_target_type::DeleteTarget;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct BatchDeleteArgs {
     pub task_ids: Vec<u128>,
     pub epic_ids: Vec<u128>,
+    pub targets: Vec<DeleteTarget>,
 }
 
 impl From<BatchDeleteArgs> for super::Reducer {
@@ -16,6 +19,7 @@ impl From<BatchDeleteArgs> for super::Reducer {
         Self::BatchDelete {
             task_ids: args.task_ids,
             epic_ids: args.epic_ids,
+            targets: args.targets,
         }
     }
 }
@@ -35,8 +39,13 @@ pub trait batch_delete {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`batch_delete:batch_delete_then`] to run a callback after the reducer completes.
-    fn batch_delete(&self, task_ids: Vec<u128>, epic_ids: Vec<u128>) -> __sdk::Result<()> {
-        self.batch_delete_then(task_ids, epic_ids, |_, _| {})
+    fn batch_delete(
+        &self,
+        task_ids: Vec<u128>,
+        epic_ids: Vec<u128>,
+        targets: Vec<DeleteTarget>,
+    ) -> __sdk::Result<()> {
+        self.batch_delete_then(task_ids, epic_ids, targets, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `batch_delete` to run as soon as possible,
@@ -49,6 +58,7 @@ pub trait batch_delete {
         &self,
         task_ids: Vec<u128>,
         epic_ids: Vec<u128>,
+        targets: Vec<DeleteTarget>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -61,12 +71,19 @@ impl batch_delete for super::RemoteReducers {
         &self,
         task_ids: Vec<u128>,
         epic_ids: Vec<u128>,
+        targets: Vec<DeleteTarget>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(BatchDeleteArgs { task_ids, epic_ids }, callback)
+        self.imp.invoke_reducer_with_callback(
+            BatchDeleteArgs {
+                task_ids,
+                epic_ids,
+                targets,
+            },
+            callback,
+        )
     }
 }

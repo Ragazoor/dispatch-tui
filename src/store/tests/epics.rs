@@ -63,9 +63,12 @@ async fn delete_epic_multi_level_sub_epics() {
         .await
         .unwrap();
 
-    db.delete_epic(root.id)
-        .await
-        .expect("deep delete should succeed");
+    db.delete_epic(
+        root.id,
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .expect("deep delete should succeed");
 
     assert!(db.get_epic(root.id).await.unwrap().is_none());
     assert!(db.get_epic(child.id).await.unwrap().is_none());
@@ -1106,7 +1109,12 @@ async fn delete_epic_retires_its_feed_tasks_under_the_surviving_feed_epic() {
     upsert_ids(&db, sub.id, &["pr-1", "pr-2"]).await;
     mark_all_done(&db, sub.id).await;
 
-    db.delete_epic(sub.id).await.unwrap();
+    db.delete_epic(
+        sub.id,
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .unwrap();
     assert!(db.get_epic(sub.id).await.unwrap().is_none());
 
     let again = db.create_epic("repo-a", "", Some(root.id)).await.unwrap();
@@ -1132,9 +1140,12 @@ async fn delete_epic_of_the_feed_epic_itself_takes_its_retired_records_with_it()
     let task = db.list_tasks_for_epic(root.id).await[0].id;
     db.delete_task(task).await.unwrap();
 
-    db.delete_epic(root.id)
-        .await
-        .expect("deleting a feed epic that holds retired records must succeed");
+    db.delete_epic(
+        root.id,
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .expect("deleting a feed epic that holds retired records must succeed");
     assert!(db.get_epic(root.id).await.unwrap().is_none());
 
     let fresh = root_feed_epic(&db, "Fresh feed").await;
@@ -1159,7 +1170,12 @@ async fn delete_epic_retires_nothing_when_the_feed_epic_is_itself_deleted() {
     upsert_ids(&db, sub.id, &["pr-1"]).await;
     mark_all_done(&db, sub.id).await;
 
-    db.delete_epic(root.id).await.unwrap();
+    db.delete_epic(
+        root.id,
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .unwrap();
 
     let fresh = root_feed_epic(&db, "Fresh").await;
     upsert_ids(&db, fresh.id, &["pr-1"]).await;
@@ -1177,7 +1193,12 @@ async fn delete_epic_under_no_feed_epic_retires_nothing() {
     let plain = db.create_epic("Plain", "", None).await.unwrap();
     upsert_ids(&db, plain.id, &["ext-1"]).await;
     mark_all_done(&db, plain.id).await;
-    db.delete_epic(plain.id).await.unwrap();
+    db.delete_epic(
+        plain.id,
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .unwrap();
 
     let other = db.create_epic("Other plain", "", None).await.unwrap();
     upsert_ids(&db, other.id, &["ext-1"]).await;

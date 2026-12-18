@@ -86,7 +86,12 @@ async fn full_epic_lifecycle() {
     assert_eq!(epic.status, TaskStatus::Done);
 
     // 6. Delete epic cascades
-    db.delete_epic(epic.id).await.unwrap();
+    db.delete_epic(
+        epic.id,
+        &dispatch_tui::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .unwrap();
     assert!(db.get_epic(epic.id).await.unwrap().is_none());
     assert!(db.get_task(sub1).await.unwrap().is_none());
     assert!(db.get_task(sub2).await.unwrap().is_none());
@@ -139,9 +144,12 @@ async fn delete_epic_with_a_learning_referencing_a_subtask_succeeds() {
         .await
         .unwrap();
 
-    db.delete_epic(epic.id)
-        .await
-        .expect("a learning referencing a doomed subtask must not block the delete");
+    db.delete_epic(
+        epic.id,
+        &dispatch_tui::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .expect("a learning referencing a doomed subtask must not block the delete");
 
     assert!(db.get_epic(epic.id).await.unwrap().is_none());
     assert!(db.get_task(task_id).await.unwrap().is_none());

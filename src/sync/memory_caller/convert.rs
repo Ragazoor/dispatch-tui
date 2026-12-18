@@ -39,6 +39,16 @@ macro_rules! mirror {
     };
 }
 
+mirror!(
+    module::DeleteTarget,
+    bindings::DeleteTarget {
+        id,
+        repo_path,
+        worktree,
+        tmux_window
+    }
+);
+
 // One list of the background kinds for the module <-> bindings pair; the board
 // type converts into the module's (a kind added to one and not the other is a
 // compile error here, not a silent drop).

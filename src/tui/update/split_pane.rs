@@ -308,6 +308,30 @@ impl App {
         self.maybe_respawn_split_pane(id)
     }
 
+    /// Capture the exact pin without releasing it. A missing row on the
+    /// optimistic board says nothing about whether deletion will commit.
+    pub(crate) fn delete_pin(
+        &self,
+        targets: &[crate::models::TeardownTarget],
+    ) -> Option<(TaskId, PaneId)> {
+        let split = &self.board.split;
+        let id = split.pinned_task_id?;
+        if !split.active || !targets.iter().any(|t| t.id == id) {
+            return None;
+        }
+        Some((id, split.right_pane_id.clone()?))
+    }
+
+    pub(crate) fn release_deleted_pin(&mut self, id: TaskId, pane: &PaneId) {
+        let split = &mut self.board.split;
+        if split.active
+            && split.pinned_task_id == Some(id)
+            && split.right_pane_id.as_ref() == Some(pane)
+        {
+            split.pinned_task_id = None;
+        }
+    }
+
     /// If `task_id` is the split-pinned task, clear the pin and respawn the
     /// pane with a fresh shell.  Split mode stays active.
     pub(in crate::tui) fn maybe_respawn_split_pane(&mut self, task_id: TaskId) -> Vec<Command> {

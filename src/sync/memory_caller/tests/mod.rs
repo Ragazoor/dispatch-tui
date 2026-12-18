@@ -140,3 +140,7 @@ mod schedules;
 mod session_requests;
 mod tasks;
 mod views;
+
+fn targets(rows: &SharedRows) -> Vec<bindings::DeleteTarget> {
+    crate::sync::encode::delete_targets(&crate::models::TeardownTarget::snapshot(&rows.tasks()))
+}

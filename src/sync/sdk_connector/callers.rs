@@ -811,21 +811,27 @@ impl ReducerCaller for SdkReducerCaller {
         answered_call!(self, "the epic update", update_epic_then(id.0, patch))
     }
 
-    async fn delete_epic(&self, id: EpicId) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the epic deletion", delete_epic_then(id.0))
+    async fn delete_epic(
+        &self,
+        id: EpicId,
+        targets: Vec<bindings::DeleteTarget>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the epic deletion", delete_epic_then(id.0, targets))
     }
 
     async fn batch_delete(
         &self,
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
+        targets: Vec<bindings::DeleteTarget>,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the batch delete",
             batch_delete_then(
                 task_ids.into_iter().map(|id| id.0).collect(),
-                epic_ids.into_iter().map(|id| id.0).collect()
+                epic_ids.into_iter().map(|id| id.0).collect(),
+                targets
             )
         )
     }

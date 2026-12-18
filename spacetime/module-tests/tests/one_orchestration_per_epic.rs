@@ -255,7 +255,7 @@ fn deleting_an_epic_switches_it_off() {
     on(&store, epic).expect("on");
 
     store
-        .call("alice", |ctx| delete_epic(ctx, epic))
+        .call("alice", |ctx| delete_epic(ctx, epic, vec![]))
         .expect("delete");
 
     assert!(switches(&store, epic).is_empty());

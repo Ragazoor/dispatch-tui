@@ -642,7 +642,11 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::UpdateEpic(id.0))
     }
 
-    async fn delete_epic(&self, id: EpicId) -> anyhow::Result<ReducerOutcome> {
+    async fn delete_epic(
+        &self,
+        id: EpicId,
+        _targets: Vec<bindings::DeleteTarget>,
+    ) -> anyhow::Result<ReducerOutcome> {
         let id = id.0;
         self.answer(Sent::DeleteEpic(id))
     }
@@ -651,6 +655,7 @@ impl ReducerCaller for RecordingCaller {
         &self,
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
+        _targets: Vec<bindings::DeleteTarget>,
     ) -> anyhow::Result<ReducerOutcome> {
         let task_ids: Vec<u128> = task_ids.into_iter().map(|id| id.0).collect();
         let epic_ids: Vec<u128> = epic_ids.into_iter().map(|id| id.0).collect();

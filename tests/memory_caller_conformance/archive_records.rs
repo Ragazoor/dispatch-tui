@@ -115,8 +115,13 @@ fn every_delete_path_archives_the_same_record_for_every_reader() {
         }
 
         both_apply!(p, |c| c.delete_task(by_delete_task));
-        both_apply!(p, |c| c.batch_delete(vec![by_batch], vec![]));
-        both_apply!(p, |c| c.delete_epic(EpicId(deleted)));
+        both_apply!(p, |c| c.batch_delete(
+            vec![by_batch],
+            vec![],
+            vec![delete_target(by_batch)]
+        ));
+        both_apply!(p, |c| c
+            .delete_epic(EpicId(deleted), vec![delete_target(by_epic_delete)]));
         both_apply!(p, |c| c.delete_task(epic_less));
 
         let ids = [by_delete_task, by_batch, by_epic_delete, epic_less];

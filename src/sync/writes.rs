@@ -408,7 +408,11 @@ pub trait ReducerCaller: Send + Sync {
     /// call. A missing epic is refused, unlike
     /// [`patch_epic`](Self::patch_epic)'s no-op.
     async fn update_epic(&self, id: EpicId, patch: bindings::EpicPatch) -> Result<ReducerOutcome>;
-    async fn delete_epic(&self, id: EpicId) -> Result<ReducerOutcome>;
+    async fn delete_epic(
+        &self,
+        id: EpicId,
+        targets: Vec<bindings::DeleteTarget>,
+    ) -> Result<ReducerOutcome>;
     /// `epics.allium: RegroupEpic`, in one transaction: every direct task of
     /// `root` moves into its per-repo sub-epic. Idempotent.
     async fn regroup_epic(&self, root: EpicId) -> Result<ReducerOutcome>;
@@ -442,6 +446,7 @@ pub trait ReducerCaller: Send + Sync {
         &self,
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
+        targets: Vec<bindings::DeleteTarget>,
     ) -> Result<ReducerOutcome>;
 
     /// Record `path` with the repository's `github_path` (`""` when unknown).

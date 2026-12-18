@@ -161,3 +161,29 @@ pub fn text_query_matches(query: &str, title: &str, description: &str) -> bool {
         .iter()
         .all(|w| title.contains(w.as_str()) || description.contains(w.as_str()))
 }
+
+/// One confirmed target of an epic or batch delete, even without resources.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeardownTarget {
+    pub id: TaskId,
+    pub repo_path: String,
+    pub worktree: Option<String>,
+    pub tmux_window: Option<TmuxWindow>,
+}
+
+impl From<&Task> for TeardownTarget {
+    fn from(task: &Task) -> Self {
+        Self {
+            id: task.id,
+            repo_path: task.repo_path.clone(),
+            worktree: task.worktree.clone(),
+            tmux_window: task.tmux_window.clone(),
+        }
+    }
+}
+
+impl TeardownTarget {
+    pub fn snapshot<'a>(tasks: impl IntoIterator<Item = &'a Task>) -> Vec<Self> {
+        tasks.into_iter().map(Self::from).collect()
+    }
+}

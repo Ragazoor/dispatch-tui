@@ -252,7 +252,7 @@ async fn delete_epic_removes_it() {
         .await
         .unwrap();
 
-    svc.delete_epic(epic.id).await.unwrap();
+    svc.delete_epic(epic.id, &[]).await.unwrap();
 
     let err = svc.get_epic(epic.id).await.unwrap_err();
     assert!(matches!(err, ServiceError::NotFound(_)));
@@ -262,7 +262,7 @@ async fn delete_epic_removes_it() {
 async fn delete_epic_not_found() {
     let db = test_db().await;
     let svc = epic_svc(&db);
-    let err = svc.delete_epic(EpicId(999)).await.unwrap_err();
+    let err = svc.delete_epic(EpicId(999), &[]).await.unwrap_err();
     assert!(matches!(err, ServiceError::NotFound(_)));
 }
 
@@ -310,7 +310,13 @@ async fn delete_epic_takes_a_nested_subtree_task_that_is_not_done() {
     let done = task_in(&tasks, root, TaskStatus::Done).await;
     let open = task_in(&tasks, child, TaskStatus::Running).await;
 
-    epics.delete_epic(root).await.unwrap();
+    epics
+        .delete_epic(
+            root,
+            &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+        )
+        .await
+        .unwrap();
 
     for id in [root, child] {
         assert!(matches!(
@@ -338,7 +344,13 @@ async fn delete_epic_admits_a_subtree_whose_tasks_are_all_done() {
     // An empty sub-epic does not block the parent either.
     let empty = epic_under(&epics, "Empty", Some(root)).await;
 
-    epics.delete_epic(root).await.unwrap();
+    epics
+        .delete_epic(
+            root,
+            &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+        )
+        .await
+        .unwrap();
 
     for id in [root, child, empty] {
         assert!(matches!(

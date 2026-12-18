@@ -880,6 +880,7 @@ rule SplitPaneRespawnOnWindowCleared {
     --   - PrMerged (PR merged on GitHub → Done)
     --   - ConfirmDone (manual move into Done from any non-Done status)
     --   - DeleteTask (a Done task's window is killed as the row goes)
+    --   - DeleteEpic or BatchDelete commits the pinned task's deletion
     --   - RetryResume (only once replacement succeeds, never on refusal)
     --   - DetachTmux (the agent is paused; its pane is respawned too)
     --   - a move back a column, and an epic moved to Done (its subtasks'
@@ -903,6 +904,12 @@ rule SplitPaneRespawnOnWindowCleared {
     ensures: split_pane.pane = respawned_pane(split_pane.pane)
 
     @guidance
+        -- DeleteEpic and BatchDelete leave the pin and pane intact while
+        -- pending or refused. Only a confirmed delete releases the original
+        -- task's pin, and only if the same task is still pinned in the same
+        -- pane. Check the pane's owner before replacing its process. Never
+        -- respawn another agent or a pane whose owner cannot be verified.
+        --
         -- The pane content is replaced in-place using tmux respawn-pane,
         -- which kills the current process and starts a fresh shell without
         -- destroying the pane itself. This avoids the flicker that would

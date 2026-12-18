@@ -673,8 +673,11 @@ use super::*;
 /// Bumped for board orchestrator epic edits. Older boards omit the caller
 /// on parent and lifetime changes and older stores miss the switch check.
 ///
+/// Bumped for mandatory task and resource snapshots on delete_epic and
+/// batch_delete. Older stores cannot guard the board's teardown list.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 122;
+pub const RULES_VERSION: i64 = 123;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

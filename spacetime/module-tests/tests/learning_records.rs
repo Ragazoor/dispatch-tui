@@ -235,7 +235,7 @@ fn deleting_a_repo_group_sub_epic_by_hand_moves_its_learnings_to_the_parent() {
     let store = world();
     let (root, sub, l) = grouped_with_learning(&store);
     store
-        .call("alice", |ctx| delete_epic(ctx, sub))
+        .call("alice", |ctx| delete_epic(ctx, sub, targets(ctx, &[], &[sub])))
         .expect("a repo-group sub-epic can be deleted by hand");
     assert!(store.db().epics().id().find(sub).is_none());
     assert_eq!(scope_ref_of(&store, l), Some(spacetimedb::Uuid::from_u128(root).to_string()));
@@ -246,7 +246,7 @@ fn batch_deleting_a_repo_group_sub_epic_moves_its_learnings_to_the_parent() {
     let store = world();
     let (root, sub, l) = grouped_with_learning(&store);
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![], vec![sub]))
+        .call("alice", |ctx| batch_delete(ctx, vec![], vec![sub], targets(ctx, &[], &[sub])))
         .expect("batch delete");
     assert_eq!(scope_ref_of(&store, l), Some(spacetimedb::Uuid::from_u128(root).to_string()));
 }
@@ -260,7 +260,7 @@ fn a_batch_that_also_deletes_the_root_parent_archives_the_learnings() {
     let store = world();
     let (root, sub, l) = grouped_with_learning(&store);
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![], vec![sub, root]))
+        .call("alice", |ctx| batch_delete(ctx, vec![], vec![sub, root], targets(ctx, &[], &[sub, root])))
         .expect("batch delete");
     assert_eq!(scope_ref_of(&store, l), Some(spacetimedb::Uuid::from_u128(sub).to_string()));
     assert_eq!(status_of(&store, l), "archived");
@@ -273,7 +273,7 @@ fn deleting_a_hand_made_sub_epic_moves_its_learnings_to_the_parent() {
     let sub = store.create_sub_epic("alice", root);
     let l = record(&store, "alice", row("epic", Some(spacetimedb::Uuid::from_u128(sub).to_string()), None)).expect("record");
     store
-        .call("alice", |ctx| delete_epic(ctx, sub))
+        .call("alice", |ctx| delete_epic(ctx, sub, targets(ctx, &[], &[sub])))
         .expect("delete");
     assert_eq!(scope_ref_of(&store, l.id), Some(spacetimedb::Uuid::from_u128(root).to_string()));
     assert_eq!(status_of(&store, l.id), "approved");
@@ -287,7 +287,7 @@ fn deleting_an_epic_moves_the_learnings_of_its_whole_subtree_up() {
     let leaf = store.create_sub_epic("alice", middle);
     let l = record(&store, "alice", row("epic", Some(spacetimedb::Uuid::from_u128(leaf).to_string()), None)).expect("record");
     store
-        .call("alice", |ctx| delete_epic(ctx, middle))
+        .call("alice", |ctx| delete_epic(ctx, middle, targets(ctx, &[], &[middle])))
         .expect("delete");
     assert_eq!(scope_ref_of(&store, l.id), Some(spacetimedb::Uuid::from_u128(top).to_string()));
 }
@@ -301,7 +301,7 @@ fn deleting_a_root_epic_archives_its_learnings_and_its_sub_epics() {
     let on_sub = record(&store, "alice", row("epic", Some(spacetimedb::Uuid::from_u128(sub).to_string()), None)).expect("record");
     let elsewhere = record(&store, "alice", row("user", None, None)).expect("record");
     store
-        .call("alice", |ctx| delete_epic(ctx, root))
+        .call("alice", |ctx| delete_epic(ctx, root, targets(ctx, &[], &[root])))
         .expect("delete");
     assert_eq!(status_of(&store, on_root.id), "archived");
     assert_eq!(status_of(&store, on_sub.id), "archived");
@@ -322,7 +322,7 @@ fn a_rejected_learning_of_a_deleted_root_epic_cannot_be_approved_again() {
     )
     .expect("record");
     store
-        .call("alice", |ctx| delete_epic(ctx, root))
+        .call("alice", |ctx| delete_epic(ctx, root, targets(ctx, &[], &[root])))
         .expect("delete");
     let approve = LearningPatch {
         status: Some("approved".into()),
@@ -343,7 +343,7 @@ fn a_batch_of_an_epic_and_its_parent_moves_the_learnings_past_both() {
     let leaf = store.create_sub_epic("alice", middle);
     let l = record(&store, "alice", row("epic", Some(spacetimedb::Uuid::from_u128(leaf).to_string()), None)).expect("record");
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![], vec![leaf, middle]))
+        .call("alice", |ctx| batch_delete(ctx, vec![], vec![leaf, middle], targets(ctx, &[], &[leaf, middle])))
         .expect("batch delete");
     assert_eq!(scope_ref_of(&store, l.id), Some(spacetimedb::Uuid::from_u128(top).to_string()));
 }

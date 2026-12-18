@@ -659,7 +659,7 @@ fn an_epic_delete_carries_its_teardowns_inside_the_one_command_with_no_guard_of_
     let carried: Vec<Option<String>> = cmds
         .iter()
         .filter_map(|c| match c {
-            Command::Epic(EpicCommand::Delete { id, teardowns }) if *id == EpicId(10) => Some(
+            Command::Epic(EpicCommand::Delete { id, teardowns, .. }) if *id == EpicId(10) => Some(
                 teardowns
                     .iter()
                     .map(|t| t.worktree.clone())
@@ -669,7 +669,7 @@ fn an_epic_delete_carries_its_teardowns_inside_the_one_command_with_no_guard_of_
         })
         .flatten()
         .collect();
-    assert_eq!(carried, vec![Some("/wt/2-test".to_string())]);
+    assert_eq!(carried, vec![None, Some("/wt/2-test".to_string())]);
 }
 
 #[test]
@@ -736,4 +736,49 @@ fn a_refused_delete_reports_the_error_and_pulls_the_board_back_from_the_store() 
         "the optimistic removal must be undone, got {cmds:?}"
     );
     assert!(app.error_popup().unwrap_or_default().contains("not done"));
+}
+
+#[test]
+fn refused_epic_deletion_keeps_the_live_pin_and_all_resources() {
+    for batch in [false, true] {
+        let mut running = task_in(3, TaskStatus::Running, 20);
+        running.tmux_window = Some(test_tmux_window("task-3"));
+        running.worktree = Some("/repo/.worktrees/3".into());
+        let mut app = app_with_nested_epic(Some(running));
+        app.board.split.active = true;
+        app.board.split.right_pane_id = Some(crate::models::test_pane_id("%5"));
+        app.board.split.pinned_task_id = Some(TaskId(3));
+        let mut cmds = if batch {
+            select(&mut app, &[], &[10]);
+            app.handle_batch_delete()
+        } else {
+            app.handle_delete_epic(EpicId(10))
+        };
+        assert_eq!(app.board.split.pinned_task_id, Some(TaskId(3)));
+        cmds.extend(app.update(Message::Task(
+            crate::tui::messages::TaskMessage::DeleteRefused {
+                error: "changed".into(),
+            },
+        )));
+        assert_eq!(app.board.split.pinned_task_id, Some(TaskId(3)));
+        assert!(
+            !cmds.iter().any(|c| matches!(
+                c,
+                Command::Split(_) | Command::Task(TaskCommand::Cleanup { .. })
+            )),
+            "{cmds:?}"
+        );
+        assert!(cmds
+            .iter()
+            .any(|c| matches!(c, Command::Task(TaskCommand::RefreshFromDb))));
+    }
+}
+
+#[test]
+fn batch_delete_sends_missing_selected_ids_for_the_store_to_check() {
+    let mut app = app_with_nested_epic(None);
+    app.select.tasks.insert(TaskId(55));
+    app.select.epics.insert(EpicId(10));
+    let cmds = app.handle_batch_delete();
+    assert_eq!(deleted_task_ids(&cmds), vec![TaskId(55)]);
 }

@@ -243,7 +243,7 @@ fn deleting_linked_items_removes_their_links_and_only_theirs() {
         .call("alice", |ctx| delete_task(ctx, task_in_f))
         .expect("delete_task");
     store
-        .call("alice", |ctx| delete_epic(ctx, epic_e))
+        .call("alice", |ctx| delete_epic(ctx, epic_e, targets(ctx, &[], &[epic_e])))
         .expect("delete_epic");
 
     let mut left = link_ids(&store);
@@ -268,7 +268,7 @@ fn batch_delete_removes_the_links_of_everything_it_deletes() {
 
     store
         .call("alice", |ctx| {
-            batch_delete(ctx, vec![task_in_f], vec![epic_e])
+            batch_delete(ctx, vec![task_in_f], vec![epic_e], targets(ctx, &[task_in_f], &[epic_e]))
         })
         .expect("batch_delete");
     assert!(link_ids(&store).is_empty());

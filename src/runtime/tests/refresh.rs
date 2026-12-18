@@ -191,7 +191,7 @@ mod spawn_refresh_epic {
         let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
         let rt = make_runtime(db.clone(), tx, runner).await;
         let epic = db.create_epic("Gone Epic", "desc", None).await.unwrap();
-        db.delete_epic(epic.id).await.unwrap();
+        db.delete_epic(epic.id, &[]).await.unwrap();
 
         rt.spawn_refresh_epic(epic.id).await.unwrap();
 

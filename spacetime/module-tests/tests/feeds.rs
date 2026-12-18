@@ -666,7 +666,7 @@ fn deleting_a_sub_epic_retires_its_whole_subtrees_feed_tasks() {
     store.create("alice", epic_task("manual", sub, "done"));
 
     store
-        .call("alice", |ctx| delete_epic(ctx, sub))
+        .call("alice", |ctx| delete_epic(ctx, sub, targets(ctx, &[], &[sub, sub_sub])))
         .expect("delete_epic");
 
     assert_eq!(
@@ -721,7 +721,7 @@ fn deleting_an_epic_takes_its_unfinished_subtree_tasks() {
     store.create("alice", epic_task("not started", sub, "backlog"));
 
     store
-        .call("alice", |ctx| delete_epic(ctx, root))
+        .call("alice", |ctx| delete_epic(ctx, root, targets(ctx, &[], &[root, sub])))
         .expect("an epic with unfinished tasks is deleted");
     assert_eq!(store.db().epics().iter().count(), 0, "the subtree is gone");
     assert_eq!(store.db().tasks().iter().count(), 0, "every task is gone");
@@ -740,7 +740,7 @@ fn batch_delete_takes_a_selected_epics_unfinished_tasks() {
     // The running task is selected too, but it is inside the selected epic.
     store
         .call("alice", |ctx| {
-            batch_delete(ctx, vec![finished, running], vec![epic])
+            batch_delete(ctx, vec![finished, running], vec![epic], targets(ctx, &[finished, running], &[epic]))
         })
         .expect("batch_delete");
     assert_eq!(store.db().tasks().iter().count(), 0);
@@ -762,7 +762,7 @@ fn batch_delete_refuses_the_whole_batch_when_one_task_is_not_done() {
 
     let why = store
         .call("alice", |ctx| {
-            batch_delete(ctx, vec![finished, running], vec![])
+            batch_delete(ctx, vec![finished, running], vec![], targets(ctx, &[finished, running], &[]))
         })
         .expect_err("one non-done task must refuse the whole batch");
     assert!(why.contains("not done"), "the refusal must say why: {why}");
@@ -780,7 +780,7 @@ fn batch_delete_refuses_the_whole_batch_when_one_task_is_not_done() {
         .expect("patch_task");
     store
         .call("alice", |ctx| {
-            batch_delete(ctx, vec![finished, running], vec![])
+            batch_delete(ctx, vec![finished, running], vec![], targets(ctx, &[finished, running], &[]))
         })
         .expect("batch_delete");
     assert_eq!(store.db().tasks().iter().count(), 0);
@@ -803,7 +803,7 @@ fn batch_delete_deletes_a_task_and_an_epic_subtree_together() {
     let _ = in_epic;
 
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![plain], vec![epic]))
+        .call("alice", |ctx| batch_delete(ctx, vec![plain], vec![epic], targets(ctx, &[plain], &[epic])))
         .expect("batch_delete");
 
     assert_eq!(
@@ -869,7 +869,7 @@ fn deleting_an_epic_archives_its_subtasks_and_keeps_their_learnings() {
         .expect("seed_learning_retrievals");
 
     store
-        .call("alice", |ctx| delete_epic(ctx, epic))
+        .call("alice", |ctx| delete_epic(ctx, epic, targets(ctx, &[], &[epic])))
         .expect("delete_epic");
 
     let learning = store
@@ -916,7 +916,7 @@ fn deleting_a_feed_epic_retires_nothing_and_drops_its_records() {
     );
 
     store
-        .call("alice", |ctx| delete_epic(ctx, feed))
+        .call("alice", |ctx| delete_epic(ctx, feed, targets(ctx, &[], &[feed, group])))
         .expect("delete_epic");
     assert_eq!(
         retired_count(&store, |r| r.feed_epic_id == feed),
@@ -937,7 +937,7 @@ fn deleting_a_feed_epic_retires_nothing_and_drops_its_records() {
     );
 
     store
-        .call("alice", |ctx| delete_epic(ctx, parent))
+        .call("alice", |ctx| delete_epic(ctx, parent, targets(ctx, &[], &[parent, nested])))
         .expect("delete_epic");
     assert_eq!(
         retired_count(&store, |r| r.feed_epic_id == nested),

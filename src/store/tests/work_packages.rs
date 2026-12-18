@@ -203,7 +203,12 @@ async fn deleting_an_epic_removes_the_links_of_everything_in_its_subtree() {
         db.link_work_package_item(id, item).await.unwrap();
     }
 
-    db.delete_epic(epic).await.unwrap();
+    db.delete_epic(
+        epic,
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .unwrap();
 
     assert!(db.list_work_package_links().await.is_empty());
 }

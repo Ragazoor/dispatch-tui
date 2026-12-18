@@ -23,13 +23,13 @@ mod epic_tests {
 
     #[tokio::test]
     async fn exec_delete_epic_removes_from_db() {
-        let (rt, app) = test_runtime().await;
+        let (rt, mut app) = test_runtime().await;
         let epic = rt
             .db_write()
             .create_epic("Doomed", "bye", None)
             .await
             .unwrap();
-        rt.exec_delete_epic(epic.id, vec![]).await;
+        rt.exec_delete_epic(&mut app, epic.id, vec![], None).await;
         assert!(rt.database.list_epics().await.is_empty());
         assert!(app.error_popup().is_none());
     }
@@ -469,7 +469,7 @@ mod feed_epic_trigger {
     async fn exec_trigger_epic_feed_on_a_deleted_epic_fails_as_missing() {
         let db = test_db().await;
         let epic = db.create_epic("Gone", "", None).await.unwrap();
-        db.delete_epic(epic.id).await.unwrap();
+        db.delete_epic(epic.id, &[]).await.unwrap();
 
         let (tx, mut rx) = mpsc::unbounded_channel();
         let rt = make_runtime(db.clone(), tx, Arc::new(MockProcessRunner::new(vec![]))).await;

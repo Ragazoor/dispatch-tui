@@ -1276,6 +1276,7 @@ async fn dispatch_epic_persist_delete_and_toggles_reach_the_db() {
         &rt,
         &mut app,
         Command::Epic(EpicCommand::Delete {
+            pin: None,
             id: epic.id,
             teardowns: vec![],
         }),

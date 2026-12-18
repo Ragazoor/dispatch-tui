@@ -4,15 +4,21 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::delete_target_type::DeleteTarget;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct DeleteEpicArgs {
     pub id: u128,
+    pub targets: Vec<DeleteTarget>,
 }
 
 impl From<DeleteEpicArgs> for super::Reducer {
     fn from(args: DeleteEpicArgs) -> Self {
-        Self::DeleteEpic { id: args.id }
+        Self::DeleteEpic {
+            id: args.id,
+            targets: args.targets,
+        }
     }
 }
 
@@ -31,8 +37,8 @@ pub trait delete_epic {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`delete_epic:delete_epic_then`] to run a callback after the reducer completes.
-    fn delete_epic(&self, id: u128) -> __sdk::Result<()> {
-        self.delete_epic_then(id, |_, _| {})
+    fn delete_epic(&self, id: u128, targets: Vec<DeleteTarget>) -> __sdk::Result<()> {
+        self.delete_epic_then(id, targets, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `delete_epic` to run as soon as possible,
@@ -44,6 +50,7 @@ pub trait delete_epic {
     fn delete_epic_then(
         &self,
         id: u128,
+        targets: Vec<DeleteTarget>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -55,12 +62,13 @@ impl delete_epic for super::RemoteReducers {
     fn delete_epic_then(
         &self,
         id: u128,
+        targets: Vec<DeleteTarget>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(DeleteEpicArgs { id }, callback)
+            .invoke_reducer_with_callback(DeleteEpicArgs { id, targets }, callback)
     }
 }

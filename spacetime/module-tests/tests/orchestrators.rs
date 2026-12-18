@@ -260,7 +260,7 @@ fn deleting_an_epic_removes_every_switch_in_its_subtree() {
     on(&store, other, None, None).expect("switch on other");
 
     store
-        .call("alice", |ctx| delete_epic(ctx, root))
+        .call("alice", |ctx| delete_epic(ctx, root, vec![]))
         .expect("delete");
 
     assert!(orchestration(&store, sub).is_none());

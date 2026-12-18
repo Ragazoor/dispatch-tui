@@ -117,6 +117,15 @@ async fn register_profiles(_real: &SdkReducerCaller, mem: &MemoryReducerCaller, 
     mem.register_user_profile();
 }
 
+fn delete_target(id: TaskId) -> bindings::DeleteTarget {
+    bindings::DeleteTarget {
+        id: id.0,
+        repo_path: "/repo".into(),
+        worktree: String::new(),
+        tmux_window: String::new(),
+    }
+}
+
 fn blank_task_in_epic(epic_id: u128) -> bindings::Task {
     bindings::Task {
         migrated_worktree: String::new(),

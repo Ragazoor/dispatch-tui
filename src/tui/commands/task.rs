@@ -177,14 +177,7 @@ pub enum DeleteGuard {
     Task(TaskId),
 }
 
-/// One task's live resources, to be torn down by a batch delete.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TeardownTarget {
-    pub id: TaskId,
-    pub repo_path: String,
-    pub worktree: Option<String>,
-    pub tmux_window: Option<TmuxWindow>,
-}
+pub use crate::models::TeardownTarget;
 
 /// Side-effect commands for the task domain.
 ///
@@ -228,6 +221,7 @@ pub enum TaskCommand {
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
         teardowns: Vec<TeardownTarget>,
+        pin: Option<(crate::models::TaskId, crate::models::PaneId)>,
     },
     /// Request a dispatch of `task`. `mode` `None` lets the module derive it
     /// (`store-split.allium` D3) — retry-fresh's case; the dispatch and

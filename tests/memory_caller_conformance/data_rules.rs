@@ -778,15 +778,15 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         }
         wait_for!(rows_real.epic(EpicId(parent)).is_some());
         let why = refused(
-            real.delete_epic(EpicId(deep_root)).await.unwrap(),
-            mem.delete_epic(EpicId(deep_root)).await.unwrap(),
+            real.delete_epic(EpicId(deep_root), vec![]).await.unwrap(),
+            mem.delete_epic(EpicId(deep_root), vec![]).await.unwrap(),
         );
         assert!(why.contains("levels deep"), "{why}");
         let why = refused(
-            real.batch_delete(vec![], vec![EpicId(deep_root)])
+            real.batch_delete(vec![], vec![EpicId(deep_root)], vec![])
                 .await
                 .unwrap(),
-            mem.batch_delete(vec![], vec![EpicId(deep_root)])
+            mem.batch_delete(vec![], vec![EpicId(deep_root)], vec![])
                 .await
                 .unwrap(),
         );
@@ -825,12 +825,12 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             doomed_child
         );
         wait_for!(rows_real.epic(EpicId(doomed_child)).is_some());
-        real.batch_delete(vec![], vec![EpicId(doomed_root)])
+        real.batch_delete(vec![], vec![EpicId(doomed_root)], vec![])
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.batch_delete(vec![], vec![EpicId(doomed_root)])
+        mem.batch_delete(vec![], vec![EpicId(doomed_root)], vec![])
             .await
             .unwrap()
             .applied()
@@ -933,24 +933,67 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 real_check.blockers.is_empty() && real_check.refusal.is_none(),
                 "{real_check:?}"
             );
+            for stale in [
+                vec![],
+                vec![bindings::DeleteTarget {
+                    worktree: "/old".into(),
+                    ..delete_target(id)
+                }],
+                vec![bindings::DeleteTarget {
+                    tmux_window: "old".into(),
+                    ..delete_target(id)
+                }],
+                vec![bindings::DeleteTarget {
+                    repo_path: "/old".into(),
+                    ..delete_target(id)
+                }],
+            ] {
+                // Each store assigned its own display name. Check each
+                // against its own agent before comparing the two refusals.
+                let normalize = |rows: &SharedRows, outcome| {
+                    let ReducerOutcome::Refused(why) = outcome else {
+                        panic!("expected stale targets to be refused");
+                    };
+                    let name = rows.task(id).unwrap().agent_name.unwrap();
+                    assert!(why.contains(&format!("{name} — not done ({id})")), "{why}");
+                    why.replace(&format!("{name} —"), "<agent> —")
+                };
+                let mut reasons = Vec::new();
+                for (caller, rows) in [
+                    (&real as &dyn ReducerCaller, &rows_real),
+                    (&mem as &dyn ReducerCaller, &rows_mem),
+                ] {
+                    let outcome = if batch {
+                        caller
+                            .batch_delete(tasks.clone(), epics.clone(), stale.clone())
+                            .await
+                    } else {
+                        caller.delete_epic(EpicId(root), stale.clone()).await
+                    };
+                    reasons.push(normalize(rows, outcome.unwrap()));
+                }
+                assert_eq!(reasons[0], reasons[1]);
+                same_task(id.0);
+                same_epic(root);
+            }
             if batch {
-                real.batch_delete(tasks.clone(), epics.clone())
+                real.batch_delete(tasks.clone(), epics.clone(), vec![delete_target(id)])
                     .await
                     .unwrap()
                     .applied()
                     .unwrap();
-                mem.batch_delete(tasks, epics)
+                mem.batch_delete(tasks, epics, vec![delete_target(id)])
                     .await
                     .unwrap()
                     .applied()
                     .unwrap();
             } else {
-                real.delete_epic(EpicId(root))
+                real.delete_epic(EpicId(root), vec![delete_target(id)])
                     .await
                     .unwrap()
                     .applied()
                     .unwrap();
-                mem.delete_epic(EpicId(root))
+                mem.delete_epic(EpicId(root), vec![delete_target(id)])
                     .await
                     .unwrap()
                     .applied()

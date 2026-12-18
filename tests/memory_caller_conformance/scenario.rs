@@ -2242,13 +2242,13 @@ fn memory_caller_matches_the_real_reducers() {
             "a retired feed item is not ingested again"
         );
 
-        real.delete_epic(EpicId(feed_epic_id_real))
+        real.delete_epic(EpicId(feed_epic_id_real), vec![])
             .await
             .unwrap()
             .applied()
             .unwrap();
         wait_for!(rows_real.epic(EpicId(feed_epic_id_real)).is_none());
-        mem.delete_epic(EpicId(feed_epic_id_mem))
+        mem.delete_epic(EpicId(feed_epic_id_mem), vec![])
             .await
             .unwrap()
             .applied()
@@ -2330,26 +2330,26 @@ fn memory_caller_matches_the_real_reducers() {
         assert!(rows_real.retrievals_for_task(task_id_real).is_empty());
         assert!(rows_mem.retrievals_for_task(task_id_mem).is_empty());
 
-        real.delete_epic(EpicId(epic_id_real))
+        real.delete_epic(EpicId(epic_id_real), vec![delete_target(defaulted_real)])
             .await
             .unwrap()
             .applied()
             .unwrap();
         wait_for!(rows_real.epic(EpicId(epic_id_real)).is_none());
-        mem.delete_epic(EpicId(epic_id_mem))
+        mem.delete_epic(EpicId(epic_id_mem), vec![delete_target(defaulted_real)])
             .await
             .unwrap()
             .applied()
             .unwrap();
         assert!(rows_mem.epic(EpicId(epic_id_mem)).is_none());
 
-        real.delete_epic(EpicId(epic2_id_real))
+        real.delete_epic(EpicId(epic2_id_real), vec![])
             .await
             .unwrap()
             .applied()
             .unwrap();
         wait_for!(rows_real.epic(EpicId(epic2_id_real)).is_none());
-        mem.delete_epic(EpicId(epic2_id_mem))
+        mem.delete_epic(EpicId(epic2_id_mem), vec![])
             .await
             .unwrap()
             .applied()

@@ -1277,6 +1277,76 @@ pub fn closing_change(r: &impl StoreReads, epic: &Epic, prior: &str) -> Option<H
     Some(switch)
 }
 
+/// The board's confirmed cleanup list, including tasks without resources.
+/// Both deletion reducers must compare it before the first write.
+#[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq)]
+pub struct DeleteTarget {
+    pub id: u128,
+    pub repo_path: String,
+    pub worktree: String,
+    pub tmux_window: String,
+}
+
+/// Compare the union once, even for nested or overlapping selections.
+/// A duplicate target would run the same teardown twice. Refuse it too.
+pub fn check_delete_targets(
+    r: &impl StoreReads,
+    plain: &[u128],
+    doomed: &std::collections::HashSet<u128>,
+    targets: Vec<DeleteTarget>,
+) -> Result<(), String> {
+    use std::collections::{BTreeSet, HashMap};
+
+    let mut expected = HashMap::new();
+    let mut changed = BTreeSet::new();
+    for target in targets {
+        let id = target.id;
+        if expected.insert(id, target).is_some() {
+            changed.insert(id);
+        }
+    }
+    let plain = plain.iter().copied().collect::<BTreeSet<_>>();
+    let tasks = plain.into_iter()
+        .filter_map(|id| r.task(id))
+        .filter(|t| !doomed.contains(&t.epic_id))
+        .chain(doomed.iter().flat_map(|id| r.tasks_in_epic(*id)));
+    for task in tasks {
+        if !expected.remove(&task.id).is_some_and(|target| {
+            target.repo_path == task.repo_path
+                && target.worktree == task.worktree
+                && target.tmux_window == current_window(r, task.id)
+        }) {
+            changed.insert(task.id);
+        }
+    }
+    changed.extend(expected.into_keys());
+    if changed.is_empty() {
+        return Ok(());
+    }
+
+    let names = changed
+        .into_iter()
+        .map(|id| {
+            let (agent, title) = if let Some(task) = r.task(id) {
+                let name = display_agent(&r.agents_of(id))
+                    .map(|a| a.name.clone())
+                    .unwrap_or_default();
+                (name, task.title)
+            } else if let Some(task) = r.archived_task(id) {
+                (task.agent_name, task.title)
+            } else {
+                (String::new(), "missing task".into())
+            };
+            let label = if agent.is_empty() { title } else { format!("{agent} — {title}") };
+            format!("{label} ({})", spacetimedb::Uuid::from_u128(id))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(format!(
+        "Cannot delete because tasks or resources changed or are hidden: {names}. Review the refreshed board and retry."
+    ))
+}
+
 /// Delete an epic, its sub-epics and their tasks.
 ///
 /// Recursive, and the recursion is the point: an epic's subtree is not
@@ -1291,12 +1361,13 @@ pub fn closing_change(r: &impl StoreReads, epic: &Epic, prior: &str) -> Option<H
 /// free.
 ///
 #[spacetimedb::reducer]
-pub fn delete_epic(ctx: &ReducerContext, id: u128) -> Result<(), String> {
+pub fn delete_epic(ctx: &ReducerContext, id: u128, targets: Vec<DeleteTarget>) -> Result<(), String> {
     let Some(row) = ctx.db.epics().id().find(id) else {
-        return Ok(());
+        return check_delete_targets(ctx, &[], &Default::default(), targets);
     };
     let parent = row.parent_epic_id;
     let doomed = validate_epic_deletable(ctx, id)?;
+    check_delete_targets(ctx, &[], &doomed, targets)?;
     rescope_learnings_of_deleted_epics(ctx, &doomed, parent);
     delete_epic_subtree_with_feed_cleanup(ctx, id, &doomed)?;
     recalculate_epic_chain(ctx, parent);
@@ -1342,15 +1413,13 @@ pub(crate) fn delete_epic_subtree_with_feed_cleanup(
 /// (`CleanupFollowUp::Nothing`) rather than gating this call on any of them
 /// completing first.
 ///
-/// A missing task or epic id is treated as already gone, same as
-/// [`delete_task`]/[`delete_epic`]'s own no-op-on-missing-row behavior —
-/// idempotent rather than a refusal, since a batch that raced a concurrent
-/// delete of one of its own items has nothing left to refuse there.
+/// A missing row is a no-op only if it leaves no stale cleanup target.
 #[spacetimedb::reducer]
 pub fn batch_delete(
     ctx: &ReducerContext,
     task_ids: Vec<u128>,
     epic_ids: Vec<u128>,
+    targets: Vec<DeleteTarget>,
 ) -> Result<(), String> {
     // Validate every epic's whole subtree FIRST, over the true state, mutating
     // nothing yet — see collect_epic_subtree_ids's doc comment for why the
@@ -1369,6 +1438,7 @@ pub fn batch_delete(
         .iter()
         .flat_map(|(_, doomed)| doomed.iter().copied())
         .collect();
+    check_delete_targets(ctx, &task_ids, &batch_doomed, targets)?;
     for &id in &task_ids {
         if let Some(row) = ctx.db.tasks().id().find(id) {
             if row.status != DONE && !batch_doomed.contains(&row.epic_id) {

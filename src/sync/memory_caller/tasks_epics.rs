@@ -798,16 +798,28 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_delete_epic(&self, id: EpicId) -> Result<ReducerOutcome> {
+    pub(super) fn apply_delete_epic(
+        &self,
+        id: EpicId,
+        targets: Vec<bindings::DeleteTarget>,
+    ) -> Result<ReducerOutcome> {
         let id = id.0;
         let mut tables = self.lock();
-        let Some(row) = tables.epics.get(&id).cloned() else {
-            return Ok(ReducerOutcome::Applied(vec![]));
-        };
-        let doomed = Self::collect_epic_subtree_ids(&tables, id);
-        if let Some(why) = Self::subtree_too_deep(&tables, id) {
+        let row = tables.epics.get(&id);
+        let mut doomed = std::collections::HashSet::new();
+        if row.is_some() {
+            if let Some(why) = Self::subtree_too_deep(&tables, id) {
+                return Ok(ReducerOutcome::Refused(why));
+            }
+            doomed = Self::collect_epic_subtree_ids(&tables, id);
+        }
+        let targets = targets.into_iter().map(Mirror::mirror).collect();
+        if let Err(why) = module::check_delete_targets(&*tables, &[], &doomed, targets) {
             return Ok(ReducerOutcome::Refused(why));
         }
+        let Some(row) = row else {
+            return Ok(ReducerOutcome::Applied(vec![]));
+        };
         let parent = row.parent_epic_id;
         Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
             caller.rescope_learnings_of_deleted_epics(tables, &doomed, parent);
@@ -872,6 +884,7 @@ impl MemoryReducerCaller {
         &self,
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
+        targets: Vec<bindings::DeleteTarget>,
     ) -> Result<ReducerOutcome> {
         let task_ids: Vec<u128> = task_ids.into_iter().map(|id| id.0).collect();
         let epic_ids: Vec<u128> = epic_ids.into_iter().map(|id| id.0).collect();
@@ -895,6 +908,11 @@ impl MemoryReducerCaller {
             .iter()
             .flat_map(|(_, doomed)| doomed.iter().copied())
             .collect();
+        let targets = targets.into_iter().map(Mirror::mirror).collect();
+        if let Err(why) = module::check_delete_targets(&*tables, &task_ids, &batch_doomed, targets)
+        {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         for &id in &task_ids {
             if let Some(row) = tables.tasks.get(&id).cloned() {
                 if row.status != DONE && !batch_doomed.contains(&row.epic_id) {

@@ -243,7 +243,12 @@ async fn grouped_sync_creates_no_sub_epic_for_a_retired_item_with_no_task() {
         .await
         .unwrap();
     }
-    db.delete_epic(repo_a.id).await.unwrap();
+    db.delete_epic(
+        repo_a.id,
+        &crate::models::TeardownTarget::snapshot(&db.list_tasks_for_epic(repo_a.id).await),
+    )
+    .await
+    .unwrap();
 
     sync_grouped_feed(&*db, root.id, entries(&items, &["", ""], &["main", "main"])).await;
 

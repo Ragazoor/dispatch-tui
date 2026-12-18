@@ -271,3 +271,16 @@ pub fn held_window(store: &Store, task_id: u128) -> String {
 
 /// Stable keys for rows supplied to restore reducers.
 pub const fn fixture_uuid(n:u128) -> u128 { 0x0194ed5b_f38a_71a7_93fe_7d246f200000 | n }
+
+/// Snapshot the named tasks and direct members of the listed fixture epics.
+pub fn targets(ctx: &ReducerContext, tasks: &[u128], epics: &[u128]) -> Vec<DeleteTarget> {
+    ctx.db.tasks().iter()
+        .filter(|t| tasks.contains(&t.id) || epics.contains(&t.epic_id))
+        .map(|t| DeleteTarget {
+            id: t.id,
+            repo_path: t.repo_path,
+            worktree: t.worktree,
+            tmux_window: current_window(ctx, t.id),
+        })
+        .collect()
+}

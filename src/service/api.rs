@@ -244,7 +244,8 @@ macro_rules! task_service_api {
             async fn batch_delete(
                 &self,
                 task_ids: &[$crate::models::TaskId],
-                epic_ids: &[$crate::models::EpicId]
+                epic_ids: &[$crate::models::EpicId],
+                targets: &[$crate::models::TeardownTarget]
             ) -> Result<(), $crate::service::ServiceError>;
 
             /// Batch-update `sub_status` for many tasks in one transaction (tick-driven
@@ -567,8 +568,7 @@ macro_rules! epic_service_api {
                 params: $crate::service::UpdateEpicParams
             ) -> Result<$crate::service::UpdateEpicResult, $crate::service::ServiceError>;
 
-            /// The delete pre-check: every subtree task must be done in the
-            /// store. See `EpicService::ensure_deletable`.
+            /// Check the subtree depth before deletion. See `EpicService::ensure_deletable`.
             async fn ensure_deletable(
                 &self,
                 epic_id: $crate::models::EpicId
@@ -576,7 +576,8 @@ macro_rules! epic_service_api {
 
             async fn delete_epic(
                 &self,
-                epic_id: $crate::models::EpicId
+                epic_id: $crate::models::EpicId,
+                targets: &[$crate::models::TeardownTarget]
             ) -> Result<(), $crate::service::ServiceError>;
 
             async fn regroup_epic(

@@ -130,8 +130,15 @@ impl super::super::EpicCrud for Store {
             .applied()
     }
 
-    async fn delete_epic(&self, id: EpicId) -> Result<()> {
-        self.caller.delete_epic(id).await?.applied()
+    async fn delete_epic(
+        &self,
+        id: EpicId,
+        targets: &[crate::models::TeardownTarget],
+    ) -> Result<()> {
+        self.caller
+            .delete_epic(id, encode::delete_targets(targets))
+            .await?
+            .applied()
     }
 
     async fn set_task_epic_id(

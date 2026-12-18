@@ -2218,6 +2218,7 @@ rule BatchDelete {
     let all_pass =
         tasks.all(t => t.status = done or epics.any(e => t in e.subtree_tasks))
         and epics.all(e => subtree_depth(e) <= core/config.max_epic_depth)
+        and batch_delete_targets_match(tasks, epics)
 
     ensures:
         if all_pass:
@@ -2246,6 +2247,11 @@ rule BatchDelete {
         -- a count-based y/n confirmation first, which names how many tasks of
         -- the selected epics' subtrees are not done, e.g.
         --     Delete 3 items (2 task(s) not done)? [y/n]
+        --
+        -- Compare the union of plain tasks and selected subtrees once, as
+        -- in DeleteEpic, including each task's repository, worktree and current
+        -- agent window. A mismatch names every differing task, refreshes the
+        -- board and asks for a retry. Pins remain untouched until commit.
         --
         -- No partial batches. Delete is permanent, so a batch that deleted
         -- "the ones that qualified" would leave the user to work out which

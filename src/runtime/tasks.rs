@@ -622,24 +622,26 @@ impl TuiRuntime {
         );
     }
 
-    /// `tasks.allium: BatchDelete`'s single atomic call — see
-    /// `TaskService::batch_delete` and `Command::Task(TaskCommand::BatchDelete)`'s
-    /// doc comments. Mirrors `exec_delete_task`'s shape: the pre-check runs
-    /// first, so a stale view touches nothing, and a refusal from the reducer
-    /// itself (the pre-check-to-reducer race) is reported as `DeleteRefused`,
-    /// which pulls the board back from the store.
+    /// `tasks.allium: BatchDelete`. The reducer checks all confirmed targets
+    /// in one transaction. A refusal refreshes the optimistic board.
     pub(super) async fn exec_batch_delete(
         &self,
+        app: &mut App,
         task_ids: Vec<TaskId>,
         epic_ids: Vec<models::EpicId>,
         teardowns: Vec<crate::tui::commands::TeardownTarget>,
+        pin: Option<(models::TaskId, models::PaneId)>,
     ) {
         // Delete first, tear down after: the reducer is the one atomic check
         // against the true rows, so a refused batch tears nothing down, and an
         // agent another board started in the meantime is never killed.
-        match self.task_svc.batch_delete(&task_ids, &epic_ids).await {
+        match self
+            .task_svc
+            .batch_delete(&task_ids, &epic_ids, &teardowns)
+            .await
+        {
             Ok(()) => {
-                drop(self.exec_cleanup_queues(teardowns));
+                self.finish_delete(app, teardowns, pin).await;
                 notify(
                     &self.msg_tx,
                     Message::Task(crate::tui::messages::TaskMessage::BatchDeleted),
@@ -1323,6 +1325,9 @@ impl TuiRuntime {
     ) -> Vec<tokio::task::JoinHandle<()>> {
         let mut by_repo: Vec<(String, Vec<crate::tui::commands::TeardownTarget>)> = Vec::new();
         for t in teardowns {
+            if t.worktree.is_none() && t.tmux_window.is_none() {
+                continue;
+            }
             let key = repo_queue_key(&t.repo_path);
             match by_repo.iter_mut().find(|(repo, _)| *repo == key) {
                 Some((_, queue)) => queue.push(t),

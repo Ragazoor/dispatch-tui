@@ -99,7 +99,7 @@ async fn ensure_recreates_a_deleted_managed_epic() {
     let db = Store::open_in_memory().unwrap();
     ensure(&db).await;
     let bots_id = by_role(&db.list_epics().await, FeedRole::Bots)[0].id;
-    db.delete_epic(bots_id).await.unwrap();
+    db.delete_epic(bots_id, &[]).await.unwrap();
 
     ensure(&db).await;
 

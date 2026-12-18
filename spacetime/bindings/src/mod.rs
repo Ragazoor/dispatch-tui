@@ -48,6 +48,7 @@ pub mod delete_check_type;
 pub mod delete_epic_reducer;
 pub mod delete_learning_reducer;
 pub mod delete_repo_path_reducer;
+pub mod delete_target_type;
 pub mod delete_task_reducer;
 pub mod delete_work_package_reducer;
 pub mod dispatch_request_timeout_type;
@@ -289,6 +290,7 @@ pub use delete_check_type::DeleteCheck;
 pub use delete_epic_reducer::delete_epic;
 pub use delete_learning_reducer::delete_learning;
 pub use delete_repo_path_reducer::delete_repo_path;
+pub use delete_target_type::DeleteTarget;
 pub use delete_task_reducer::delete_task;
 pub use delete_work_package_reducer::delete_work_package;
 pub use dispatch_request_timeout_type::DispatchRequestTimeout;
@@ -518,6 +520,7 @@ pub enum Reducer {
     BatchDelete {
         task_ids: Vec<u128>,
         epic_ids: Vec<u128>,
+        targets: Vec<DeleteTarget>,
     },
     BatchPatchSubStatus {
         updates: Vec<SubStatusUpdate>,
@@ -604,6 +607,7 @@ pub enum Reducer {
     },
     DeleteEpic {
         id: u128,
+        targets: Vec<DeleteTarget>,
     },
     DeleteLearning {
         id: i64,
@@ -1231,9 +1235,11 @@ Reducer::AskOrchestratorRestart{
 Reducer::BatchDelete{
                 task_ids,
                 epic_ids,
+                targets,
 }             => __sats::bsatn::to_vec(&batch_delete_reducer::BatchDeleteArgs {
                 task_ids: task_ids.clone(),
                 epic_ids: epic_ids.clone(),
+                targets: targets.clone(),
 }),
             Reducer::BatchPatchSubStatus{
                 updates,
@@ -1381,8 +1387,10 @@ Reducer::ClearReadyMark{
 }),
             Reducer::DeleteEpic{
                 id,
+                targets,
 }             => __sats::bsatn::to_vec(&delete_epic_reducer::DeleteEpicArgs {
                 id: id.clone(),
+                targets: targets.clone(),
 }),
             Reducer::DeleteLearning{
                 id,

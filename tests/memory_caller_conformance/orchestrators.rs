@@ -255,7 +255,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             None
         );
         wait_for!(switch_of(&rows_real, doomed).is_some());
-        assert_eq!(both!(delete_epic(doomed)), None);
+        assert_eq!(both!(delete_epic(doomed, vec![])), None);
         assert_eq!(switch_of(&rows_mem, doomed), None);
         wait_for!(switch_of(&rows_real, doomed).is_none() && rows_real.epic(doomed).is_none());
     });
@@ -1325,7 +1325,17 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
 
         // The memory goes with the epic.
         both!(delete_task(second)).expect("delete second");
-        both!(delete_epic(epic)).expect("delete epic");
+        let targets: Vec<_> = rows_mem
+            .tasks_for_epic(epic)
+            .into_iter()
+            .map(|task| bindings::DeleteTarget {
+                id: task.id.0,
+                repo_path: task.repo_path,
+                worktree: task.worktree.unwrap_or_default(),
+                tmux_window: task.tmux_window.map(|w| w.to_string()).unwrap_or_default(),
+            })
+            .collect();
+        both!(delete_epic(epic, targets)).expect("delete epic");
         let gone = (vec![], vec![], vec![]);
         assert_eq!(memory_of(&rows_mem, epic), gone);
         wait_for!(memory_of(&rows_real, epic) == gone);

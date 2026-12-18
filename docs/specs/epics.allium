@@ -394,6 +394,9 @@ rule DeleteEpic {
     -- store's recursive delete reaches is refused rather than deleted down to
     -- that level, which would strand the rows below it.
     requires: subtree_depth(epic) <= core/config.max_epic_depth
+    -- At commit the tasks and their resources must still match the board's
+    -- targets at confirmation, including tasks without a window or worktree.
+    requires: delete_targets_match(epic.subtree_tasks)
 
     -- The epics this delete removes: the epic itself and every descendant.
     -- A feed epic among them is being reset, not pruned.
@@ -448,11 +451,11 @@ rule DeleteEpic {
         -- NO STATUS GUARD. The subtree's tasks go whatever their status:
         -- backlog, running with a live agent, review or done. The deleting
         -- board tears down the windows, worktrees and branches of the tasks
-        -- it sees, as for done ones. A live agent the board does not see (on
-        -- another host, or in a row it cannot decode) loses its row but keeps
-        -- its window and worktree on that host until someone closes them.
-        -- A task this board cannot decode goes too: the store deletes the
-        -- whole subtree over its own rows. The y/n prompt
+        -- it deletes. In the delete transaction the store compares the set
+        -- of task ids and each one's repository, worktree and current agent
+        -- window with the confirmed targets. A task moved in or out, missing
+        -- from the board (even if filtered or undecodable), or with different
+        -- resources refuses the whole delete. The y/n prompt
         -- (ConfirmDeleteEpic) is the safety step, and it names how many
         -- tasks are not done. A single task delete keeps its done guard
         -- (tasks.allium: DeleteTask): 'x' on a live task completes it first.
@@ -491,8 +494,9 @@ rule DeleteEpic {
         -- walks parent pointers depth-first, deleting each
         -- epic's tasks then the epic row itself. Worktrees and tmux
         -- windows are cleaned up best-effort for every subtask in that
-        -- same subtree — not just the directly-owned ones — before the DB
-        -- call. The two must agree: the DB delete drops the whole subtree,
+        -- same subtree after commit. A pin stays in place until then
+        -- (split-pane.allium: SplitPaneRespawnOnWindowCleared).
+        -- The two must agree: the DB delete drops the whole subtree,
         -- so a cleanup that covered only direct children would delete a
         -- nested subtask's row while leaving its worktree, branch and tmux
         -- window on disk with nothing left referencing them.
@@ -519,16 +523,17 @@ rule DeleteEpic {
 rule DeleteEpicRefused {
     when: DeleteEpic(epic)
 
-    -- Evaluated over the store's TRUE rows (DeleteEpic's pre-check), before
-    -- any subtree teardown begins.
     requires: subtree_depth(epic) > core/config.max_epic_depth
+              or not delete_targets_match(epic.subtree_tasks)
 
     ensures: UserInformed(about: delete_refused, epic: epic)
 
     @guidance
         -- The epic, every sub-epic and subtree task, their worktrees, tmux
         -- windows and branches are all left as they are, and the board is
-        -- refreshed from the store. The message is the store's own:
+        -- refreshed from the store. A mismatch names every differing task,
+        -- including unseen ones, and asks the operator to review and retry.
+        -- For excessive depth the message is the store's own:
         --     epic <id>: cannot delete a subtree nested more than 64 levels deep
 }
 

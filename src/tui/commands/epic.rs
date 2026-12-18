@@ -17,6 +17,7 @@ pub enum EpicCommand {
     Delete {
         id: EpicId,
         teardowns: Vec<super::TeardownTarget>,
+        pin: Option<(crate::models::TaskId, crate::models::PaneId)>,
     },
     Persist {
         id: EpicId,

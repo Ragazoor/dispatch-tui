@@ -921,7 +921,7 @@ fn batch_delete_fails_the_open_session_requests_of_the_tasks_it_deletes() {
         .collect();
 
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![ids[0]], vec![]))
+        .call("alice", |ctx| batch_delete(ctx, vec![ids[0]], vec![], targets(ctx, &[ids[0]], &[])))
         .expect("the task arm");
     assert!(session_rows(&store, ids[0], SESSION_KIND_WRAP_UP).is_empty());
     assert_eq!(
@@ -930,7 +930,7 @@ fn batch_delete_fails_the_open_session_requests_of_the_tasks_it_deletes() {
     );
 
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![], vec![epic]))
+        .call("alice", |ctx| batch_delete(ctx, vec![], vec![epic], targets(ctx, &[], &[epic])))
         .expect("the epic arm");
     assert_eq!(store.db().session_requests().iter().count(), 0);
     assert_eq!(timer_count(&store), 0);

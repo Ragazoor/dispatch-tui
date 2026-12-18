@@ -9,6 +9,7 @@ src/tmux.rs::kill_window_at  the verb against a resolved pane id
 src/tmux.rs::kill_window_if_present  the verb's if-present wrapper, for windows that are not task windows
 src/tmux.rs::kill_pane  the verb
 src/tmux.rs::respawn_pane  the verb, which replaces a pane's shell with -k
+src/tmux.rs::respawn_if_pinned  after deletion, only if tmux confirms the task still owns this pinned pane
 src/tmux.rs::respawn_pane_running  the verb, which replaces a pane's program with -k
 src/tmux.rs::ensure_split_hook  the split hook's respawn -k, of the pane the split just made
 # The two helpers' home, and the panes and windows dispatch itself made.

@@ -2179,6 +2179,28 @@ pub fn kill_pane(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
     Ok(())
 }
 
+/// Test and act inside tmux. A separate owner lookup would race a swap
+/// or restore. Only the validated pane id and the generated owner tag
+/// enter the tmux command language. An untagged pane is never killed.
+pub(crate) fn respawn_if_pinned(
+    pane: &PaneId,
+    owner: WindowOwner,
+    runner: &dyn ProcessRunner,
+) -> Result<bool> {
+    let owned = format!("#{{==:#{{{AGENT_OWNER_OPTION}}},{}}}", owner.tag());
+    let pinned = format!("#{{!=:#{{{HOME_WINDOW_OPTION}}},}}");
+    let condition = format!("#{{&&:{owned},{pinned}}}");
+    let replace = format!(
+        "respawn-pane -k -t {pane} ; set-option -pu -t {pane} {HOME_WINDOW_OPTION} ; set-option -pu -t {pane} {AGENT_OWNER_OPTION} ; display-message -p replaced"
+    );
+    let answer = run_checked_stdout(
+        runner,
+        &["if-shell", "-F", "-t", pane.as_str(), &condition, &replace],
+        "respawn-pane",
+    )?;
+    Ok(answer.trim() == "replaced")
+}
+
 /// Replace the content of a pane with a fresh shell, preserving the pane itself.
 pub fn respawn_pane(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
     run_checked(

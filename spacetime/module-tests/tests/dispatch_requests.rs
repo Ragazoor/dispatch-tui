@@ -650,7 +650,7 @@ fn batch_delete_fails_the_open_requests_of_the_tasks_it_deletes() {
     patch(&store, b, status_patch("done"));
 
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![a, b], vec![]))
+        .call("alice", |ctx| batch_delete(ctx, vec![a, b], vec![], targets(ctx, &[a, b], &[])))
         .expect("batch_delete");
 
     assert_eq!(store.db().dispatch_requests().iter().count(), 0);
@@ -665,7 +665,7 @@ fn deleting_an_epic_fails_the_open_requests_of_its_subtree_tasks() {
     patch(&store, ids[0], status_patch("done"));
 
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![], vec![epic]))
+        .call("alice", |ctx| batch_delete(ctx, vec![], vec![epic], targets(ctx, &[], &[epic])))
         .expect("batch_delete");
 
     assert_eq!(store.db().dispatch_requests().iter().count(), 0);

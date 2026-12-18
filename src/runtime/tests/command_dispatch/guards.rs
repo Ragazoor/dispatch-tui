@@ -160,6 +160,7 @@ async fn batch_deleting_with_one_item_not_done_in_the_store_changes_nothing() {
     let live = seed(&h.rt, "Live", models::TaskStatus::Backlog).await;
 
     h.dispatch(Command::Task(TaskCommand::BatchDelete {
+        pin: None,
         task_ids: vec![done.id, live.id],
         epic_ids: vec![],
         teardowns: vec![],
@@ -257,6 +258,7 @@ async fn batch_deleting_with_an_item_the_store_says_is_not_done_changes_nothing(
     let id = h.db.seed_lagging_task(None, "done", "running").await;
 
     h.dispatch(Command::Task(TaskCommand::BatchDelete {
+        pin: None,
         task_ids: vec![id],
         epic_ids: vec![],
         teardowns: vec![],
@@ -282,8 +284,9 @@ async fn deleting_an_epic_the_store_says_holds_a_live_task_deletes_it() {
         .unwrap();
 
     h.dispatch(Command::Epic(crate::tui::commands::EpicCommand::Delete {
+        pin: None,
         id: epic.id,
-        teardowns: vec![],
+        teardowns: vec![(&task).into()],
     }))
     .await;
 
@@ -335,6 +338,7 @@ async fn a_refused_batch_starts_no_teardown_for_any_item() {
     let bad = h.db.seed_lagging_task(None, "done", "running").await;
 
     h.dispatch(Command::Task(TaskCommand::BatchDelete {
+        pin: None,
         task_ids: vec![ok, bad],
         epic_ids: vec![],
         teardowns: vec![target(ok.0, "/repo"), target(bad.0, "/repo")],
@@ -356,10 +360,19 @@ async fn a_batch_that_goes_through_tears_down_after_the_delete() {
     .await;
     let a = seed(&h.rt, "A", models::TaskStatus::Done).await;
 
+    let cleanup = target(a.id.0, "/repo");
+    h.db.patch_task(
+        a.id,
+        &store::TaskPatch::new().worktree(cleanup.worktree.as_deref()),
+        &models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     h.dispatch(Command::Task(TaskCommand::BatchDelete {
+        pin: None,
         task_ids: vec![a.id],
         epic_ids: vec![],
-        teardowns: vec![target(a.id.0, "/repo")],
+        teardowns: vec![cleanup],
     }))
     .await;
 
@@ -387,9 +400,10 @@ async fn a_batch_that_goes_through_reports_it_so_the_selection_can_clear() {
     let a = seed(&h.rt, "A", models::TaskStatus::Done).await;
 
     h.dispatch(Command::Task(TaskCommand::BatchDelete {
+        pin: None,
         task_ids: vec![a.id],
         epic_ids: vec![],
-        teardowns: vec![],
+        teardowns: vec![(&a).into()],
     }))
     .await;
 
@@ -446,6 +460,7 @@ async fn a_refused_epic_delete_starts_no_teardown_for_any_subtask() {
     h.db.fail_next_delete_check();
 
     h.dispatch(Command::Epic(crate::tui::commands::EpicCommand::Delete {
+        pin: None,
         id: epic,
         teardowns: vec![target(ok.0, "/repo"), target(bad.0, "/repo")],
     }))
@@ -453,4 +468,114 @@ async fn a_refused_epic_delete_starts_no_teardown_for_any_subtask() {
 
     assert!(refused(&h.next_msg().await));
     assert!(h.mock.recorded_calls().is_empty(), "nothing torn down");
+}
+
+fn pinned_delete_command(
+    app: &mut App,
+    batch: bool,
+    epic: models::EpicId,
+    task: &models::Task,
+    pane: &str,
+) -> Command {
+    use crate::tui::messages::SplitMessage;
+    app.update(Message::Split(SplitMessage::Toggle));
+    app.update(Message::Split(SplitMessage::EntryOpened {
+        task_id: Some(task.id),
+        pane_id: models::test_pane_id("%5"),
+    }));
+    let teardowns = vec![task.into()];
+    assert_eq!(
+        app.delete_pin(&teardowns),
+        Some((task.id, models::test_pane_id("%5")))
+    );
+    let pin = Some((task.id, models::test_pane_id(pane)));
+    if batch {
+        Command::Task(TaskCommand::BatchDelete {
+            task_ids: vec![],
+            epic_ids: vec![epic],
+            teardowns,
+            pin,
+        })
+    } else {
+        Command::Epic(crate::tui::commands::EpicCommand::Delete {
+            id: epic,
+            teardowns,
+            pin,
+        })
+    }
+}
+
+#[tokio::test]
+async fn stale_epic_deletion_names_moved_tasks_and_preserves_every_row() {
+    for batch in [false, true] {
+        let mut h = quiet_harness().await;
+        let db = h.rt.db_write();
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        let leaving = seed(&h.rt, "Leaving", models::TaskStatus::Running).await;
+        let entering = seed(&h.rt, "Entering", models::TaskStatus::Running).await;
+        let actor = &crate::models::ChangeActor::Operator;
+        db.set_task_epic_id(leaving.id, Some(epic.id), actor)
+            .await
+            .unwrap();
+        db.patch_task(
+            leaving.id,
+            &store::TaskPatch::new()
+                .worktree(Some("/repo/.worktrees/leaving"))
+                .tmux_window(Some(&test_tmux_window("task-leaving"))),
+            actor,
+        )
+        .await
+        .unwrap();
+        let confirmed = db.get_task(leaving.id).await.unwrap().unwrap();
+        let cmd = pinned_delete_command(&mut h.app, batch, epic.id, &confirmed, "%5");
+        db.set_task_epic_id(leaving.id, None, actor).await.unwrap();
+        db.set_task_epic_id(entering.id, Some(epic.id), actor)
+            .await
+            .unwrap();
+        h.dispatch(cmd).await;
+        assert!(h.rt.database.get_task(entering.id).await.unwrap().is_some());
+        assert!(h.rt.database.get_task(leaving.id).await.unwrap().is_some());
+        let Message::Task(crate::tui::messages::TaskMessage::DeleteRefused { error }) =
+            h.next_msg().await
+        else {
+            panic!("expected refusal")
+        };
+        assert!(
+            error.contains("Leaving") && error.contains("Entering"),
+            "{error}"
+        );
+        assert_eq!(
+            h.app.delete_pin(&[(&confirmed).into()]),
+            Some((leaving.id, models::test_pane_id("%5")))
+        );
+        assert!(h.mock.recorded_calls().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn committed_epic_deletion_releases_only_the_same_pin() {
+    for batch in [false, true] {
+        for same in [false, true] {
+            let mut h = harness(MockProcessRunner::new(vec![
+                MockProcessRunner::ok_with_stdout(b"replaced\n"),
+            ]))
+            .await;
+            let epic = h.db.create_epic("E", "", None).await.unwrap();
+            let task = seed(&h.rt, "Pinned", models::TaskStatus::Running).await;
+            h.db.set_task_epic_id(task.id, Some(epic.id), &models::ChangeActor::Operator)
+                .await
+                .unwrap();
+            let cmd = pinned_delete_command(
+                &mut h.app,
+                batch,
+                epic.id,
+                &task,
+                if same { "%5" } else { "%6" },
+            );
+            h.dispatch(cmd).await;
+            assert!(h.rt.database.get_task(task.id).await.unwrap().is_none());
+            assert_eq!(h.app.delete_pin(&[(&task).into()]).is_none(), same);
+            assert_eq!(h.mock.recorded_calls().len(), usize::from(same));
+        }
+    }
 }

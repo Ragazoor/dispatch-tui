@@ -780,7 +780,7 @@ fn deleting_the_epic_removes_its_memory() {
     done(&store, task);
 
     store
-        .call("alice", |ctx| delete_epic(ctx, epic))
+        .call("alice", |ctx| delete_epic(ctx, epic, targets(ctx, &[], &[epic])))
         .expect("delete epic");
 
     assert!(items(&store, epic).is_empty());

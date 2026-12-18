@@ -620,7 +620,7 @@ async fn deleting_a_task_removes_its_request_rows() {
 
     caller.delete_task(single).await.unwrap().applied().unwrap();
     caller
-        .batch_delete(vec![batched], vec![])
+        .batch_delete(vec![batched], vec![], super::targets(&rows))
         .await
         .unwrap()
         .applied()

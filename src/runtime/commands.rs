@@ -206,8 +206,10 @@ async fn dispatch_task(
             task_ids,
             epic_ids,
             teardowns,
+            pin,
         } => {
-            rt.exec_batch_delete(task_ids, epic_ids, teardowns).await;
+            rt.exec_batch_delete(app, task_ids, epic_ids, teardowns, pin)
+                .await;
             vec![]
         }
         DispatchAgent { id, mode } => {
@@ -331,7 +333,7 @@ async fn dispatch_epic(
     use crate::tui::commands::EpicCommand::*;
     match cmd {
         Insert(draft) => rt.exec_insert_epic(app, draft).await,
-        Delete { id, teardowns } => rt.exec_delete_epic(id, teardowns).await,
+        Delete { id, teardowns, pin } => rt.exec_delete_epic(app, id, teardowns, pin).await,
         Persist {
             id,
             status,

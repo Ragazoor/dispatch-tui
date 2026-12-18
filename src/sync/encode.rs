@@ -613,3 +613,21 @@ pub fn usage_event_row(event: &crate::models::UsageEvent, now: &str) -> bindings
         recorded_by: String::new(),
     }
 }
+
+pub(crate) fn delete_targets(
+    targets: &[crate::models::TeardownTarget],
+) -> Vec<bindings::DeleteTarget> {
+    targets
+        .iter()
+        .map(|t| bindings::DeleteTarget {
+            id: t.id.0,
+            repo_path: t.repo_path.clone(),
+            worktree: t.worktree.clone().unwrap_or_default(),
+            tmux_window: t
+                .tmux_window
+                .as_ref()
+                .map(|w| w.as_str().to_owned())
+                .unwrap_or_default(),
+        })
+        .collect()
+}

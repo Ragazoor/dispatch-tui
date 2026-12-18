@@ -201,6 +201,35 @@ impl TuiRuntime {
         })
     }
 
+    /// The reducer accepted exactly these targets. Keep the command drain
+    /// on the same pin until tmux has checked ownership and replaced it.
+    pub(super) async fn finish_delete(
+        &self,
+        app: &mut App,
+        targets: Vec<models::TeardownTarget>,
+        pin: Option<(models::TaskId, PaneId)>,
+    ) {
+        if let Some((id, pane)) = pin.filter(|pin| app.delete_pin(&targets).as_ref() == Some(pin)) {
+            let runner = self.runner.clone();
+            let target = pane.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                dispatch::respawn_deleted_task_pane(&target, id, &*runner)
+            })
+            .await;
+            match result {
+                Ok(Ok(true)) => app.release_deleted_pin(id, &pane),
+                Ok(Ok(false)) => self.send_system_error(format!(
+                    "Skipped respawn of pane {pane}: could not confirm that the deleted task still owns it"
+                )),
+                Ok(Err(e)) => {
+                    self.send_system_error(format!("Could not respawn pane {pane}: {e:#}"))
+                }
+                Err(e) => self.send_system_error(format!("Could not respawn pane {pane}: {e}")),
+            }
+        }
+        drop(self.exec_cleanup_queues(targets));
+    }
+
     pub(super) fn exec_respawn_split_pane(&self, pane_id: &PaneId) -> tokio::task::JoinHandle<()> {
         let tx = self.msg_tx.clone();
         let runner = self.runner.clone();

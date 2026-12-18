@@ -595,19 +595,16 @@ impl TaskService {
             .map_err(ServiceError::from)
     }
 
-    /// `tasks.allium: BatchDelete`'s service-layer entry point: performs every
-    /// task and epic delete together in ONE atomic call. No status check here:
-    /// the board's own `all_pass` check (src/tui/update/selection.rs) is the
-    /// responsive, explain-why pass, the runtime's `pass_delete_guard` re-reads
-    /// the store before any teardown or purge, and the reducer is the final
-    /// authority.
+    /// Pass the board's confirmed tasks and resources unchanged to the
+    /// atomic reducer (`tasks.allium: BatchDelete`).
     pub async fn batch_delete(
         &self,
         task_ids: &[TaskId],
         epic_ids: &[EpicId],
+        targets: &[crate::models::TeardownTarget],
     ) -> Result<(), ServiceError> {
         self.db
-            .batch_delete(task_ids, epic_ids)
+            .batch_delete(task_ids, epic_ids, targets)
             .await
             .map_err(ServiceError::from)
     }

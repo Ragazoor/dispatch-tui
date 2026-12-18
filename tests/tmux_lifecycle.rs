@@ -1496,3 +1496,32 @@ fn fresh_dispatch_falls_back_to_local_base_with_no_origin_remote() {
     );
     assert!(std::path::Path::new(&result.worktree_path).exists());
 }
+
+#[test]
+fn a_committed_delete_only_respawns_the_original_agents_pane() {
+    use dispatch_tui::models::WindowOwner;
+    let Some(fx) = setup_or_skip() else { return };
+    let window = fx.bare_agent_window(TASK_ID);
+    let runner = fx.server.runner();
+    let pinned = fx.pin(&window);
+    let pid = || tmux::pane_pid(&pinned, &runner).unwrap();
+    let original = pid();
+    for owner in [None, Some(TASK_ID + 1), Some(TASK_ID)] {
+        if let Some(id) = owner {
+            tmux::set_pane_option(
+                &pinned,
+                tmux::AGENT_OWNER_OPTION,
+                &WindowOwner::Task(TaskId(id)).tag(),
+                &runner,
+            )
+            .unwrap();
+        }
+        let landed =
+            dispatch::respawn_deleted_task_pane(&pinned, TaskId(TASK_ID), &runner).unwrap();
+        assert_eq!(landed, owner == Some(TASK_ID));
+        assert_eq!(pid() != original, landed);
+    }
+    for option in [tmux::AGENT_OWNER_OPTION, tmux::HOME_WINDOW_OPTION] {
+        assert_eq!(fx.server.pane_option(pinned.as_str(), option), "");
+    }
+}

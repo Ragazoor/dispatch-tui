@@ -151,8 +151,9 @@ pub use request_observers::{
     MOVED_TO_DONE, WRAP_UP_REBASE_TIMEOUT,
 };
 pub use split_panes::{
-    join_task_window_into_pane, kill_task_window, kill_task_window_if_present, respawn_pinned_pane,
-    restore_pinned_pane, swap_task_window_into_pane, HomeTag, SwapFailure,
+    join_task_window_into_pane, kill_task_window, kill_task_window_if_present,
+    respawn_deleted_task_pane, respawn_pinned_pane, restore_pinned_pane,
+    swap_task_window_into_pane, HomeTag, SwapFailure,
 };
 pub(crate) use trust::{is_trusted_at, trust_at};
 pub(crate) use worktree::rollback_failed_provisioning;

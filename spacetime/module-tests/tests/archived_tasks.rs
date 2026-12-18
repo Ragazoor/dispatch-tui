@@ -167,7 +167,7 @@ fn deleting_an_epic_archives_every_task_of_its_subtree_with_the_epic_title() {
     let b = store.create("alice", epic_task("b", child, "done"));
 
     store
-        .call("alice", |ctx| delete_epic(ctx, epic))
+        .call("alice", |ctx| delete_epic(ctx, epic, targets(ctx, &[], &[epic, child])))
         .expect("delete_epic");
 
     let ra = archived(&store, a).expect("a archived");
@@ -188,7 +188,7 @@ fn a_batch_delete_archives_its_plain_tasks_and_epic_subtrees() {
     let inner = store.create("alice", epic_task("inner", epic, "done"));
 
     store
-        .call("alice", |ctx| batch_delete(ctx, vec![plain], vec![epic]))
+        .call("alice", |ctx| batch_delete(ctx, vec![plain], vec![epic], targets(ctx, &[plain], &[epic])))
         .expect("batch_delete");
 
     assert!(archived(&store, plain).is_some());
@@ -226,7 +226,7 @@ fn the_listing_filters_by_epic_and_repo() {
         },
     );
     store
-        .call("alice", |ctx| delete_epic(ctx, epic))
+        .call("alice", |ctx| delete_epic(ctx, epic, targets(ctx, &[], &[epic])))
         .expect("delete_epic");
 
     let by_epic = store

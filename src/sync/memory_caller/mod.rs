@@ -787,8 +787,12 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_update_epic(id, patch)
     }
 
-    async fn delete_epic(&self, id: EpicId) -> Result<ReducerOutcome> {
-        self.apply_delete_epic(id)
+    async fn delete_epic(
+        &self,
+        id: EpicId,
+        targets: Vec<bindings::DeleteTarget>,
+    ) -> Result<ReducerOutcome> {
+        self.apply_delete_epic(id, targets)
     }
 
     async fn regroup_epic(&self, root: EpicId) -> Result<ReducerOutcome> {
@@ -821,8 +825,9 @@ impl ReducerCaller for MemoryReducerCaller {
         &self,
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
+        targets: Vec<bindings::DeleteTarget>,
     ) -> Result<ReducerOutcome> {
-        self.apply_batch_delete(task_ids, epic_ids)
+        self.apply_batch_delete(task_ids, epic_ids, targets)
     }
 
     async fn save_repo_path(

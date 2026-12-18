@@ -40,12 +40,14 @@ impl TuiRuntime {
     /// time (`BatchTeardownsAreSerialPerRepo`).
     pub(super) async fn exec_delete_epic(
         &self,
+        app: &mut App,
         id: models::EpicId,
         teardowns: Vec<crate::tui::commands::TeardownTarget>,
+        pin: Option<(models::TaskId, models::PaneId)>,
     ) {
         // Delete first, tear down after: a refused delete tears nothing down.
-        match self.epic_svc.delete_epic(id).await {
-            Ok(()) => drop(self.exec_cleanup_queues(teardowns)),
+        match self.epic_svc.delete_epic(id, &teardowns).await {
+            Ok(()) => self.finish_delete(app, teardowns, pin).await,
             Err(e) => self.report_delete_refused(Self::db_error("deleting epic", e)),
         }
     }

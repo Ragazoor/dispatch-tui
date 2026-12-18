@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::models::{descendant_epic_ids, Epic, EpicId, TaskId, TaskStatus};
+use crate::models::{epic_subtree_closure, Epic, EpicId, TaskId, TaskStatus, TeardownTarget};
 
 use super::super::commands::TaskCommand;
 use super::super::types::*;
@@ -307,75 +307,41 @@ impl App {
     }
 
     pub(in crate::tui) fn handle_delete_epic(&mut self, id: EpicId) -> Vec<Command> {
-        // The runtime deletes first and tears down after
-        // (epics.allium: DeleteEpic), so the teardowns carry no guard of their
-        // own and ride on the delete command.
-        let (mut cmds, teardowns) = split_teardowns(self.teardown_epic_subtree(id, None));
+        let doomed = epic_subtree_closure(&[id], &self.board.epics);
+        let teardowns = TeardownTarget::snapshot(
+            self.board
+                .tasks
+                .iter()
+                .filter(|t| t.epic_id.is_some_and(|e| doomed.contains(&e))),
+        );
+        let pin = self.delete_pin(&teardowns);
+        let mut cmds = self.drop_delete_cards(&doomed, &teardowns);
         cmds.push(Command::Epic(crate::tui::commands::EpicCommand::Delete {
             id,
             teardowns,
+            pin,
         }));
         cmds
     }
 
-    /// Board-mutation and best-effort teardown for `id`'s whole subtree,
-    /// shared by [`Self::handle_delete_epic`] (single-epic `x`, which carries the
-    /// teardowns on its own `EpicCommand::Delete`) and
-    /// `handle_batch_delete`'s atomic path (which bundles every epic's
-    /// subtree into ONE `TaskCommand::BatchDelete` call instead — see
-    /// `docs/specs/tasks.allium: BatchDelete`).
-    pub(in crate::tui) fn teardown_epic_subtree(
+    /// Optimistic board changes only. The command keeps every target for
+    /// the reducer's comparison, including rows with no resources to release.
+    pub(in crate::tui) fn drop_delete_cards(
         &mut self,
-        id: EpicId,
-        guard: Option<crate::tui::commands::DeleteGuard>,
+        doomed: &HashSet<EpicId>,
+        targets: &[TeardownTarget],
     ) -> Vec<Command> {
-        let mut cmds = Vec::new();
-        // The DB delete drops the whole subtree (`delete_epic_recursive` walks
-        // parent_epic_id depth-first), so cleanup must cover the same subtree —
-        // covering only direct children would delete a nested subtask's row
-        // while leaving its worktree and tmux window with nothing referencing
-        // them. See DeleteEpic in docs/specs/epics.allium.
-        let subtree = descendant_epic_ids(id, &self.board.epics);
-        let in_subtree =
-            |t: &crate::models::Task| t.epic_id.is_some_and(|eid| subtree.contains(&eid));
-        let subtask_ids: Vec<TaskId> = self
-            .board
-            .tasks
-            .iter()
-            .filter(|t| in_subtree(t))
-            .map(|t| t.id)
-            .collect();
-        self.deleted_here.tasks.extend(subtask_ids.iter().copied());
-        for task_id in subtask_ids {
-            if let Some(task) = self.find_task_mut(task_id) {
-                // DeleteEpic is exempt from the pointer gate: the epic delete
-                // drops every subtask row in one operation, so there is nothing
-                // left that could hold a retryable pointer — and nothing to
-                // write back on success either. The failure is still reported
-                // and logged. See WorktreeReleaseIsGated in
-                // docs/specs/tasks.allium.
-                let cleanup = Self::take_cleanup(
-                    task,
-                    crate::tui::commands::CleanupFollowUp::Nothing,
-                    guard.clone(),
-                );
-                if let Some(c) = cleanup {
-                    cmds.push(c);
-                }
-                self.clear_agent_tracking(task_id);
-            }
-            // split-pane.allium: SplitPaneRespawnOnWindowCleared lists DeleteTask
-            // as a trigger, and a subtask going with its epic is no different —
-            // a pinned task inside the deleted subtree must not leave the pane
-            // pointing at a row that no longer exists.
-            cmds.extend(self.maybe_respawn_split_pane(task_id));
+        let ids: HashSet<_> = targets.iter().map(|t| t.id).collect();
+        for &id in &ids {
+            self.clear_agent_tracking(id);
         }
-        self.deleted_here.epics.extend(subtree.iter().copied());
-        self.board.epics.retain(|e| !subtree.contains(&e.id));
-        self.board.tasks.retain(|t| !in_subtree(t));
-        cmds.extend(self.move_skipped_epic_folds());
-        // If we were viewing this epic, exit
-        if matches!(&self.board.view_mode, ViewMode::Epic { epic_id, .. } if *epic_id == id) {
+        self.board.tasks.retain(|t| !ids.contains(&t.id));
+        self.deleted_here.tasks.extend(ids);
+        self.deleted_here.epics.extend(doomed.iter().copied());
+        self.board.epics.retain(|e| !doomed.contains(&e.id));
+        let cmds = self.move_skipped_epic_folds();
+        if matches!(&self.board.view_mode, ViewMode::Epic { epic_id, .. } if doomed.contains(epic_id))
+        {
             self.handle_exit_epic();
         }
         self.sync_board_selection();
@@ -488,32 +454,4 @@ impl App {
         }
         cmds
     }
-}
-
-/// Split the teardown commands out of `found` into `TeardownTarget`s, for a
-/// delete command that carries them itself; every other command is returned
-/// as is.
-pub(in crate::tui) fn split_teardowns(
-    found: Vec<Command>,
-) -> (Vec<Command>, Vec<crate::tui::commands::TeardownTarget>) {
-    let mut cmds = Vec::new();
-    let mut teardowns = Vec::new();
-    for c in found {
-        match c {
-            Command::Task(crate::tui::commands::TaskCommand::Cleanup {
-                id,
-                repo_path,
-                worktree,
-                tmux_window,
-                ..
-            }) => teardowns.push(crate::tui::commands::TeardownTarget {
-                id,
-                repo_path,
-                worktree,
-                tmux_window,
-            }),
-            other => cmds.push(other),
-        }
-    }
-    (cmds, teardowns)
 }

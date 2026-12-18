@@ -270,7 +270,7 @@ fn deleting_the_epic_removes_its_orchestrators() {
     let epic = orchestrated(&store);
     ensure(&store, epic).unwrap();
 
-    store.call("alice", |ctx| delete_epic(ctx, epic)).expect("delete");
+    store.call("alice", |ctx| delete_epic(ctx, epic, vec![])).expect("delete");
 
     assert!(rows(&store, epic).is_empty());
 }

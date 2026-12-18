@@ -561,7 +561,7 @@ async fn grouped_with_learning(
 async fn deleting_a_repo_group_sub_epic_by_hand_re_scopes_its_learnings() {
     let (caller, rows) = caller();
     let (root, sub, learning) = grouped_with_learning(&caller, &rows).await;
-    assert!(caller.delete_epic(sub).await.unwrap().won());
+    assert!(caller.delete_epic(sub, targets(&rows)).await.unwrap().won());
     assert!(rows.epic(sub).is_none());
     assert_eq!(
         rows.learning(learning).unwrap().scope_ref,
@@ -573,7 +573,11 @@ async fn deleting_a_repo_group_sub_epic_by_hand_re_scopes_its_learnings() {
 async fn batch_deleting_a_repo_group_sub_epic_re_scopes_or_archives_with_its_root() {
     let (caller, rows) = caller();
     let (root, sub, learning) = grouped_with_learning(&caller, &rows).await;
-    assert!(caller.batch_delete(vec![], vec![sub]).await.unwrap().won());
+    assert!(caller
+        .batch_delete(vec![], vec![sub], targets(&rows))
+        .await
+        .unwrap()
+        .won());
     assert_eq!(
         rows.learning(learning).unwrap().scope_ref,
         Some(root.to_string())
@@ -581,7 +585,7 @@ async fn batch_deleting_a_repo_group_sub_epic_re_scopes_or_archives_with_its_roo
 
     let (root, sub, learning) = grouped_with_learning(&caller, &rows).await;
     assert!(caller
-        .batch_delete(vec![], vec![sub, root])
+        .batch_delete(vec![], vec![sub, root], targets(&rows))
         .await
         .unwrap()
         .won());
@@ -616,12 +620,12 @@ async fn deleting_a_hand_made_epic_moves_its_learnings_up_or_archives_them_at_a_
         ..super::learnings::blank_learning()
     };
     let on_sub = caller.create_learning(scoped(sub)).await.unwrap();
-    assert!(caller.delete_epic(sub).await.unwrap().won());
+    assert!(caller.delete_epic(sub, targets(&rows)).await.unwrap().won());
     assert_eq!(
         rows.learning(on_sub).unwrap().scope_ref,
         Some(top.to_string())
     );
-    assert!(caller.delete_epic(top).await.unwrap().won());
+    assert!(caller.delete_epic(top, vec![]).await.unwrap().won());
     assert_eq!(
         rows.learning(on_sub).unwrap().status,
         crate::models::LearningStatus::Archived

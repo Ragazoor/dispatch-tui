@@ -883,7 +883,13 @@ async fn batch_delete_removes_a_task_and_an_epic_subtree_together() {
         .await
         .unwrap();
 
-    db.batch_delete(&[plain.id], &[epic.id]).await.unwrap();
+    db.batch_delete(
+        &[plain.id],
+        &[epic.id],
+        &crate::models::TeardownTarget::snapshot(&db.list_all().await),
+    )
+    .await
+    .unwrap();
 
     assert!(db.get_task(plain.id).await.unwrap().is_none());
     assert!(db.get_task(in_epic_id).await.unwrap().is_none());
@@ -908,7 +914,7 @@ async fn batch_delete_accepts_an_epic_and_its_own_sub_epic_in_either_order() {
             [child.id, parent.id]
         };
 
-        db.batch_delete(&[], &ids).await.unwrap_or_else(|e| {
+        db.batch_delete(&[], &ids, &[]).await.unwrap_or_else(|e| {
             panic!("parent_first={parent_first}: nested selection must delete, got {e}")
         });
 

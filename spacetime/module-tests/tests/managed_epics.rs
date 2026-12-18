@@ -83,7 +83,7 @@ fn ensure_managed_epics_skips_disabled_feeds_and_reconciles_commands() {
 
     // Deleting a managed epic is how it goes away; the next ensure re-creates it.
     store
-        .call("alice", |ctx| delete_epic(ctx, id))
+        .call("alice", |ctx| delete_epic(ctx, id, vec![]))
         .expect("delete_epic");
     assert!(by_role(&store, "cve").is_empty());
     ensure(&store, "", 0, "cve2.sh", 1200);

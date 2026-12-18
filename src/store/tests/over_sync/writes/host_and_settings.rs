@@ -338,8 +338,10 @@ async fn every_store_mutation_reaches_the_transport() {
         .unwrap();
     db.regroup_epic(EpicId(1)).await.unwrap();
     db.flatten_epic(EpicId(1)).await.unwrap();
-    db.delete_epic(EpicId(1)).await.unwrap();
-    db.batch_delete(&[TaskId(1)], &[EpicId(1)]).await.unwrap();
+    db.delete_epic(EpicId(1), &[]).await.unwrap();
+    db.batch_delete(&[TaskId(1)], &[EpicId(1)], &[])
+        .await
+        .unwrap();
 
     db.save_repo_path("/repo").await.unwrap();
     db.set_verify_command("/repo", Some("cargo test"))

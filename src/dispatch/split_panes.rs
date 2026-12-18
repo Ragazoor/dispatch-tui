@@ -174,6 +174,15 @@ pub fn kill_task_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunn
     }
 }
 
+/// A committed delete may only replace the pane still pinned for this task.
+pub fn respawn_deleted_task_pane(
+    pane_id: &PaneId,
+    id: crate::models::TaskId,
+    runner: &dyn ProcessRunner,
+) -> Result<bool> {
+    tmux::respawn_if_pinned(pane_id, crate::models::WindowOwner::Task(id), runner)
+}
+
 /// Respawn the pinned pane as a plain shell and forget its home window and its
 /// owner: the pane keeps its options across `respawn-pane -k`. A stale
 /// [`tmux::HOME_WINDOW_OPTION`] would send a later retire after a window that is

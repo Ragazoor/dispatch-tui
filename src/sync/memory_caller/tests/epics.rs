@@ -165,8 +165,6 @@ async fn delete_epic_cascades_to_sub_epics_and_their_tasks() {
         )
         .await
         .unwrap();
-    // `delete_epic` refuses while any task in the subtree is not `done`
-    // (task #4971).
     caller
         .patch_task(
             task_id,
@@ -179,7 +177,7 @@ async fn delete_epic_cascades_to_sub_epics_and_their_tasks() {
         .await
         .unwrap();
 
-    caller.delete_epic(parent).await.unwrap();
+    caller.delete_epic(parent, targets(&rows)).await.unwrap();
 
     assert!(rows.epic(parent).is_none());
     assert!(rows.epic(child).is_none());
@@ -209,7 +207,7 @@ async fn delete_epic_takes_a_subtree_task_that_is_not_done() {
         .await
         .unwrap();
 
-    let outcome = caller.delete_epic(parent).await.unwrap();
+    let outcome = caller.delete_epic(parent, targets(&rows)).await.unwrap();
 
     assert!(outcome.won());
     assert!(rows.epic(parent).is_none());
@@ -269,7 +267,7 @@ async fn batch_delete_removes_a_plain_task_and_an_epic_subtree_together() {
         .unwrap();
 
     let outcome = caller
-        .batch_delete(vec![plain_task], vec![doomed_epic])
+        .batch_delete(vec![plain_task], vec![doomed_epic], targets(&rows))
         .await
         .unwrap();
 
@@ -322,7 +320,7 @@ async fn batch_delete_takes_an_epic_whose_task_is_not_done() {
         .unwrap();
 
     let outcome = caller
-        .batch_delete(vec![], vec![done_epic, not_done_epic])
+        .batch_delete(vec![], vec![done_epic, not_done_epic], targets(&rows))
         .await
         .unwrap();
 
@@ -364,7 +362,7 @@ async fn delete_epic_refuses_a_subtree_nested_past_the_depth_cap() {
             .await
             .unwrap();
     }
-    let outcome = caller.delete_epic(root).await.unwrap();
+    let outcome = caller.delete_epic(root, vec![]).await.unwrap();
     assert!(
         matches!(&outcome, ReducerOutcome::Refused(why) if why.contains("levels deep")),
         "{outcome:?}"

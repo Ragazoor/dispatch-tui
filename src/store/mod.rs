@@ -213,7 +213,12 @@ pub trait TaskCrud: TaskRead {
     /// `spacetime/module/src/tasks_epics.rs::batch_delete`. The joint guard
     /// runs in the store because a stale subscription view is what "one
     /// operation, or nothing at all" has to hold up against.
-    async fn batch_delete(&self, task_ids: &[TaskId], epic_ids: &[EpicId]) -> Result<()>;
+    async fn batch_delete(
+        &self,
+        task_ids: &[TaskId],
+        epic_ids: &[EpicId],
+        targets: &[crate::models::TeardownTarget],
+    ) -> Result<()>;
     async fn patch_task(
         &self,
         id: TaskId,
@@ -1077,7 +1082,11 @@ pub trait EpicCrud: EpicRead {
     /// A missing epic is an error here, unlike
     /// [`patch_epic`](Self::patch_epic)'s no-op.
     async fn update_epic(&self, id: EpicId, patch: &EpicPatch<'_>) -> Result<()>;
-    async fn delete_epic(&self, id: EpicId) -> Result<()>;
+    async fn delete_epic(
+        &self,
+        id: EpicId,
+        targets: &[crate::models::TeardownTarget],
+    ) -> Result<()>;
     async fn set_task_epic_id(
         &self,
         task_id: TaskId,

@@ -62,7 +62,7 @@ async fn a_cycle_whose_epic_is_gone_fails_without_running_the_command() {
     let sentinel = dir.path().join("command-ran");
     let epic_id = reviews_parent_with_sentinel_command(&db, &sentinel).await;
 
-    db.delete_epic(epic_id).await.unwrap();
+    db.delete_epic(epic_id, &[]).await.unwrap();
 
     let err = failure(cycle(db, epic_id).run().await);
 
@@ -99,7 +99,7 @@ async fn a_cycle_whose_epic_is_gone_before_the_exec_warns() {
     let dir = tempfile::tempdir().unwrap();
     let sentinel = dir.path().join("command-ran");
     let epic_id = reviews_parent_with_sentinel_command(&db, &sentinel).await;
-    db.delete_epic(epic_id).await.unwrap();
+    db.delete_epic(epic_id, &[]).await.unwrap();
 
     let log = crate::test_log::logged_during(|| async {
         failure(cycle(Arc::clone(&db), epic_id).run().await);
@@ -120,7 +120,7 @@ async fn a_sync_refused_because_the_epic_was_deleted_mid_cycle_is_not_a_warning(
     let refusal = || anyhow::anyhow!("the shared store refused: epic not found");
 
     let gone_log = crate::test_log::logged_during(|| async {
-        db.delete_epic(epic_id).await.unwrap();
+        db.delete_epic(epic_id, &[]).await.unwrap();
         let out = cycle(Arc::clone(&db), epic_id).fail_sync(refusal()).await;
         assert!(failure(out).contains("epic no longer exists"));
     })

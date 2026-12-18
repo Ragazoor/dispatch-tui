@@ -558,12 +558,16 @@ impl EpicService {
     /// `delete_epic` reducer applies the depth guard again over the true rows.
     /// `FlattenEpic` and the feed's empty repo-group cleanup call the DB method
     /// directly and check for themselves that no tasks are left.
-    pub async fn delete_epic(&self, epic_id: EpicId) -> Result<(), ServiceError> {
+    pub async fn delete_epic(
+        &self,
+        epic_id: EpicId,
+        targets: &[crate::models::TeardownTarget],
+    ) -> Result<(), ServiceError> {
         self.get_epic(epic_id).await?;
         self.ensure_deletable(epic_id).await?;
 
         self.db
-            .delete_epic(epic_id)
+            .delete_epic(epic_id, targets)
             .await
             .map_err(ServiceError::from)
     }
