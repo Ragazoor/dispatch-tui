@@ -693,6 +693,27 @@ mod tests {
         adopt_item_answer(state, item, Ok(PaneItemAnswer::Accepted));
     }
 
+    #[test]
+    fn pending_answers_keep_their_own_destinations_in_either_reply_order() {
+        for first in [1, 2] {
+            let mut state = pane_of(3, &[]);
+            for id in [1, 2] {
+                press(&mut state, "1");
+                assert_eq!(press(&mut state, "Enter"), request(id, Some(1), None));
+                if id == 1 {
+                    press(&mut state, "j");
+                }
+            }
+            press(&mut state, "k");
+            press(&mut state, "1");
+            assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+            adopt_item_answer(&mut state, first, Ok(PaneItemAnswer::Accepted));
+            assert_eq!(selected(&state), Some(if first == 1 { 2 } else { 1 }));
+            adopt_item_answer(&mut state, 3 - first, Ok(PaneItemAnswer::Accepted));
+            assert_eq!(selected(&state), Some(if first == 1 { 3 } else { 2 }));
+        }
+    }
+
     /// AnswerTaken: the cursor moves on to the next item that waits.
     #[test]
     fn a_taken_answer_moves_the_cursor_to_the_next_waiting_item() {

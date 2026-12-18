@@ -22,10 +22,9 @@ pub struct DecisionsSection {
     pub(crate) picked: Option<u32>,
     pub(crate) draft: String,
     pub(crate) writing: bool,
-    /// The item whose answer went to the board and has no reply yet.
-    pub(crate) sending: Option<i64>,
-    /// `after_answer`: where the cursor goes when the board takes it.
-    pub(crate) after_answer: Option<i64>,
+    /// One send-time cursor destination per outstanding answer. Even an
+    /// item with no neighbour stays pending until its own reply arrives.
+    pending_answers: std::collections::HashMap<i64, Option<i64>>,
 }
 
 impl DecisionsSection {
@@ -132,7 +131,7 @@ impl DecisionsSection {
         let Some(item) = self.waiting().map(|item| item.id) else {
             return Ok(None);
         };
-        if self.sending == Some(item) {
+        if self.pending_answers.contains_key(&item) {
             return Ok(None);
         }
         let text = self.draft.trim();
@@ -145,8 +144,7 @@ impl DecisionsSection {
             text: (!text.is_empty()).then(|| text.to_string()),
         };
         self.writing = false;
-        self.sending = Some(item);
-        self.after_answer = self.next_after_answer();
+        self.pending_answers.insert(item, self.next_after_answer());
         Ok(Some(request))
     }
 
@@ -154,12 +152,11 @@ impl DecisionsSection {
     /// reply about `item`. A refusal keeps the answer so it can be sent
     /// again.
     pub fn replied(&mut self, item: i64, taken: bool) {
-        if self.sending == Some(item) {
-            self.sending = None;
-        }
+        let Some(target) = self.pending_answers.remove(&item) else {
+            return;
+        };
         if taken && self.selected().is_some_and(|i| i.id == item) {
             self.forget_answer();
-            let target = self.after_answer.take();
             if let Some(row) = target.and_then(|id| self.items.iter().position(|i| i.id == id)) {
                 self.cursor = row;
             }

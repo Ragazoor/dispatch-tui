@@ -109,6 +109,11 @@ value EpicPaneRow {
     waiting: Boolean
 }
 
+value PendingAnswer {
+    item: core/WaitingItem
+    destination: core/WaitingItem?
+}
+
 -- The board's answer to a pane's answer (BoardEpicPaneView.answer_item).
 -- Reported as definition.unused for the reason EpicPaneView is.
 value PaneItemAnswer {
@@ -245,15 +250,15 @@ entity EpicPane {
     -- successful read. selected_item: the item under its cursor, null when
     -- the list is empty. picked_option: the option the operator picked for
     -- the selected item, counted from 1. draft: the answer the operator is
-    -- typing for it. writing: whether keys go into draft. after_answer:
-    -- where the cursor goes when the board takes the answer last sent
+    -- typing for it. writing: whether keys go into draft. pending_answers:
+    -- one destination per item awaiting the board's reply
     -- (SendAnswer, AnswerTaken).
     listed_items: [core/WaitingItem]
     selected_item: core/WaitingItem?
     picked_option: Integer?
     draft: String
     writing: Boolean
-    after_answer: core/WaitingItem?
+    pending_answers: [PendingAnswer]
 
     -- The Agents view's state, the same fields tree/AgentTreePane holds for
     -- its agents section, with the same meaning.
@@ -307,7 +312,7 @@ rule SplitEpicPaneOnOrchestratorLaunch {
         picked_option: null,
         draft: "",
         writing: false,
-        after_answer: null,
+        pending_answers: [],
         listed_agents: [],
         listed_orchestrators: [],
         agent_filter: running,
@@ -627,9 +632,13 @@ rule SendAnswer {
     requires: pane.selected_item != null
     requires: pane.selected_item.waits_for_operator
     requires: pane.picked_option != null or trimmed(pane.draft) != ""
+    requires: not pane.pending_answers.any(p => p.item = pane.selected_item)
 
     ensures: pane.writing = false
-    ensures: pane.after_answer = next_after_answer(pane.listed_items, pane.selected_item)
+    ensures: pane.pending_answers = pane.pending_answers + [PendingAnswer {
+        item: pane.selected_item,
+        destination: next_after_answer(pane.listed_items, pane.selected_item)
+    }]
     -- observable output; no rule listens: the pane sends it to the board
     -- through BoardEpicPaneView.answer_item
     ensures: ItemAnswerRequested(
@@ -657,6 +666,10 @@ rule AnswerTaken {
     when: ItemAnswerAnswered(pane, item, answer)
 
     requires: answer.accepted
+    let pending = pane.pending_answers.find(p => p.item = item)
+    requires: pending != null
+
+    ensures: pane.pending_answers = filter(pane.pending_answers, p => p.item != item)
 
     ensures:
         if pane.selected_item = item:
@@ -665,11 +678,8 @@ rule AnswerTaken {
     -- The cursor moves on, so the operator answers one item after another.
     -- A cursor moved off the item before the reply stays where it is.
     ensures:
-        if pane.selected_item = item and pane.after_answer != null and pane.after_answer in pane.listed_items:
-            pane.selected_item = pane.after_answer
-    ensures:
-        if pane.selected_item = item:
-            pane.after_answer = null
+        if pane.selected_item = item and pending.destination != null and pending.destination in pane.listed_items:
+            pane.selected_item = pending.destination
 
     @guidance
         -- The write is orchestrators.allium's WaitingItemAnswered, made by
@@ -684,6 +694,7 @@ rule AnswerRefusedIsVisible {
 
     requires: not answer.accepted
 
+    ensures: pane.pending_answers = filter(pane.pending_answers, p => p.item != item)
     ensures: pane.error_notice = answer.refusal
 
     @guidance
@@ -945,7 +956,7 @@ entity BoardPane {
     picked_option: Integer?
     draft: String
     writing: Boolean
-    after_answer: core/WaitingItem?
+    pending_answers: [PendingAnswer]
     last_listed_at: Timestamp
     error_notice: String?
 
@@ -974,7 +985,7 @@ rule SplitBoardPaneOnLaunch {
         picked_option: null,
         draft: "",
         writing: false,
-        after_answer: null,
+        pending_answers: [],
         last_listed_at: now - config.epic_pane_refresh_interval,
         error_notice: null
     )
