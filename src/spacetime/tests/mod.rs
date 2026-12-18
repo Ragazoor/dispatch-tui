@@ -76,6 +76,14 @@ fn module_extract(table: SharedTable, rows: &[Vec<(&str, serde_json::Value)>]) -
     TableExtract::new(table, columns, rows)
 }
 
+fn extract_mut(snapshot: &mut Snapshot, table: SharedTable) -> &mut TableExtract {
+    snapshot
+        .extracts_mut()
+        .iter_mut()
+        .find(|e| e.table == table)
+        .unwrap()
+}
+
 /// A snapshot of a small but structurally complete board: two epics, tasks
 /// under one of them and free-standing, a watcher, a live subagent, a saved
 /// repo path, a base branch and this install's host row. Every shared table is

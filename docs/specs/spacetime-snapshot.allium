@@ -254,8 +254,10 @@ rule RefuseAColumnTheStoreDoesNotHave {
         -- A BACKSTOP, checked per row in both directions. The gate is
         -- seed/RefuseMismatchedSchema, which compares every extract's declared
         -- columns before anything is written
-        -- (seed/NothingIsWrittenBeforeTheChecksPass). This catches a row whose
-        -- own keys disagree with its extract's declared columns — a
+        -- (seed/NothingIsWrittenBeforeTheChecksPass). Restore and import
+        -- also check every row for its declared UUID columns up front,
+        -- including references whose value may be null. The write check
+        -- catches other disagreements with the declared columns — a
         -- hand-edited file, say. The dangerous direction is a column the row
         -- carries and the store lacks: without this it would simply not be
         -- copied, and the write would report success having dropped it.
@@ -437,9 +439,9 @@ invariant SortOrderHasNoSentinel {
 
 -- SentinelsNeverReachTheSnapshot: a SentinelColumn's sentinel exists only
 -- inside the store. The write boundary turns absence into it and the read
--- boundary turns it back into absence, and nothing else in the system
--- consumes the sentinel list but those two ends of one conversion
--- (SentinelTranslation; only tests read it otherwise). A reader that skipped the mapping would
+-- boundary turns it back into absence (SentinelTranslation). UUID validation
+-- also consults the list to identify references that allow explicit null.
+-- A reader that skipped the mapping would
 -- see epic_id 0 as "belongs to epic 0" and owner "" as "owned by the empty
 -- person"; both look plausible and are wrong.
 --

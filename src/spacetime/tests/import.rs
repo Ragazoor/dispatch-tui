@@ -490,3 +490,22 @@ async fn a_restore_and_an_import_write_no_row_of_a_dead_table() {
     }
     assert!(!rows(&restored, SharedTable::Tasks).await.is_empty());
 }
+
+#[tokio::test]
+async fn import_validates_even_rows_it_would_drop() {
+    let mut source = snapshot_of_a_populated_board().await;
+    archive(&mut source, SharedTable::Epics, 7);
+    let epics = super::extract_mut(&mut source, SharedTable::Epics);
+    epics.rows[0].remove("id").unwrap();
+    let target = store_for(&source);
+
+    let refusal = import_old_store(&target, &source, OPERATOR)
+        .await
+        .unwrap_err()
+        .into_refusal();
+
+    assert_eq!(refusal.reason, RefusalReason::Incomplete);
+    assert!(refusal.detail.contains("epics.id"), "{}", refusal.detail);
+    super::refusals::assert_store_untouched(&target).await;
+    assert_eq!(target.agent_backfills(), 0);
+}

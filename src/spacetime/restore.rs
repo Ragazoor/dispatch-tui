@@ -186,22 +186,9 @@ fn archived_rows_refusal(snapshot: &Snapshot) -> Option<Refusal> {
 
     let mut offenders: Vec<String> = Vec::new();
     for table in ARCHIVED_STATUS_TABLES {
-        let Some(extract) = snapshot.extract(table) else {
-            continue;
-        };
-        let ids: Vec<i64> = extract
-            .rows
-            .iter()
-            .filter(|row| super::import::is_dropped_status(row))
-            .filter_map(|row| row.get("id").and_then(serde_json::Value::as_i64))
-            .collect();
+        let ids: Vec<_> = super::import::removed_status_ids(snapshot, table).collect();
         if !ids.is_empty() {
-            let id_list = ids
-                .iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            offenders.push(format!("{} ({id_list})", table.name()));
+            offenders.push(format!("{} ({})", table.name(), ids.join(", ")));
         }
     }
 

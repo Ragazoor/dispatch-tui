@@ -161,7 +161,7 @@ async fn a_snapshot_that_repeats_a_table_is_refused() {
     assert_store_untouched(&store).await;
 }
 
-async fn assert_store_untouched(store: &MemoryStore) {
+pub(super) async fn assert_store_untouched(store: &MemoryStore) {
     for table in SharedTable::ALL {
         assert!(
             store.rows(table).await.unwrap().is_empty(),
@@ -250,4 +250,81 @@ async fn a_row_without_an_integer_id_is_refused_before_the_burn() {
         refusal.detail
     );
     assert_store_untouched(&store).await;
+}
+
+#[tokio::test]
+async fn retired_status_names_every_offending_uuid_before_the_burn() {
+    use SharedTable::{Epics, Tasks};
+    for tables in [&[Tasks][..], &[Epics], &[Tasks, Epics]] {
+        let mut snapshot = snapshot_of_a_populated_board().await;
+        let mut offenders = Vec::new();
+        for &table in tables {
+            for row in &mut super::extract_mut(&mut snapshot, table).rows[..2] {
+                row["status"] = "archived".into();
+                offenders.push(row["id"].as_str().unwrap().to_owned());
+            }
+        }
+        let store = super::store_for(&snapshot);
+        let refusal = restore(&store, &snapshot).await.unwrap_err().into_refusal();
+        assert_eq!(refusal.reason, RefusalReason::ArchivedRowsPresent);
+        for id in offenders {
+            assert!(refusal.detail.contains(&id), "{}", refusal.detail);
+        }
+        assert_store_untouched(&store).await;
+    }
+}
+
+#[tokio::test]
+async fn missing_declared_uuids_stop_restore_and_import_before_the_burn() {
+    use SharedTable::{Agents, Epics, Tasks, WorkPackageLinks};
+    for (table, index, column) in [
+        (Tasks, 1, "id"),
+        (Epics, 1, "id"),
+        (Tasks, 2, "epic_id"),
+        (Epics, 0, "parent_epic_id"),
+        (Agents, 0, "dispatch_session_id"),
+        (WorkPackageLinks, 1, "item_id"),
+    ] {
+        let mut snapshot = snapshot_of_a_populated_board().await;
+        let extract = super::extract_mut(&mut snapshot, table);
+        assert!(extract.columns.iter().any(|name| name == column));
+        extract.rows[index].remove(column).unwrap();
+        assert_uuid_refusal(&snapshot, table, index + 1, column, "missing").await;
+    }
+}
+
+#[tokio::test]
+async fn null_and_malformed_required_uuids_stop_restore_and_import() {
+    for table in [SharedTable::Tasks, SharedTable::Epics] {
+        for invalid in [serde_json::Value::Null, "bad-key".into(), 42.into()] {
+            let mut snapshot = snapshot_of_a_populated_board().await;
+            let extract = super::extract_mut(&mut snapshot, table);
+            extract.rows[1]["id"] = invalid;
+            assert_uuid_refusal(&snapshot, table, 2, "id", "UUIDv7").await;
+        }
+    }
+}
+
+async fn assert_uuid_refusal(
+    snapshot: &crate::spacetime::Snapshot,
+    table: SharedTable,
+    row: usize,
+    column: &str,
+    problem: &str,
+) {
+    let store = super::store_for(snapshot);
+    let restored = restore(&store, snapshot).await.unwrap_err().into_refusal();
+    assert_store_untouched(&store).await;
+    let imported = crate::spacetime::import_old_store(&store, snapshot, "c0ffee")
+        .await
+        .unwrap_err()
+        .into_refusal();
+    assert_store_untouched(&store).await;
+    assert_eq!(store.agent_backfills(), 0);
+    for refusal in [restored, imported] {
+        assert_eq!(refusal.reason, RefusalReason::Incomplete);
+        for part in [table.name(), &format!("row {row}"), column, problem] {
+            assert!(refusal.detail.contains(part), "{}", refusal.detail);
+        }
+    }
 }

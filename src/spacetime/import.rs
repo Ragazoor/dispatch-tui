@@ -106,10 +106,24 @@ fn id_of<'a>(row: &'a Row, column: &str) -> Option<&'a str> {
     row.get(column).and_then(Value::as_str)
 }
 
-pub(super) fn is_dropped_status(row: &Row) -> bool {
+fn is_dropped_status(row: &Row) -> bool {
     row.get("status")
         .and_then(Value::as_str)
         .is_some_and(crate::models::is_removed_status)
+}
+
+/// Completeness has already validated each UUID. Restore reports these keys
+/// and import uses them to drop dependents and re-home orphans.
+pub(super) fn removed_status_ids(
+    snapshot: &Snapshot,
+    table: SharedTable,
+) -> impl Iterator<Item = &str> {
+    snapshot
+        .extract(table)
+        .into_iter()
+        .flat_map(|extract| &extract.rows)
+        .filter(|row| is_dropped_status(row))
+        .filter_map(|row| id_of(row, "id"))
 }
 
 /// Copy every row `source` has and `target` lacks into `target`.
@@ -341,17 +355,10 @@ impl DroppedIds {
 /// The source with removed-status rows and their dependents gone, and orphans
 /// re-homed. A copy: the source is never altered.
 fn prepare(source: &Snapshot, operator: &str, report: &mut ImportReport) -> Snapshot {
-    let ids_of = |table: SharedTable| -> BTreeSet<String> {
-        source
-            .extract(table)
-            .map(|e| {
-                e.rows
-                    .iter()
-                    .filter(|r| is_dropped_status(r))
-                    .filter_map(|r| id_of(r, "id").map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default()
+    let ids_of = |table| {
+        removed_status_ids(source, table)
+            .map(str::to_owned)
+            .collect()
     };
     let dropped = DroppedIds {
         tasks: ids_of(SharedTable::Tasks),

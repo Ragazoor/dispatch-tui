@@ -304,11 +304,9 @@ impl SharedTable {
     ///
     /// A reader that skips the mapping sees `epic_id = 0` as "belongs to epic
     /// 0" and `owner = ""` as "owned by the empty person". Both look plausible
-    /// and are wrong. The defence is that this list has exactly two consumers
-    /// and they are the two ends of one conversion, both in
-    /// `src/spacetime/cli_store.rs` — the encode on the way in and the decode
-    /// on the way out. Only tests read it otherwise (the sentinel encode test
-    /// in `src/sync/tests/encode.rs` and `snapshot_edges.rs`).
+    /// and are wrong. Only `src/spacetime/cli_store.rs` translates sentinels.
+    /// Snapshot validation consults this list to allow explicit nulls for
+    /// sentinel-backed UUID references.
     pub fn sentinel_columns(self) -> &'static [(&'static str, Sentinel)] {
         use Sentinel::{EmptyString as S, Zero as Z};
         match self {
@@ -739,7 +737,25 @@ impl Snapshot {
                     format!("table {} appears more than once", extract.table.name()),
                 ));
             }
-            for row in &extract.rows {
+            // Presence is required even for references whose value may be
+            // null. The encoder needs a value for every declared column.
+            let table = extract.table.name();
+            let uuid_columns: Vec<_> = extract
+                .columns
+                .iter()
+                .map(String::as_str)
+                .filter(|field| super::cli_store::uuid_column(extract.table, field))
+                .collect();
+            for (index, row) in extract.rows.iter().enumerate() {
+                let number = index + 1;
+                for &field in &uuid_columns {
+                    if !row.contains_key(field) {
+                        return Some(Refusal::new(
+                            RefusalReason::Incomplete,
+                            format!("{table}.{field} is missing from row {number}"),
+                        ));
+                    }
+                }
                 for (field, value) in row {
                     if !super::cli_store::uuid_column(extract.table, field) {
                         continue;
@@ -757,7 +773,7 @@ impl Snapshot {
                     {
                         return Some(Refusal::new(
                             RefusalReason::Incomplete,
-                            format!("{}.{} requires a full UUIDv7", extract.table.name(), field),
+                            format!("{table}.{field} in row {number} requires a full UUIDv7"),
                         ));
                     }
                 }

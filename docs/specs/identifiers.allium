@@ -11,6 +11,8 @@ rule AllocatePermanentIdentity {
         -- One lowercase hyphenated UUIDv7 from creation through archival.
         -- Every structured reference uses that key, including store relations,
         -- MCP arguments, CLI arguments and links in persisted requests.
+        -- Snapshots retain the full key in live rows and archive history.
+        -- A missing key cannot be reconstructed during restore or import.
 }
 
 rule IdentifyConversation {
