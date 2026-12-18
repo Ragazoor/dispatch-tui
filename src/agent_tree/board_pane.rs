@@ -38,7 +38,16 @@ pub(crate) fn adopt_board_read(state: &mut RenderState, read: Result<BoardPaneVi
         Ok(view) => {
             state.board.adopt(&view);
             state.decisions.adopt(view.items);
-            state.choose_first_focus(view.waiting > 0, Focus::Board);
+            if view.decisions_request.is_some()
+                && state.board.last_decisions_request != view.decisions_request
+            {
+                state.board.last_decisions_request = view.decisions_request;
+                state.focus = Focus::Decisions;
+                state.focus_chosen = true;
+                state.pending_chord = None;
+            } else {
+                state.choose_first_focus(view.waiting > 0, Focus::Board);
+            }
             if matches!(state.notice, Some(Notice::AgentList(_))) {
                 state.notice = None;
             }
@@ -49,12 +58,17 @@ pub(crate) fn adopt_board_read(state: &mut RenderState, read: Result<BoardPaneVi
 
 fn spawn_board_view_poller(
     port: u16,
+    pane: Option<crate::models::PaneId>,
     every: Duration,
 ) -> (BoardReads, tokio::task::JoinHandle<()>) {
-    let (reads, poller) = crate::agent_tree::run::spawn_board_poller(every, move || async move {
-        crate::hooks::fetch_board_pane_view(port)
-            .await
-            .map_err(|e| format!("could not read the board at 127.0.0.1:{port}: {e:#}"))
+    let pane = pane.map(|p| p.to_string());
+    let (reads, poller) = crate::agent_tree::run::spawn_board_poller(every, move || {
+        let pane = pane.clone();
+        async move {
+            crate::hooks::fetch_board_pane_view(port, pane)
+                .await
+                .map_err(|e| format!("could not read the board at 127.0.0.1:{port}: {e:#}"))
+        }
     });
     (crate::agent_tree::pane::Feed::new(reads), poller)
 }
@@ -75,7 +89,8 @@ fn drain_board_reads(reads: &BoardReads, state: &mut RenderState) -> bool {
 
 /// Entry point for `dispatch board-pane`.
 pub async fn run(data_dir: &Path, board_port: u16) -> Result<()> {
-    let (reads, poller) = spawn_board_view_poller(board_port, REFRESH_INTERVAL);
+    let (reads, poller) =
+        spawn_board_view_poller(board_port, crate::tmux::self_pane_id(), REFRESH_INTERVAL);
     let (answers, answer_sender) = spawn_answer_sender(board_port);
     let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port);
     let key_table = crate::keybindings::load_key_table(
@@ -138,6 +153,7 @@ mod tests {
 
     fn view(waiting: usize) -> BoardPaneView {
         BoardPaneView {
+            decisions_request: None,
             rows: vec![
                 BoardPaneOrchestrator {
                     name: "ada".into(),
@@ -182,6 +198,25 @@ mod tests {
         assert_eq!(state.focus, Focus::Board);
         adopt_board_read(&mut state, Ok(view(1)));
         assert_eq!(state.focus, Focus::Board, "a later read never moves it");
+    }
+
+    // obligation: rule-success.OpenBoardDecisions
+    #[test]
+    fn inbox_requests_choose_decisions_once_each_even_when_empty() {
+        let mut state = board_pane_state(KEY_BINDINGS);
+        let request = |id: &str| {
+            Ok(BoardPaneView {
+                decisions_request: Some(id.into()),
+                ..Default::default()
+            })
+        };
+        adopt_board_read(&mut state, request("first"));
+        assert_eq!(state.focus, Focus::Decisions);
+        press(&mut state, "s");
+        adopt_board_read(&mut state, request("first"));
+        assert_eq!(state.focus, Focus::Board);
+        adopt_board_read(&mut state, request("again"));
+        assert_eq!(state.focus, Focus::Decisions);
     }
 
     /// SwitchBoardPaneView: `s` flips between the two views; there is no

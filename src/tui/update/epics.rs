@@ -14,10 +14,17 @@ impl App {
     // -----------------------------------------------------------------------
 
     pub(in crate::tui) fn handle_enter_epic(&mut self, epic_id: EpicId) -> Vec<Command> {
-        self.push_view(|selection, parent| ViewMode::Epic {
-            epic_id,
-            selection,
-            parent,
+        let from_orchestrator_card = self.view().orchestrator_view();
+        if from_orchestrator_card {
+            self.filter.lens = Lens::Flat;
+        }
+        self.push_view(|mut selection, parent| {
+            selection.from_orchestrator_card = from_orchestrator_card;
+            ViewMode::Epic {
+                epic_id,
+                selection,
+                parent,
+            }
         })
     }
 
@@ -164,7 +171,15 @@ impl App {
     /// (`work-packages.allium: ExitPackage`). Anything else is left as it is.
     pub(in crate::tui) fn handle_exit_epic(&mut self) -> Vec<Command> {
         match std::mem::take(&mut self.board.view_mode) {
-            ViewMode::Epic { parent, .. } | ViewMode::Package { parent, .. } => {
+            ViewMode::Epic {
+                parent, selection, ..
+            }
+            | ViewMode::Package {
+                parent, selection, ..
+            } => {
+                if selection.from_orchestrator_card {
+                    self.filter.lens = Lens::Orchestrators;
+                }
                 self.board.view_mode = *parent;
                 self.invalidate_layout_cache();
                 self.dirty = true;

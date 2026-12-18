@@ -216,7 +216,7 @@ pub async fn handle_epic_pane_view(
 /// nothing.
 pub async fn handle_board_pane_view(
     State(state): State<Arc<McpState>>,
-    Json(_request): Json<crate::hooks::wire::BoardPaneViewRequest>,
+    Json(request): Json<crate::hooks::wire::BoardPaneViewRequest>,
 ) -> PaneRead<Json<crate::hooks::wire::BoardPaneView>> {
     use crate::hooks::wire::{BoardPaneOrchestrator, BoardPaneView};
     let (orchestrators, orchestrations, open_items, epics, tasks, hide_list, board_orch, log) =
@@ -271,6 +271,7 @@ pub async fn handle_board_pane_view(
         })
         .unzip();
     Ok(Json(BoardPaneView {
+        decisions_request: state.board_decisions.for_pane(request.pane.as_deref()),
         rows,
         slots_taken: crate::models::slots_taken(&board, &epics, &tasks, &epic_hidden),
         limit: crate::models::BOARD_MAX_ORCHESTRATORS,

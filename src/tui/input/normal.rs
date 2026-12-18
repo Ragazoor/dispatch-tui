@@ -7,8 +7,7 @@ use crate::keybindings::KeyBinding;
 use super::key_event;
 
 /// The board.normal actions that act on the selection, or on a task or epic
-/// card, and so do nothing in a view without cards (the orchestrators and
-/// inbox lenses).
+/// card, and so do nothing on the orchestrators lens.
 const ACTS_ON_CARDS_OR_SELECTION: &[&str] = &[
     "move_task_forward",
     "move_task_backward",
@@ -50,10 +49,10 @@ impl App {
         b: &KeyBinding,
         label: &str,
     ) -> Option<Vec<Command>> {
-        if self.view().cardless_view() && ACTS_ON_CARDS_OR_SELECTION.contains(&b.action) {
+        if self.view().orchestrator_view() && ACTS_ON_CARDS_OR_SELECTION.contains(&b.action) {
             // A destructive key must not act on cards this view does not
             // show; the selection is kept for the other lenses
-            // (`board-layout.allium`, "Orchestrator View", "Inbox").
+            // (`board-layout.allium`, "Orchestrator View").
             return Some(vec![]);
         }
         self.run_normal_board(b, label)
@@ -126,7 +125,6 @@ impl App {
                 self,
                 Message::Task(TaskMessage::CycleLens(MoveDirection::Backward)),
             ),
-            "jump_to_inbox" => keyed(self, Message::Task(TaskMessage::JumpToInbox)),
             "toggle_help" => keyed(self, Message::System(SystemMessage::ToggleHelp)),
             "toggle_split_mode" => keyed(self, Message::Split(SplitMessage::Toggle)),
             "toggle_bookmark" => keyed_if_effect(self, Message::Task(TaskMessage::ToggleBookmark)),
@@ -207,9 +205,18 @@ impl App {
                 action,
                 label,
             ),
-            "open_board_orchestrator" => {
-                keyed(self, Message::Epic(EpicMessage::OpenBoardOrchestrator))
-            }
+            "open_board_orchestrator" => keyed(
+                self,
+                Message::Epic(EpicMessage::OpenBoardOrchestrator(
+                    BoardOrchestratorTarget::Window,
+                )),
+            ),
+            "jump_to_inbox" => keyed(
+                self,
+                Message::Epic(EpicMessage::OpenBoardOrchestrator(
+                    BoardOrchestratorTarget::Decisions,
+                )),
+            ),
             "reparent_epic" => match self.selected_epic_id() {
                 Some(id) => keyed(self, Message::Epic(EpicMessage::StartReparent(id))),
                 None => vec![],
@@ -340,7 +347,7 @@ impl App {
     /// always goes to the batch-delete confirmation, guarded per item. The
     /// orchestrator view acts on its card only, never on the selection.
     fn handle_key_delete_item(&mut self) -> Vec<Command> {
-        if self.has_selection() && !self.view().cardless_view() {
+        if self.has_selection() && !self.view().orchestrator_view() {
             self.delete_selected_items()
         } else {
             self.delete_cursor_item()

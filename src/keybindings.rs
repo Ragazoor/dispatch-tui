@@ -114,8 +114,6 @@ pub enum KeyNamespace {
     BoardConfirmDeleteWorkPackage,
     BoardConfirmStartOrchestrator,
     BoardConfirmStopOrchestrator,
-    BoardInbox,
-    BoardInboxAnswer,
     BoardKeyEditor,
     BoardKeyEditorSearch,
     BoardKeyCapture,
@@ -134,7 +132,7 @@ pub enum KeyNamespace {
 impl KeyNamespace {
     /// Every namespace, in the order the spec's enum lists them. This is the
     /// order `keybinding_search` and the help overlay group by.
-    pub const ALL: [KeyNamespace; 49] = [
+    pub const ALL: [KeyNamespace; 47] = [
         Self::BoardNormal,
         Self::BoardDetail,
         Self::BoardSearch,
@@ -169,8 +167,6 @@ impl KeyNamespace {
         Self::BoardConfirmDeleteWorkPackage,
         Self::BoardConfirmStartOrchestrator,
         Self::BoardConfirmStopOrchestrator,
-        Self::BoardInbox,
-        Self::BoardInboxAnswer,
         Self::BoardKeyEditor,
         Self::BoardKeyEditorSearch,
         Self::BoardKeyCapture,
@@ -185,15 +181,6 @@ impl KeyNamespace {
         Self::AgentDiff,
         Self::TmuxGlobal,
     ];
-
-    /// The namespace a press no row of `self` lists is looked up in next
-    /// (keybindings.allium: InboxKeyFallsThrough).
-    pub fn falls_through_to(self) -> Option<KeyNamespace> {
-        match self {
-            Self::BoardInbox => Some(Self::BoardNormal),
-            _ => None,
-        }
-    }
 
     /// The published dotted name.
     pub fn name(self) -> &'static str {
@@ -232,8 +219,6 @@ impl KeyNamespace {
             Self::BoardConfirmDeleteWorkPackage => "board.confirm.delete_work_package",
             Self::BoardConfirmStartOrchestrator => "board.confirm.start_orchestrator",
             Self::BoardConfirmStopOrchestrator => "board.confirm.stop_orchestrator",
-            Self::BoardInbox => "board.inbox",
-            Self::BoardInboxAnswer => "board.inbox_answer",
             Self::BoardKeyEditor => "board.key_editor",
             Self::BoardKeyEditorSearch => "board.key_editor_search",
             Self::BoardKeyCapture => "board.key_capture",

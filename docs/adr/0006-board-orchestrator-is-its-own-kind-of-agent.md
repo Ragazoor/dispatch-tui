@@ -50,7 +50,7 @@ The board orchestrator is a new entity, `BoardOrchestrator`. There is
 exactly one, and it has no epic. It reuses the epic orchestrator's mechanics (named
 session, restart budget, side pane, wake line) but not its row. O4 does not
 count it. Its own waiting items have no epic. It shows on the board as a
-status bar segment and an inbox lens, not as a card in a column.
+status bar segment. Its Decisions pane holds the inbox.
 
 ## Rejected alternatives
 

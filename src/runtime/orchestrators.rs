@@ -3,7 +3,7 @@
 
 use crate::models::{EpicId, OrchestrationChange, ReadyMarker, TaskId};
 use crate::service::UpdateEpicParams;
-use crate::tui::messages::{EpicMessage, SystemMessage};
+use crate::tui::messages::SystemMessage;
 use crate::tui::{App, Message};
 
 use super::TuiRuntime;
@@ -27,25 +27,6 @@ impl TuiRuntime {
             // Puts back the board's own flip of the mark.
             drop(self.spawn_refresh_from_db());
         }
-    }
-
-    /// `OperatorAnswersInTheInbox`: the operator's answer, the same store
-    /// write the Decisions view's makes.
-    pub(super) async fn exec_answer_item(
-        &self,
-        app: &mut App,
-        item: i64,
-        option: Option<u32>,
-        text: Option<&str>,
-    ) {
-        let error = self
-            .database
-            .answer_waiting_item(item, option, text)
-            .await
-            .err()
-            .map(|e| format!("{e:#}"));
-        app.update(Message::Epic(EpicMessage::InboxAnswered { item, error }));
-        drop(self.spawn_refresh_from_db());
     }
 
     /// A confirmed start uses the defaults. A stop is the editor's
@@ -80,13 +61,17 @@ impl TuiRuntime {
 
     /// `OperatorOpensTheBoardOrchestrator`, then the session and its window
     /// now rather than at the runner's next check.
-    pub(super) async fn exec_open_board_orchestrator(&self, app: &mut App) {
+    pub(super) async fn exec_open_board_orchestrator(
+        &self,
+        app: &mut App,
+        target: crate::tui::BoardOrchestratorTarget,
+    ) {
         if let Err(e) = self.database.open_board_orchestrator().await {
             app.update(Message::System(SystemMessage::Error(format!(
                 "Could not open the board orchestrator: {e:#}"
             ))));
             return;
         }
-        self.orchestrator_opener.open_board_after_start();
+        self.orchestrator_opener.open_board_after_start(target);
     }
 }

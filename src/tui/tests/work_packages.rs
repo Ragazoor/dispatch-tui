@@ -99,6 +99,34 @@ fn enter_package(app: &mut App, id: i64) {
     )));
 }
 
+// obligation: derived.BoardView.orchestrator_view
+#[test]
+fn the_package_stays_flat_on_the_orchestrators_step_and_i_keeps_its_place() {
+    let mut app = board_with_package();
+    enter_package(&mut app, 7);
+    app.handle_key(make_key(KeyCode::Tab));
+    app.handle_key(make_key(KeyCode::Tab));
+    assert_eq!(app.filter.lens, crate::tui::Lens::Orchestrators);
+    assert!(!app.view().orchestrator_view());
+    assert!(app
+        .view()
+        .tasks_for_current_view()
+        .iter()
+        .any(|t| t.id == TaskId(3)));
+    let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('I'))));
+    assert!(matches!(
+        cmds.as_slice(),
+        [Command::Epic(
+            crate::tui::commands::EpicCommand::OpenBoardOrchestrator(
+                crate::tui::BoardOrchestratorTarget::Decisions
+            )
+        )]
+    ));
+    assert_eq!(app.current_package_id(), Some(WorkPackageId(7)));
+    app.handle_key(make_key(KeyCode::Tab));
+    assert_eq!(app.filter.lens, crate::tui::Lens::Flat);
+}
+
 // ---------------------------------------------------------------------------
 // PackageCardPlacement
 // ---------------------------------------------------------------------------

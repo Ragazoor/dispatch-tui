@@ -9,6 +9,7 @@
 //! change to a row; this runner only opens and closes windows around it.
 
 use crate::notify::notify;
+use crate::tui::BoardOrchestratorTarget;
 use crate::unpoisoned::Unpoisoned;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
@@ -325,7 +326,14 @@ pub(super) struct OrchestratorOpener {
     /// The board orchestrator's key asked for its window
     /// (`board-orchestrator.allium: OperatorOpensTheBoardOrchestrator`), and
     /// whether the running tick took that ask.
-    board: Arc<std::sync::Mutex<(bool, bool)>>,
+    board: Arc<std::sync::Mutex<BoardOpens>>,
+    pub(super) decisions: crate::hooks::BoardDecisions,
+}
+
+#[derive(Default)]
+struct BoardOpens {
+    pending: Option<BoardOrchestratorTarget>,
+    taken: Option<BoardOrchestratorTarget>,
 }
 
 impl OrchestratorOpener {
@@ -337,14 +345,14 @@ impl OrchestratorOpener {
 
     /// Run the next check now, and switch to the board orchestrator's window
     /// once it runs. Called after the open is written, so the tick reads it.
-    pub(super) fn open_board_after_start(&self) {
-        self.board.lock_unpoisoned().0 = true;
+    pub(super) fn open_board_after_start(&self, target: BoardOrchestratorTarget) {
+        self.board.lock_unpoisoned().pending = Some(target);
         self.now.notify_one();
     }
 
-    /// Whether this tick serves an open of the board orchestrator; true once.
-    fn board_taken(&self) -> bool {
-        std::mem::take(&mut self.board.lock_unpoisoned().1)
+    /// Claim this tick's board open once.
+    fn board_taken(&self) -> Option<BoardOrchestratorTarget> {
+        self.board.lock_unpoisoned().taken.take()
     }
 
     fn pending(&self) -> std::sync::MutexGuard<'_, BTreeSet<EpicId>> {
@@ -360,7 +368,7 @@ impl OrchestratorOpener {
         let asked = std::mem::take(&mut *self.pending());
         *self.this_tick() = asked;
         let mut board = self.board.lock_unpoisoned();
-        board.1 = std::mem::take(&mut board.0);
+        board.taken = board.pending.take();
     }
 
     /// Claim this tick's request once, for a start or a live window.
@@ -626,13 +634,11 @@ impl OrchestratorRunner {
 
     /// Tell the board of each open this tick took and did not start.
     fn report_unopened(&self, why: impl Fn(EpicId) -> String) {
-        if self.opener.board_taken() {
-            self.tell_board(crate::tui::Message::System(
-                crate::tui::messages::SystemMessage::StatusInfo(
-                    "The board orchestrator did not start: this board cannot read its rows yet"
-                        .to_string(),
-                ),
-            ));
+        if let Some(target) = self.opener.board_taken() {
+            self.board_open_failed(
+                target,
+                "The board orchestrator did not start: this board cannot read its rows yet",
+            );
         }
         for epic in self.opener.unopened() {
             self.tell_board(crate::tui::Message::System(

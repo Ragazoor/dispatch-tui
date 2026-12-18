@@ -2077,15 +2077,11 @@ surface OrchestratorView {
         orchestration.limit
 
     @guarantee LensOrder
-        -- Tab steps flat, flat and active only, orchestrators, inbox, and
-        -- wraps; BackTab steps back (board-layout.allium: "Board Lens";
-        -- board-orchestrator.allium: InboxLens). Every board start opens on flat. The
-        -- epic-grouped lens is gone, and with it an epic card in several
-        -- columns (board-layout.allium: "Board Lens", "Epic Card
-        -- Placement"). The view is the main board's: inside an epic or
-        -- package view the orchestrators lens reads as flat, and leaving
-        -- the view shows the orchestrator view again. Its badge, [orch],
-        -- shows in every view.
+        -- Tab steps flat, flat and active only, orchestrators and wraps.
+        -- BackTab steps back. Every board starts flat. The cards are global
+        -- even inside an epic. Cycling again returns to the same epic. Only
+        -- a package reads the orchestrators lens as flat. Its badge [orch]
+        -- shows in every view (board-layout.allium, "Board Lens").
 
     @guarantee OneCardPerOrchestratedEpic
         -- The view holds one card for each orchestrated epic (each switch)

@@ -446,7 +446,7 @@ async fn the_board_pane_reads_the_pass_on_and_the_answered_by_group() {
 
     let axum::Json(view) = crate::mcp::handlers::handle_board_pane_view(
         axum::extract::State(state.clone()),
-        axum::Json(crate::hooks::wire::BoardPaneViewRequest {}),
+        axum::Json(crate::hooks::wire::BoardPaneViewRequest::default()),
     )
     .await
     .unwrap();

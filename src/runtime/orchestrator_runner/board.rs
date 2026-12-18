@@ -177,12 +177,12 @@ impl OrchestratorRunner {
             }
             None => None,
         };
-        let opened_now = self.opener.board_taken();
+        let target = self.opener.board_taken();
         let has_work = board.is_some() && board_has_work(snapshot, hidden);
         let mut started = false;
         let mut acted = false;
         let mut lost = false;
-        for action in plan_board_orchestrator(board, windows.as_ref(), opened_now, has_work) {
+        for action in plan_board_orchestrator(board, windows.as_ref(), target.is_some(), has_work) {
             lost |= matches!(action, BoardAction::WindowLost(_));
             acted = true;
             started |= self.apply_board(action, snapshot, hidden).await;
@@ -203,21 +203,34 @@ impl OrchestratorRunner {
                 };
             }
         }
-        if !opened_now {
-            return;
-        }
+        let Some(target) = target else { return };
         let shown = match board {
             Some(b) if started || (b.is_live() && !lost) => TmuxWindow::parse(&b.name),
             _ => None,
         };
         match shown {
+            Some(window) if target == BoardOrchestratorTarget::Decisions => {
+                let runner = self.runner.clone();
+                match run_blocking(move || {
+                    crate::dispatch::focus_board_decisions(&window, &*runner)
+                })
+                .await
+                {
+                    Ok(pane) => self.opener.decisions.request(pane),
+                    Err(e) => self.failed(format!("Could not open the inbox: {e:#}")),
+                }
+            }
             Some(window) => self.switch_to(window, "the board orchestrator").await,
-            None => self.tell_board(crate::tui::Message::System(
-                crate::tui::messages::SystemMessage::StatusInfo(
-                    "The board orchestrator did not start".to_string(),
-                ),
-            )),
+            None => self.board_open_failed(target, "The board orchestrator did not start"),
         }
+    }
+
+    pub(super) fn board_open_failed(&self, target: BoardOrchestratorTarget, reason: &str) {
+        use crate::tui::messages::SystemMessage;
+        self.tell_board(crate::tui::Message::System(match target {
+            BoardOrchestratorTarget::Decisions => SystemMessage::Error(reason.into()),
+            BoardOrchestratorTarget::Window => SystemMessage::StatusInfo(reason.into()),
+        }));
     }
 
     /// `BoardOrchestratorWakes` for a live board orchestrator.

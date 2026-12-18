@@ -452,7 +452,7 @@ async fn all_pane_views_refuse_incomplete_rows_and_recover() {
                 expected
             );
             assert_eq!(
-                handle_board_pane_view(app(), Json(BoardPaneViewRequest {}))
+                handle_board_pane_view(app(), Json(BoardPaneViewRequest::default()))
                     .await
                     .into_response()
                     .status(),

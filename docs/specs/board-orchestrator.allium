@@ -13,7 +13,7 @@
 --           rules; which epics it switches on and off, and the limit; the
 --           restarts it may give and the ones it gets; when its session
 --           runs and what wakes it; the board's status bar segment, the
---           inbox lens and its window's side pane; its MCP tools.
+--           inbox in its window's side pane; its MCP tools.
 -- Excludes: The epic orchestrator itself (orchestrators.allium); the rules
 --           folder, its files, how a rule is cited, the fresh read, the
 --           pass-on reason, the two one-word corrections, RuleProposal and
@@ -50,8 +50,8 @@
 -- its open (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp); its rules files (orchestrator-rules.allium:
 -- WhatTheBoardOrchestratorLoads); its session UUID (identifiers.allium). Built on the board
 -- (board-layout.allium: "Inbox", "Status Bar Segment", JumpToInbox;
--- keybindings.allium: board.inbox): the inbox lens, its I key, its list and
--- answer (OperatorAnswersInTheInbox), its "Answered by <name>" group and
+-- keybindings.allium: jump_to_inbox): the inbox in Decisions, its I key,
+-- its list and answer, its "Answered by <name>" group and
 -- the pass-on reason in its detail, and the status bar segment with its
 -- name and state, N waiting, M down and running/limit, with
 -- config.board_max_orchestrators. Built for items (B4-B7, B21, B22, B25,
@@ -157,10 +157,9 @@
 --     only matches items against the operator's rules.
 --   - B14, open questions wait on the board, including its own items.
 --     In a reply it names the item and says it waits there.
---   - B15, the board. A status bar segment on every view; an inbox lens, the
---     fourth stop of Tab, and a key to it from anywhere; its window gets the
---     side pane an epic orchestrator's has, Agents and Decisions views only.
---     It has no card in the orchestrators view.
+--   - B15, the board. A status bar segment on every view. B opens its
+--     window and I goes straight to Decisions in its side pane. The pane
+--     has Agents and Decisions. It has no card in the orchestrators view.
 --   - B16, MCP twins. Every board action has a tool.
 --   - B17, notifications. O16 stands: an item that waits for the operator,
 --     and a finished epic. An item the board orchestrator answers notifies
@@ -200,8 +199,8 @@
 --     answered_by = operator_in_board_chat, without a rule citation.
 --     This includes its own items. B14 precludes opening a new dialog.
 --     A rule proposal (core/WaitingItem.is_rule_proposal) is
---     the exception: it is answered on the board only (the inbox or its
---     pane's Decisions view), since a rule write widens what it answers
+--     the exception: it is answered in the board orchestrator's
+--     Decisions view only, since a rule write widens what it answers
 --     alone and needs the answer the board stores. It never answers its own
 --     items by a rule, so it can never approve its own ask.
 --   - B26, a session the operator opened stays while its window is open.
@@ -267,7 +266,7 @@ config {
 -- core/WaitingItem.waits_for_operator holds for and that are passed_on, or
 -- is_own_item, or notified without a pass-on (item.notified_at != null),
 -- at the raise while it was down or when board_triage_wait ran out (B28).
--- The status bar's N waiting and the inbox's count read it.
+-- The status bar's N waiting and the pane's default view read it.
 -- answered_by_board(): the items of inbox() with answered_by =
 -- board_orchestrator: open, so not yet resolved by their epic orchestrator.
 -- live_orchestrators(): the core/Orchestrators that are live.
@@ -583,7 +582,7 @@ rule OperatorAnswersViaMcp {
     ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
 
     @guidance
-        -- The board's Decisions view and inbox answer as the operator too.
+        -- The board's Decisions view answers as the operator too.
         -- The store's answer (orchestrators.allium:
         -- OperatorAnswersAWaitingItem) sets answered_by = operator and no
         -- answer_rule, in its own write, so a refused answer stamps nothing.
@@ -591,14 +590,6 @@ rule OperatorAnswersViaMcp {
         -- orchestrator, an epic orchestrator or a task agent, is refused by
         -- both this rule and the next: "only the operator or the board
         -- orchestrator answers an item".
-}
-
--- The inbox's answer is the operator's, as the Decisions view's is
--- (epic-pane.allium: SendAnswer).
-rule OperatorAnswersInTheInbox {
-    when: InboxAnswerSent(item, option?, text?)
-
-    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
 }
 
 rule BoardOrchestratorAnswersViaMcp {
@@ -1113,45 +1104,16 @@ surface BoardOrchestratorStatusSegment {
         -- Segment").
 }
 
--- The inbox lens (B15).
-surface InboxLens {
+-- The board keys (B15).
+surface BoardOrchestratorKeys {
     facing _: core/Operator
-
-    exposes:
-        inbox()
-        waits_on_operator().count
-        answered_by_board()
 
     provides:
         BoardOrchestratorOpened(board)
-        InboxAnswerSent(item, option?, text?)
-
-    @guarantee FourthLens
-        -- Tab steps flat, flat active only, orchestrators, inbox, and wraps;
-        -- BackTab steps back. Every board start opens on flat. A board key
-        -- jumps to the inbox from any view (I, free on the board in every lens). Inside an epic or package view the inbox
-        -- lens reads as flat, as the orchestrators lens does.
-
-    @guarantee ListAndDetail
-        -- Left: the open items, its own items first, then
-        -- grouped by epic; then a group "Answered by <name>" with the items
-        -- it answered that are not yet resolved, each with its rule
-        -- citation. Right: the selected item, its options with the
-        -- recommended one marked ★, a typed answer of the operator's own,
-        -- and the pass-on reason when it has one. The keys and the answer
-        -- are the Decisions view's (epic-pane.allium: PickOption,
-        -- StartWritingAnAnswer, SendAnswer, AnswerTaken), and an answer here
-        -- is the operator's. A taken answer moves the cursor on to the next
-        -- item that waits.
-
-    @guarantee WorksWithoutItsSession
-        -- An answer is a store write, so the inbox works while the board
-        -- orchestrator rests or is down.
 
     @guarantee OpensItsWindow
-        -- A key opens the board orchestrator's window, starting its session
-        -- when it rests or is down (OperatorOpensTheBoardOrchestrator):
-        -- B, the same key as on the rest of the board.
+        -- B opens the window. The I key also focuses its side pane on
+        -- Decisions, including when empty (board-layout.allium: JumpToInbox).
 }
 
 -- Its window's side pane (B15) is epic-pane.allium's BoardPane (E10-E13):

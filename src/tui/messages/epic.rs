@@ -24,18 +24,13 @@ pub enum EpicMessage {
     Refresh(Vec<Epic>),
     /// The orchestrators and what they keep, from the board reload.
     OrchestrationRefreshed(Box<crate::models::OrchestrationBoard>),
-    /// The store's reply to an inbox answer: `error` when it refused it.
-    InboxAnswered {
-        item: i64,
-        error: Option<String>,
-    },
     /// The ready key on a task card (`orchestrators.allium: ReadyShowsOnTheCard`).
     ToggleReady,
     /// The orchestrator key (`OrchestratorKey`).
     OpenOrchestrator,
     /// The board orchestrator key (`board-orchestrator.allium:
     /// OperatorOpensTheBoardOrchestrator`).
-    OpenBoardOrchestrator,
+    OpenBoardOrchestrator(crate::tui::BoardOrchestratorTarget),
     /// An epic's orchestrator ended on a done epic (`NotifyEpicFinished`).
     EpicFinished(EpicId),
     /// Splice a single fresh epic into `app.board.epics`.
@@ -70,10 +65,11 @@ impl EpicMessage {
             EpicMessage::OrchestrationRefreshed(board) => {
                 app.handle_orchestration_refreshed(*board)
             }
-            EpicMessage::InboxAnswered { item, error } => app.handle_inbox_answered(item, error),
             EpicMessage::ToggleReady => app.handle_toggle_ready(),
             EpicMessage::OpenOrchestrator => app.handle_open_orchestrator(),
-            EpicMessage::OpenBoardOrchestrator => app.handle_open_board_orchestrator(),
+            EpicMessage::OpenBoardOrchestrator(target) => {
+                app.handle_open_board_orchestrator(target)
+            }
             EpicMessage::EpicFinished(epic) => app.handle_epic_finished(epic),
             EpicMessage::Updated(epic) => app.handle_epic_updated(*epic),
             EpicMessage::Created(epic) => app.handle_epic_created(*epic),

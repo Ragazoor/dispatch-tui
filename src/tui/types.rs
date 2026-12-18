@@ -13,6 +13,13 @@ pub use fold::*;
 pub use layout::*;
 pub use state::*;
 
+/// Where to land when opening the board orchestrator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoardOrchestratorTarget {
+    Window,
+    Decisions,
+}
+
 /// What the board should do once a resume succeeds.
 pub(in crate::tui) enum ResumeFollowUp {
     Stay,
@@ -48,10 +55,8 @@ pub enum Lens {
     #[default]
     Flat,
     FlatActive,
-    /// The orchestrator view on the main board; flat in a nested view.
+    /// Global orchestrator cards on the board and in epics, flat in packages.
     Orchestrators,
-    /// The inbox on the main board; flat in a nested view.
-    Inbox,
 }
 
 impl Lens {
@@ -64,17 +69,15 @@ impl Lens {
         match self {
             Lens::Flat => Lens::FlatActive,
             Lens::FlatActive => Lens::Orchestrators,
-            Lens::Orchestrators => Lens::Inbox,
-            Lens::Inbox => Lens::Flat,
+            Lens::Orchestrators => Lens::Flat,
         }
     }
 
     pub fn previous(self) -> Self {
         match self {
-            Lens::Flat => Lens::Inbox,
+            Lens::Flat => Lens::Orchestrators,
             Lens::FlatActive => Lens::Flat,
             Lens::Orchestrators => Lens::FlatActive,
-            Lens::Inbox => Lens::Orchestrators,
         }
     }
 }

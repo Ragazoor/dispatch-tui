@@ -146,57 +146,56 @@ fn the_board_starts_on_flat() {
     assert_eq!(app.filter.lens, Lens::Flat);
 }
 
+// obligation: rule-success.CycleLensForward
+// obligation: rule-success.CycleLensBackward
+// obligation: derived.BoardView.orchestrator_view
 #[test]
-fn tab_steps_flat_flat_active_orchestrators_inbox_and_wraps() {
-    let mut app = App::new(vec![]);
-    let mut seen = vec![];
-    for _ in 0..4 {
-        key(&mut app, KeyCode::Tab);
-        seen.push(app.filter.lens);
+fn lens_keys_cycle_global_cards_and_return_to_the_same_scope() {
+    for nested in [true, false] {
+        let mut app = App::new(vec![running_task(1, 10), running_task(2, 20)]);
+        app.board.epics = vec![make_epic(10), make_epic(20)];
+        refresh(&mut app, on_ten());
+        if nested {
+            app.update(Message::Epic(EpicMessage::Enter(EpicId(20))));
+        }
+        let epic = app.current_epic_id();
+        for (code, order) in [
+            (
+                KeyCode::Tab,
+                [Lens::FlatActive, Lens::Orchestrators, Lens::Flat],
+            ),
+            (
+                KeyCode::BackTab,
+                [Lens::Orchestrators, Lens::FlatActive, Lens::Flat],
+            ),
+        ] {
+            for lens in order {
+                key(&mut app, code);
+                assert_eq!(app.filter.lens, lens);
+                assert_eq!(app.current_epic_id(), epic);
+                if lens == Lens::Orchestrators {
+                    assert_eq!(cards(&app).concat(), vec![10]);
+                    assert!(buffer_contains(
+                        &render_to_buffer(&mut app, 120, 40),
+                        "[orch]"
+                    ));
+                    if nested {
+                        on_first_card(&mut app);
+                        key(&mut app, KeyCode::Enter);
+                        assert_eq!(app.current_epic_id(), Some(EpicId(10)));
+                        assert!(!app.view().orchestrator_view());
+                        key(&mut app, KeyCode::Char('q'));
+                        assert_eq!(app.current_epic_id(), epic);
+                        assert_eq!(cards(&app).concat(), vec![10]);
+                    }
+                } else if nested {
+                    let tasks = app.view().tasks_for_current_view();
+                    assert_eq!(tasks.len(), 1);
+                    assert_eq!(tasks[0].id, TaskId(2));
+                }
+            }
+        }
     }
-    assert_eq!(
-        seen,
-        vec![
-            Lens::FlatActive,
-            Lens::Orchestrators,
-            Lens::Inbox,
-            Lens::Flat
-        ]
-    );
-}
-
-#[test]
-fn back_tab_steps_the_other_way() {
-    let mut app = App::new(vec![]);
-    let mut seen = vec![];
-    for _ in 0..4 {
-        key(&mut app, KeyCode::BackTab);
-        seen.push(app.filter.lens);
-    }
-    assert_eq!(
-        seen,
-        vec![
-            Lens::Inbox,
-            Lens::Orchestrators,
-            Lens::FlatActive,
-            Lens::Flat
-        ]
-    );
-}
-
-#[test]
-fn the_orchestrators_lens_shows_its_badge_on_the_board_and_inside_an_epic() {
-    let mut app = orchestrator_app(
-        vec![epic_task(1, 10, TaskStatus::Backlog)],
-        vec![make_epic(10)],
-        on_ten(),
-    );
-    let buf = render_to_buffer(&mut app, 120, 40);
-    assert!(buffer_contains(&buf, "[orch]"));
-    assert!(!buffer_contains(&buf, "[flat]"));
-    app.update(Message::Epic(EpicMessage::Enter(EpicId(10))));
-    let buf = render_to_buffer(&mut app, 120, 40);
-    assert!(buffer_contains(&buf, "[orch]"), "the badge names the lens");
 }
 
 // ---- OneCardPerOrchestratedEpic ----
@@ -567,7 +566,7 @@ fn enter_opens_the_epic_view_flat_and_q_comes_back_to_the_orchestrator_view() {
     on_first_card(&mut app);
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.current_epic_id(), Some(EpicId(10)));
-    assert_eq!(app.filter.lens, Lens::Orchestrators);
+    assert_eq!(app.filter.lens, Lens::Flat);
     let running: Vec<TaskId> = app
         .view()
         .column_items_for_status(TaskStatus::Running)

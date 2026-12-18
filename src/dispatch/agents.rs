@@ -213,6 +213,30 @@ pub(crate) fn spawn_board_pane(
     spawn_marked_or_closed(tmux_window, &[BOARD_PANE_SUBCOMMAND], dir, runner);
 }
 
+/// I targets the board companion by role, even if another pane has focus.
+/// Select its window last so a failed split or focus leaves the error visible.
+pub(crate) fn focus_board_decisions(
+    window: &TmuxWindow,
+    runner: &dyn ProcessRunner,
+) -> Result<PaneId> {
+    let (roles, owner) = tmux::pane_roles_and_owner(window, tmux::PANE_ROLE_OPTION, runner)?;
+    anyhow::ensure!(
+        owner == Some(WindowOwner::BoardOrchestrator),
+        "the window does not belong to the board orchestrator"
+    );
+    let pane = match roles
+        .into_iter()
+        .find(|(_, role)| role == tmux::PANE_ROLE_AGENT_TREE)
+    {
+        Some((pane, _)) => pane,
+        None => spawn_marked_or_closed(window, &[BOARD_PANE_SUBCOMMAND], None, runner)
+            .context("could not show the board orchestrator's companion pane")?,
+    };
+    tmux::select_pane(&pane, runner)?;
+    tmux::select_window_of_pane(&pane, runner)?;
+    Ok(pane)
+}
+
 /// An orchestrator's side pane: split, then marked; a pane that cannot carry
 /// its marker is closed again, since the board tells a window whose session
 /// went by that marker.
@@ -221,10 +245,8 @@ fn spawn_marked_or_closed(
     args: &[&str],
     dir: Option<&str>,
     runner: &dyn ProcessRunner,
-) {
-    let Some(pane) = split_companion_pane(tmux_window, args, dir, runner) else {
-        return;
-    };
+) -> Option<PaneId> {
+    let pane = split_companion_pane(tmux_window, args, dir, runner)?;
     if let Err(e) = mark_companion_pane(&pane, runner) {
         tracing::error!(
             pane_command = ?args,
@@ -235,7 +257,9 @@ fn spawn_marked_or_closed(
         if let Err(e) = tmux::kill_pane(&pane, runner) {
             tracing::error!(%pane, error = %e, "could not close the unmarked side pane");
         }
+        return None;
     }
+    Some(pane)
 }
 
 /// A task window's side pane: split, then marked with the companion role.
@@ -1257,6 +1281,56 @@ mod tests {
         let calls = mock.recorded_calls();
         assert_eq!(calls.len(), 3, "{calls:?}");
         assert_eq!(calls[2].1, vec!["kill-pane", "-t", "%20"]);
+    }
+
+    // obligation: rule-success.OpenBoardDecisions
+    #[test]
+    fn inbox_focus_selects_the_marked_pane_or_shows_a_hidden_one() {
+        for shown in [true, false] {
+            let mut rows = vec![MockProcessRunner::ok_with_stdout(if shown {
+                b"%1 \t\tboard-orchestrator\n%20 agent_tree\t\t\n"
+            } else {
+                b"%1 \t\tboard-orchestrator\n"
+            })];
+            if !shown {
+                rows.push(MockProcessRunner::ok_with_stdout(b"%20\n"));
+                rows.push(MockProcessRunner::ok());
+            }
+            rows.extend([MockProcessRunner::ok(), MockProcessRunner::ok()]);
+            let mock = MockProcessRunner::new(rows);
+            let pane = focus_board_decisions(&test_tmux_window("bo"), &mock).unwrap();
+            assert_eq!(pane.as_str(), "%20");
+            let calls = mock.flattened_calls();
+            assert_eq!(calls.iter().any(|c| c.contains("split-window")), !shown);
+            assert!(
+                calls.iter().any(|c| c.contains("select-pane -t %20")),
+                "{calls:?}"
+            );
+            assert!(
+                calls.iter().any(|c| c.contains("select-window -t %20")),
+                "{calls:?}"
+            );
+        }
+    }
+
+    // obligation: rule-failure.OpenBoardDecisions.1
+    // obligation: rule-failure.OpenBoardDecisions.2
+    #[test]
+    fn inbox_focus_fails_when_the_pane_cannot_be_shown_or_selected() {
+        for listing in [
+            "%1 \t\tboard-orchestrator\n",
+            "%1 \t\tboard-orchestrator\n%20 agent_tree\t\t\n",
+        ] {
+            let mock = MockProcessRunner::new(vec![
+                MockProcessRunner::ok_with_stdout(listing.as_bytes()),
+                MockProcessRunner::fail("pane unavailable"),
+            ]);
+            assert!(focus_board_decisions(&test_tmux_window("bo"), &mock).is_err());
+            assert!(!mock
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("select-window")));
+        }
     }
 
     /// epic-pane.allium: SplitBoardPaneOnLaunch — a board pane that cannot

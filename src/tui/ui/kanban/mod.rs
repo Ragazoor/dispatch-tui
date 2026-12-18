@@ -4,7 +4,6 @@
 
 mod cards;
 mod columns;
-mod inbox;
 mod orchestrator_header;
 mod popups;
 mod status_bar;
@@ -285,16 +284,6 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         ])
         .split(area);
 
-    if app.view().inbox_view() {
-        // "Inbox": the summary row and the columns are one band.
-        let band = vertical[1].union(vertical[3]);
-        render_top_indicators(frame, app, vertical[0]);
-        inbox::render_inbox(frame, app, band);
-        render_input_form_panel(frame, app, vertical[4]);
-        render_status_bar(frame, app, vertical[5]);
-        render_overlays(frame, app, area);
-        return;
-    }
     let epic_stats = app.cached_epic_stats();
     // Build the ColumnLayout once per frame (4 sorts total) so both
     // render_summary and the column-item building can share the result.

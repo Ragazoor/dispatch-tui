@@ -9,6 +9,7 @@
 
 pub mod wire;
 
+use crate::unpoisoned::Unpoisoned;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -403,14 +404,42 @@ pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::Ep
     .await
 }
 
+/// Latest request to focus Decisions, shared by this board's runner and
+/// pane endpoint. Keep it across failed reads and dropped replies. A new
+/// board process generates fresh request ids even if the pane survives.
+#[derive(Clone, Default)]
+pub struct BoardDecisions(std::sync::Arc<std::sync::Mutex<Option<DecisionsRequest>>>);
+
+struct DecisionsRequest {
+    pane: crate::models::PaneId,
+    id: String,
+}
+
+impl BoardDecisions {
+    pub(crate) fn request(&self, pane: crate::models::PaneId) {
+        *self.0.lock_unpoisoned() = Some(DecisionsRequest {
+            pane,
+            id: uuid::Uuid::now_v7().to_string(),
+        });
+    }
+
+    pub(crate) fn for_pane(&self, pane: Option<&str>) -> Option<String> {
+        self.0
+            .lock_unpoisoned()
+            .as_ref()
+            .filter(|request| Some(request.pane.as_str()) == pane)
+            .map(|request| request.id.clone())
+    }
+}
+
 /// Ask the running board on `port` for its board orchestrator's pane's
 /// [`wire::BoardPaneView`] (epic-pane.allium: BoardBoardPaneView). Every
 /// failure is an `Err` naming the address tried, never an empty view.
-pub async fn fetch_board_pane_view(port: u16) -> Result<wire::BoardPaneView> {
+pub async fn fetch_board_pane_view(port: u16, pane: Option<String>) -> Result<wire::BoardPaneView> {
     ask_board(
         port,
         wire::BOARD_PANE_VIEW_PATH,
-        &wire::BoardPaneViewRequest {},
+        &wire::BoardPaneViewRequest { pane },
     )
     .await
 }

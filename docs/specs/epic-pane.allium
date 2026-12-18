@@ -87,7 +87,8 @@
 --     keys, and an answer there is the operator's. It opens on the
 --     Decisions view when an item waits on the operator (waits_on_operator,
 --     so not an item the board orchestrator has yet to pass on), and on the
---     Agents view otherwise, as E9. Space or Enter on a live row jumps to
+--     Agents view otherwise, as E9. The I key always opens Decisions.
+--     Space or Enter on a live row jumps to
 --     that orchestrator's window; on a down row it does nothing.
 --   - E14, the orchestrator's own row in its pane's Agents view is dimmed and
 --     inert, as a task's own row is in the task's pane, so the operator sees
@@ -893,6 +894,9 @@ value BoardPaneView {
     items: [core/WaitingItem]
     -- board/waits_on_operator().count: the view the pane opens on.
     waiting: Integer
+    -- Latest explicit request to show Decisions in this pane. A repeated
+    -- read of the same request leaves a later manual view choice alone.
+    decisions_request: String?
 }
 
 contract BoardBoardPaneView {
@@ -902,7 +906,7 @@ contract BoardBoardPaneView {
     -- Incomplete rows or a reseed during the read also fail it. Keep
     -- the last successful view visibly labelled stale until a complete
     -- read succeeds. Before the first success show the failure alone.
-    board_pane_view: () -> BoardPaneView
+    board_pane_view: (pane: core/TmuxPane?) -> BoardPaneView
 
     @invariant BoardPaneAskingChangesNothing
         -- As BoardEpicPaneView's AskingChangesNothing.
@@ -921,7 +925,7 @@ contract BoardBoardPaneView {
 
     @invariant ItemsAreTheInbox
         -- items holds exactly board/inbox(), grouped and ordered as the
-        -- inbox lens lists them (board-layout.allium, "Inbox"), each with
+        -- inbox orders them (board-layout.allium, "Inbox"), each with
         -- its group. waiting is board/waits_on_operator().count.
 
     -- The operator's answer: BoardEpicPaneView.answer_item, the same write.
@@ -1086,9 +1090,9 @@ rule RefreshBoardPane {
     ensures: board_pane.listed_items = answer.items
     ensures:
         if board_pane.error_notice = board_read_failed_reason(): board_pane.error_notice = null
-    -- E13: the first successful read picks the view.
+    -- E13: the first successful read picks the view unless the operator used I.
     ensures:
-        if not board_pane.focus_chosen:
+        if not board_pane.focus_chosen and answer.decisions_request = null:
             board_pane.focus_chosen = true
             board_pane.focus = if answer.waiting > 0: decisions else: agents
 
@@ -1106,6 +1110,23 @@ rule BoardPaneReadFailureKeepsLastRows {
 
     ensures: board_pane.last_listed_at = now
     ensures: board_pane.error_notice = board_read_failed_reason()
+}
+
+rule OpenBoardDecisions {
+    when: BoardInboxRequested()
+
+    let pane = BoardPane{window: current_tmux_window()}
+    requires: exists pane
+    requires: pane.status = shown
+
+    ensures: pane.focus = decisions
+    ensures: pane.focus_chosen = true
+
+    @guidance
+        -- After opening the board orchestrator, show its companion if
+        -- hidden and move keyboard focus to it. Choose Decisions on every
+        -- request at the next successful read, even the first or one
+        -- with no items. Keep any draft. Later reads respect manual switches.
 }
 
 rule SwitchBoardPaneView {
@@ -1153,6 +1174,7 @@ surface BoardPaneSurface {
 
     provides:
         ExitBoardPaneKeyPressed(user, board_pane)
+        BoardInboxRequested()
         SwitchBoardPaneViewKeyPressed(user, board_pane)
         BoardRowActivated(user, board_pane, target)
 
@@ -1175,7 +1197,7 @@ surface BoardPaneSurface {
     @guarantee BoardDecisionsViewIsTheInbox
         -- The Decisions view is EpicPaneSurface's DecisionsViewLayout over
         -- the inbox's items, its title naming s's other view
-        -- "orchestrators", with the inbox lens's group lines between
+        -- "orchestrators", with the inbox's group lines between
         -- them: the board orchestrator's own items first, with no header,
         -- then a header line per epic naming its title, and the inbox's
         -- later groups as the inbox draws them. Headers are decoration,

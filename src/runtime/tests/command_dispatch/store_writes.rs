@@ -1453,77 +1453,63 @@ async fn toggle_orchestrator_confirms_each_direction_before_changing_the_store()
     }
 }
 
-/// `OperatorAnswersInTheInbox`: the inbox's answer is the operator's store
-/// write, and the board hears that it was taken; a refused one comes back as
-/// an error the operator sees.
+async fn press_inbox(rt: &TuiRuntime, app: &mut App) {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for cmd in app.handle_key(KeyEvent::new(KeyCode::Char('I'), KeyModifiers::SHIFT)) {
+        dispatch_one(rt, app, cmd).await;
+    }
+}
+
 #[tokio::test]
-async fn dispatch_answer_item_writes_the_operators_answer() {
-    use crate::tui::commands::EpicCommand;
+async fn inbox_key_reports_an_open_refused_before_the_first_tick() {
     let (rt, mut app) = test_runtime().await;
-    let db = rt.db_write();
-    let epic = db.create_epic("E", "", None).await.unwrap();
-    rt.epic_svc
-        .switch_orchestrator_on(epic.id, None, None)
-        .await
-        .unwrap();
-    db.ensure_orchestrator(epic.id).await.unwrap();
-    let name = rt.database.list_orchestrators().await.remove(0).name;
-    let item = db
-        .raise_waiting_item(
-            &name,
-            None,
-            "which way?",
-            "asked",
-            &[
-                crate::models::ItemOption {
-                    label: "left".into(),
-                    leads_to: "the short road".into(),
-                    recommended: true,
-                },
-                crate::models::ItemOption {
-                    label: "right".into(),
-                    leads_to: "the long road".into(),
-                    recommended: false,
-                },
-            ],
-        )
-        .await
-        .unwrap();
-
-    dispatch_one(
-        &rt,
-        &mut app,
-        Command::Epic(EpicCommand::AnswerItem {
-            item,
-            option: None,
-            text: Some("left".into()),
-        }),
-    )
-    .await;
-
-    let answer = rt
-        .database
-        .list_waiting_items()
-        .await
-        .into_iter()
-        .find(|i| i.id == item)
-        .and_then(|i| i.answer)
-        .expect("the item is answered");
-    assert_eq!(answer.text.as_deref(), Some("left"));
-    assert_eq!(answer.by, crate::models::AnsweredBy::Operator);
-    assert!(app.error_popup().is_none());
-
-    dispatch_one(
-        &rt,
-        &mut app,
-        Command::Epic(EpicCommand::AnswerItem {
-            item: item + 1000,
-            option: None,
-            text: Some("left".into()),
-        }),
-    )
-    .await;
+    press_inbox(&rt, &mut app).await;
     assert!(app
         .error_popup()
-        .is_some_and(|e| e.contains("Could not answer item")));
+        .is_some_and(|e| e.contains("no board orchestrator yet")));
+}
+
+// obligation: rule-success.JumpToInbox
+#[tokio::test]
+async fn inbox_key_starts_the_session_and_targets_its_decisions_pane_even_without_items() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let runner = Arc::new(MockProcessRunner::new(vec![
+        // Launch checks, window, owner, hide, companion split and marker.
+        MockProcessRunner::ok_with_stdout(b""),
+        MockProcessRunner::ok_with_stdout(b""),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok_with_stdout(b"%20\n"),
+        MockProcessRunner::ok(),
+        // I finds the marked companion, selects its pane and its window.
+        MockProcessRunner::ok_with_stdout(b"%1 \t\tboard-orchestrator\n%20 agent_tree\t\t\n"),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+    ]));
+    let host = orchestrator_runner::OrchestratorRunner::new(
+        db.clone(),
+        runner.clone(),
+        tmp.path().join("data"),
+        crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+        tmp.path().join("sessions"),
+        tmp.path().join("rules"),
+    );
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut rt = make_runtime(db, tx, runner.clone()).await;
+    rt.orchestrator_opener = host.opener();
+    let mut app = App::new(vec![]);
+    host.tick().await;
+    press_inbox(&rt, &mut app).await;
+    host.tick().await;
+    let row = rt.database.board_orchestrator().await.unwrap().unwrap();
+    assert!(row.is_live() && row.operator_opened);
+    let focus = &rt.orchestrator_opener.decisions;
+    assert!(
+        focus.for_pane(Some("%20")).is_some(),
+        "{:?}",
+        runner.flattened_calls()
+    );
+    assert!(focus.for_pane(Some("%1")).is_none());
 }

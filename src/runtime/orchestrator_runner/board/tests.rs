@@ -282,7 +282,8 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
     );
 
     db.open_board_orchestrator().await.unwrap();
-    host.opener().open_board_after_start();
+    host.opener()
+        .open_board_after_start(BoardOrchestratorTarget::Window);
     host.tick().await;
 
     let row = db.board_orchestrator().await.unwrap().unwrap();
@@ -339,7 +340,8 @@ async fn an_open_as_its_window_goes_starts_it_again_and_shows_it() {
     );
 
     db.open_board_orchestrator().await.unwrap();
-    host.opener().open_board_after_start();
+    host.opener()
+        .open_board_after_start(BoardOrchestratorTarget::Window);
     host.tick().await;
 
     let row = db.board_orchestrator().await.unwrap().unwrap();
@@ -565,48 +567,6 @@ async fn work_starts_it_and_two_deaths_raise_the_down_item_once() {
 
     assert!(!db.board_orchestrator().await.unwrap().unwrap().is_live());
     assert_eq!(down_items().await, 1);
-}
-
-/// `board-layout.allium`, "Inbox": the board reads each item's newest
-/// pass-on reason from the board orchestrator's log.
-#[tokio::test]
-async fn the_board_reads_the_pass_on_reason_from_the_log() {
-    use crate::store::BoardReads;
-    let db = crate::runtime::tests::test_db().await;
-    let epic = db.create_epic("E", "", None).await.unwrap();
-    db.switch_orchestrator_on(epic.id, None, None)
-        .await
-        .unwrap();
-    db.ensure_orchestrator(epic.id).await.unwrap();
-    db.ensure_board_orchestrator().await.unwrap();
-    db.start_board_orchestrator_session(false).await.unwrap();
-    let name = db.list_orchestrators().await.remove(0).name;
-    let options = [
-        crate::models::ItemOption {
-            label: "a".into(),
-            leads_to: "x".into(),
-            recommended: true,
-        },
-        crate::models::ItemOption {
-            label: "b".into(),
-            leads_to: "y".into(),
-            recommended: false,
-        },
-    ];
-    let id = db
-        .raise_waiting_item(&name, None, "drop it?", "tried", &options)
-        .await
-        .unwrap();
-
-    db.pass_on_waiting_item(id, "no rule covers it")
-        .await
-        .unwrap();
-
-    let board = db.orchestration_board().await;
-    assert_eq!(
-        board.passed_on.get(&id).map(String::as_str),
-        Some("no rule covers it")
-    );
 }
 
 // obligation: rule-failure.RestartTheBoardOrchestratorAfterItsTurn.1

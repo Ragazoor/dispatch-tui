@@ -907,6 +907,9 @@ pub struct SearchState {
 
 #[derive(Debug, Clone)]
 pub struct BoardSelection {
+    /// Enter on an orchestrator card opens a flat view. Its parent
+    /// keeps the cursor on the card for the return with q.
+    pub(in crate::tui) from_orchestrator_card: bool,
     pub(in crate::tui) selected_column: usize,
     pub(in crate::tui) selected_row: [usize; TaskStatus::COLUMN_COUNT],
     pub(in crate::tui) on_select_all: bool,
@@ -917,6 +920,7 @@ pub struct BoardSelection {
 impl BoardSelection {
     pub fn new() -> Self {
         Self {
+            from_orchestrator_card: false,
             selected_column: 1,
             selected_row: [0; TaskStatus::COLUMN_COUNT],
             on_select_all: false,

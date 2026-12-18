@@ -193,18 +193,7 @@ impl ListCursor for DecisionsSection {
     }
 }
 
-/// The inbox already shows the selected item's number in its detail border.
-pub(crate) enum ItemNumber {
-    Inline,
-    InBorder,
-}
-
-pub(crate) fn item_line(
-    item: &EpicPaneItem,
-    number: ItemNumber,
-    width: usize,
-    selected: bool,
-) -> Line<'static> {
+pub(crate) fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Line<'static> {
     let (marker, marker_style) = if item.answer.is_none() {
         (
             "!",
@@ -213,10 +202,7 @@ pub(crate) fn item_line(
     } else {
         ("✓", Style::default().fg(GREEN))
     };
-    let who = match number {
-        ItemNumber::Inline => format!("#{} {} ", item.id, item.who),
-        ItemNumber::InBorder => format!("{} ", item.who),
-    };
+    let who = format!("#{} {} ", item.id, item.who);
     let about = match item.answer.as_ref().and_then(|a| a.by_board.as_deref()) {
         Some(rule) => format!("{} · {rule}", item.about),
         None => item.about.clone(),
@@ -234,17 +220,10 @@ pub(crate) fn item_line(
     ])
 }
 
-pub(crate) fn detail_lines(
-    section: &DecisionsSection,
-    item: &EpicPaneItem,
-    number: ItemNumber,
-) -> Vec<Line<'static>> {
+pub(crate) fn detail_lines(section: &DecisionsSection, item: &EpicPaneItem) -> Vec<Line<'static>> {
     let bold = Style::default().add_modifier(Modifier::BOLD);
     let muted = Style::default().fg(MUTED);
-    let heading = match number {
-        ItemNumber::Inline => format!("#{} {}", item.id, item.about),
-        ItemNumber::InBorder => item.about.clone(),
-    };
+    let heading = format!("#{} {}", item.id, item.about);
     let mut lines = vec![Line::from(Span::styled(heading, bold))];
     if let Some(reason) = &item.passed_on {
         lines.push(Line::from(vec![
@@ -320,14 +299,10 @@ pub(crate) fn answer_lines(
     }
 }
 
-/// The keys that act on the selected item: `list` is the namespace that
-/// picks and starts typing, `answer` the one typing an answer.
-pub(crate) fn keys_line(
-    table: &'static [KeyBinding],
-    list: KeyNamespace,
-    answer: KeyNamespace,
-    section: &DecisionsSection,
-) -> String {
+/// The keys that act on the selected item.
+pub(crate) fn keys_line(table: &'static [KeyBinding], section: &DecisionsSection) -> String {
+    let list = KeyNamespace::AgentTreeDecisions;
+    let answer = KeyNamespace::AgentTreeAnswer;
     let Some(item) = section.waiting() else {
         return String::new();
     };

@@ -420,9 +420,7 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
         bar.push(None, "close_detail", "q", "close");
         return (Line::from(bar.spans), Style::default());
     }
-    let mut spans = if app.view().inbox_view() {
-        inbox_hints(app, key_color)
-    } else if app.has_selection() {
+    let mut spans = if app.has_selection() {
         let count = app.selected_tasks().len() + app.selected_epics().len();
         let has_tasks = !app.selected_tasks().is_empty();
         batch_action_hints(t, count, key_color, has_tasks)
@@ -487,7 +485,6 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
     {
         let badge = match app.filter.lens {
             crate::tui::types::Lens::Orchestrators => "[orch] ",
-            crate::tui::types::Lens::Inbox => "[inbox] ",
             crate::tui::types::Lens::Flat | crate::tui::types::Lens::FlatActive => "[flat] ",
         };
         prepend(
@@ -517,30 +514,6 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
         );
     }
     (Line::from(spans), Style::default())
-}
-
-/// The inbox's hints: typing an answer, or moving over the items,
-/// answering the selected one and the board keys that lead away.
-fn inbox_hints(app: &App, key_color: Color) -> Vec<Span<'static>> {
-    let t = app.key_table;
-    if app.inbox.section.writing() {
-        let mut bar = HintBar::new(t, N::BoardInboxAnswer, key_color);
-        bar.push(None, "send_answer", "Enter", "send");
-        bar.push(None, "stop_writing", "Esc", "stop typing");
-        return bar.spans;
-    }
-    let mut bar = HintBar::new(t, N::BoardInbox, key_color);
-    bar.push_keys(
-        &[("navigate_row_down", "j"), ("navigate_row_up", "k")],
-        "move",
-    );
-    bar.push(None, "write_answer", "t", "type");
-    bar.push(None, "send_answer", "Enter", "send");
-    let mut normal = HintBar::new(t, N::BoardNormal, key_color);
-    normal.push(None, "cycle_lens_forward", "Tab", "lens");
-    normal.push(None, "toggle_help", "?", "help");
-    bar.spans.extend(normal.spans);
-    bar.spans
 }
 
 /// `[hidden: 2 epics, 1 package] `, or `None` when nothing is hidden. Keeps a

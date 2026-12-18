@@ -492,6 +492,7 @@ async fn start_services_after_connect(
     mcp_deps: mcp::McpDeps,
     services: crate::service::Services,
     mcp_notify_tx: mpsc::UnboundedSender<crate::board_event::BoardEvent>,
+    decisions: crate::hooks::BoardDecisions,
 ) {
     // Provision the managed feed-epic tree from the reviews/CVE config. It
     // creates shared rows, which needs the identity settled just above
@@ -517,7 +518,9 @@ async fn start_services_after_connect(
     // The port was claimed above, before the board could take the screen;
     // a connection that arrived in between waited in the listen backlog.
     tokio::spawn(async move {
-        if let Err(e) = mcp::serve_on(mcp_listener, mcp_deps, services, mcp_notify_tx).await {
+        if let Err(e) =
+            mcp::serve_on(mcp_listener, mcp_deps, services, mcp_notify_tx, decisions).await
+        {
             eprintln!("MCP server error: {e}");
         }
     });
@@ -1267,13 +1270,16 @@ impl TuiRuntime {
 
         let tasks = database.list_all().await;
 
+        let (runtime, msg_rx) =
+            Self::build_runtime(&runner, services.clone(), &parts, feed_notify_tx, &inputs);
         start_services_after_connect(
             &database,
             emb_svc.clone(),
             mcp_listener,
             mcp_deps,
-            services.clone(),
+            services,
             mcp_notify_tx,
+            runtime.orchestrator_opener.decisions.clone(),
         )
         .await;
 
@@ -1297,9 +1303,6 @@ impl TuiRuntime {
         // read-through cache `crate::sync::rows` exists not to be. A board whose
         // store drops mid-session draws empty and says why
         // (`ConnectionIndicator`).
-
-        let (runtime, msg_rx) =
-            Self::build_runtime(&runner, services, &parts, feed_notify_tx, &inputs);
 
         // store-split.allium: HostRestartFailsInterrupted, then the D5
         // catch-up — on this first connection only, before the row pump can

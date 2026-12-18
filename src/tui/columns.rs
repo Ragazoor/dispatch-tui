@@ -59,24 +59,10 @@ impl<'a> BoardView<'a> {
         self.is_flattened_for_status(status) && !self.renders_epics(status)
     }
 
-    /// The orchestrators lens on the main board (`BoardView.orchestrator_view`).
-    /// Inside an epic or package view that lens reads as flat.
+    /// The same global cards on the board and in an epic. Packages read flat.
     pub(in crate::tui) fn orchestrator_view(self) -> bool {
         self.filter.lens == crate::tui::types::Lens::Orchestrators
-            && matches!(self.effective_view_mode(), BoardViewMode::Board(_))
-    }
-
-    /// The inbox lens on the main board (`BoardView.inbox_view`). Inside an
-    /// epic or package view that lens reads as flat.
-    pub(in crate::tui) fn inbox_view(self) -> bool {
-        self.filter.lens == crate::tui::types::Lens::Inbox
-            && matches!(self.effective_view_mode(), BoardViewMode::Board(_))
-    }
-
-    /// A view that draws no task or epic cards, where a key that acts on a
-    /// card or the selection does nothing: the orchestrator view and the inbox.
-    pub(in crate::tui) fn cardless_view(self) -> bool {
-        self.orchestrator_view() || self.inbox_view()
+            && !matches!(self.effective_view_mode(), BoardViewMode::Package { .. })
     }
 
     /// The orchestrator view's cards, each with its column, in the epics'
@@ -180,7 +166,7 @@ impl<'a> BoardView<'a> {
     /// Epic view: only subtasks of the active epic.
     pub fn tasks_for_current_view(self) -> Vec<&'a Task> {
         // Built once per call, not per task: this is the render hot path.
-        if self.cardless_view() {
+        if self.orchestrator_view() {
             return vec![];
         }
         let filters = self.board_filters();
@@ -497,9 +483,6 @@ impl<'a> BoardView<'a> {
         view_tasks: &[&'a Task],
         pass: &EpicSearchPass<'a>,
     ) -> Vec<ColumnItem<'a>> {
-        if self.inbox_view() {
-            return vec![];
-        }
         if self.orchestrator_view() {
             return pass
                 .orchestrator_cards(self)
@@ -959,9 +942,6 @@ impl<'a> BoardView<'a> {
         pass: &EpicSearchPass<'a>,
         placements: &EpicPlacementMap,
     ) -> usize {
-        if self.inbox_view() {
-            return 0;
-        }
         if self.orchestrator_view() {
             return pass
                 .orchestrator_cards(self)

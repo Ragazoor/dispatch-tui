@@ -355,14 +355,17 @@ pub use crate::models::{EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer}
 /// a [`BoardPaneViewRequest`] body; the answer is a [`BoardPaneView`].
 pub const BOARD_PANE_VIEW_PATH: &str = "/board-pane-view";
 
-/// The board orchestrator's pane's question; it names nothing, since a
-/// board has one board orchestrator.
+/// The pane identifies itself so a replacement never acts on an old I press.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BoardPaneViewRequest {}
+pub struct BoardPaneViewRequest {
+    pub pane: Option<String>,
+}
 
 /// `epic-pane.allium`'s `BoardPaneView`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoardPaneView {
+    /// Latest I press for this pane. Repeated reads must not override a manual switch.
+    pub decisions_request: Option<String>,
     pub rows: Vec<BoardPaneOrchestrator>,
     pub slots_taken: usize,
     pub limit: usize,

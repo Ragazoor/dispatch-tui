@@ -68,9 +68,6 @@ impl App {
             // The orchestrator view's cards move with these rows.
             self.sync_board_selection();
         }
-        // Every reload, not only a changed one: the items name their tasks'
-        // agents, which the task half of the same reload may have changed.
-        self.refresh_inbox();
         cmds
     }
 
@@ -173,10 +170,13 @@ impl App {
 
     /// The board orchestrator key: the runner starts it when it rests and
     /// switches to its window (`OperatorOpensTheBoardOrchestrator`).
-    pub(in crate::tui) fn handle_open_board_orchestrator(&mut self) -> Vec<Command> {
+    pub(in crate::tui) fn handle_open_board_orchestrator(
+        &mut self,
+        target: BoardOrchestratorTarget,
+    ) -> Vec<Command> {
         self.status
             .set("Opening the board orchestrator\u{2026}".to_string());
-        vec![Command::Epic(EpicCommand::OpenBoardOrchestrator)]
+        vec![Command::Epic(EpicCommand::OpenBoardOrchestrator(target))]
     }
 
     /// `ToggleOrchestrator` acts on the epic itself, even when another

@@ -8,7 +8,7 @@ use crate::hooks::wire::{BoardPaneOrchestrator, BoardPaneView};
 async fn board_pane_view_for(state: &Arc<McpState>) -> BoardPaneView {
     let axum::Json(view) = crate::mcp::handlers::handle_board_pane_view(
         axum::extract::State(state.clone()),
-        axum::Json(crate::hooks::wire::BoardPaneViewRequest {}),
+        axum::Json(crate::hooks::wire::BoardPaneViewRequest::default()),
     )
     .await
     .unwrap();
@@ -111,4 +111,34 @@ async fn an_empty_board_has_every_slot_free_and_nothing_waiting() {
     assert_eq!(view.slots_taken, 0);
     assert_eq!(view.limit, crate::models::BOARD_MAX_ORCHESTRATORS);
     assert_eq!(view.waiting, 0);
+}
+
+// obligation: rule-success.OpenBoardDecisions
+#[tokio::test]
+async fn inbox_key_reaches_only_the_requested_pane_and_survives_repeat_reads() {
+    let state = test_state().await;
+    let read = |pane: &str| {
+        crate::mcp::handlers::handle_board_pane_view(
+            axum::extract::State(state.clone()),
+            axum::Json(crate::hooks::wire::BoardPaneViewRequest {
+                pane: Some(pane.into()),
+            }),
+        )
+    };
+    state
+        .board_decisions
+        .request(crate::models::test_pane_id("%2"));
+    let first = read("%2").await.unwrap().0.decisions_request.unwrap();
+    assert_eq!(
+        read("%2").await.unwrap().0.decisions_request,
+        Some(first.clone())
+    );
+    assert!(read("%3").await.unwrap().0.decisions_request.is_none());
+    state
+        .board_decisions
+        .request(crate::models::test_pane_id("%2"));
+    assert_ne!(
+        read("%2").await.unwrap().0.decisions_request.unwrap(),
+        first
+    );
 }

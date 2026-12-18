@@ -373,12 +373,16 @@ fn b_opens_the_board_orchestrator_from_the_board_and_from_an_epic_view() {
 
     assert!(matches!(
         b(&mut app).as_slice(),
-        [Command::Epic(EpicCommand::OpenBoardOrchestrator)]
+        [Command::Epic(EpicCommand::OpenBoardOrchestrator(
+            crate::tui::BoardOrchestratorTarget::Window
+        ))]
     ));
     enter(&mut app, 10);
     assert!(matches!(
         b(&mut app).as_slice(),
-        [Command::Epic(EpicCommand::OpenBoardOrchestrator)]
+        [Command::Epic(EpicCommand::OpenBoardOrchestrator(
+            crate::tui::BoardOrchestratorTarget::Window
+        ))]
     ));
 }
 
@@ -610,8 +614,13 @@ fn i_in_an_epic_view_with_a_waiting_item_resolves_nothing() {
 
     let cmds = without_usage(app.handle_key(make_key(crossterm::event::KeyCode::Char('I'))));
 
-    assert!(cmds.is_empty(), "{cmds:?}");
-    assert!(app.view().inbox_view());
+    assert!(matches!(
+        cmds.as_slice(),
+        [Command::Epic(EpicCommand::OpenBoardOrchestrator(
+            crate::tui::BoardOrchestratorTarget::Decisions
+        ))]
+    ));
+    assert_eq!(app.current_epic_id(), Some(EpicId(10)));
     assert_eq!(app.input.mode, InputMode::Normal);
     assert!(app.board.orchestration.has_waiting_items(EpicId(10)));
 }

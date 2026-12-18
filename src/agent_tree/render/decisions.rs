@@ -11,7 +11,7 @@ use ratatui::Frame;
 
 use crate::agent_tree::render::agents::border_style;
 pub use crate::decisions::DecisionsSection;
-use crate::decisions::{answer_lines, detail_lines, item_line, keys_line, ItemNumber};
+use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
 
 use crate::keybindings::{first_key, KeyBinding, KeyNamespace};
 use crate::models::InboxGroupLabel;
@@ -154,7 +154,7 @@ pub fn render_decisions(
             ListLine::Item(index) => section
                 .items
                 .get(*index)
-                .map(|item| item_line(item, ItemNumber::Inline, width, *index == section.cursor)),
+                .map(|item| item_line(item, width, *index == section.cursor)),
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list_area);
@@ -167,20 +167,14 @@ pub fn render_decisions(
     );
     if let Some(item) = section.selected() {
         frame.render_widget(
-            Paragraph::new(detail_lines(section, item, ItemNumber::Inline))
-                .wrap(Wrap { trim: false }),
+            Paragraph::new(detail_lines(section, item)).wrap(Wrap { trim: false }),
             detail_area,
         );
     }
     frame.render_widget(Paragraph::new(answer), answer_area);
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            keys_line(
-                table,
-                KeyNamespace::AgentTreeDecisions,
-                KeyNamespace::AgentTreeAnswer,
-                section,
-            ),
+            keys_line(table, section),
             Style::default().fg(MUTED),
         ))),
         keys_area,

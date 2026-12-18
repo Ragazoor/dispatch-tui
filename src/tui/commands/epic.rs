@@ -42,16 +42,9 @@ pub enum EpicCommand {
     SwitchOrchestratorOn(EpicId),
     /// The operator confirmed switching off this epic's orchestrator.
     SwitchOrchestratorOff(EpicId),
-    /// The operator's answer from the inbox (`board-orchestrator.allium:
-    /// OperatorAnswersInTheInbox`): `option` counts from 1.
-    AnswerItem {
-        item: i64,
-        option: Option<u32>,
-        text: Option<String>,
-    },
     /// Open the current window or start a session and select it.
     OpenOrchestrator(EpicId),
     /// The board orchestrator key: the open, then the session and its
     /// window now.
-    OpenBoardOrchestrator,
+    OpenBoardOrchestrator(crate::tui::BoardOrchestratorTarget),
 }
