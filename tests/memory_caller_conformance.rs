@@ -65,6 +65,15 @@ use dispatch_tui::sync::{
     SharedRows, SpacetimeSdkConnector, StoreConnector,
 };
 
+/// Refusals begin with the entity kind and its copyable UUID. Parse it
+/// with the same strict reader used for a task or epic argument.
+fn refusal_id<T: std::str::FromStr>(why: &str) -> T {
+    why.split_whitespace()
+        .nth(1)
+        .and_then(|id| id.trim_end_matches("'s").parse().ok())
+        .unwrap_or_else(|| panic!("missing canonical UUID in {why:?}"))
+}
+
 /// A wire-format timestamp (`encode::stamp`'s spelling) as an instant.
 fn ts(s: &str) -> DateTime<Utc> {
     NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S%.3f")

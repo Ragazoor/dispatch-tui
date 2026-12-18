@@ -8,7 +8,7 @@ use dispatch_spacetime_module as module;
 use crate::models::TaskId;
 
 use super::super::writes::ReducerOutcome;
-use super::{MemoryReducerCaller, Tables, DONE};
+use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
     /// End every person's bookmark on `task_id`.
@@ -51,8 +51,9 @@ impl MemoryReducerCaller {
         bookmarked: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
+        let status = tables.tasks.get(&task_id.0).map(|t| t.status.as_str());
         if let Err(why) =
-            Self::check_bookmark_write(&tables, &subscriber, task_id.0, bookmarked, None)
+            module::check_bookmark_write(&self.sender, &subscriber, task_id.0, bookmarked, status)
         {
             return Ok(ReducerOutcome::Refused(why));
         }
@@ -60,35 +61,7 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    /// The refusals of the module's `write_bookmark`, read off the tables with
-    /// no write. `status` is the status the task will hold when the bookmark
-    /// lands: `None` reads it from the task as it stands, `update_task` names
-    /// the status its patch leaves (this double has no rollback, so it checks
-    /// before either half).
-    pub(super) fn check_bookmark_write(
-        tables: &Tables,
-        subscriber: &str,
-        task_id: u128,
-        bookmarked: bool,
-        status: Option<&str>,
-    ) -> Result<(), String> {
-        if subscriber.trim().is_empty() {
-            return Err("cannot bookmark without an identity".into());
-        }
-        let Some(task) = tables.tasks.get(&task_id).cloned() else {
-            return Err(format!(
-                "task {} does not exist",
-                crate::models::TaskId(task_id)
-            ));
-        };
-        let status = status.unwrap_or(&task.status);
-        if bookmarked && status == DONE {
-            return Err(format!("Task {task_id} is done and cannot be bookmarked"));
-        }
-        Ok(())
-    }
-
-    /// The write half of `write_bookmark`, once [`Self::check_bookmark_write`]
+    /// The write half of `write_bookmark`, once [`module::check_bookmark_write`]
     /// has passed. Both directions are idempotent.
     pub(super) fn write_bookmark(
         &self,

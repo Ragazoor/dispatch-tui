@@ -105,6 +105,38 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             created_by: identity.clone(),
             ..blank_task_in_epic(root)
         };
+        // A new group consumes the last rank, then the task cannot get one.
+        // Neither the group nor any other row may survive the refusal.
+        let last = bindings::Epic {
+            title: "last".into(),
+            created_by: identity.clone(),
+            sort_order: Some(i64::MAX - 1),
+            ..blank_epic()
+        };
+        let last = create_epic_both(&real, &mem, &rows_real, &rows_mem, last).await;
+        for (caller, rows) in [
+            (&real as &dyn ReducerCaller, &rows_real),
+            (&mem as &dyn ReducerCaller, &rows_mem),
+        ] {
+            let before = (rows.epics(), rows.tasks());
+            let err = caller
+                .create_task(in_root("/x/overflow"), "operator".into())
+                .await
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("no higher card rank is available"),
+                "{err}"
+            );
+            assert_eq!((rows.epics(), rows.tasks()), before);
+            caller
+                .delete_epic(last, vec![])
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(rows_real.epic(last).is_none());
+
         let task = real
             .create_task(in_root("/x/alpha"), "operator".to_string())
             .await

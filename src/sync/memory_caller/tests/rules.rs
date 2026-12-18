@@ -438,6 +438,29 @@ async fn a_repo_change_in_a_hand_made_sub_epic_moves_nothing() {
 }
 
 #[tokio::test]
+async fn grouping_rolls_back_the_flag_and_the_first_move_when_the_second_group_cannot_be_ranked() {
+    let (caller, rows) = caller();
+    let root = caller.create_epic(blank_epic()).await.unwrap();
+    task_in(&caller, root, "/repo/one").await;
+    task_in(&caller, root, "/repo/two").await;
+    caller
+        .create_epic(bindings::Epic {
+            sort_order: Some(i64::MAX - 1),
+            ..blank_epic()
+        })
+        .await
+        .unwrap();
+    let before = (rows.epics(), rows.tasks());
+    let outcome = caller.set_epic_group_by_repo(root, true).await.unwrap();
+    assert_eq!(refusal(outcome), "no higher card rank is available");
+    assert_eq!((rows.epics(), rows.tasks()), before);
+    let tables = caller.lock();
+    assert_eq!(tables.epics.len(), 2);
+    assert!(!tables.epics[&root.0].group_by_repo);
+    assert!(tables.tasks.values().all(|task| task.epic_id == root.0));
+}
+
+#[tokio::test]
 async fn regroup_moves_every_direct_task_into_a_repo_sub_epic() {
     let (caller, rows) = caller();
     let root = caller.create_epic(blank_epic()).await.unwrap();

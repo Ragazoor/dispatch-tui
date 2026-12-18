@@ -458,6 +458,12 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
         let refused = store
             .call("alice", |ctx| request_wrap_up(ctx, task, "rebase".into()))
             .expect_err("a refusal");
+        let uuid = spacetimedb::Uuid::from_u128(task);
+        assert!(refused.contains(&uuid.to_string()), "{refused}");
+        if why == "retag" {
+            assert!(refused.starts_with(&format!("Task {uuid} ")), "{refused}");
+            assert!(refused.contains(&format!("task_id={uuid},")), "{refused}");
+        }
         assert!(
             refused.contains(why),
             "task {task} must say {why:?}: {refused}"
@@ -480,7 +486,7 @@ fn a_second_wrap_up_is_refused_until_the_first_finishes() {
     let (store, id) = ready();
     wrap_up(&store, id, "rebase").expect("first");
     let refused = wrap_up(&store, id, "done").expect_err("a second");
-    assert!(refused.contains("open session request"), "{refused}");
+    assert_eq!(refused, format!("task {} already holds an open session request", spacetimedb::Uuid::from_u128(id)));
 
     let row = only_row(&store, id, SESSION_KIND_WRAP_UP);
     claim(&store, row.id).expect("claim");

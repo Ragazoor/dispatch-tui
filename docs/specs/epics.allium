@@ -1395,6 +1395,9 @@ rule EditEpicIsOneTransaction {
             OrchestratorSettingsChanged(epic, switch_start_rule(switch), switch_limit(switch))
 
     @guidance
+        -- Each part sees the effects of the earlier parts. When enabling
+        -- ephemeral closes the epic, changing the switch settings in the
+        -- same edit preserves last_closed_at and closing_pending.
         -- Each part's checks and refusals are those of the reducer that does
         -- that part alone (update_epic, set_epic_group_by_repo and the three
         -- switch reducers, orchestrators.allium); only their sum is one

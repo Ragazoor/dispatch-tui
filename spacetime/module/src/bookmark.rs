@@ -48,6 +48,29 @@ pub fn set_bookmark(
     write_bookmark(ctx, subscriber, task_id, bookmarked)
 }
 
+/// Shared by the reducer and the memory caller. A combined update checks
+/// the task status left by the patch, including when it just entered Done.
+pub fn check_bookmark_write(
+    caller: &str,
+    subscriber: &str,
+    task_id: u128,
+    bookmarked: bool,
+    status: Option<&str>,
+) -> Result<(), String> {
+    if subscriber.trim().is_empty() {
+        return Err("cannot bookmark without an identity".into());
+    }
+    if subscriber != caller {
+        return Err("you can only set or clear your own bookmark".into());
+    }
+    let id = spacetimedb::Uuid::from_u128(task_id);
+    match status {
+        None => Err(format!("task {id} does not exist")),
+        Some(DONE) if bookmarked => Err(format!("Task {id} is done and cannot be bookmarked")),
+        _ => Ok(()),
+    }
+}
+
 /// The body of [`set_bookmark`], shared with `update_task`, which carries a
 /// bookmark in the same transaction as the task's fields
 /// (`mcp-task-tools.allium: UpdateTaskViaMcp`). It reads the task as it stands
@@ -58,19 +81,15 @@ pub(crate) fn write_bookmark(
     task_id: u128,
     bookmarked: bool,
 ) -> Result<(), String> {
-    if subscriber.trim().is_empty() {
-        return Err("cannot bookmark without an identity".into());
-    }
-    let Some(task) = ctx.db.tasks().id().find(task_id) else {
-        return Err(format!("task {} does not exist", spacetimedb::Uuid::from_u128(task_id)));
-    };
+    let task = ctx.db.tasks().id().find(task_id);
+    check_bookmark_write(
+        &caller_identity(ctx), &subscriber, task_id, bookmarked,
+        task.as_ref().map(|t| t.status.as_str()),
+    )?;
     let id = bookmark_id(&subscriber, task_id);
     if !bookmarked {
         ctx.db.bookmarks().id().delete(id);
         return Ok(());
-    }
-    if task.status == DONE {
-        return Err(format!("Task {task_id} is done and cannot be bookmarked"));
     }
     if ctx.db.bookmarks().id().find(&id).is_none() {
         ctx.db.bookmarks().insert(Bookmark {

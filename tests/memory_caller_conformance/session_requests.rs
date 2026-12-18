@@ -86,6 +86,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         let both_refuse = |r: ReducerOutcome, m: ReducerOutcome| match (r, m) {
             (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
                 assert_eq!(r, m, "both sides must refuse in the same words");
+                r
             }
             other => panic!("both sides must refuse, got {other:?}"),
         };
@@ -158,22 +159,24 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         // -- RequestWrapUp: refusals first --------------------------------------
         let backlog = create(mine(0, "")).await;
         wait_for!(rows_real.task(backlog).is_some());
-        both_refuse(
+        let why = both_refuse(
             real.request_wrap_up(backlog, "rebase".into())
                 .await
                 .unwrap(),
             mem.request_wrap_up(backlog, "rebase".into()).await.unwrap(),
         );
+        assert_eq!(refusal_id::<TaskId>(&why), backlog);
         let reviewer = create(mine(0, "pr-review")).await;
         wait_for!(rows_real.task(reviewer).is_some());
         dispatched(reviewer).await;
         wait_for!(rows_real
             .task(reviewer)
             .is_some_and(|t| t.worktree.is_some()));
-        both_refuse(
+        let why = both_refuse(
             real.request_wrap_up(reviewer, "done".into()).await.unwrap(),
             mem.request_wrap_up(reviewer, "done".into()).await.unwrap(),
         );
+        assert_eq!(refusal_id::<TaskId>(&why), reviewer);
         both_refuse(
             real.request_wrap_up(reviewer, "squash".into())
                 .await
@@ -204,10 +207,11 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         wait_for!(rows_real.session_request(r_wrap).unwrap().is_some());
         same_session(r_wrap, m_wrap);
         same_task(task);
-        both_refuse(
+        let why = both_refuse(
             real.request_wrap_up(task, "rebase".into()).await.unwrap(),
             mem.request_wrap_up(task, "rebase".into()).await.unwrap(),
         );
+        assert_eq!(refusal_id::<TaskId>(&why), task);
         // Any host claims, once.
         assert!(real.claim_session_request(r_wrap).await.unwrap().won());
         assert!(mem.claim_session_request(m_wrap).await.unwrap().won());

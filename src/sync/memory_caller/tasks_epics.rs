@@ -319,24 +319,34 @@ impl MemoryReducerCaller {
         tables
             .check_epic_exists("task", row.epic_id)
             .map_err(StoreRefusal)?;
-        // Before routing, which can create a repo sub-epic: the module rolls
-        // that back with a refused write, and this double has no rollback.
-        Self::validate_task_write(&tables, &row, &self.now()).map_err(StoreRefusal)?;
-        let epic_id = self
-            .route_to_repo_group(&mut tables, row.epic_id, &row.repo_path)
-            .map_err(StoreRefusal)?;
-        self.write_task(&mut tables, module::Task { epic_id, ..row }, &actor)
-            // Same wording `SdkReducerCaller::create_task`'s `generated_id` uses
-            // for a real refusal, so a caller cannot tell the two backends apart
-            // from the error text alone.
-            .map_err(StoreRefusal)?;
-        // The id `write_task` just assigned — read back off the table rather
-        // than threaded out of `write_task`, since every other caller of it
-        // (patch/claim/release) already knows its own id and does not need one
-        // back.
-        let id = tables.last_task_id;
-        self.recalculate_epic_chain(&mut tables, epic_id);
-        Ok(TaskId(id))
+        // Only routing into an auto-grouping root can write a group before
+        // write_task refuses. Avoid copying the store for ordinary creates.
+        if tables
+            .epics
+            .get(&row.epic_id)
+            .is_some_and(Self::auto_groups)
+        {
+            self.whole_or_nothing(&mut tables, |caller, tables| {
+                let epic_id = caller.route_to_repo_group(tables, row.epic_id, &row.repo_path)?;
+                caller.write_task(
+                    tables,
+                    module::Task {
+                        epic_id,
+                        ..row.clone()
+                    },
+                    &actor,
+                )?;
+                caller.recalculate_epic_chain(tables, epic_id);
+                Ok(())
+            })
+            .applied()?;
+        } else {
+            let epic_id = row.epic_id;
+            self.write_task(&mut tables, row, &actor)
+                .map_err(StoreRefusal)?;
+            self.recalculate_epic_chain(&mut tables, epic_id);
+        }
+        Ok(TaskId(tables.last_task_id))
     }
 
     pub(super) fn apply_patch_task(
@@ -533,8 +543,8 @@ impl MemoryReducerCaller {
             // transaction, so neither half stays; check it here, against the
             // status the patch leaves.
             if let Some(bookmarked) = bookmarked {
-                if let Err(why) = Self::check_bookmark_write(
-                    &tables,
+                if let Err(why) = module::check_bookmark_write(
+                    &self.sender,
                     &subscriber,
                     id.0,
                     bookmarked,
@@ -698,73 +708,64 @@ impl MemoryReducerCaller {
         id: EpicId,
         patch: bindings::EpicPatch,
     ) -> Result<ReducerOutcome> {
-        self.patch_epic_row(id, patch, false)
+        let mut tables = self.lock();
+        if !tables.epics.contains_key(&id.0) {
+            return Ok(ReducerOutcome::Applied(vec![]));
+        }
+        Ok(self.epic_patch_outcome(&mut tables, id, patch))
     }
 
-    /// Mirrors the module's `update_epic`: the patch, whole or not at all. A
-    /// missing epic is refused, unlike [`Self::apply_patch_epic`]'s no-op.
+    /// A missing epic is refused, unlike apply_patch_epic's no-op.
     pub(super) fn apply_update_epic(
         &self,
         id: EpicId,
         patch: bindings::EpicPatch,
     ) -> Result<ReducerOutcome> {
-        let missing = self.lock().require_epic(id.0).err();
-        if let Some(why) = missing {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        self.patch_epic_row(id, patch, false)
+        Ok(self.epic_patch_outcome(&mut self.lock(), id, patch))
     }
 
-    /// [`Self::apply_patch_epic`]'s body; `check_only` returns the answer
-    /// before the write.
-    pub(super) fn patch_epic_row(
+    fn epic_patch_outcome(
         &self,
+        tables: &mut Tables,
         id: EpicId,
         patch: bindings::EpicPatch,
-        check_only: bool,
-    ) -> Result<ReducerOutcome> {
-        let id = id.0;
-        let mut tables = self.lock();
-        let Some(mut row) = tables.epics.get(&id).cloned() else {
-            return Ok(ReducerOutcome::Applied(vec![]));
-        };
-        let patch = patch.mirror();
+    ) -> ReducerOutcome {
+        match self.patch_epic_row(tables, id, patch.mirror()) {
+            Ok(()) => ReducerOutcome::Applied(vec![]),
+            Err(why) => ReducerOutcome::Refused(why),
+        }
+    }
+
+    /// The same patch runs on the staged tables during a combined edit.
+    pub(super) fn patch_epic_row(
+        &self,
+        tables: &mut Tables,
+        id: EpicId,
+        patch: module::EpicPatch,
+    ) -> Result<(), String> {
+        let before = tables.require_epic(id.0)?;
         if let Some(parent) = patch.parent_epic_id.filter(|&p| p != 0) {
-            if let Err(why) = tables.require_epic(parent) {
-                return Ok(ReducerOutcome::Refused(why));
-            }
+            tables.require_epic(parent)?;
         }
         if let Some(origin) = &patch.origin {
-            if let Err(why) = module::check_origin_patch(&row.origin, origin) {
-                return Ok(ReducerOutcome::Refused(why));
-            }
+            module::check_origin_patch(&before.origin, origin)?;
         }
-        if let Err(why) = module::check_epic_patch(&row, &patch, |epic| {
+        module::check_epic_patch(before, &patch, |epic| {
             tables.epics.get(&epic).map(|e| e.parent_epic_id)
-        }) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        let log = match module::board_close_entry(&*tables, &row, &patch) {
-            Ok(log) => log,
-            Err(why) => return Ok(ReducerOutcome::Refused(why)),
-        };
-        let prior_status = row.status.clone();
-        let was_child_of = row.parent_epic_id;
+        })?;
+        let log = module::board_close_entry(tables, before, &patch)?;
+        let prior_status = before.status.clone();
+        let was_child_of = before.parent_epic_id;
         let caller_named_a_completion = patch.completed_at.is_some();
 
         let command_changed = patch
             .feed_command
             .as_ref()
-            .is_some_and(|c| *c != row.feed_command);
-        let before = row.clone();
-        let effects = match module::prepare_epic_edit(&*tables, &before, &mut row, patch) {
-            Ok(effects) => effects,
-            Err(why) => return Ok(ReducerOutcome::Refused(why)),
-        };
-        if module::epic_uniqueness_inputs_changed(&before, &row) {
-            if let Err(why) = Self::check_epic_unique(&tables, &row) {
-                return Ok(ReducerOutcome::Refused(why));
-            }
+            .is_some_and(|c| *c != before.feed_command);
+        let mut row = before.clone();
+        let effects = module::prepare_epic_edit(tables, before, &mut row, patch)?;
+        if module::epic_uniqueness_inputs_changed(before, &row) {
+            Self::check_epic_unique(tables, &row)?;
         }
         if command_changed {
             row.feed_command_set_by = self.sender.clone();
@@ -773,29 +774,24 @@ impl MemoryReducerCaller {
             row.completed_at = self.now();
         }
         row.updated_at = self.now();
-        if let Err(why) = module::validate_status("epic", row.id, &row.status) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        if check_only {
-            return Ok(ReducerOutcome::Applied(vec![]));
-        }
+        module::validate_status("epic", row.id, &row.status)?;
         let child_of = row.parent_epic_id;
         if let Some(entry) = log {
-            self.insert_board_log(&mut tables, entry);
+            self.insert_board_log(tables, entry);
         }
-        if let Some(switch) = module::closing_change(&*tables, &row, &prior_status) {
-            self.write_switch(&mut tables, module::SwitchWrite::Update(switch));
+        if let Some(switch) = module::closing_change(tables, &row, &prior_status) {
+            self.write_switch(tables, module::SwitchWrite::Update(switch));
         }
-        self.write_epic(&mut tables, row).map_err(StoreRefusal)?;
+        self.write_epic(tables, row)?;
         for switch in effects.switches_off {
-            self.delete_orchestration(&mut tables, &switch);
+            self.delete_orchestration(tables, &switch);
         }
 
-        self.recalculate_epic_chain(&mut tables, effects.recalculate_from);
+        self.recalculate_epic_chain(tables, effects.recalculate_from);
         if was_child_of != child_of {
-            self.recalculate_epic_chain(&mut tables, was_child_of);
+            self.recalculate_epic_chain(tables, was_child_of);
         }
-        Ok(ReducerOutcome::Applied(vec![]))
+        Ok(())
     }
 
     pub(super) fn apply_delete_epic(

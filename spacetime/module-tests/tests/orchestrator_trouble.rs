@@ -128,7 +128,7 @@ fn a_later_start_gives_the_retry_back_but_not_for_a_failed_start() {
 
     record(&store, &o, task, TROUBLE_CRASHED).expect("a new start is a new bout");
     let why = record(&store, &o, task, TROUBLE_START_FAILED).unwrap_err();
-    assert!(why.contains("already had its one retry"), "{why}");
+    assert!(why.starts_with(&format!("task {} already had its one retry", spacetimedb::Uuid::from_u128(task))), "{why}");
 }
 
 #[test]

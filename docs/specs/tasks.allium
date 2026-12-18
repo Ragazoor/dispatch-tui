@@ -1825,6 +1825,7 @@ rule SetBookmark {
     -- firing) is a caller like any other here. It may not set or clear a
     -- person's bookmark: a bookmark is personal, and nothing it could repair
     -- is worth reading another person's trail.
+    requires: subscriber.trim() != ""
     requires: subscriber = caller()
     requires: exists task
     -- A Done task cannot be bookmarked (core/Bookmark:
@@ -1847,6 +1848,11 @@ rule SetBookmark {
         -- The store's Done refusal reads "Task <id> is done and cannot be
         -- bookmarked". A call with no identity is refused with "cannot
         -- bookmark without an identity".
+        --
+        -- Both set_bookmark and the bookmark in update_task refuse a
+        -- different subscriber with "you can only set or clear your own
+        -- bookmark". This includes a clear with no matching row. A refusal
+        -- leaves the entire task update unapplied.
         --
         -- Nobody else's bookmark is touched. A second person bookmarking the
         -- same task gets a row of their own.

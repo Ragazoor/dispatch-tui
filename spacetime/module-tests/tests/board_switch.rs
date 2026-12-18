@@ -210,7 +210,7 @@ fn an_unfinished_epic_goes_off_only_as_a_restructuring_move() {
     let (epic, _) = orchestrated(&store, "E");
 
     let why = switch_off(&store, epic, false).unwrap_err();
-    assert!(why.contains("not finished"), "{why}");
+    assert!(why.starts_with(&format!("epic {} is not finished", spacetimedb::Uuid::from_u128(epic))), "{why}");
     assert!(switched(&store, epic));
 
     switch_off(&store, epic, true).expect("restructure");
@@ -244,7 +244,9 @@ fn a_finished_epic_with_no_summary_goes_to_the_operator() {
     let (epic, o) = orchestrated(&store, "E");
     finish(&store, epic);
 
-    assert!(switch_off(&store, epic, false).unwrap_err().contains("closing summary"));
+    let why = switch_off(&store, epic, false).unwrap_err();
+    assert!(why.starts_with(&format!("epic {}'s orchestrator", spacetimedb::Uuid::from_u128(epic))), "{why}");
+    assert!(why.contains("closing summary"), "{why}");
     start(&store, o.id).unwrap();
     let request = store.db().host_orchestrations().epic_id().filter(epic).next().unwrap().last_closed_at;
     store.call("alice", |ctx| end_orchestrator_session(ctx, o.id, false, request)).unwrap();

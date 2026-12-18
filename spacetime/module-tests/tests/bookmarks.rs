@@ -44,18 +44,25 @@ fn set_and_clear_are_per_person_and_idempotent() {
     assert_eq!(bookmarks_for(&store, "alice"), vec![task]);
 }
 
-/// store-split.allium D11: a caller may write another person's bookmark.
 #[test]
-fn a_caller_may_write_another_persons_bookmark() {
+fn only_the_caller_can_set_or_clear_their_bookmark() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    store.enrol("bob");
-    let task = store.create("alice", epic_task("t", epic, "backlog"));
-
-    store
-        .call("alice", |ctx| set_bookmark(ctx, identity_of("bob"), task, true))
-        .expect("set_bookmark");
-    assert_eq!(bookmarks_for(&store, "bob").len(), 1);
+    let task = store.create("alice", epic_task("before", epic, "backlog"));
+    for on in [true, false] {
+        set(&store, "bob", task, !on).unwrap();
+        let direct = store.call("alice", |ctx| set_bookmark(ctx, identity_of("bob"), task, on));
+        let combined = store.call("alice", |ctx| {
+            update_task(ctx, task, None, String::new(), retitle("never"),
+                identity_of("bob"), Some(on), "operator".into())
+        });
+        for result in [direct, combined] {
+            assert_eq!(result.unwrap_err(), "you can only set or clear your own bookmark");
+        }
+        assert_eq!(store.task(task).title, "before");
+        assert_eq!(bookmarks_for(&store, "bob").contains(&task), !on);
+        assert!(bookmarks_for(&store, "alice").is_empty());
+    }
 }
 
 /// A Done task cannot be bookmarked; removing one from a Done task is a no-op.
@@ -66,7 +73,7 @@ fn a_done_task_cannot_be_bookmarked() {
     let task = store.create("alice", epic_task("t", epic, "done"));
 
     let err = set(&store, "alice", task, true).expect_err("done is refused");
-    assert!(err.contains("done"), "{err}");
+    assert_eq!(err, format!("Task {} is done and cannot be bookmarked", spacetimedb::Uuid::from_u128(task)));
     set(&store, "alice", task, false).expect("clearing is never refused");
     assert!(bookmarks_for(&store, "alice").is_empty());
 }
@@ -227,6 +234,6 @@ fn update_task_with_a_refused_bookmark_writes_no_field() {
         })
         .expect_err("done and bookmarked is refused");
 
-    assert!(err.contains("done"), "{err}");
+    assert_eq!(err, format!("Task {} is done and cannot be bookmarked", spacetimedb::Uuid::from_u128(task)));
     assert!(bookmarks_for(&store, "alice").is_empty());
 }

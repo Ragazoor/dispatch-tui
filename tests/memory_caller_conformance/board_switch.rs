@@ -203,6 +203,7 @@ fn memory_caller_lets_the_board_orchestrator_manage_like_the_real_module() {
         );
         let refused =
             both!(board_switch_orchestrator_off(on.0, false, reason)).expect("unfinished");
+        assert_eq!(refusal_id::<EpicId>(&refused), on);
         assert!(refused.contains("not finished"), "{refused}");
         assert_eq!(
             both!(board_switch_orchestrator_off(on.0, true, reason)),

@@ -15,7 +15,7 @@ use super::super::writes::ReducerOutcome;
 use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
-    fn auto_groups(epic: &module::Epic) -> bool {
+    pub(super) fn auto_groups(epic: &module::Epic) -> bool {
         module::can_auto_group(epic.group_by_repo, &epic.feed_command)
     }
 
@@ -190,91 +190,43 @@ impl MemoryReducerCaller {
         Ok(())
     }
 
-    /// Mirrors `set_epic_group_by_repo`: the flag write and, for a non-feed
-    /// epic, the regroup or flatten, whole or not at all.
-    ///
-    /// The module leans on its rolled-back transaction; this double has none.
-    /// The flag patch is dry-run first (`check_only`), so its refusals (the
-    /// append-only one) leave nothing written; if the move then refuses, the
-    /// epic row is put back as it was. Tasks the move had already relinked
-    /// stay moved, which only a store-side refusal of `relink_task` could
-    /// cause, and the conformance scenario does not reach one.
+    /// The flag and the move commit together, also when part of edit_epic.
     pub(super) fn apply_set_epic_group_by_repo(
         &self,
         id: EpicId,
         group_by_repo: bool,
     ) -> Result<ReducerOutcome> {
-        {
-            let tables = self.lock();
-            if let Err(why) = tables.require_epic(id.0) {
-                return Ok(ReducerOutcome::Refused(why));
-            }
-        }
-        let patch = || bindings::EpicPatch {
-            group_by_repo: Some(group_by_repo),
-            title: None,
-            description: None,
-            status: None,
-            plan_path: None,
-            sort_order: None,
-            parent_epic_id: None,
-            feed_command: None,
-            feed_interval_secs: None,
-            feed_role: None,
-            origin: None,
-            feed_append_only: None,
-            completed_at: None,
-            orchestrator_model: None,
-            default_task_model: None,
-            ephemeral: None,
-            board_orchestrator_edit: None,
-            board_close_reason: None,
-        };
-        let dry = self.patch_epic_row(id, patch(), true)?;
-        if matches!(dry, ReducerOutcome::Refused(_)) {
-            return Ok(dry);
-        }
-        let original = self.lock().epics.get(&id.0).cloned();
-        let written = self.patch_epic_row(id, patch(), false)?;
-        if matches!(written, ReducerOutcome::Refused(_)) {
-            return Ok(written);
-        }
-        let mut tables = self.lock();
-        let Some(epic) = tables.epics.get(&id.0).cloned() else {
-            return Ok(ReducerOutcome::Applied(vec![]));
-        };
-        if !epic.feed_command.is_empty() {
-            return Ok(ReducerOutcome::Applied(vec![]));
-        }
-        let moved = if group_by_repo {
-            self.regroup_epic_rows(&mut tables, id.0)
-        } else {
-            self.flatten_epic_rows(&mut tables, id.0)
-        };
-        Ok(match moved {
-            Ok(()) => ReducerOutcome::Applied(vec![]),
-            Err(why) => {
-                if let Some(original) = original {
-                    tables.epics.insert(id.0, original);
-                }
-                ReducerOutcome::Refused(why)
-            }
-        })
+        Ok(self.whole_or_nothing(&mut self.lock(), |caller, tables| {
+            caller.group_by_repo_rows(tables, id, group_by_repo)
+        }))
     }
 
-    /// Mirrors `edit_epic`: the fields, the grouping and the switch, whole or
-    /// not at all.
-    ///
-    /// The module leans on its rolled-back transaction; this double has none,
-    /// so every part is checked before any is written: the fields with the
-    /// grouping flag folded in (`check_only`), then the switch against the
-    /// rows as they stand. The writes then reuse each part's own twin.
-    ///
-    /// The switch check before the writes answers as the module's after them
-    /// unless an earlier part moves an orchestrator: a patch naming
-    /// `parent_epic_id`, or a flatten deleting a repo-group sub-epic that has
-    /// its own switch. The epic editor sends neither, and the conformance
-    /// scenario does not reach them.
+    fn group_by_repo_rows(
+        &self,
+        tables: &mut Tables,
+        id: EpicId,
+        group_by_repo: bool,
+    ) -> Result<(), String> {
+        self.patch_epic_row(
+            tables,
+            id,
+            module::EpicPatch {
+                group_by_repo: Some(group_by_repo),
+                ..Default::default()
+            },
+        )?;
+        if !tables.require_epic(id.0)?.feed_command.is_empty() {
+            return Ok(());
+        }
+        if group_by_repo {
+            self.regroup_epic_rows(tables, id.0)
+        } else {
+            self.flatten_epic_rows(tables, id.0)
+        }
+    }
+
+    /// Mirror edit_epic in order. Settings must see the closing run that
+    /// enabling ephemeral can start, and any switch removed by a move.
     pub(super) fn apply_edit_epic(
         &self,
         id: EpicId,
@@ -282,42 +234,22 @@ impl MemoryReducerCaller {
         group_by_repo: Option<bool>,
         switch: Option<bindings::SwitchChange>,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = self.lock().require_epic(id.0) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        let has_fields = !patch.clone().mirror().is_empty();
-        let mut checked = patch.clone();
-        checked.group_by_repo = group_by_repo.or(checked.group_by_repo);
-        let dry = self.patch_epic_row(id, checked, true)?;
-        if matches!(dry, ReducerOutcome::Refused(_)) {
-            return Ok(dry);
-        }
-        let switch_write = match switch {
-            None => None,
-            Some(change) => {
-                let tables = self.lock();
-                match module::check_switch_change(&*tables, id.0, &change.mirror()) {
-                    Ok(write) => Some(write),
-                    Err(why) => return Ok(ReducerOutcome::Refused(why)),
-                }
+        let patch = patch.mirror();
+        let switch = switch.map(Mirror::mirror);
+        Ok(self.whole_or_nothing(&mut self.lock(), |caller, tables| {
+            tables.require_epic(id.0)?;
+            if !patch.is_empty() {
+                caller.patch_epic_row(tables, id, patch.clone())?;
             }
-        };
-        if has_fields {
-            let written = self.patch_epic_row(id, patch, false)?;
-            if matches!(written, ReducerOutcome::Refused(_)) {
-                return Ok(written);
+            if let Some(grouped) = group_by_repo {
+                caller.group_by_repo_rows(tables, id, grouped)?;
             }
-        }
-        if let Some(group_by_repo) = group_by_repo {
-            let grouped = self.apply_set_epic_group_by_repo(id, group_by_repo)?;
-            if matches!(grouped, ReducerOutcome::Refused(_)) {
-                return Ok(grouped);
+            if let Some(change) = &switch {
+                let write = module::check_switch_change(tables, id.0, change)?;
+                caller.write_switch(tables, write);
             }
-        }
-        if let Some(write) = switch_write {
-            self.write_switch(&mut self.lock(), write);
-        }
-        Ok(ReducerOutcome::Applied(vec![]))
+            Ok(())
+        }))
     }
 
     /// Mirrors `flatten_epic`.

@@ -1124,6 +1124,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         each!(record_orchestrator_trouble(first, crashed, resumed)).expect("the one retry");
         let refused = each!(record_orchestrator_trouble(first, crashed, resumed))
             .expect_err("a second retry");
+        assert_eq!(refusal_id::<TaskId>(&refused), first);
         assert!(refused.contains("waiting-item_create"), "{refused}");
         // A covered task entering review is logged by the store.
         let review_patch = bindings::TaskPatch {
@@ -1207,16 +1208,27 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         assert_eq!(refused, "only the board orchestrator's answer cites a rule");
         let note = "v3 is next".to_string();
         let (r_note, m_note) = each!(write_epic_note(None, note)).expect("note");
-        assert_eq!(r_note, m_note, "note ids are assigned alike");
-        let (no_text, done): (Option<String>, Option<bool>) = (None, Some(true));
-        each!(change_epic_note(r_note[0], no_text, done)).expect("tick");
-        let (no_text, no_done): (Option<String>, Option<bool>) = (None, None);
-        let refused = each!(change_epic_note(r_note[0], no_text, no_done)).expect_err("nothing");
-        assert!(refused.contains("needs its text"), "{refused}");
         let stale = "a stale fact".to_string();
         let (r_stale, m_stale) = each!(write_epic_note(None, stale)).expect("a second note");
-        assert_eq!(r_stale, m_stale);
-        each!(remove_epic_note(r_stale[0])).expect("remove");
+        // Auto-increment blocks can jump independently. Address each store's
+        // own notes, then compare their contents in memory_of below.
+        for (caller, name, kept, removed) in [
+            (&real as &dyn ReducerCaller, &o_real.name, r_note[0], r_stale[0]),
+            (&mem, &o_mem.name, m_note[0], m_stale[0]),
+        ] {
+            assert_ne!(kept, removed);
+            caller
+                .change_epic_note(name.clone(), kept, None, Some(true))
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            let refused = caller.change_epic_note(name.clone(), kept, None, None).await.unwrap();
+            assert_eq!(refused, ReducerOutcome::Refused(
+                "a note change needs its text, its done tick, or both".into()
+            ));
+            caller.remove_epic_note(name.clone(), removed).await.unwrap().applied().unwrap();
+        }
         let summary = "done".to_string();
         let refused = each!(record_orchestrator_summary(summary)).expect_err("not done");
         assert!(refused.contains("is not done"), "{refused}");
@@ -1246,13 +1258,12 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let other_real = SdkReducerCaller::new(connector2, Arc::new(SettledIdentity::default()));
         let other_mem = mem.as_user(accepted2.identity.clone());
         other_mem.register_user_profile();
-        let note_id = r_note[0];
         let real_change = other_real
-            .change_epic_note(o_real.name.clone(), note_id, Some("y".into()), None)
+            .change_epic_note(o_real.name.clone(), r_note[0], Some("y".into()), None)
             .await
             .unwrap();
         let mem_change = other_mem
-            .change_epic_note(o_mem.name.clone(), note_id, Some("y".into()), None)
+            .change_epic_note(o_mem.name.clone(), m_note[0], Some("y".into()), None)
             .await
             .unwrap();
         assert!(
@@ -1479,6 +1490,70 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
             assert!(grouped(rows, lonely));
             assert_eq!(switch_of(rows, lonely), Some(("may_mark_ready".into(), 2)));
         }
+
+        // A settings change reads the switch *after* the lifetime change
+        // has closed the epic. An invalid limit rolls the whole edit back.
+        let closing = make_epic(epic("Closing", EpicId(0))).await;
+        assert_eq!(
+            both!(switch_orchestrator_on(closing, none_rule, none_max)),
+            None
+        );
+        create_task_both(
+            &real,
+            &mem,
+            &rows_real,
+            &rows_mem,
+            bindings::Task {
+                status: "done".into(),
+                created_by: identity.clone(),
+                ..blank_task_in_epic(closing.0)
+            },
+        )
+        .await;
+        let lifetime = bindings::EpicPatch {
+            ephemeral: Some(true),
+            ..blank_epic_patch()
+        };
+        let settings = |limit| {
+            Some(bindings::SwitchChange {
+                kind: "settings".into(),
+                start_rule: None,
+                max_parallel: Some(limit),
+            })
+        };
+        let state = |rows: &SharedRows| {
+            let epic = rows.epic(closing).unwrap();
+            let switch = rows.epic_orchestration(closing).unwrap();
+            (
+                epic.status,
+                epic.ephemeral,
+                switch.max_parallel,
+                !switch.last_closed_at.is_empty(),
+                switch.closing_pending,
+            )
+        };
+        let before = state(&rows_mem);
+        assert_eq!(state(&rows_real), before);
+        assert!(both!(edit_epic(closing, lifetime, None::<bool>, settings(-1))).is_some());
+        for rows in [&rows_real, &rows_mem] {
+            assert_eq!(state(rows), before);
+        }
+        assert_eq!(
+            both!(edit_epic(closing, lifetime, None::<bool>, settings(3))),
+            None
+        );
+        wait_for!(state(&rows_real).2 == 3);
+        for rows in [&rows_real, &rows_mem] {
+            assert_eq!(state(rows), (TaskStatus::Done, true, 3, true, true));
+        }
+
+        let pending = both!(board_switch_orchestrator_off(
+            closing.0,
+            false,
+            "finished".to_string()
+        ))
+        .expect("a closing run must finish first");
+        assert_eq!(refusal_id::<EpicId>(&pending), closing);
 
         // The fields refused: a missing epic.
         let why = both!(edit_epic(

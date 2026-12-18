@@ -122,10 +122,11 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
         wait_for!(rows_real.bookmarked_task_ids().is_empty());
 
         let refused = set(task, true).await.expect("a done task is refused");
+        assert_eq!(refusal_id::<TaskId>(&refused), task);
         assert!(refused.contains("done"), "{refused}");
         assert_eq!(set(task, false).await, None, "removing is never refused");
 
-        // Another subscriber's bookmark is written on both sides (D11).
+        // A second subscriber owns a separate bookmark on this task.
         let live = {
             let row = bindings::Task {
                 created_by: identity.clone(),
@@ -145,26 +146,82 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
             wait_for!(rows_real.task(id).is_some());
             id
         };
-        let r = real
-            .set_bookmark("someone-else".into(), live, true)
+        let rows_other = Arc::new(SharedRows::new());
+        let connector = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            rows_other.clone(),
+        ));
+        let other = connector
+            .connect(&instance.host(), None)
             .await
-            .unwrap();
-        let m = mem
-            .set_bookmark("someone-else".into(), live, true)
-            .await
-            .unwrap();
-        match (r, m) {
-            (ReducerOutcome::Applied(_), ReducerOutcome::Applied(_)) => {}
-            other => {
-                panic!("another subscriber's bookmark must be written on both sides: {other:?}")
+            .unwrap()
+            .identity;
+        assert_ne!(other, identity);
+        connector.subscribe().await.unwrap();
+        let other_real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
+        let other_mem = mem.as_user(other.clone());
+        for on in [true, false] {
+            for caller in [&other_real as &dyn ReducerCaller, &other_mem] {
+                caller
+                    .set_bookmark(other.clone(), live, !on)
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+            }
+            real_rows_reach(&rows_other, "other subscriber's bookmark state", || {
+                rows_other.bookmarked_task_ids().contains(&live) != on
+            })
+            .await;
+            for caller in [&real as &dyn ReducerCaller, &mem] {
+                let direct = caller.set_bookmark(other.clone(), live, on).await.unwrap();
+                let patch = bindings::TaskPatch {
+                    title: Some("never".into()),
+                    ..blank_task_patch()
+                };
+                let combined = caller
+                    .update_task(
+                        live,
+                        None,
+                        String::new(),
+                        patch,
+                        other.clone(),
+                        Some(on),
+                        "operator".into(),
+                    )
+                    .await
+                    .unwrap();
+                for result in [direct, combined] {
+                    assert_eq!(
+                        result,
+                        ReducerOutcome::Refused(
+                            "you can only set or clear your own bookmark".into()
+                        )
+                    );
+                }
+            }
+            assert_eq!(rows_other.bookmarked_task_ids().contains(&live), !on);
+            assert_eq!(rows_mem.bookmarked_task_ids_of(&other).contains(&live), !on);
+            assert!(rows_real.bookmarked_task_ids().is_empty());
+            assert!(rows_mem.bookmarked_task_ids_of(&identity).is_empty());
+            for rows in [&rows_real, &rows_mem] {
+                assert_eq!(rows.task(live).unwrap().title, "before");
             }
         }
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            assert!(caller
-                .set_bookmark("someone-else".into(), live, false)
+        for caller in [&other_real as &dyn ReducerCaller, &other_mem] {
+            caller
+                .set_bookmark(other.clone(), live, false)
                 .await
                 .unwrap()
-                .won());
+                .applied()
+                .unwrap();
+        }
+
+        for caller in [&real as &dyn ReducerCaller, &mem] {
+            assert_eq!(
+                caller.set_bookmark(" ".into(), live, true).await.unwrap(),
+                ReducerOutcome::Refused("cannot bookmark without an identity".into())
+            );
         }
 
         // `update_task` carries the bookmark: the fields and the mark are one

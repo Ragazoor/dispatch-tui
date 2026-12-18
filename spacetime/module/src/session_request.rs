@@ -207,7 +207,7 @@ pub fn is_review_tag(tag: &str) -> bool {
 /// `has_open_request` is whether the task already holds an open session request
 /// (`OneOpenSessionRequestPerTask`).
 pub fn validate_wrap_up_request(task: &Task, has_open_request: bool) -> Result<(), String> {
-    let id = task.id;
+    let id = spacetimedb::Uuid::from_u128(task.id);
     if (task.status != RUNNING && task.status != REVIEW) || task.worktree.is_empty() {
         return Err(format!(
             "Task {id} cannot be wrapped up. Requires Running or Review status with a worktree."
@@ -223,7 +223,7 @@ pub fn validate_wrap_up_request(task: &Task, has_open_request: bool) -> Result<(
             task.tag
         ));
     }
-    validate_no_open_session_request(id, has_open_request)
+    validate_no_open_session_request(task.id, has_open_request)
 }
 
 /// `OneOpenSessionRequestPerTask`, as a refusal.
@@ -233,7 +233,7 @@ pub fn validate_no_open_session_request(
 ) -> Result<(), String> {
     if has_open_request {
         return Err(format!(
-            "task {task_id} already holds an open session request"
+            "task {} already holds an open session request", spacetimedb::Uuid::from_u128(task_id)
         ));
     }
     Ok(())

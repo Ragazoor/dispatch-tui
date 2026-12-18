@@ -56,6 +56,9 @@ contract ReducerConformance {
         -- from its own clock (a real reducer's ctx.timestamp versus
         -- MemoryReducerCaller's injected clock): whether a timestamp was
         -- stamped must agree, its value need not.
+        -- A refusal leaves every row as it was. In particular, if a new
+        -- repo group takes the last available rank and the task cannot be
+        -- ranked, neither the group nor the task survives.
 
     @guidance
         -- Reuse spacetime/module's own pure, ctx-free helpers

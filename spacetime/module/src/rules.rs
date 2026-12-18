@@ -676,8 +676,11 @@ use super::*;
 /// Bumped for mandatory task and resource snapshots on delete_epic and
 /// batch_delete. Older stores cannot guard the board's teardown list.
 ///
+/// Bumped for caller-only bookmarks. Older stores accept a different
+/// subscriber on both set_bookmark and update_task.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 123;
+pub const RULES_VERSION: i64 = 124;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

@@ -171,9 +171,10 @@ pub fn check_board_switch_off(
         .epic(epic_id)
         .ok_or_else(|| format!("epic {} does not exist", spacetimedb::Uuid::from_u128(epic_id)))?;
     let done = epic.status == DONE;
+    let id = spacetimedb::Uuid::from_u128(epic_id);
     if !done && !restructure {
         return Err(format!(
-            "epic {epic_id} is not finished: switch it off as part of a restructuring move (restructure true), or wait until it is done"
+            "epic {id} is not finished: switch it off as part of a restructuring move (restructure true), or wait until it is done"
         ));
     }
     let summary = summary_recorded(r, &epic, &switch);
@@ -183,7 +184,7 @@ pub fn check_board_switch_off(
         .any(|o| !o.tmux_window.is_empty());
     if done && !summary && (live || switch.closing_pending) {
         return Err(format!(
-            "epic {epic_id}'s orchestrator has a pending or live closing run: wait for its closing summary"
+            "epic {id}'s orchestrator has a pending or live closing run: wait for its closing summary"
         ));
     }
     let open = r

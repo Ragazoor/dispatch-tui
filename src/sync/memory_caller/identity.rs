@@ -5,7 +5,7 @@
 //!
 //! OFF BY DEFAULT. A store built with [`MemoryReducerCaller::new`] runs as
 //! the board did before identities were stamped: a client-named identity is
-//! kept and no own-identity check refuses. Most board tests are about
+//! kept. Bookmarks always require the sender. Most board tests are about
 //! something else, so enforcing here would make each of them name a sender.
 //! A test of the rules, and the conformance scenarios that pair this store
 //! with the module, turn it on with [`MemoryReducerCaller::with_identity_rules`].
@@ -23,7 +23,7 @@ pub(super) struct Scope {
 
 impl MemoryReducerCaller {
     /// Turn the identity rules on: a write records the caller's own identity
-    /// whatever the row claims, and a subscriber or bookmark names the caller.
+    /// whatever the row claims.
     pub fn with_identity_rules(mut self) -> Self {
         self.identity_rules = true;
         self

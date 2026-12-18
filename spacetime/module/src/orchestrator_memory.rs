@@ -284,8 +284,9 @@ pub fn check_orchestrator_trouble(
     }
     let text = required("what was done", text)?;
     if already_retried(r, o.epic_id, task_id, trouble) {
+        let id = spacetimedb::Uuid::from_u128(task_id);
         return Err(format!(
-            "task {task_id} already had its one retry for {trouble}: raise a waiting item with \
+            "task {id} already had its one retry for {trouble}: raise a waiting item with \
              waiting-item_create instead"
         ));
     }
