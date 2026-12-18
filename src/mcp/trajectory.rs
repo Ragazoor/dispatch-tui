@@ -17,7 +17,46 @@ pub struct TrajectoryEntry {
     pub duration_ms: u64,
 }
 
-const SCHEMA_VERSION: &str = "1.0.0";
+const SCHEMA_VERSION: &str = "2.0.0";
+
+/// Numeric IDs in retained audit logs have no implicit mapping to live tasks.
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(untagged, expecting = "an integer or canonical UUIDv7 task_id")]
+pub enum TrajectoryTaskId {
+    Legacy(i64),
+    Uuid(crate::models::TaskId),
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct RecordedEntry {
+    #[serde(deserialize_with = "read_version")]
+    pub schema_version: String,
+    pub timestamp: DateTime<Utc>,
+    pub task_id: TrajectoryTaskId,
+    pub method: String,
+    pub args: Value,
+    pub result: Value,
+    pub duration_ms: u64,
+}
+
+fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    use serde::Deserialize;
+    String::deserialize(input)
+        .map_err(|e| serde::de::Error::custom(format!("invalid schema_version: {e}")))
+}
+
+/// Read one JSONL record. The UUID cutover predates the version bump, so
+/// even within a single file the version must be checked on each line.
+pub fn read_entry(line: &str) -> anyhow::Result<RecordedEntry> {
+    let entry: RecordedEntry =
+        serde_json::from_str(line).map_err(|e| anyhow::anyhow!("invalid trajectory entry: {e}"))?;
+    match entry.schema_version.as_str() {
+        "1.0.0" => Ok(entry),
+        SCHEMA_VERSION if matches!(entry.task_id, TrajectoryTaskId::Uuid(_)) => Ok(entry),
+        SCHEMA_VERSION => anyhow::bail!("expected a UUIDv7 task_id for {SCHEMA_VERSION}"),
+        other => anyhow::bail!("unsupported trajectory schema_version {other:?}"),
+    }
+}
 
 /// Longest `result` kept per entry, in serialised bytes. A longer one is
 /// replaced by its truncated text, so one huge tool result cannot bloat the
@@ -170,10 +209,62 @@ mod tests {
         .unwrap();
         assert!(!content.is_empty());
         let parsed: Value = serde_json::from_str(content.trim()).unwrap();
-        assert_eq!(parsed["schema_version"], "1.0.0");
+        assert_eq!(parsed["schema_version"], "2.0.0");
         assert_eq!(parsed["task_id"], "0194ed5b-f38a-71a7-93fe-7d246f201bae");
         assert_eq!(parsed["method"], "task_update");
         assert_eq!(parsed["duration_ms"], 10);
+    }
+
+    #[tokio::test]
+    async fn retained_and_mixed_trajectories_are_read_per_line() {
+        let dir = tempdir().unwrap();
+        let logs = dir.path().join(TRAJECTORIES_SUBDIR);
+        std::fs::create_dir(&logs).unwrap();
+        let entry = make_entry("task_update");
+        let mut old = serde_json::to_value(&entry).unwrap();
+        old["schema_version"] = json!("1.0.0");
+        let uuid_log = logs.join(format!("{}.jsonl", entry.task_id));
+        std::fs::write(&uuid_log, format!("{old}\n")).unwrap();
+        old["task_id"] = json!(42);
+        let numeric_log = logs.join("42.jsonl");
+        std::fs::write(&numeric_log, format!("{old}\n")).unwrap();
+
+        append_entry(dir.path(), &entry).await;
+        let numeric = std::fs::read_to_string(numeric_log).unwrap();
+        assert_eq!(numeric, format!("{old}\n"));
+        assert_eq!(
+            read_entry(&numeric).unwrap().task_id,
+            TrajectoryTaskId::Legacy(42)
+        );
+        let mixed = std::fs::read_to_string(uuid_log).unwrap();
+        let entries: Vec<_> = mixed
+            .lines()
+            .map(|line| read_entry(line).unwrap())
+            .collect();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].schema_version, "1.0.0");
+        assert_eq!(entries[1].schema_version, "2.0.0");
+        assert!(entries
+            .iter()
+            .all(|e| e.task_id == TrajectoryTaskId::Uuid(entry.task_id)));
+    }
+
+    #[test]
+    fn unreadable_trajectory_entries_explain_the_version_or_id_error() {
+        let mut line = serde_json::to_value(make_entry("task_update")).unwrap();
+        for (version, id, reason) in [
+            (json!("1.0.0"), json!("42"), "task_id"),
+            (json!("1.0.0"), json!(1.5), "task_id"),
+            (json!("2.0.0"), json!(42), "task_id"),
+            (json!("2.0.0"), json!("bad"), "task_id"),
+            (json!("3.0.0"), json!(42), "schema_version"),
+            (Value::Null, json!(42), "schema_version"),
+        ] {
+            line["schema_version"] = version;
+            line["task_id"] = id;
+            let error = read_entry(&line.to_string()).unwrap_err().to_string();
+            assert!(error.contains(reason), "{error}");
+        }
     }
 
     #[tokio::test]

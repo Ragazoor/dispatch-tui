@@ -54,7 +54,7 @@ use "./keybindings.allium" as keybindings
 -- Each MCP tool call from a dispatched-agent caller becomes one
 -- TrajectoryEntry, serialised as a single JSON object on its own line.
 -- Entries for a given task accumulate in a single per-task file named
--- by the task's integer ID. The data directory (storage.allium:
+-- by the task's UUID. The data directory (storage.allium:
 -- DataDirectory) holds all trajectory files, so they outlive worktree
 -- cleanup and remain queryable in a single location.
 --
@@ -62,9 +62,9 @@ use "./keybindings.allium" as keybindings
 -- of MCP payload shape; the schema_version field lets readers detect format
 -- evolution.
 value TrajectoryEntry {
-    schema_version: String     -- semver string, e.g. "1.0.0"
+    schema_version: String     -- semver string, e.g. "2.0.0"
     timestamp:      Timestamp  -- UTC, RFC 3339
-    task_id:        Integer    -- the Task.id the server identified the caller by
+    task_id:        String     -- canonical UUIDv7 of the calling task
     method:         String     -- MCP tool name (e.g. "task_update")
     args:           String     -- the tool arguments as a JSON value, after an
                                -- agent name given for a task id is replaced
@@ -123,7 +123,7 @@ enum UsageActor { human | agent }
 ------------------------------------------------------------
 
 config {
-    trajectory_schema_version: String = "1.0.0"
+    trajectory_schema_version: String = "2.0.0"
     -- Subdirectory name within the dispatch data dir that holds trajectory files.
     trajectory_subdir: String = "trajectories"
     -- The longest result kept in one entry, so one huge tool result cannot
@@ -749,8 +749,12 @@ surface McpToolCalls {
 
     @guarantee TrajectoryEntriesCarryASchemaVersion
         -- Every trajectory entry carries config.trajectory_schema_version,
-        -- which is never empty. Readers use it to tell format versions apart;
-        -- an entry without one is unreadable.
+        -- which is never empty. Read the version on each line independently.
+        -- Version 2.0.0 requires a UUID string. Version 1.0.0 used integer
+        -- task IDs before cutover and UUID strings afterwards. Distinguish
+        -- those by JSON type even within a mixed file. Report a clear error
+        -- for an unknown or missing version or an invalid ID for that version.
+        -- Leave numeric files untouched until normal retention expires.
 
     @guarantee OldTrajectoriesArePruned
         -- Once per process, before its first append, the server deletes every
@@ -996,6 +1000,6 @@ surface StatusLineDecorator {
 
 open question "Retention: a trajectory file is deleted once it has gone config.trajectory_retention without a write (OldTrajectoriesArePruned), but a long-lived task's file grows without bound while it is written. Should there be a size cap, rotation, or a wrap-up-time truncation?"
 
-open question "Replay: should a future reader tool reconstruct task state from trajectory.jsonl, or is it write-only audit? The schema_version field is forward-looking but no reader is specified."
+open question "Replay: should a future reader tool reconstruct task state from trajectory.jsonl, or is it write-only audit? The schema_version field is forward-looking but no state replay is specified."
 
 open question "Concurrency: when an agent and a runtime path both attempt MCP tool calls for the same task in the same instant, the JSONL append must remain line-atomic. Is single-process open(O_APPEND) sufficient, or is an explicit advisory lock required?"

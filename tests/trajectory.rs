@@ -80,7 +80,7 @@ async fn task_identity_writes_trajectory_entry() {
     );
     assert_eq!(
         parsed["schema_version"].as_str(),
-        Some("1.0.0"),
+        Some("2.0.0"),
         "schema_version field mismatch: {parsed}"
     );
     assert!(
