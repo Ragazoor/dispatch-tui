@@ -155,20 +155,20 @@ pub fn option_at(options: &[ItemOption], number: u32) -> Option<&ItemOption> {
         .and_then(|i| options.get(i))
 }
 
-/// `core.allium: StartRule`: which backlog tasks an orchestrator may start.
+/// `core.allium: StartRule`: whether orchestrators may mark tasks ready.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartRule {
     MarkedOnly,
-    Everything,
+    MayMarkReady,
 }
 
 define_str_enum!(StartRule, "start rule" {
     MarkedOnly => "marked_only",
-    Everything => "everything",
+    MayMarkReady => "may_mark_ready",
 });
 
 impl StartRule {
-    pub const ALL: &'static [StartRule] = &[StartRule::MarkedOnly, StartRule::Everything];
+    pub const ALL: &'static [StartRule] = &[StartRule::MarkedOnly, StartRule::MayMarkReady];
 }
 
 /// `core.allium: ReadyMarker`: who set a ready mark.

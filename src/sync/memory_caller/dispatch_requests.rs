@@ -225,7 +225,7 @@ impl MemoryReducerCaller {
                 crate::models::TaskId(task_id)
             ));
         };
-        module::check_dispatch_request(&*tables, &row, origin, &self.now())?;
+        module::check_dispatch_request(&*tables, &row, origin, &self.now(), actor)?;
         let mode = module::choose_dispatch_mode(&row, mode)?;
         let id = self.create_dispatch_request_body(tables, row, mode, origin, actor)?;
         Ok(vec![id])

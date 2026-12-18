@@ -1294,12 +1294,12 @@ fn the_editor_opens_with_the_switch_as_it_stands() {
         "{off}"
     );
 
-    let on = orchestration(crate::models::StartRule::Everything, Some(2));
+    let on = orchestration(crate::models::StartRule::MayMarkReady, Some(2));
     let fields = parse_epic_editor_output(&format_epic_for_editor(&epic, Some(&on)));
     assert_eq!(fields.orchestrator, Some(true));
     assert_eq!(
         fields.start_rule,
-        Some(crate::models::StartRule::Everything)
+        Some(crate::models::StartRule::MayMarkReady)
     );
     assert_eq!(fields.max_parallel, Some(Some(2)));
     assert!(fields.errors.is_empty());
@@ -1313,9 +1313,9 @@ fn the_editor_opens_with_the_switch_as_it_stands() {
 #[test]
 fn switching_on_and_off_from_the_editor() {
     assert_eq!(
-        orchestration_change(None, &section("on", "everything", "4")),
+        orchestration_change(None, &section("on", "may_mark_ready", "4")),
         Some(OrchestrationChange::On {
-            start_rule: Some(crate::models::StartRule::Everything),
+            start_rule: Some(crate::models::StartRule::MayMarkReady),
             max_parallel: Some(4),
         })
     );
@@ -1325,7 +1325,7 @@ fn switching_on_and_off_from_the_editor() {
         Some(OrchestrationChange::Off)
     );
     assert_eq!(
-        orchestration_change(None, &section("off", "everything", "4")),
+        orchestration_change(None, &section("off", "may_mark_ready", "4")),
         None
     );
 }
@@ -1341,9 +1341,9 @@ fn an_emptied_limit_goes_back_to_the_default_and_a_changed_rule_is_sent_alone() 
         })
     );
     assert_eq!(
-        orchestration_change(Some(&on), &section("on", "everything", "2")),
+        orchestration_change(Some(&on), &section("on", "may_mark_ready", "2")),
         Some(OrchestrationChange::Settings {
-            start_rule: Some(crate::models::StartRule::Everything),
+            start_rule: Some(crate::models::StartRule::MayMarkReady),
             max_parallel: None,
         })
     );

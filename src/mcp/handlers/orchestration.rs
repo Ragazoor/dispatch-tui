@@ -42,16 +42,38 @@ pub(super) async fn covering(
 pub(super) async fn ready_marker(
     state: &McpState,
     identity: &CallerIdentity,
+    current: Option<&crate::models::Task>,
+    epic: Option<EpicId>,
+    repo: Option<&str>,
 ) -> Result<(ReadyMarker, Option<String>), ServiceError> {
     match identity {
         CallerIdentity::Session => Ok((ReadyMarker::Operator, None)),
-        CallerIdentity::Orchestrator(name) => match orchestrator_named(state, name).await? {
-            Some(_) => Ok((ReadyMarker::Agent, Some(name.clone()))),
-            None => Err(ServiceError::Validation(format!(
-                "no orchestrator is named {name}; an orchestrator's ready mark names it"
-            ))),
-        },
-        CallerIdentity::BoardOrchestrator(name) => Ok((ReadyMarker::Agent, Some(name.clone()))),
+        CallerIdentity::Orchestrator(name) | CallerIdentity::BoardOrchestrator(name) => {
+            let owner = if matches!(identity, CallerIdentity::Orchestrator(_)) {
+                let Some(o) = orchestrator_named(state, name).await? else {
+                    return Err(ServiceError::Validation(format!(
+                        "no orchestrator is named {name}; an orchestrator's ready mark names it"
+                    )));
+                };
+                Some(o.epic_id)
+            } else {
+                None
+            };
+            let target = mark_destination(state, current, epic, repo).await?;
+            let Some((root, switch)) = covering(state, target).await? else {
+                return Err(ServiceError::Validation(
+                    "no covering start rule allows this orchestrator to mark tasks ready".into()));
+            };
+            if owner.is_some_and(|id| id != root.id) {
+                return Err(ServiceError::Validation(
+                    "an epic orchestrator may mark tasks ready only in its own subtree".into()));
+            }
+            if switch.start_rule == StartRule::MarkedOnly {
+                return Err(ServiceError::Validation(
+                    "start rule marked_only does not allow orchestrators to mark tasks ready".into()));
+            }
+            Ok((ReadyMarker::Agent, Some(name.clone())))
+        }
         CallerIdentity::Task(task) => match task_agent_name(state, *task).await? {
             Some(name) => Ok((ReadyMarker::Agent, Some(name))),
             None => Err(ServiceError::Validation(format!(
@@ -60,6 +82,46 @@ pub(super) async fn ready_marker(
                 ))),
         },
     }
+}
+
+/// Check the destination before any fields land, including a repo edit
+/// that routes a task to a sibling group. The store checks the actual row.
+async fn mark_destination(
+    state: &McpState,
+    current: Option<&crate::models::Task>,
+    epic: Option<EpicId>,
+    repo: Option<&str>,
+) -> Result<Option<EpicId>, ServiceError> {
+    let Some(target) = epic.or_else(|| current.and_then(|t| t.epic_id)) else {
+        return Ok(None);
+    };
+    if epic.is_none() && repo.is_none() {
+        return Ok(Some(target));
+    }
+    let path = match repo {
+        Some(path) => crate::models::expand_tilde(path, state.home.to_str())
+            .map_err(ServiceError::Validation)?,
+        None => current.map(|t| t.repo_path.clone()).unwrap_or_default(),
+    };
+    let (epics, complete) = crate::store::read_whole(&*state.db, state.db.list_epics()).await;
+    if !complete {
+        return Err(ServiceError::RowsIncomplete);
+    }
+    // A changed repo can move a task out of an existing automatic group.
+    let root = epics
+        .iter()
+        .find(|e| e.id == target)
+        .filter(|e| {
+            current.is_some_and(|t| t.repo_path != path)
+                && !e.can_auto_group()
+                && e.origin == crate::models::EpicOrigin::RepoGroup
+        })
+        .and_then(|e| e.parent_epic_id)
+        .filter(|parent| epics.iter().any(|e| e.id == *parent && e.can_auto_group()))
+        .unwrap_or(target);
+    Ok(Some(crate::models::epics::repo_destination(
+        root, &path, &epics,
+    )))
 }
 
 /// The orchestrator named `name`. `None` only from complete rows; a row
@@ -141,16 +203,13 @@ pub(super) fn task_lines(
 ) -> String {
     let mut text = String::new();
     if status == TaskStatus::Backlog {
-        let line = match (mark, covered_by) {
-            (Some(m), _) => match (&m.marked_by, m.agent_name.as_deref()) {
+        let line = match mark {
+            Some(m) => match (&m.marked_by, m.agent_name.as_deref()) {
                 (ReadyMarker::Agent, Some(name)) => format!("yes (marked by agent {name})"),
                 (ReadyMarker::Agent, None) => "yes (marked by an agent)".to_string(),
                 (ReadyMarker::Operator, _) => "yes (marked by the operator)".to_string(),
             },
-            (None, Some((epic, on))) if on.start_rule == StartRule::Everything => {
-                format!("no mark; epic {} starts every backlog task", epic.id)
-            }
-            (None, _) => "no".to_string(),
+            None => "no".to_string(),
         };
         text.push_str(&format!("\nReady: {line}"));
     }

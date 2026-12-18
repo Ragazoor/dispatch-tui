@@ -143,13 +143,14 @@
 --   - O5, the ready mark. The orchestrator starts only what is wanted. A
 --     backlog task is ready or not, and a new task is not. The operator sets
 --     the mark on the board; an agent sets it through MCP, at creation or
---     later. The mark states intent and locks nothing: it is a signal the
---     orchestrator reads, and it changes no other way a task starts. An agent
---     marks a task ready only when the work is already wanted. An empty
---     backlog is not a goal.
---   - O6, the start rule. An epic starts marked tasks only (the default), or
---     everything, where every backlog task counts as ready (a feed of work
---     that should all be handled).
+--     later. Both epic and board orchestrators must have a real mark to
+--     start a task. Other callers can still start unmarked tasks.
+--   - O6, the covering switch decides who may mark. Under marked_only
+--     (the switch-on default) both orchestrators wait for a mark. Under
+--     may_mark_ready the covering orchestrator and the board orchestrator
+--     may set it. Without coverage neither may mark, including standalone
+--     tasks. Stored everything means may_mark_ready. It is no longer an
+--     input. Neither migration nor a rule change creates or clears marks.
 --   - O7, at most three task agents at once per epic, changeable per epic.
 --     One limit for every start in an orchestrated epic, the operator's
 --     included. Only a running task with a live session counts: a task in
@@ -291,8 +292,10 @@ config {
 -- still being provisioned counts so that a burst of starts stops at the
 -- limit: the claim makes the task running at once, but its window is
 -- reported seconds later.
--- counts_as_ready(task): the task has a core/ReadyMark, or covering(task)
--- has start_rule = everything.
+-- counts_as_ready(task): the task has a core/ReadyMark.
+-- may_mark(caller, epic): true for a session or task agent. For either
+-- orchestrator, covering(epic) must exist and have start_rule may_mark_ready.
+-- An epic orchestrator must also own that covering switch.
 -- epic_hidden(epic): the board hides this epic or an ancestor.
 -- visiting(epic): the board is serving an explicit open (OrchestratorKey)
 -- or keeping the session for that visit. While its window is selected in
@@ -1098,10 +1101,8 @@ rule OrchestratorStartsATask {
 
     let orchestration = orchestrator.orchestration
 
-    -- Its own discipline, from its prompt: it starts ready tasks of its epic
-    -- only, and leaves hidden work alone (OrchestratorPrompt:
-    -- HiddenWorkIsLeftAlone). The mark is a signal to it and a condition on
-    -- nobody else (O5). So is the hide: the store never checks it.
+    -- The store checks the mark and coverage. Hidden work remains prompt
+    -- guidance (OrchestratorPrompt: HiddenWorkIsLeftAlone).
     requires: covering(task) = orchestration
     requires: task.status = backlog
     requires: counts_as_ready(task)
@@ -1126,25 +1127,11 @@ rule OrchestratorStartsATask {
         -- claim moves the task out of backlog and leaves an open request, so
         -- the second is refused.
         --
-        -- SameRulesAsAPerson. The orchestrator is an agent with judgement,
-        -- not the removed epic chain, so its start follows the rules a
-        -- person's does and adds none: a phoenix task, and a task still
-        -- waiting for its scheduled time, may be started when it counts as
-        -- ready. Under start_rule = everything a finished phoenix task's
-        -- successor lands in backlog and counts as ready (tasks.allium:
-        -- PhoenixRespawn), so the orchestrator may start it again. Decided by
-        -- the operator.
-        --
-        -- The limit is every start's, whoever asks (O7; store-split.allium:
-        -- RequestDispatch). Ready is not: the store never checks the mark,
-        -- and the operator starts any backlog task with the usual key, marked
-        -- or not. Ready stays the orchestrator's own discipline, from its
-        -- prompt. Backlog is a store check through RequestDispatch. The
-        -- covering requires is a store check on the orchestrator's own start
-        -- only ("task <id> is not in epic <id>, which <name> orchestrates"),
-        -- because the start writes its log entry in the same transaction and
-        -- must not write it under another epic; the operator's and other
-        -- agents' starts are not checked.
+        -- SameRulesAsAPerson. A phoenix task or a task waiting for its
+        -- scheduled time may be started when marked. A phoenix successor
+        -- needs its own mark. The limit applies to everyone (O7).
+        -- The store checks coverage for an epic orchestrator's start and
+        -- checks the mark for either orchestrator with the dispatch claim.
         --
         -- WHICH ready task first is the orchestrator's judgement: it reads
         -- the tasks and the plan and holds back a task that depends on
@@ -1622,7 +1609,7 @@ rule StartFailed {
     let orchestrator = live_orchestrator_for(request.task)
 
     ensures:
-        if not already_retried(request.task, start_failed):
+        if not already_retried(request.task, start_failed) and orchestrator.orchestration.start_rule = may_mark_ready:
             core/OrchestratorLogEntry.created(
                 epic: orchestrator.epic, host: "", at: now,
                 kind: acted_on_trouble, task: request.task, question: null,
@@ -1631,7 +1618,7 @@ rule StartFailed {
             TaskMarkedReady(task: request.task, marked_by: agent, agent_name: orchestrator.name)
             OrchestratorStartsTask(orchestrator, request.task,
                 "retry after a failed start: " + request.reason)
-        else:
+        else if already_retried(request.task, start_failed):
             WaitingItemRaised(
                 epic: orchestrator.epic, task: request.task,
                 about: "the task could not be started",
@@ -1642,7 +1629,8 @@ rule StartFailed {
     @guidance
         -- The failed request has released the task to backlog already
         -- (store-split.allium: ReleaseClaimOfFailedRequest). Its ready mark
-        -- went when it left backlog, so the retry marks it ready again first.
+        -- went when it left backlog. Under marked_only wait for a new mark
+        -- before recording and attempting the retry.
         -- A second failure leaves it in backlog, not ready, with the item.
 }
 
@@ -1986,6 +1974,8 @@ surface TaskAgentUnderAnOrchestrator {
         -- O5. Task-creating guidance says: create a task as ready only when
         -- the operator asked for the work or it is a step of the epic's
         -- plan. A new idea or a side finding is created not ready.
+        -- This guidance grants no permission. Both orchestrators need
+        -- may_mark_ready on the covering switch (O6).
 }
 
 -- The MCP side. Every board action here has a tool, so an agent can do what
@@ -2143,8 +2133,7 @@ surface OrchestratorInEpicView {
         -- rule, the agents running out of the limit, the items that wait for
         -- the operator (waits_for_operator) with what each is about, and the
         -- newest config.orchestrator_log_shown
-        -- log entries, newest first. The start rule is shown so the
-        -- operator sees why unmarked tasks start under everything. The
+        -- log entries, newest first. The start rule shows who may mark. The
         -- layout is epics.allium's OrchestratorHeader.
 
     @guarantee OrchestratorKey
@@ -2178,8 +2167,7 @@ surface OrchestratorInEpicView {
     @guarantee ReadyShowsOnTheCard
         -- A backlog card with a core/ReadyMark carries a ready marker; when
         -- an agent set it, the marker names that agent. The marker shows a
-        -- real mark only, never counts_as_ready, so under start rule
-        -- everything the header's start rule says why unmarked tasks start.
+        -- real mark only.
         -- The ready key, R, sets or clears the mark on a backlog task card
         -- in any view, as the operator, and clears any mark, whoever set it
         -- (tasks.allium: ClearReadyMark); on any other task card it changes

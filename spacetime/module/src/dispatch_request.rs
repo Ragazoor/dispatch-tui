@@ -153,9 +153,13 @@ pub fn check_dispatch_request(
     task: &Task,
     origin: &str,
     now: &str,
+    actor: &str,
 ) -> Result<(), String> {
     let has_open = has_open_dispatch_request(r, task.id);
     validate_dispatch_request(task, origin, has_open, now)?;
+    if is_orchestrator_actor(r, actor) && r.ready_mark_of(task.id).is_none() {
+        return Err("task is not marked ready. Orchestrators can start only marked backlog tasks".into());
+    }
     check_start_limit(r, task)
 }
 
@@ -581,7 +585,7 @@ pub fn request_dispatch(
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {} no longer exists", spacetimedb::Uuid::from_u128(task_id)));
     };
-    check_dispatch_request(ctx, &task, &origin, &now(ctx))?;
+    check_dispatch_request(ctx, &task, &origin, &now(ctx), &actor)?;
     let mode = choose_dispatch_mode(&task, &mode)?;
     create_dispatch_request(ctx, task, mode, &origin, &actor)
 }

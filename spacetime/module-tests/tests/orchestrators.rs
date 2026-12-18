@@ -73,10 +73,10 @@ fn switching_on_takes_a_start_rule_and_a_limit() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
 
-    on(&store, epic, Some("everything"), Some(5)).expect("switch on");
+    on(&store, epic, Some("may_mark_ready"), Some(5)).expect("switch on");
 
     let row = orchestration(&store, epic).expect("the switch");
-    assert_eq!(row.start_rule, "everything");
+    assert_eq!(row.start_rule, "may_mark_ready");
     assert_eq!(row.max_parallel, 5);
 }
 
@@ -101,7 +101,7 @@ fn one_switch_per_epic() {
     on(&store, epic, None, None).expect("switch on");
 
     assert_eq!(
-        on(&store, epic, Some("everything"), None).unwrap_err(),
+        on(&store, epic, Some("may_mark_ready"), None).unwrap_err(),
         format!("epic {} already has an orchestrator", spacetimedb::Uuid::from_u128(epic))
     );
     assert_eq!(
@@ -138,13 +138,13 @@ fn changing_settings_changes_only_what_is_named() {
 
     store
         .call("alice", |ctx| {
-            change_orchestrator_settings(ctx, epic, Some("everything".into()), None)
+            change_orchestrator_settings(ctx, epic, Some("may_mark_ready".into()), None)
         })
         .expect("change the rule");
     let row = orchestration(&store, epic).unwrap();
     assert_eq!(
         (row.start_rule.as_str(), row.max_parallel),
-        ("everything", 2)
+        ("may_mark_ready", 2)
     );
 
     store
@@ -155,7 +155,7 @@ fn changing_settings_changes_only_what_is_named() {
     let row = orchestration(&store, epic).unwrap();
     assert_eq!(
         (row.start_rule.as_str(), row.max_parallel),
-        ("everything", 4)
+        ("may_mark_ready", 4)
     );
 
     store
@@ -313,6 +313,10 @@ fn an_agents_mark_names_a_known_agent() {
         .next()
         .expect("the orchestrator")
         .name;
+    assert!(mark(&store, task, "agent", &name).unwrap_err().contains("marked_only"));
+    store
+        .call("alice", |ctx| change_orchestrator_settings(ctx, epic, Some("may_mark_ready".into()), None))
+        .expect("grant permission");
     mark(&store, task, "agent", &name).expect("an orchestrator's name marks");
     assert_eq!(ready(&store, task).expect("ready").agent_name, name);
 }

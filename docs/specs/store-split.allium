@@ -750,6 +750,8 @@ rule RequestDispatch {
     -- whose clock runs ahead of the store's, and a board acting on a view
     -- older than a ClearSchedule.
     requires: origin != schedule or (task.next_due != null and task.next_due <= now)
+    -- For an MCP start by either orchestrator, check the task's ReadyMark
+    -- in this transaction before claiming it (DispatchTaskViaMcp).
     -- orchestrators.allium O7: in an orchestrated epic, every start is held
     -- to the epic's one limit, whatever its origin, the operator's own key
     -- included. A task no orchestrator covers has none. The switch and its

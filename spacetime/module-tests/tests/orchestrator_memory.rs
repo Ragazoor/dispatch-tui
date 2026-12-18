@@ -138,6 +138,7 @@ fn an_orchestrators_start_writes_its_reason_in_the_same_write() {
 
     store
         .call("alice", |ctx| {
+            mark_task_ready(ctx, task, "operator".into(), String::new())?;
             orchestrator_request_dispatch(ctx, task, o.name.clone(), "first step".into())
         })
         .expect("start");
@@ -487,6 +488,7 @@ fn an_orchestrator_starts_a_phoenix_task_like_any_other() {
 
     store
         .call("alice", |ctx| {
+            mark_task_ready(ctx, phoenix, "operator".into(), String::new())?;
             orchestrator_request_dispatch(ctx, phoenix, o.name.clone(), "r".into())
         })
         .expect("the orchestrator's start");
@@ -511,6 +513,7 @@ fn an_orchestrator_may_start_a_task_before_its_scheduled_time() {
 
     store
         .call("alice", |ctx| {
+            mark_task_ready(ctx, scheduled, "operator".into(), String::new())?;
             orchestrator_request_dispatch(ctx, scheduled, o.name.clone(), "r".into())
         })
         .expect("the orchestrator's start");

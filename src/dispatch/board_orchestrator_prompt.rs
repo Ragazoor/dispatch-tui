@@ -50,7 +50,9 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          You help the operator with the questions that wait on the board, and you watch the \
          epic orchestrators. You may create and edit epics and tasks (epic_create, epic_update, \
          task_create, task_update) and start and resume tasks (task_dispatch, task_resume), as \
-         the operator does. With epic_update you may move an epic between backlog and running. \
+         the operator does. Start only tasks marked ready. You may mark wanted work ready only \
+         when the covering epic has may_mark_ready. Under marked_only or without a covering \
+         orchestrator, including standalone tasks, wait for a mark. With epic_update you may move an epic between backlog and running. \
          You may manage notes on any epic. Use epic-note_create with epic_id and text, then \
          epic-note_update or epic-note_delete with the note ID from epic_search. \
          You may set or clear a repository's default wrap-up mode for new \

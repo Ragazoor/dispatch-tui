@@ -153,8 +153,14 @@ async fn an_agents_ready_mark_on_dropped_agent_rows_is_rows_incomplete() {
     store.give_agent(task);
     store.lose_the_connection();
 
-    let marker =
-        super::super::orchestration::ready_marker(&state, &CallerIdentity::Task(task)).await;
+    let marker = super::super::orchestration::ready_marker(
+        &state,
+        &CallerIdentity::Task(task),
+        None,
+        None,
+        None,
+    )
+    .await;
 
     assert!(
         matches!(marker, Err(ServiceError::RowsIncomplete)),
@@ -170,6 +176,9 @@ async fn an_orchestrators_ready_mark_on_dropped_rows_is_rows_incomplete() {
     let marker = super::super::orchestration::ready_marker(
         &state,
         &CallerIdentity::Orchestrator("alda".into()),
+        None,
+        None,
+        None,
     )
     .await;
 

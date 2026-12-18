@@ -550,3 +550,27 @@ fn the_answerer_names_are_the_modules() {
         assert_eq!(AnsweredBy::parse(name), Some(by));
     }
 }
+
+// obligation: rule-success.SwitchOrchestratorOn
+#[test]
+fn the_legacy_start_rule_is_read_only() {
+    use crate::models::StartRule;
+    let row = bindings::HostOrchestration {
+        id: 4,
+        epic_id: 3,
+        host: "host-a".into(),
+        start_rule: "everything".into(),
+        max_parallel: 0,
+        switched_on_at: "2026-01-01 00:00:00.000".into(),
+        last_closed_at: String::new(),
+        closing_pending: false,
+    };
+    assert_eq!(
+        decode::epic_orchestration(&row)
+            .unwrap()
+            .start_rule
+            .as_str(),
+        "may_mark_ready"
+    );
+    assert_eq!(StartRule::parse("everything"), None);
+}

@@ -8,7 +8,7 @@
 use super::*;
 
 pub const START_RULE_MARKED_ONLY: &str = "marked_only";
-pub const START_RULE_EVERYTHING: &str = "everything";
+pub const START_RULE_MAY_MARK_READY: &str = "may_mark_ready";
 pub const READY_MARKER_OPERATOR: &str = "operator";
 pub const READY_MARKER_AGENT: &str = "agent";
 /// `core.allium: config.orchestrator_max_parallel`, the limit of a switch
@@ -17,9 +17,9 @@ pub const DEFAULT_ORCHESTRATOR_LIMIT: i64 = 3;
 
 fn check_start_rule(rule: &str) -> Result<(), String> {
     match rule {
-        START_RULE_MARKED_ONLY | START_RULE_EVERYTHING => Ok(()),
+        START_RULE_MARKED_ONLY | START_RULE_MAY_MARK_READY => Ok(()),
         other => Err(format!(
-            "unknown start rule {other:?}: expected {START_RULE_MARKED_ONLY} or {START_RULE_EVERYTHING}"
+            "unknown start rule {other:?}: expected {START_RULE_MARKED_ONLY} or {START_RULE_MAY_MARK_READY}"
         )),
     }
 }
@@ -262,6 +262,21 @@ pub fn check_mark_task_ready(
             return Err(format!(
                 "unknown marker {other:?}: expected {READY_MARKER_OPERATOR} or {READY_MARKER_AGENT}"
             ))
+        }
+    }
+    if marked_by == READY_MARKER_AGENT {
+        let name = agent_name.trim();
+        let owner = r.orchestrator_named(name);
+        if owner.is_some() || r.board_orchestrator_named(name).is_some() {
+            let switch = covering_orchestration(r, task.epic_id)?
+                .ok_or("no covering start rule allows this orchestrator to mark tasks ready")?;
+            if owner.is_some_and(|o| o.epic_id != switch.epic_id) {
+                return Err("an epic orchestrator may mark tasks ready only in its own subtree".into());
+            }
+            // Existing switches may still carry the retired spelling.
+            if !matches!(switch.start_rule.as_str(), START_RULE_MAY_MARK_READY | "everything") {
+                return Err(format!("start rule {} does not allow orchestrators to mark tasks ready", switch.start_rule));
+            }
         }
     }
     if r.ready_mark_of(task_id).is_some() {

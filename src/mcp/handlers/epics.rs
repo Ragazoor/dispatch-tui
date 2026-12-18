@@ -450,6 +450,15 @@ pub(super) async fn handle_epic_update(
             ),
         );
     }
+    if let (CallerIdentity::Orchestrator(name), Some(_)) = (identity, &parsed.start_rule) {
+        match super::orchestration::orchestrator_named(state, name).await {
+            Ok(Some(o)) if o.epic_id != parsed.epic_id => {}
+            Err(e) => return service_err_to_response(id, e),
+            _ => return service_err_to_response(id, ServiceError::Validation(
+                "an epic orchestrator cannot set its own start_rule. Ask the operator to change it".into(),
+            )),
+        }
+    }
     if parsed.sets_orchestration() {
         return update_orchestration(state, id, parsed).await;
     }
@@ -584,7 +593,7 @@ async fn update_orchestration(
         Some(None) => {
             return service_err_to_response(
                 id,
-                ServiceError::Validation("start_rule must be marked_only or everything".into()),
+                ServiceError::Validation("start_rule must be marked_only or may_mark_ready".into()),
             )
         }
     };

@@ -37,10 +37,7 @@
 --     orchestrators.allium's (O21).
 --   - E2, the Epic view lists every task of the epic's subtree that is not
 --     done and is the orchestrator's business: running, in review, or a
---     backlog task the orchestrator may start. Ready means what the
---     orchestrator's start rule means (orchestrators.allium:
---     counts_as_ready): a task with the ready mark, or under start rule
---     everything any backlog task. Any other backlog task is not listed.
+--     backlog task the orchestrator may start. Only marked backlog tasks are ready.
 --   - E3, a row names the task by its agent name and its title, never by its
 --     id. It shows the sub-status the board shows and a mark when an item
 --     about the task waits for the operator. It does not show how long the
@@ -153,8 +150,7 @@ contract BoardEpicPaneView {
         -- rows holds exactly the tasks of the epic and of every epic below
         -- it, at any depth, that are running (stage running), in review
         -- (stage review), or in backlog and counts_as_ready
-        -- (orchestrators.allium: a core/ReadyMark, or the epic's start rule
-        -- is everything) (stage ready). A done task, and a backlog task that
+        -- (orchestrators.allium: a core/ReadyMark) (stage ready). A done task, and a backlog task that
         -- does not count as ready, are not rows. The board's
         -- repo filter and epic hide-list do not narrow rows (E4).
 

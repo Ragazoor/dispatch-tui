@@ -208,9 +208,9 @@ enum EpicOrigin { manual | repo_group }
 -- A stored or typed "ready" reads as backlog.
 enum TaskStatus { backlog | running | review | done }
 
--- Which backlog tasks an epic's orchestrator may start
+-- Whether orchestrators may mark backlog tasks ready
 -- (orchestrators.allium, O6).
-enum StartRule { marked_only | everything }
+enum StartRule { marked_only | may_mark_ready }
 
 -- Who set a ready mark.
 enum ReadyMarker { operator | agent }
@@ -628,7 +628,7 @@ entity EpicOrchestration {
 }
 
 -- ReadyMark: a backlog task is ready while it has one (orchestrators.allium,
--- O5). It states intent and locks nothing: only an orchestrator reads it.
+-- O5). Both kinds of orchestrator need a mark to start a task.
 -- Set and cleared by tasks.allium's MarkTaskReady and ClearReadyMark; it
 -- ends when the task leaves backlog (LeavingBacklogDropsTheReadyMark) and
 -- goes with the task's row. A snapshot does not carry it

@@ -705,7 +705,11 @@ pub fn epic_orchestration(
     row: &bindings::HostOrchestration,
 ) -> Decoded<crate::models::EpicOrchestration> {
     const T: &str = "host_orchestrations";
-    let start_rule = crate::models::StartRule::parse(&row.start_rule).ok_or_else(|| {
+    let rule = match row.start_rule.as_str() {
+        "everything" => "may_mark_ready", // Legacy storage only, never editor or MCP input.
+        rule => rule,
+    };
+    let start_rule = crate::models::StartRule::parse(rule).ok_or_else(|| {
         DecodeError::new(
             T,
             row.id,

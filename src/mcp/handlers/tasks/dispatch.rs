@@ -49,6 +49,27 @@ pub(crate) async fn handle_dispatch_task(
                 .await
         }
     };
+    if matches!(
+        identity,
+        CallerIdentity::Orchestrator(_) | CallerIdentity::BoardOrchestrator(_)
+    ) && task.status == crate::models::TaskStatus::Backlog
+    {
+        match state.db.ready_mark(task_id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                let refused = JsonRpcResponse::err(
+                    id.clone(),
+                    INVALID_PARAMS,
+                    format!(
+                        "{} is not marked ready. Orchestrators can start only marked backlog tasks",
+                        task.reference()
+                    ),
+                );
+                return seeding.refusal(state, id, refused).await;
+            }
+            Err(e) => return service_err_to_response(id, e.into()),
+        }
+    }
     let epic_id = task.epic_id;
     let hidden = super::super::hidden::HiddenHere::load(state).await;
     if let Some(why) = hidden.start_refusal() {

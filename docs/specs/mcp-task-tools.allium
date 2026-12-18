@@ -642,6 +642,10 @@ rule UpdateTaskViaMcp {
     let status_after = if status != null: status else: task.status
     requires:
         if ready = true: status_after = backlog
+    requires: ready != true or orch/may_mark(caller_identity, resulting_epic(task, epic_id, repo_path))
+    -- Use the destination after routing, including a move in this call.
+    -- Check every ready=true before the first write and at MarkTaskReady.
+    -- Name marked_only, missing coverage or the wrong subtree on refusal.
     ensures:
         if ready = true:
             orch/TaskMarkedReady(
@@ -896,8 +900,8 @@ rule MarkTaskDoneViaMcp {
         --      any write, on every store. On this path the close_task reducer
         --      refuses a missing task too, but in its own words, which would
         --      reach the caller only as the could-not-move-to-done reply
-        --      below; the read is what gives the NotFound answer. (The other
-        --      task_update paths need no read: the module's update_task
+        --      below; the read is what gives the NotFound answer. (Apart from ready checks,
+        --      the other task_update paths need no read: the module's update_task
         --      refuses a missing id, and the service maps that refusal to the
         --      same NotFound.) A task
         --      deleted between the read and the close gets the
@@ -1079,6 +1083,9 @@ rule CreateTaskViaMcp {
                         wrap_up_mode?, model?, code_mode_off?, auto_run_plan?, phoenix?, schedule?, signal?,
                         ready?)
 
+    -- As in UpdateTaskViaMcp, refuse before creating anything.
+    requires: ready != true or orch/may_mark(caller_identity, route_target(epic_id, repo_path))
+
     -- epic_id is REQUIRED and nullable. Required means the ARGUMENT must be
     -- present; nullable means the VALUE may be null. The three cases are:
     --   absent       — the call is refused (EveryTaskNamesItsEpicOrNull below)
@@ -1144,7 +1151,7 @@ rule CreateTaskViaMcp {
     -- the board orchestrator's is refused for every tool.
     -- Within the tools it reaches, it acts as the operator does, its task
     -- writes and ready marks naming it as an agent by its name
-    -- (tasks.allium: ActorOfAClientWrite), except for five arguments, each
+    -- (tasks.allium: ActorOfAClientWrite), subject to O5 and O6, and these restrictions, each
     -- refused before anything is written:
     --   task_update status done: "the board orchestrator does not close a
     --     task: the operator or the epic's orchestrator closes it";
@@ -1447,9 +1454,7 @@ rule GetTaskViaMcp {
         -- (the task's own epic or the ancestor that hides it).
         -- [Ready] renders for a backlog task only (orchestrators.allium:
         -- TaskReadsShowTheMark): "Ready: yes (marked by agent <name>)",
-        -- "Ready: yes (marked by the operator)", or "Ready: no". An unmarked
-        -- task whose covering orchestration starts everything reads
-        -- "Ready: no mark; epic <id> starts every backlog task".
+        -- "Ready: yes (marked by the operator)", or "Ready: no".
         -- [Orchestrated by] renders when an epic on the task's epic chain has
         -- its orchestrator switched on: "Orchestrated by: epic <id> (<title>)",
         -- followed by ", orchestrator <name> on <host>" when it has an
@@ -1904,6 +1909,9 @@ rule DispatchTaskViaMcp {
     when: McpDispatchTask(caller_identity, task, reason?)
 
     requires: task.status = backlog
+    -- Refuse an unmarked task as not marked ready, without a claim or log.
+    requires: caller_identity.kind not in {orchestrator, board_orchestrator}
+              or exists core/ReadyMark{task: task}
     -- An orchestrator gives a reason with every start, and nobody else gives
     -- one (orchestrators.allium: OrchestratorStartsATask).
     requires: caller_identity.kind = orchestrator or reason = null

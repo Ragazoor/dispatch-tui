@@ -1917,7 +1917,9 @@ surface BoardOrchestratorSessionPrompt {
         --   what it does and does not (B1, NoEpicNoTask): it helps the
         --     operator with the questions waiting for them and watches
         --     its epic orchestrators; it may create, edit and start epics
-        --     and tasks and resume tasks. It may move epics between backlog
+        --     and tasks and resume tasks. It starts only marked tasks. It may
+        --     mark wanted work only under a covering may_mark_ready switch.
+        --     It waits under marked_only or with no coverage. It may move epics between backlog
         --     and running and create, edit and delete notes on any epic,
         --     naming the epic on creation. It may set or clear a repository's
         --     default wrap-up mode for new tasks with default-wrap-up-mode_set.
@@ -2079,8 +2081,9 @@ surface OrchestratorSessionPrompt {
         --     the same words as the task-agent prompts: a task it mentions to
         --     the operator, waiting items and its closing summary included, is
         --     named by its agent name first, then its collision-checked UUID suffix;
-        --   the start rule, said in words ("only backlog tasks marked ready"
-        --     or "every backlog task"), and the limit, and that work marked
+        --   the start rule by name and in words (start only marked backlog
+        --     tasks, mark wanted work only under may_mark_ready, otherwise wait),
+        --     and the limit, and that work marked
         --     hidden sits under an epic the operator hid on this machine's
         --     board and is started or resumed only when the operator asks
         --     (orchestrators.allium: HiddenWorkIsLeftAlone);
@@ -2093,8 +2096,8 @@ surface OrchestratorSessionPrompt {
 --     means it raises a waiting item instead; for a stale agent it first
 --     checks whether the agent waits for its own answer or for an open item
 --     of the task, and then answers or leaves it, and pings nothing; a
---     failed start is retried by marking the task ready and starting it
---     again; a review reminder raises an item; when the board says the epic
+--     failed start needs a fresh mark before retry, set by the
+--     orchestrator only under may_mark_ready; a review reminder raises an item; when the board says the epic
 --     is done it curates the epic's knowledge, then records its closing
 --     summary;
         --   its tools (orchestrators.allium: RestartsItselfForNewTools): its
@@ -2145,7 +2148,7 @@ surface OrchestratorSessionPrompt {
         --   when the tasks run out it asks no question. It curates and
         --     records a summary only after a move to Done, including
         --     automatic completion of an ephemeral epic.
-        -- Under start rule everything, every other backlog task reads ready.
+        -- Only a marked backlog task reads ready.
 
     @guarantee ItIsGivenOnEveryStart
         -- A resumed session gets the same prompt as its next message, so the

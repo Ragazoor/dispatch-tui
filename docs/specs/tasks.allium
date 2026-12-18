@@ -1876,9 +1876,8 @@ rule BookmarkEndsWithTheTaskFinishing {
 
 -- == The ready mark ==
 
--- core/ReadyMark: a backlog task is ready while it has one. The mark is a
--- signal to an epic's orchestrator and a condition on nothing else
--- (orchestrators.allium, O5).
+-- core/ReadyMark: a backlog task is ready while it has one. Both kinds of
+-- orchestrator need a mark to start it (orchestrators.allium, O5).
 
 rule MarkTaskReady {
     -- From the board and MCP surfaces in orchestrators.allium.
@@ -1896,6 +1895,9 @@ rule MarkTaskReady {
         marked_by != agent
         or exists core/Agent{name: agent_name}
         or exists core/Orchestrator{name: agent_name}
+        or exists core/BoardOrchestrator{name: agent_name}
+    -- Check the live switch even on a repeat mark.
+    requires: marked_by != agent or orch/may_mark(agent_name, task.epic)
 
     ensures:
         if not exists core/ReadyMark{task: task}:

@@ -565,11 +565,11 @@ pub fn build_orchestrator_prompt(
         );
     }
     let rule = match orchestration.start_rule {
-        StartRule::MarkedOnly => "only backlog tasks marked ready",
-        StartRule::Everything => "every backlog task",
+        StartRule::MarkedOnly => "Under marked_only, wait for the operator or a task agent to mark work ready, including before recording a retry of a failed start.",
+        StartRule::MayMarkReady => "Under may_mark_ready, you may mark wanted work in your subtree ready with task_create or task_update. Mark a failed start ready again before retrying.",
     };
     p.push_str(&format!(
-        "\nYou start {rule}. At most {limit} task agents of this epic run at once on this machine. \
+        "\nYou start only backlog tasks marked ready. At most {limit} task agents of this epic run at once on this machine. {rule} \
          Work marked hidden sits under an epic the operator hid on this machine's board: \
          start or resume none of it unless the operator asks.\n",
         limit = orchestration.limit(),
@@ -579,8 +579,8 @@ pub fn build_orchestrator_prompt(
          and what came due. They arrive as messages from another session; do not reply to them, \
          and check the tasks they name on the board with your tools before you act. When a task agent is in trouble (stale, crashed, failed to start, or \
          hit a conflict in its wrap-up), record your one retry with orchestrator-trouble_record \
-         before you act, then act once: ask it for status, resume it with task_resume, mark it \
-         ready and start it again, or tell it to resolve the conflict and wrap up again. If the \
+         before you act, then act once: ask it for status, resume it with task_resume, retry a failed start \
+         once it is marked ready, or tell it to resolve the conflict and wrap up again. If the \
          record is refused, the retry is spent: raise a waiting item with what you tried and what \
          you recommend. Before you ask a stale agent for status, check whether it waits for your \
          answer or for an open item of its task; then answer it or leave it, and ask nothing. A \
@@ -606,10 +606,9 @@ pub fn build_orchestrator_prompt(
         p.push_str("- none\n");
     }
     for t in tasks {
-        let ready = match (t.status, t.ready, orchestration.start_rule) {
-            (TaskStatus::Backlog, Some(_), _)
-            | (TaskStatus::Backlog, None, StartRule::Everything) => ", ready",
-            (TaskStatus::Backlog, None, StartRule::MarkedOnly) => ", not ready",
+        let ready = match (t.status, t.ready) {
+            (TaskStatus::Backlog, Some(_)) => ", ready",
+            (TaskStatus::Backlog, None) => ", not ready",
             _ => "",
         };
         let name = match t.agent.as_deref() {
@@ -1120,7 +1119,7 @@ mod tests {
             "record your one retry with orchestrator-trouble_record before you act",
             "If the record is refused, the retry is spent: raise a waiting item",
             "check whether it waits for your answer or for an open item of its task",
-            "mark it ready and start it again",
+            "Under marked_only, wait for the operator or a task agent",
             "When the board says the epic is done, curate its knowledge, then record your closing summary",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
@@ -1244,19 +1243,20 @@ mod tests {
     }
 
     #[test]
-    fn the_start_rule_everything_and_the_default_limit_are_said() {
+    fn the_start_rule_may_mark_ready_and_the_default_limit_are_said() {
         let epic = EpicBuilder::new(7).title("E").build();
         let p = build_orchestrator_prompt(
             "zlata",
             &epic,
-            &switch(StartRule::Everything, None),
+            &switch(StartRule::MayMarkReady, None),
             &[],
             &OrchestratorMemory::default(),
         );
         assert!(
-            p.contains("You start every backlog task. At most 3 task agents"),
+            p.contains("You start only backlog tasks marked ready. At most 3 task agents"),
             "{p}"
         );
+        assert!(p.contains("Under may_mark_ready"), "{p}");
         assert!(p.contains("- none"), "{p}");
         assert!(!p.contains("Its plan"), "{p}");
     }

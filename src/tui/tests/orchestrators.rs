@@ -223,9 +223,9 @@ fn a_ready_backlog_card_says_so_and_names_the_agent_that_marked_it() {
 }
 
 #[test]
-fn only_a_real_mark_shows_not_a_start_rule_of_everything() {
+fn only_a_real_mark_shows_under_may_mark_ready() {
     let mut board = on_ten(false);
-    board.orchestrations[0].start_rule = StartRule::Everything;
+    board.orchestrations[0].start_rule = StartRule::MayMarkReady;
     let mut app = covered_app(board);
     enter(&mut app, 10);
 
@@ -589,7 +589,7 @@ fn the_hint_bar_offers_no_resolve_key() {
 #[test]
 fn the_header_shows_the_orchestrator_its_items_and_its_log() {
     let mut board = on_ten(true);
-    board.orchestrations[0].start_rule = StartRule::Everything;
+    board.orchestrations[0].start_rule = StartRule::MayMarkReady;
     board.open_items = vec![item(5, 10, HERE, Some(1))];
     board.log = vec![entry(9, 10, "started the payments task")];
     let mut app = covered_app(board);
@@ -598,7 +598,7 @@ fn the_header_shows_the_orchestrator_its_items_and_its_log() {
     let buf = render_to_buffer(&mut app, 160, 40);
 
     assert!(buffer_contains(&buf, "orchestrator orch10"));
-    assert!(buffer_contains(&buf, "everything"));
+    assert!(buffer_contains(&buf, "may_mark_ready"));
     assert!(buffer_contains(&buf, "/3 running"));
     assert!(buffer_contains(&buf, "1 waiting"));
     assert!(

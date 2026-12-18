@@ -582,17 +582,7 @@ fn model_preview(app: &App) -> Result<TaskModel, String> {
         return Ok(TaskModel::DEFAULT);
     };
     let epics = app.epics();
-    let mut destination = epic_id;
-    if epics.iter().any(|e| e.id == epic_id && e.can_auto_group()) {
-        let title = crate::models::repo_name_from_path(&draft.repo_path);
-        if let Some(group) = epics.iter().find(|e| {
-            e.parent_epic_id == Some(epic_id)
-                && e.origin == crate::models::EpicOrigin::RepoGroup
-                && e.title == title
-        }) {
-            destination = group.id;
-        }
-    }
+    let destination = crate::models::epics::repo_destination(epic_id, &draft.repo_path, epics);
     Ok(crate::models::epics::task_default(Some(destination), epics)?.unwrap_or(TaskModel::DEFAULT))
 }
 

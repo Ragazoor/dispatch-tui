@@ -380,7 +380,7 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         single_line(s.remove("START_RULE")),
         "START_RULE",
         crate::models::StartRule::parse,
-        |raw| format!("unknown start rule: {raw:?} (valid: marked_only, everything)"),
+        |raw| format!("unknown start rule: {raw:?} (valid: marked_only, may_mark_ready)"),
         &mut errors,
     );
     let limit = single_line(s.remove("MAX_PARALLEL"));

@@ -224,7 +224,7 @@ async fn the_edit_form_switches_an_orchestrator_on_with_its_settings() {
         &mut app,
         epic.clone(),
         None,
-        saved_with_switch("E", "on", "everything", "2"),
+        saved_with_switch("E", "on", "may_mark_ready", "2"),
     )
     .await;
 
@@ -233,7 +233,7 @@ async fn the_edit_form_switches_an_orchestrator_on_with_its_settings() {
         .await
         .unwrap()
         .expect("switched on");
-    assert_eq!(on.start_rule, crate::models::StartRule::Everything);
+    assert_eq!(on.start_rule, crate::models::StartRule::MayMarkReady);
     assert_eq!(on.max_parallel, Some(2));
 }
 

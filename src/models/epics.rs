@@ -75,6 +75,21 @@ impl Epic {
     }
 }
 
+/// Preview manual repo routing. A group created by the write inherits its
+/// parent's settings, so use the parent when there is no such group yet.
+pub(crate) fn repo_destination(epic: EpicId, repo: &str, epics: &[Epic]) -> EpicId {
+    if !epics.iter().any(|e| e.id == epic && e.can_auto_group()) {
+        return epic;
+    }
+    let title = super::repo_name_from_path(repo);
+    epics
+        .iter()
+        .find(|e| {
+            e.parent_epic_id == Some(epic) && e.origin == EpicOrigin::RepoGroup && e.title == title
+        })
+        .map_or(epic, |e| e.id)
+}
+
 // ---------------------------------------------------------------------------
 // FeedRole — routing role of an epic within a PR-review feed hierarchy
 // ---------------------------------------------------------------------------

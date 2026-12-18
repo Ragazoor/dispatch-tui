@@ -121,6 +121,7 @@ fn a_later_start_gives_the_retry_back_but_not_for_a_failed_start() {
     store.advance_secs(1);
     store
         .call("alice", |ctx| {
+            mark_task_ready(ctx, task, "operator".into(), String::new())?;
             orchestrator_request_dispatch(ctx, task, o.name.clone(), "retry".into())
         })
         .expect("the retry's start");
@@ -200,6 +201,7 @@ fn an_orchestrators_start_entry_carries_its_requests_stamp() {
 
     store
         .call("alice", |ctx| {
+            mark_task_ready(ctx, task, "operator".into(), String::new())?;
             orchestrator_request_dispatch(ctx, task, o.name.clone(), "go".into())
         })
         .expect("start");

@@ -101,7 +101,7 @@ fn an_epic_has_one_switch_whatever_host_asks() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
 
-    on_with(&store, epic, Some("everything"), Some(5)).expect("on");
+    on_with(&store, epic, Some("may_mark_ready"), Some(5)).expect("on");
 
     assert_eq!(
         on(&store, epic).unwrap_err(),
@@ -109,7 +109,7 @@ fn an_epic_has_one_switch_whatever_host_asks() {
     );
     let only = switches(&store, epic);
     assert_eq!(only.len(), 1);
-    assert_eq!((only[0].start_rule.as_str(), only[0].max_parallel), ("everything", 5));
+    assert_eq!((only[0].start_rule.as_str(), only[0].max_parallel), ("may_mark_ready", 5));
 }
 
 #[test]
@@ -120,13 +120,13 @@ fn any_host_changes_the_epics_settings() {
 
     store
         .call("alice", |ctx| {
-            change_orchestrator_settings(ctx, epic, Some("everything".into()), Some(2))
+            change_orchestrator_settings(ctx, epic, Some("may_mark_ready".into()), Some(2))
         })
         .expect("change");
 
     let only = switches(&store, epic);
     assert_eq!(only.len(), 1);
-    assert_eq!((only[0].start_rule.as_str(), only[0].max_parallel), ("everything", 2));
+    assert_eq!((only[0].start_rule.as_str(), only[0].max_parallel), ("may_mark_ready", 2));
 }
 
 #[test]

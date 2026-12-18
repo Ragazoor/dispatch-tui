@@ -255,7 +255,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
         .filter(|r| cur.failed_starts.contains(&r.id.0) && !prev.failed_starts.contains(&r.id.0))
     {
         events.push(format!(
-            "the start of task #{} failed (reason {}): {RECORD}, mark it ready and start it again",
+            "the start of task #{} failed (reason {}): under marked_only wait for a fresh ready mark. Under may_mark_ready you may set it. Then {RECORD} and retry",
             request.task_id,
             quoted_reason(request.reason.as_deref().unwrap_or("none given"))
         ));
@@ -864,6 +864,7 @@ mod tests {
         );
     }
 
+    // obligation: rule-success.WakeTheOrchestrator
     #[test]
     fn a_failed_start_the_orchestrator_asked_for_wakes_it_once() {
         let tasks = [task(10, TaskStatus::Backlog, SubStatus::None, None)];
@@ -876,6 +877,10 @@ mod tests {
             &reads(&tasks, &[], &log, &mine, &[]),
         );
         assert_eq!(woke.len(), 1, "{woke:?}");
+        assert!(
+            woke[0].contains("marked_only") && woke[0].contains("may_mark_ready"),
+            "{woke:?}"
+        );
         assert!(
             woke[0].contains("the start of task #00000000-0000-0000-0000-00000000000a failed (reason \"worktree exists\")"),
             "{woke:?}"

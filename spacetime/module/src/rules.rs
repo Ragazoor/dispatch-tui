@@ -667,8 +667,11 @@ use super::*;
 /// Bumped for explicit epic completion, guarded board closes and closing
 /// sessions. Older boards and stores disagree about the patch wire format.
 ///
+/// Bumped for orchestrator ready checks at mark and dispatch and the
+/// may_mark_ready start rule. Older stores allow unmarked starts.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 120;
+pub const RULES_VERSION: i64 = 121;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

@@ -25,6 +25,13 @@ it. There is no key list in this document to drift out of date:
   and `w` saves them all through `keybinding_set`'s checks. They apply when the board next starts.
 - **By hand**: edit the same file. See [Changing keys](#changing-keys).
 
+**Orchestrator start rules.** Set `START_RULE` in the epic editor or pass `start_rule` to `epic_update`. Both epic and board orchestrators can start only backlog tasks marked ready. Use `R` on a backlog task to set or clear its mark. A mark ends when the task leaves backlog, so a failed start needs a fresh mark.
+
+- `marked_only` is the default when switching on. Both orchestrators wait for the operator or a task agent to mark the task ready.
+- `may_mark_ready` lets the epic's orchestrator and the board orchestrator set `ready: true` through `task_create` or `task_update` anywhere in the covered subtree. Use it for work the operator requested or the epic plan calls for.
+
+An epic orchestrator cannot set its own start rule. The board orchestrator can no longer mark standalone tasks or tasks outside a covering switch. It can start them once marked. Existing `everything` switches read as `may_mark_ready` without adding marks. Changing the rule leaves existing marks in place. Operator and task-agent starts still work without a mark.
+
 **Editing a task's fields.** `e` on a task opens its fields in `$EDITOR` in a separate tmux window, one `--- SECTION ---` per editable field (`src/editor.rs`), `MODEL` and `CODE_MODE_OFF` (start the agent without Claude Code's Code Mode) included. Check it before building a new way to set a task field: a request to "toggle the model in the edit view" was already met by it. The detail panel (`i` or `Enter` by default) is read-only and does not show the model.
 
 A Ctrl or Alt press matches only a row that lists the modified form (`Ctrl+D`), never

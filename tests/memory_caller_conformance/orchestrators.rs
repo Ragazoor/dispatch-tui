@@ -127,26 +127,32 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         assert_eq!(
             both!(change_orchestrator_settings(
                 sub,
-                Some("everything".to_string()),
+                Some("may_mark_ready".to_string()),
                 Some(4_i64)
             )),
             None
         );
         assert!(both!(change_orchestrator_settings(other, none_rule, Some(2_i64))).is_some());
-        assert_eq!(switch_of(&rows_mem, sub), Some(("everything".into(), 4)));
-        wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 4)));
+        assert_eq!(
+            switch_of(&rows_mem, sub),
+            Some(("may_mark_ready".into(), 4))
+        );
+        wait_for!(switch_of(&rows_real, sub) == Some(("may_mark_ready".into(), 4)));
         // A limit of 0 sets it back to the default.
         assert_eq!(
             both!(change_orchestrator_settings(sub, none_rule, Some(0_i64))),
             None
         );
-        assert_eq!(switch_of(&rows_mem, sub), Some(("everything".into(), 0)));
-        wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 0)));
+        assert_eq!(
+            switch_of(&rows_mem, sub),
+            Some(("may_mark_ready".into(), 0))
+        );
+        wait_for!(switch_of(&rows_real, sub) == Some(("may_mark_ready".into(), 0)));
         assert_eq!(
             both!(change_orchestrator_settings(sub, none_rule, Some(4_i64))),
             None
         );
-        wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 4)));
+        wait_for!(switch_of(&rows_real, sub) == Some(("may_mark_ready".into(), 4)));
 
         // The ready mark.
         let task_row = bindings::Task {
@@ -1022,6 +1028,35 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             r,
             ReducerOutcome::Refused("the reason must not be empty".into())
         );
+        // obligation: rule-failure.MarkTaskReady.5
+        // obligation: rule-failure.OrchestratorStartsATask.3
+        both!(ensure_board_orchestrator()).expect("board orchestrator");
+        wait_for!(rows_real.board_orchestrator().is_some());
+        for (caller, name, rows) in [
+            (&real as &dyn ReducerCaller, o_real.name.clone(), &rows_real),
+            (&mem as &dyn ReducerCaller, o_mem.name.clone(), &rows_mem),
+        ] {
+            let board = rows.board_orchestrator().unwrap().name;
+            for marker in [&name, &board] {
+                let mark = caller.mark_task_ready(first, "agent".into(), marker.clone()).await.unwrap();
+                assert!(matches!(mark, ReducerOutcome::Refused(why) if why.contains("marked_only")));
+            }
+            let board_start = caller.request_dispatch(first, "mcp".into(), String::new(), format!("agent:{board}")).await.unwrap();
+            assert!(matches!(board_start, ReducerOutcome::Refused(why) if why.contains("not marked ready")));
+            let start = caller
+                .orchestrator_request_dispatch(first, name, reason.clone())
+                .await
+                .unwrap();
+            assert!(
+                matches!(start, ReducerOutcome::Refused(why) if why.contains("not marked ready"))
+            );
+        }
+        both!(mark_task_ready(
+            first,
+            "operator".to_string(),
+            String::new()
+        ))
+        .expect("mark");
         let r = real
             .orchestrator_request_dispatch(first, o_real.name.clone(), reason.clone())
             .await
@@ -1366,7 +1401,7 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
         };
         let switch_on = Some(bindings::SwitchChange {
             kind: "on".into(),
-            start_rule: Some("everything".into()),
+            start_rule: Some("may_mark_ready".into()),
             max_parallel: Some(2),
         });
         let title_of = |rows: &SharedRows, id: EpicId| rows.epic(id).map(|e| e.title);
@@ -1382,7 +1417,7 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
         for rows in [&rows_real, &rows_mem] {
             assert_eq!(title_of(rows, lonely).as_deref(), Some("Lonely2"));
             assert!(grouped(rows, lonely));
-            assert_eq!(switch_of(rows, lonely), Some(("everything".into(), 2)));
+            assert_eq!(switch_of(rows, lonely), Some(("may_mark_ready".into(), 2)));
         }
 
         // The fields refused: a missing epic.

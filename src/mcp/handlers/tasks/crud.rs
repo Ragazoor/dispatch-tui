@@ -122,20 +122,26 @@ async fn handle_update_task(
     // `Some(Some(marker))` marks, `Some(None)` clears, `None` leaves the mark.
     let ready_write = match parsed.ready.take() {
         Some(true) => {
-            let status_after = match parsed.status {
-                Some(status) => status,
-                None => match state.task_svc.get_task(task_id).await {
-                    Ok(task) => task.status,
-                    Err(e) => return service_err_to_response(id, e),
-                },
+            let task = match state.task_svc.get_task(task_id).await {
+                Ok(task) => task,
+                Err(e) => return service_err_to_response(id, e),
             };
+            let status_after = parsed.status.unwrap_or(task.status);
             if status_after != TaskStatus::Backlog {
                 return service_err_to_response(
                     id,
                     super::super::orchestration::not_backlog_refusal(),
                 );
             }
-            match super::super::orchestration::ready_marker(state, identity).await {
+            match super::super::orchestration::ready_marker(
+                state,
+                identity,
+                Some(&task),
+                parsed.epic_id,
+                parsed.repo_path.as_deref(),
+            )
+            .await
+            {
                 Ok(marker) => Some(Some(marker)),
                 Err(e) => return service_err_to_response(id, e),
             }
@@ -579,7 +585,15 @@ pub(crate) async fn handle_create_task(
     // CreateTaskViaMcp: the ready mark is a second write after the creation;
     // who it names is settled before anything is created.
     let marker = if parsed.ready {
-        match super::super::orchestration::ready_marker(state, identity).await {
+        match super::super::orchestration::ready_marker(
+            state,
+            identity,
+            None,
+            epic_id,
+            Some(&parsed.repo_path),
+        )
+        .await
+        {
             Ok(marker) => Some(marker),
             Err(e) => return service_err_to_response(id, e),
         }

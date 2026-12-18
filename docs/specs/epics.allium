@@ -118,7 +118,7 @@ rule EditEpic {
     --
     -- == The orchestrator section ==
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
-    -- (marked_only | everything) and MAX_PARALLEL (an integer of at least
+    -- (marked_only | may_mark_ready) and MAX_PARALLEL (an integer of at least
     -- 1; empty is the default limit). A fourth, ORCHESTRATOR_MODEL, is
     -- not part of the switch: see "The orchestrator's model" below. They open with the epic's switch
     -- as it stands (orchestrators.allium, O3): off with the
@@ -827,6 +827,8 @@ rule UpdateEpicViaMcp {
               or orchestrator != null or start_rule != null
               or max_parallel != null
 
+    -- An epic orchestrator cannot set start_rule on its own epic. The
+    -- operator controls whether it may mark tasks ready.
     -- The orchestrator arguments (orchestrators.allium: OrchestratorMcpTools)
     -- travel alone: the switch is its own store write, and a re-parent in the
     -- same call would change which switch-ons the store allows, so two writes
@@ -1016,7 +1018,7 @@ rule UpdateEpicViaMcp {
         --
         -- == The orchestrator arguments ==
         -- orchestrator is a boolean, start_rule one of marked_only |
-        -- everything (an enum in the schema), max_parallel an integer of at
+        -- may_mark_ready (an enum in the schema), max_parallel an integer of at
         -- least 0. orchestrator = true on an epic that is already on is
         -- refused with the store's wording, not turned into a settings
         -- change. max_parallel 0 sets the limit back to the default

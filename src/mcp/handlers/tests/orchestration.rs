@@ -140,6 +140,7 @@ async fn a_session_marks_a_new_task_ready_as_the_operator() {
 async fn an_agent_marks_a_task_ready_under_its_own_name_and_clears_it() {
     let state = test_state().await;
     let e = epic(&state, "E", None).await;
+    orchestrator_of(&state, e).await;
     let caller = task_in(&state, e, json!({})).await;
     let task = task_in(&state, e, json!({ "title": "other" })).await;
     let name = agent_name(&state, caller).await;
@@ -295,7 +296,7 @@ fn epic_update_advertises_the_orchestrator_arguments() {
     assert_eq!(props["orchestrator"]["type"], "boolean");
     assert_eq!(
         props["start_rule"]["enum"],
-        json!(["marked_only", "everything"])
+        json!(["marked_only", "may_mark_ready"])
     );
     assert_eq!(props["max_parallel"]["type"], "integer");
 }
@@ -331,13 +332,13 @@ async fn switching_on_with_settings_and_changing_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": e, "orchestrator": true, "start_rule": "everything", "max_parallel": 2 }),
+            json!({ "epic_id": e, "orchestrator": true, "start_rule": "may_mark_ready", "max_parallel": 2 }),
         )
         .await,
     );
     assert!(epic_detail(&state, e)
         .await
-        .contains("\nOrchestrator: on, start rule everything, limit 2"));
+        .contains("\nOrchestrator: on, start rule may_mark_ready, limit 2"));
 
     ok_text(
         &tool(
@@ -350,7 +351,7 @@ async fn switching_on_with_settings_and_changing_them() {
     let on = state.db.epic_orchestration(e).await.unwrap().unwrap();
     assert_eq!(
         (on.start_rule, on.max_parallel),
-        (StartRule::Everything, Some(5))
+        (StartRule::MayMarkReady, Some(5))
     );
 }
 
@@ -361,7 +362,7 @@ async fn settings_on_an_epic_that_is_off_are_refused() {
     let resp = tool(
         &state,
         "epic_update",
-        json!({ "epic_id": e, "start_rule": "everything" }),
+        json!({ "epic_id": e, "start_rule": "may_mark_ready" }),
     )
     .await;
     assert!(is_error(&resp));
@@ -475,7 +476,7 @@ async fn a_covered_epic_and_task_name_the_epic_that_orchestrates_them() {
         &tool(
             &state,
             "epic_update",
-            json!({ "epic_id": root, "orchestrator": true, "start_rule": "everything" }),
+            json!({ "epic_id": root, "orchestrator": true, "start_rule": "may_mark_ready" }),
         )
         .await,
     );
@@ -488,13 +489,7 @@ async fn a_covered_epic_and_task_name_the_epic_that_orchestrates_them() {
         text.contains(&format!("\nOrchestrated by: epic {} (Root)", root)),
         "{text}"
     );
-    assert!(
-        text.contains(&format!(
-            "\nReady: no mark; epic {} starts every backlog task",
-            root
-        )),
-        "{text}"
-    );
+    assert!(text.contains("\nReady: no\n"), "{text}");
 }
 
 #[tokio::test]
@@ -808,6 +803,199 @@ async fn orchestrator_names_are_neither_task_nor_epic_ids() {
     }
 }
 
+// obligation: rule-failure.DispatchTaskViaMcp.2
+// obligation: rule-failure.OrchestratorStartsATask.3
+// obligation: rule-success.DispatchTaskViaMcp
+// obligation: rule-success.OrchestratorStartsATask
+#[tokio::test]
+async fn start_rules_always_require_a_real_mark() {
+    for board in [false, true] {
+        for rule in ["marked_only", "may_mark_ready"] {
+            let mut state = test_state().await;
+            Arc::get_mut(&mut state).unwrap().dispatch_task_wait_cap = std::time::Duration::ZERO;
+            let root = epic(&state, "root", None).await;
+            let child = epic(&state, "child", Some(root)).await;
+            let name = orchestrator_of(&state, root).await;
+            ok_text(
+                &tool(
+                    &state,
+                    "epic_update",
+                    json!({"epic_id": root, "start_rule": rule}),
+                )
+                .await,
+            );
+            let task = task_in(&state, child, json!({})).await;
+            let mut args = json!({"task_id": task});
+            let caller = if board {
+                CallerIdentity::BoardOrchestrator(board_orchestrator(&state).await)
+            } else {
+                args["reason"] = json!("next step");
+                as_orchestrator(&name)
+            };
+            let start = || tool_as(&state, "task_dispatch", args.clone(), caller.clone());
+            assert_error(&start().await, "not marked ready");
+            assert!(state.db.dispatch_requests().await.is_empty());
+            assert!(state.db.orchestrator_log_of_epic(root).await.is_empty());
+            ok_text(
+                &tool(
+                    &state,
+                    "task_update",
+                    json!({"task_ids":[task], "ready":true}),
+                )
+                .await,
+            );
+            ok_text(&start().await);
+            assert!(state.db.ready_mark(task).await.unwrap().is_none());
+        }
+    }
+}
+
+// obligation: rule-failure.UpdateTaskViaMcp.9
+// obligation: rule-failure.CreateTaskViaMcp.1
+// obligation: rule-success.UpdateTaskViaMcp
+// obligation: rule-success.CreateTaskViaMcp
+#[tokio::test]
+async fn start_rules_guard_both_marking_tools_before_any_write() {
+    let state = test_state().await;
+    let root = epic(&state, "root", None).await;
+    let child = epic(&state, "child", Some(root)).await;
+    let outside = epic(&state, "outside", None).await;
+    let name = orchestrator_of(&state, root).await;
+    let board = board_orchestrator(&state).await;
+    let task = task_in(&state, outside, json!({})).await;
+    let create = |caller, epic| {
+        tool_as(
+            &state,
+            "task_create",
+            json!({
+                "title":"step","repo_path":"/repo","epic_id":epic,"ready":true
+            }),
+            caller,
+        )
+    };
+    let mark = |caller, epic| {
+        tool_as(
+            &state,
+            "task_update",
+            json!({
+                "task_ids":[task],"epic_id":epic,"ready":true
+            }),
+            caller,
+        )
+    };
+    let callers = [
+        as_orchestrator(&name),
+        CallerIdentity::BoardOrchestrator(board),
+    ];
+    let settings = json!({"epic_id": root, "start_rule":"may_mark_ready"});
+    assert_error(
+        &tool_as(&state, "epic_update", settings.clone(), callers[0].clone()).await,
+        "start_rule",
+    );
+    for caller in &callers {
+        assert_error(&create(caller.clone(), child).await, "marked_only");
+        assert_error(&mark(caller.clone(), child).await, "marked_only");
+    }
+    assert_eq!(state.db.list_all().await.len(), 1);
+    assert_eq!(
+        state.task_svc.get_task(task).await.unwrap().epic_id,
+        Some(outside)
+    );
+    for caller in &callers {
+        ok_text(&tool(&state, "epic_update", settings.clone()).await);
+        ok_text(&create(caller.clone(), child).await);
+        ok_text(&mark(caller.clone(), child).await);
+        assert!(state.db.ready_mark(task).await.unwrap().is_some());
+        assert_error(&mark(caller.clone(), outside).await, "covering");
+        assert_eq!(
+            state.task_svc.get_task(task).await.unwrap().epic_id,
+            Some(child)
+        );
+        ok_text(
+            &tool(
+                &state,
+                "epic_update",
+                json!({"epic_id":root,"start_rule":"marked_only"}),
+            )
+            .await,
+        );
+        assert_error(&mark(caller.clone(), child).await, "marked_only");
+        assert!(state.db.ready_mark(task).await.unwrap().is_some());
+        ok_text(
+            &tool_as(
+                &state,
+                "task_update",
+                json!({"task_ids":[task],"ready":false}),
+                caller.clone(),
+            )
+            .await,
+        );
+    }
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":outside,"orchestrator":true,"start_rule":"may_mark_ready"}),
+        )
+        .await,
+    );
+    assert_error(&create(callers[0].clone(), outside).await, "own");
+}
+
+// obligation: rule-failure.UpdateTaskViaMcp.9
+#[tokio::test]
+async fn start_rules_follow_repo_group_routing_before_a_repo_edit() {
+    let state = test_state().await;
+    let root = epic(&state, "root", None).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":root,"group_by_repo":true}),
+        )
+        .await,
+    );
+    let task = task_in(&state, root, json!({})).await;
+    let group = state
+        .task_svc
+        .get_task(task)
+        .await
+        .unwrap()
+        .epic_id
+        .unwrap();
+    let name = orchestrator_of(&state, group).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":group,"start_rule":"may_mark_ready"}),
+        )
+        .await,
+    );
+    let caller = as_orchestrator(&name);
+    ok_text(
+        &tool_as(
+            &state,
+            "task_create",
+            json!({"title":"next","repo_path":"/repo","epic_id":root,"ready":true}),
+            caller.clone(),
+        )
+        .await,
+    );
+    let moved = tool_as(
+        &state,
+        "task_update",
+        json!({"task_ids":[task],"repo_path":"/other","ready":true}),
+        caller,
+    )
+    .await;
+    assert_error(&moved, "covering");
+    assert_eq!(
+        state.task_svc.get_task(task).await.unwrap().repo_path,
+        "/repo"
+    );
+}
+
 /// mcp-task-tools.allium, UpdateTaskViaMcp's "Who marked it": an orchestrator
 /// marks as an agent, under its own name.
 #[tokio::test]
@@ -815,6 +1003,14 @@ async fn an_orchestrators_ready_mark_names_it() {
     let state = test_state().await;
     let e = epic(&state, "Orchestrated", None).await;
     let name = orchestrator_of(&state, e).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({"epic_id":e,"start_rule":"may_mark_ready"}),
+        )
+        .await,
+    );
     let task = task_in(&state, e, json!({})).await;
 
     ok_text(
@@ -876,8 +1072,8 @@ async fn an_orchestrator_starts_tasks_up_to_its_limit() {
         .change_orchestrator_settings(e, None, Some(1))
         .await
         .unwrap();
-    let first = task_in(&state, e, json!({})).await;
-    let second = task_in(&state, e, json!({})).await;
+    let first = task_in(&state, e, json!({"ready":true})).await;
+    let second = task_in(&state, e, json!({"ready":true})).await;
     let start = |task: TaskId| {
         tool_as(
             &state,
@@ -934,7 +1130,7 @@ async fn an_orchestrators_start_is_logged_with_its_reason() {
         .dispatch_task_wait_cap = std::time::Duration::ZERO;
     let e = epic(&state, "Orchestrated", None).await;
     let name = orchestrator_of(&state, e).await;
-    let task = task_in(&state, e, json!({})).await;
+    let task = task_in(&state, e, json!({"ready":true})).await;
 
     let missing = tool_as(
         &state,

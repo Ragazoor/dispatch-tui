@@ -263,7 +263,13 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
         })
         .collect();
     assert!(!named.is_empty());
-    let parameters = ["rule_cited", "in_dialog", "epic_id"];
+    let parameters = [
+        "rule_cited",
+        "in_dialog",
+        "epic_id",
+        "may_mark_ready",
+        "marked_only",
+    ];
     for tool in named.into_iter().filter(|w| !parameters.contains(w)) {
         assert!(TOOL_NAMES.contains(&tool), "{tool} is no tool");
         assert!(board_orchestrator_may_call(tool), "{tool} refuses it");
@@ -1063,7 +1069,7 @@ async fn the_board_orchestrator_must_close_separately_and_cannot_set_switch_or_f
     let refusals = [
         (json!({"orchestrator": true}), "orchestrator-switch_set"),
         (
-            json!({"start_rule": "everything"}),
+            json!({"start_rule": "may_mark_ready"}),
             "orchestrator-switch_set",
         ),
         (json!({"max_parallel": 2}), "orchestrator-switch_set"),
@@ -1117,13 +1123,29 @@ async fn the_board_orchestrator_creates_and_edits_a_task_as_an_agent() {
     let name = board_orchestrator(&state).await;
     let me = || CallerIdentity::BoardOrchestrator(name.clone());
 
-    let resp = tool_as(
-        &state,
-        "task_create",
-        json!({"title": "t", "repo_path": "/my/repo", "epic_id": null, "ready": true}),
-        me(),
-    )
-    .await;
+    let mut args = json!({"title": "t", "repo_path": "/my/repo", "epic_id": null, "ready": true});
+    assert_error(
+        &tool_as(&state, "task_create", args.clone(), me()).await,
+        "covering",
+    );
+    assert!(state.db.list_all().await.is_empty());
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    args["epic_id"] = json!(epic);
+    assert_error(
+        &tool_as(&state, "task_create", args.clone(), me()).await,
+        "covering",
+    );
+    state
+        .db_write()
+        .switch_orchestrator_on(epic, Some(crate::models::StartRule::MayMarkReady), None)
+        .await
+        .unwrap();
+    let resp = tool_as(&state, "task_create", args, me()).await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
     let task = state.db.list_all().await[0].id;
 
@@ -1186,6 +1208,14 @@ async fn the_board_orchestrator_starts_a_task_on_the_plain_path() {
     let name = board_orchestrator(&state).await;
     let task = create_task_fixture(&state).await;
 
+    let mark = tool_as(
+        &state,
+        "task_update",
+        json!({"task_ids":[task],"ready":true}),
+        CallerIdentity::Session,
+    )
+    .await;
+    assert!(!is_error(&mark), "{}", error_message(&mark));
     let resp = tool_as(
         &state,
         "task_dispatch",

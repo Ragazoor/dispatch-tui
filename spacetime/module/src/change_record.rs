@@ -54,6 +54,12 @@ pub fn orchestrator_name_of(actor: &str) -> Option<&str> {
     actor.strip_prefix(ORCHESTRATOR_PREFIX)
 }
 
+/// The board orchestrator writes as an agent under its unique name.
+pub(crate) fn is_orchestrator_actor(r: &impl StoreReads, actor: &str) -> bool {
+    orchestrator_name_of(actor).is_some()
+        || actor.strip_prefix(AGENT_PREFIX).is_some_and(|name| r.board_orchestrator_named(name).is_some())
+}
+
 /// Refuse an actor no client may name: one outside the spellings
 /// [`agent_actor`], [`orchestrator_actor`], [`system_actor`],
 /// [`ACTOR_OPERATOR`] and [`ACTOR_SESSION`] build, or an orchestrator

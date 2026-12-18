@@ -39,7 +39,7 @@ pub struct EpicPaneRow<'a> {
 /// The rows of `epic`'s Epic view, grouped by stage and in the board's card
 /// order inside a stage (`RowsAreTheSubtreesOpenWork`, `RowsKeepTheBoardsOrder`,
 /// `WaitingIsAnOpenItemOfTheTask`).
-/// `board` supplies the orchestrations and the waiting items; `ready` is the
+/// `board` supplies the waiting items; `ready` is the
 /// tasks with a ready mark.
 pub fn epic_pane_rows<'a>(
     epic: EpicId,
@@ -62,9 +62,7 @@ pub fn epic_pane_rows<'a>(
             let stage = match task.status {
                 TaskStatus::Running => EpicPaneStage::Running,
                 TaskStatus::Review => EpicPaneStage::Review,
-                TaskStatus::Backlog if counts_as_ready(task, epics, board, ready) => {
-                    EpicPaneStage::Ready
-                }
+                TaskStatus::Backlog if ready.contains(&task.id) => EpicPaneStage::Ready,
                 TaskStatus::Backlog | TaskStatus::Done => return None,
             };
             Some(EpicPaneRow {
@@ -88,20 +86,6 @@ pub fn epic_pane_items(epic: EpicId, items: &[super::WaitingItem]) -> Vec<&super
         .collect();
     listed.sort_by_key(|i| (!i.waits_for_operator(), i.raised_at, i.id));
     listed
-}
-
-/// `orchestrators.allium`'s `counts_as_ready`: the task has a ready mark,
-/// or the orchestration covering it starts everything.
-fn counts_as_ready(
-    task: &Task,
-    epics: &[Epic],
-    board: &OrchestrationBoard,
-    ready: &HashSet<TaskId>,
-) -> bool {
-    ready.contains(&task.id)
-        || board
-            .covering(task.epic_id, epics)
-            .is_some_and(|on| on.start_rule == super::StartRule::Everything)
 }
 
 /// One item of the Decisions view.
@@ -302,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn under_start_rule_everything_every_backlog_task_is_ready() {
+    fn may_mark_ready_does_not_list_unmarked_tasks() {
         let tasks = vec![
             task(10, 1, TaskStatus::Backlog),
             task(11, 2, TaskStatus::Backlog),
@@ -311,7 +295,7 @@ mod tests {
             orchestrations: vec![crate::models::EpicOrchestration {
                 epic_id: EpicId(1),
                 host: "host-a".into(),
-                start_rule: crate::models::StartRule::Everything,
+                start_rule: crate::models::StartRule::MayMarkReady,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),
                 closing_requested_at: String::new(),
@@ -321,10 +305,7 @@ mod tests {
 
         let rows = epic_pane_rows(EpicId(1), &epics(), &tasks, &board, &HashSet::new());
 
-        assert_eq!(
-            listed(&rows),
-            vec![(10, EpicPaneStage::Ready), (11, EpicPaneStage::Ready)]
-        );
+        assert!(rows.is_empty());
     }
 
     #[test]
