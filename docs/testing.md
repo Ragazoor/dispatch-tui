@@ -8,6 +8,13 @@ the rest lives here.
 
 ## Running tests
 
+Build at the repo root with `cargo build`. For the full suite, run
+`cargo test --no-fail-fast > /tmp/t.txt 2>&1; echo $?` in the foreground.
+Check the exit status before inspecting the log. Put both `tmux` and
+`spacetime` on `PATH` first. Their respective targets can skip and pass
+without them. Live-store tests already retry a transient
+`Connection reset by peer` once. Investigate a failure that survives.
+
 ```bash
 cargo test                                # full suite
 cargo test store::tests                   # the Store router and its ports
@@ -42,7 +49,7 @@ The package is named `dispatch-tui` (the binary is `dispatch`), so `cargo test -
 
 The sandbox has a second, less legible failure mode: a plain `grep`/`cargo` invocation dying with `apply-seccomp: unshare(CLONE_NEWUSER): Invalid argument` and **no** output. That string names neither the sandbox nor a path, but it is the same diagnosis — re-run the command with the sandbox disabled. It fires intermittently on commands that are otherwise perfectly sandbox-safe, so don't go hunting for which path you touched.
 
-**Don't pipe `cargo test` into `tail`/`head`/`grep`.** A shell pipeline's exit code is the LAST command's, so `cargo test | tail -40` reports `tail`'s exit status (always 0) — combined with a truncation that happens to cut the summary lines, a failing suite reads as a clean pass. Redirect instead: `cargo test > /tmp/t.txt 2>&1; echo $?`, then `grep -E "^(test result|failures:)" /tmp/t.txt`.
+**Don't pipe `cargo test` into `tail`/`head`/`grep`.** The last command's exit status can hide a failing suite. After the redirected run above, inspect the log with `grep -E "^(test result|failures:)" /tmp/t.txt`.
 
 Pick that redirect target with care under Claude Code's sandbox: bare `/tmp` is **not** writable, and neither `$TMPDIR` nor the session scratchpad path is reliably expanded in a sandboxed shell (both fail as `Permission denied` / `No such file or directory` *before* the suite runs, which looks nothing like a sandbox problem). `mkdir -p /tmp/claude-1000/<something>` first and redirect there, or disable the sandbox for the run.
 
@@ -409,6 +416,45 @@ An uncovered match arm may be unreachable rather than untested. When an upstream
 **The coverage job runs the live store.** CI installs `spacetime`, so `tests/spacetime_module.rs` and `tests/memory_caller_conformance.rs` publish real modules under tarpaulin's instrumentation. They are the slowest part of the job and what timed it out on 2026-10-09; budget for them before adding live-store cases.
 
 Coverage is not in the pre-push hook; every *other* CI gate is, and `tests/ci_gates.rs` asserts the hook's script list and the workflow's stay in sync.
+
+## First-time setup
+
+Use rustup. In a fresh clone, enable the tracked hooks and install the
+target and CLI that the gates require, even for a docs-only push.
+
+```bash
+git config core.hooksPath .githooks
+rustup target add wasm32-unknown-unknown
+cargo install allium-cli --locked --version 3.6.1
+```
+
+Until you set `core.hooksPath`, the local gate is inactive. CI still runs.
+Keep hooks in `.githooks/`. The untracked `.git/hooks/` is shared across worktrees.
+
+Install `sccache` with `sudo dnf install sccache`. Dispatch sets
+`RUSTC_WRAPPER=sccache` in agent windows when it finds the binary on `PATH`
+(`DispatchedAgentsShareASccacheNotATargetDir` in `docs/specs/dispatch.allium`).
+Keep a separate `CARGO_TARGET_DIR` per worktree. Set
+`SCCACHE_CACHE_SIZE=100G` because the cache fills and evicts at 50G.
+Run `sccache --stop-server` after changing the cap so the next start picks it up.
+
+## Verification levels
+
+Use the command in the task's `task_search` result. In this repo,
+`scripts/verify.sh` prints the level chosen by `scripts/verify-level.sh`
+against local `main`, including uncommitted changes and untracked files.
+
+| Branch changes | Checks |
+| --- | --- |
+| None | None |
+| Only files under `docs/` outside `docs/specs/`, `docs/guide/` and `*.allium` | `scripts/gates.sh --check` |
+| Anything else, including `AGENTS.md`, or no merge base | Gates followed by `cargo test --no-fail-fast` |
+
+A rebase wrap-up lands without a push, so the hook never sees it. The
+agent runs verification once before a rebase or PR wrap-up. Allow up to
+30 minutes for a slot in addition to the checks themselves. The next
+section covers the toolchain pin, conditional module and bindings checks,
+and how to identify slot holders.
 
 ## Toolchain and pre-push hook
 

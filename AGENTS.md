@@ -10,42 +10,61 @@ Edit this guide in `AGENTS.md`. Codex reads it directly. Claude Code imports it 
 
 ## Build & Test
 
-```bash
-cargo build
-cargo test
-cargo run -- tui
-```
+**Before a rebase or PR wrap-up**, read the *Verify command* line in
+`task_search`. Never take it from this guide. Run it yourself once and require
+green. `session_wrap-up` neither runs nor checks
+it. Skip it on the done path and never repeat it after rebase. Allow up to
+30 minutes extra for a host slot. Wait for the first run, never start a second.
+See [verification levels](docs/testing.md#verification-levels) and
+[where the command is stored](docs/reference.md#verify-command).
 
-**This repo has a verify command every dispatched agent must run green before a rebase or pr wrap-up — read it from `task_search`'s *Verify command* line, never from this file.** You run it, not dispatch: `session_wrap-up` neither runs nor checks it. How it is stored and surfaced: [docs/reference.md](docs/reference.md) ("Verify Command"). **If it fails for a reason your change did not cause, including a broken `main`, do not wrap up past it alone and do not just stop.** Coordinate with the other agents and the board: look for a task already fixing it (use `task_search` and your session’s messaging tools if available), and if there is none, propose a fix or create and dispatch a task for it. Use judgement; there is no fixed procedure.
+**If an unrelated failure blocks verification**, including a broken `main`,
+coordinate before wrapping up. Use `task_search` and available session messaging
+to find others fixing it. If nobody is, propose a fix or create and dispatch a
+task. Use judgement, but neither stop there nor bypass the failure alone.
 
-**Claude Code** runs with its sandbox disabled when launched by Dispatch — see `SandboxDisabledForDockerAndUnixSockets` in `docs/specs/dispatch.allium`. If you've enabled the sandbox yourself outside of dispatch, see "Sandbox (historical)" in [docs/reference.md](docs/reference.md).
+**Before wrap-up**, run both `git log --oneline main..HEAD` and
+`git log --oneline HEAD..main`. Compare with local `main`, never `origin/main`.
+Skim incoming commits' content beyond the file list. If you need the changes
+or must resolve a conflict, use `git rebase main` on an unpushed rebase path
+(as here). Never `git merge main` on that path. Wrap-up drops merge commits
+and their conflict resolutions. Otherwise merge. A moving base alone is no
+reason to rerun the suite. See [conventions](docs/conventions.md#main-moves-while-you-work).
 
-**`spacetime/module/` is a separate wasm crate.** Root `cargo test` does not cover it; its checks, the committed `module.wasm` and the client bindings are in [docs/testing.md](docs/testing.md) ("SpacetimeDB module and CI details"). Reducers have in-memory tests in `spacetime/module-tests/` (own crate, needs `gcc-c++` and `openssl-devel`). Rebuild with `./scripts/build-managed-module.sh` after a module change, and regenerate bindings with `./scripts/regenerate-spacetime-bindings.sh`.
-**Run the suite as `cargo test --no-fail-fast > /tmp/t.txt 2>&1; echo $?`, in the foreground, allowing enough time for a worktree's first run (~6 minutes; warm ~60s).** Never pipe it into `tail`/`head`/`grep`: the pipeline's exit code is the last command's, so a failing suite reads as a pass. It needs `tmux` and `spacetime` on `PATH`; without them the `tmux_*` and live-store targets print `skipping` and pass, so a green local run is not proof they ran. Live-store flakes (`Connection reset by peer`) are retried once, so a failure that survives is real. Reasons and details: [docs/testing.md](docs/testing.md).
+**Run the suite in the foreground** with
+`cargo test --no-fail-fast > /tmp/t.txt 2>&1; echo $?`. Allow ~6 minutes cold,
+~60 seconds warm. Never pipe it into `tail`, `head` or `grep`, which can mask
+failure. Without `tmux` and `spacetime` on `PATH`, their tests can skip and
+pass. See [running tests](docs/testing.md#running-tests) for retries and targets,
+and [testing](docs/testing.md) for placement, snapshots, the no-wall-clock-sleep
+rule and coverage (always `--engine llvm` with CI exclusions).
 
-Everything else about tests — the per-target command list, snapshot workflow, where a new test belongs, the no-wall-clock-sleep rule, timings, coverage (always `--engine llvm`, plus CI's exclusions) — is in [docs/testing.md](docs/testing.md).
-
-**`main` moves while you work.** Before wrapping up, run `git log --oneline main..HEAD` **and** `git log --oneline HEAD..main`. If the second is non-empty and you need its changes or must resolve a conflict, bring `main` in: on the rebase path with the branch unpushed (every task in this repo), `git rebase main`, never `git merge main`, because the wrap-up rebase drops merge commits and the work resolved in them; otherwise merge it. Do not re-run the suite only because `main` moved. Compare against local `main`, never `origin/main`, and skim new commits' content, not just their files. Why, and the traps: [docs/conventions.md](docs/conventions.md) ("`main` moves while you work").
+**Root tests miss the separate wasm crate** `spacetime/module/`. After module
+changes run `./scripts/build-managed-module.sh` and
+`./scripts/regenerate-spacetime-bindings.sh`. See
+[module checks and CI](docs/testing.md#spacetimedb-module-and-ci-details)
+for the committed wasm and the separate reducer tests in `spacetime/module-tests/`
+(requires `gcc-c++` and `openssl-devel`).
 
 ### First-time setup
 
-A fresh clone must point git at the tracked hooks once: `git config core.hooksPath .githooks`. **Use rustup**: `rust-toolchain.toml` pins the toolchain CI uses, and a distro cargo silently builds with its own rustc, so clippy reports lints CI does not have. The hook also needs the wasm target (`rustup target add wasm32-unknown-unknown`), or a docs-only push fails. Until this is done the gate is inert locally; CI still enforces it. The gate also runs `allium check` over the specs and fails without the CLI, so install it: `cargo install allium-cli --locked --version 3.6.1`. Why, and the distro-toolchain caveats: [docs/testing.md](docs/testing.md) ("Toolchain and pre-push hook"). Don't add hooks to `.git/hooks/` directly: it is untracked and shared across worktrees.
+Run `git config core.hooksPath .githooks` on a fresh clone. Never add hooks
+directly to the shared, untracked `.git/hooks/`. Follow
+[setup](docs/testing.md#first-time-setup) for rustup, the wasm target, Allium
+and sccache. Never share a `CARGO_TARGET_DIR` across worktrees.
 
-**Install `sccache`** (`sudo dnf install sccache`): dispatch sets `RUSTC_WRAPPER=sccache` on agent windows when it is on `PATH` (`DispatchedAgentsShareASccacheNotATargetDir` in `docs/specs/dispatch.allium`). Do not share a `CARGO_TARGET_DIR` across worktrees. Raise the cache cap with `SCCACHE_CACHE_SIZE=100G`: at 50G the store fills and evicts. Restart the server (`sccache --stop-server`) after changing it.
-
-The pre-push hook (`.githooks/pre-push`) runs `scripts/gates.sh --fix`: the formatter, clippy and the repo's `check-*.sh` scripts (the list is in [docs/testing.md](docs/testing.md), "Toolchain and pre-push hook"). `cargo test` is not part of it; run it yourself before pushing. To exempt a deliberate doc citation, annotate it with `allow-phantom-symbol: <why>` or `allow-phantom-heading: <why>`.
-
-**Commit subjects must be Conventional Commits** (`feat(tui): ...`, `fix: ...`). The tracked `.githooks/commit-msg` hook rejects anything else at `git commit`, so write the subject in this form from the start. Types, exemptions and why: [docs/conventions.md](docs/conventions.md) ("Conventional commits").
-
-**That `cargo fmt` step has no `--check`.** Pushing reformats your working tree in place, so a push can leave you with unstaged changes you did not make. Run `cargo fmt` yourself before committing and the step becomes a no-op. Run it at the repo root only: inside `spacetime/module/` it reformats module files you did not touch, which `main` keeps as they are, and stales `module.wasm`'s source hash.
-
-**`./scripts/verify.sh` is what the verify command runs** (still read the command itself from `task_search`). It checks only as much as the branch changed against `main` (`scripts/verify-level.sh` decides, counting uncommitted and untracked files): nothing when nothing changed; `scripts/gates.sh --check` (the same sequence the pre-push hook runs, with `cargo fmt --check`) when only docs no test reads changed (`docs/` outside `docs/specs/`, `docs/guide/` and `*.allium` files); otherwise the gates and then `cargo test --no-fail-fast`. Its first line says which. At either level the gates skip `scripts/check-spacetime-module.sh` and print a line saying so when the branch left all of its inputs alone (`scripts/spacetime-module-changed.sh`, same diff rule); the hook and CI always run it. Agents run it on the rebase and pr wrap-up paths only, once, and not again after the rebase. A wrap-up rebase lands commits on `main` without a push, so the hook never sees them; verify is what holds them to the gates. Whenever it runs the gates, it fails when the host `rustc` is not the version `rust-toolchain.toml` pins (`scripts/check-toolchain.sh`), like the hook. With rustup the pin governs the toolchain, so this cannot drift; a distro `rustc` is accepted only while its version equals the pin. At the gates and full levels it first takes one of a few host-wide slots (`scripts/verify-slot.sh`); when all are busy it prints `verify: waiting for a slot` and waits, for at most 30 minutes, then fails naming the holders. The wait counts against your shell call's timeout, so allow for it, and do not start a second run.
-
-Cite `path::symbol` (`src/feed/exec.rs::exec_feed_command`) rather than `file:NN` in docs: a symbol is checked against the real file, a line number only for existence. See "`file:NN` vs `path::symbol` citations" in `docs/conventions.md`.
+**Use [Conventional Commits](docs/conventions.md#conventional-commits)** from
+the start. `.githooks/commit-msg` rejects other subjects. Run `cargo fmt` before
+committing at the repo root only. Running it inside `spacetime/module/` reformats
+unrelated files and stales the wasm source hash. The
+[pre-push hook](docs/testing.md#toolchain-and-pre-push-hook) formats in place
+without `--check`, which can leave unstaged changes. Run the tests yourself
+before pushing. The hook omits them.
 
 ### CI
 
-CI mirrors the pre-push hook and also runs the tests, a release build per shipped target and a coverage check that is gated. Details: [docs/testing.md](docs/testing.md).
+CI mirrors the gates and adds tests, release builds per target and gated
+[coverage](docs/testing.md#coverage).
 
 ## Running & Debugging Locally
 
@@ -55,7 +74,11 @@ CI mirrors the pre-push hook and also runs the tests, a release build per shippe
 
 **A throwaway `--data-dir` does not sandbox the run.** It redirects the data directory only; the board can still rewrite the operator's Claude Code configuration under `$HOME`, even when you work in Codex. A board on a copy of the real store also writes into the real task worktrees it resumes (`dispatch-mcp.json` in each one's git admin directory), so never resume or dispatch from such a board. Verify configuration behaviour through the tests, which use temp directories, not by running the TUI.
 
-Logs do not go to stderr — stderr belongs to the TUI. They append to `app.log` in the data directory; `tail -f ~/.local/share/dispatch/app.log`. Data directory, port, environment variables, the full CLI subcommand list, and troubleshooting are in [docs/reference.md](docs/reference.md); driving MCP by hand is in [docs/mcp.md](docs/mcp.md).
+Dispatch launches Claude Code with its sandbox disabled
+(`SandboxDisabledForDockerAndUnixSockets` in `docs/specs/dispatch.allium`).
+See [sandbox troubleshooting](docs/reference.md#sandbox-historical) for
+manual runs, [local debugging](docs/reference.md#running--debugging-locally)
+for `app.log` (stderr belongs to the TUI), and [MCP](docs/mcp.md) for manual calls.
 
 **Never run `tmux kill-server`, and never drive tmux by hand without an explicit `-L <unique-socket>`.** You run inside the operator's own tmux server, next to every other agent. A glob loop that matches nothing falls back to the default socket and kills them all. Test real tmux through `tests/tmux_harness/mod.rs`, which gives each test a private socket.
 
@@ -97,7 +120,7 @@ Use paths relative to the worktree root. When a tool needs an absolute path, bui
 
 ## Documentation
 
-This file is intentionally slim — it is loaded into every agent's context. Seams where code that compiles and passes tests can still be wrong. Each has a paragraph in [docs/invariants.md](docs/invariants.md) — read the one that matches what you are touching:
+Read the relevant [invariants](docs/invariants.md) before touching a subsystem.
 
 - **`FieldUpdate`/`TaskPatch`** nullable mutations — also read [docs/conventions.md](docs/conventions.md) before writing an update handler.
 - **Mutation boundary** — task/epic writes go through `TaskServiceApi`/`EpicServiceApi`, never `state.db`.
@@ -108,23 +131,14 @@ This file is intentionally slim — it is loaded into every agent's context. Sea
 - **Render-panic policy**, **unsafe policy**, **tag system**, **read-side layering**, **module layering**, **`#[cfg(test)]` gating**, **workhorse macros**, **timing constants**.
 - The tree has no `unwrap()`/`expect()` outside `cfg(test)` code, and clippy's `unwrap_used`/`expect_used` under `cargo clippy --all-targets -- -D warnings` (the pre-push hook and CI's Clippy job) keeps it so. The lints are `warn` in `Cargo.toml`, so a new one hard-fails only under that command. Test modules may use them freely.
 
-Read these on demand:
+Cite `path::symbol` in docs, e.g. `src/feed/exec.rs::exec_feed_command`.
+The checker can verify the symbol, while `file:NN` checks only line existence.
+For deliberate exemptions use `allow-phantom-symbol: <why>` or
+`allow-phantom-heading: <why>`. See [citation conventions](docs/conventions.md#no-phantom-symbol-references-in-docs).
 
-- [docs/invariants.md](docs/invariants.md) — the seams and policies listed above, one paragraph each
-- [docs/testing.md](docs/testing.md) — running tests, snapshot workflow, where a new test goes, the no-sleep rule, coverage
-- [docs/architecture.md](docs/architecture.md) — Message→Command, ProcessRunner, command queue draining, editor session invariant, layout-cache coherence, render dirty flag, error handling, quick dispatch
-- [docs/conventions.md](docs/conventions.md) — the full convention set: `FieldUpdate`/`TaskPatch` double-Option, DB/service trait narrowing, the `run_bounded` primitive, keybinding telemetry, Clippy/visibility rules, tag system, and more
-- [docs/module-map.md](docs/module-map.md) — module and subsystem responsibilities
-- [docs/mcp-tool-design.md](docs/mcp-tool-design.md) — tool design checklist and the audit of the current tools
-- [docs/how-to.md](docs/how-to.md) — adding an MCP tool, TUI view, entity; knowledge base MCP tools
-- [docs/mcp.md](docs/mcp.md) — MCP notification flow, error codes, debugging handlers, feed epics, knowledge base flow
-- [docs/reference.md](docs/reference.md) — key bindings, CLI subcommands, configuration, environment variables, troubleshooting, learning store
-- [docs/specs/](docs/specs/) — Allium specifications for domain logic (one file per domain: `tasks`, `dispatch`, `epics`, `feeds`, `learnings`, `sync`, `storage`, `startup`, `store-split`, …; `core` holds the shared model — `ls docs/specs/`)
-- [docs/plans/](docs/plans/) — implementation plans and one-off analysis/review docs. **This repo commits them** (the policy was reversed on 2026-07-26); older entries are filed under `docs/plans/archive/`. Neither doc checker scans them, so treat their contents as dated snapshots.
+**Commit plans and audits** under [docs/plans/](docs/plans/). Treat them and
+`docs/plans/archive/` as dated snapshots outside the doc checks.
 
-Subsystem entry points (no dedicated doc page — read the source):
-
-- `src/feed/mod.rs` — feed system: `FeedRunner` poll loop, exec/parse/ingest pipeline that upserts tasks from external commands
-- `src/cli/` — CLI subcommand implementations, one module per subcommand (`ls src/cli/`)
-- `src/mcp/trajectory.rs` — agent trajectory capture (records the agent's tool-call history for a task)
-- `src/sync/` — the shared store: the connection loop, the identity handshake, and **where the board's cards come from**. `board_reads::BoardReads` is that seam, served by the subscription (`SubscriptionBoardReads`), or by the in-memory store a test handle owns. See `docs/specs/sync.allium`
+Use the [module map](docs/module-map.md) for source entry points including
+feeds, CLI, trajectories and sync. See [architecture](docs/architecture.md)
+for the TUI and [how-to](docs/how-to.md) for adding tools, views or entities.
