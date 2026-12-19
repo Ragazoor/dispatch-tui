@@ -256,11 +256,13 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
     let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
     let runner = Arc::new(MockProcessRunner::new(vec![
         // The launch's two window checks, the new window, its owner tag and
-        // hide, and the switch to it.
+        // hide, its side pane and role marker, and the switch to it.
         MockProcessRunner::ok_with_stdout(b""),
         MockProcessRunner::ok_with_stdout(b""),
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok_with_stdout(b"%9\n"),
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
     ]));
@@ -289,10 +291,11 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
     let row = db.board_orchestrator().await.unwrap().unwrap();
     assert!(row.is_live());
     let calls = runner.flattened_calls();
+    // obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
     assert!(
-        calls
-            .iter()
-            .any(|c| c.contains("new-window") && c.contains(&row.name)),
+        calls.iter().any(|c| c.contains("new-window")
+            && c.contains(&row.name)
+            && c.contains("CLAUDE_CODE_DISABLE_AGENT_VIEW=1")),
         "{calls:?}"
     );
     assert!(

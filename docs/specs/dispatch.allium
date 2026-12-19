@@ -2016,6 +2016,18 @@ surface AgentLaunchCommand {
         -- telemetry export, and otherwise runs without it. The variable is
         -- experimental and may be removed upstream.
 
+    @guarantee ManagedClaudeSessionsDisableAgentView
+        -- Every Claude Code process Dispatch starts gets
+        -- CLAUDE_CODE_DISABLE_AGENT_VIEW=1, overriding any inherited value.
+        -- This covers task agents and epic and board orchestrators on fresh
+        -- launches, resumes and retries. Reattaching starts no new process.
+        -- Agent view can park the bound conversation and continue under a
+        -- different id, leaving messages addressed to the parked original.
+        --
+        -- The setting belongs to the Claude invocation alone. Dispatch
+        -- leaves global settings, the pane's shell, independently launched
+        -- Claude sessions and Codex unchanged.
+
     @guarantee SubAgentsDefaultToSonnet
         -- Every Claude Code launch sets CLAUDE_CODE_SUBAGENT_MODEL=sonnet: a
         -- task's agent, at dispatch and at resume, in the tmux window's

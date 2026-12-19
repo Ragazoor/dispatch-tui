@@ -1449,6 +1449,11 @@ mod tests {
                 None => assert!(!command.contains("--model"), "{command}"),
             }
             assert_eq!(command.contains("--continue"), resume, "{command}");
+            // obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
+            assert!(
+                command.contains("CLAUDE_CODE_DISABLE_AGENT_VIEW=1"),
+                "{command}"
+            );
             assert!(
                 calls
                     .iter()

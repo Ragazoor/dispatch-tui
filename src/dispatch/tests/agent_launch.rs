@@ -304,6 +304,65 @@ fn resume_agent_defaults_sub_agents_to_sonnet() {
     );
 }
 
+// Run the actual pane command with a conflicting inherited value. After the
+// managed process exits, an independent invocation must still see that value.
+fn assert_agent_view_is_process_local(
+    mock: &MockProcessRunner,
+    script: &DispatchScript,
+    worktree: &std::path::Path,
+) {
+    let calls = mock.recorded_calls();
+    let window = &calls[script.index_of(Step::NewWindow)].1;
+    assert_eq!(window_env(window, "CLAUDE_CODE_DISABLE_AGENT_VIEW"), None);
+    let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
+    let stub = worktree.join("claude-stub");
+    crate::test_exec::write_executable(
+        &stub,
+        "#!/bin/sh\necho \"$CLAUDE_CODE_DISABLE_AGENT_VIEW\"\n",
+    );
+    let out = std::process::Command::new("sh")
+        .env("CLAUDE_CODE_DISABLE_AGENT_VIEW", "0")
+        .current_dir(worktree)
+        .args(["-c", &format!("{launch} && ./claude-stub")])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "1\n0\n", "{launch}");
+}
+
+fn claude_stub() -> AgentBinaries {
+    AgentBinaries {
+        claude: "./claude-stub".into(),
+        ..AgentBinaries::stub()
+    }
+}
+
+// obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
+#[test]
+fn fresh_launch_disables_agent_view_only_for_claude() {
+    let (_dir, repo, worktree) =
+        make_test_repo_with_worktree("0194ed5b-f38a-71a7-93fe-7d246f201bae-fix-bug");
+    let script = DispatchScript::dispatch();
+    let mock = script.runner().with_agent_binaries(claude_stub());
+    dispatch_with(&mock, &repo);
+    assert_agent_view_is_process_local(&mock, &script, &worktree);
+}
+
+// obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
+#[test]
+fn resume_disables_agent_view_only_for_claude_with_or_without_a_message() {
+    for message in [None, Some("continue")] {
+        let (dir, worktree) = make_test_repo();
+        let script = DispatchScript::resume();
+        let mock = script
+            .runner()
+            .with_claude_json(resume_config(&worktree))
+            .with_agent_binaries(claude_stub());
+        resume_with(&mock, &worktree, message);
+        assert_agent_view_is_process_local(&mock, &script, dir.path());
+    }
+}
+
 // --- sccache env tests (task #4899:
 // DispatchedAgentsShareASccacheNotATargetDir) ---
 
@@ -865,7 +924,8 @@ fn resume_agent_launches_the_runners_claude_binary() {
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
     assert!(
-        send_keys_arg.starts_with("/stub/bin/claude-stub --plugin-dir"),
+        send_keys_arg
+            .starts_with("env CLAUDE_CODE_DISABLE_AGENT_VIEW=1 /stub/bin/claude-stub --plugin-dir"),
         "resume_agent must launch the runner's claude binary, got: {send_keys_arg}"
     );
     // Nothing may follow the flags here — see the sibling resume test above.

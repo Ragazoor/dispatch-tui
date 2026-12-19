@@ -76,6 +76,14 @@ async fn retry_resume_kills_only_the_verified_window_before_relaunch() {
             );
             assert!(calls[2].contains("kill-window -t @7"), "{calls:?}");
             assert!(calls[4].contains("new-window"), "{calls:?}");
+            // obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
+            assert!(
+                calls
+                    .iter()
+                    .any(|c| c.contains("send-keys")
+                        && c.contains("CLAUDE_CODE_DISABLE_AGENT_VIEW=1")),
+                "{calls:?}"
+            );
         } else {
             assert!(
                 matches!(

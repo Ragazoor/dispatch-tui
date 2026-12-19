@@ -441,6 +441,11 @@ mod tests {
                 && command.contains("X-Caller-Session-Id")
         );
         assert!(!command.contains("--continue") && !command.contains("--mcp-config"));
+        // obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
+        assert!(
+            !command.contains("CLAUDE_CODE_DISABLE_AGENT_VIEW"),
+            "{command}"
+        );
         assert_eq!(
             std::fs::read_to_string(dir.join(".claude-prompt")).unwrap(),
             "curate"

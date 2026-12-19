@@ -31,6 +31,13 @@ fn dispatch_codex(mock: &MockProcessRunner, repo_path: &str) -> String {
     )
 }
 
+fn assert_no_agent_view_override(mock: &MockProcessRunner) {
+    for call in mock.flattened_calls() {
+        assert!(!call.contains("CLAUDE_CODE_DISABLE_AGENT_VIEW"), "{call}");
+    }
+}
+
+// obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
 #[test]
 fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() {
     let (dir, repo_path, _worktree) =
@@ -39,6 +46,7 @@ fn a_codex_task_launches_codex_with_its_model_and_the_prompt_as_first_message() 
         codex_runner(dir.path()).with_claude_json(claude_json_with_dispatch_entry(dir.path()));
 
     let launch = dispatch_codex(&mock, &repo_path);
+    assert_no_agent_view_override(&mock);
     let home = format!("CODEX_HOME={}", dir.path().display());
     assert!(mock
         .recorded_calls()
@@ -214,6 +222,7 @@ fn resume_codex(
     )
 }
 
+// obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
 #[test]
 fn a_legacy_codex_resume_names_the_only_user_session() {
     let (_dir, worktree_path) = make_test_repo();
@@ -223,6 +232,7 @@ fn a_legacy_codex_resume_names_the_only_user_session() {
 
     resume_codex(&mock, &worktree_path, None).unwrap();
 
+    assert_no_agent_view_override(&mock);
     let calls = mock.recorded_calls();
     let home = format!("CODEX_HOME={}", codex_home.path().display());
     assert!(calls.iter().any(|(_, args)| args.contains(&home)));
@@ -264,6 +274,7 @@ fn a_codex_resume_from_a_linked_worktree_trusts_the_main_repository() {
     assert!(launch.contains(&trust), "missing {trust}: {launch}");
 }
 
+// obligation: AgentLaunchCommand.ManagedClaudeSessionsDisableAgentView
 #[test]
 fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
     let (_dir, worktree_path) = make_test_repo();
@@ -273,6 +284,7 @@ fn a_codex_resume_with_a_message_passes_it_as_the_prompt() {
 
     resume_codex(&mock, &worktree_path, Some("rebase on main")).unwrap();
 
+    assert_no_agent_view_override(&mock);
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "codex");
     assert!(

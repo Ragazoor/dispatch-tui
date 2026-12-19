@@ -549,6 +549,10 @@ pub fn resync_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) {
     spawn_agent_tree_pane(window, task_id, worktree.as_deref(), runner);
 }
 
+/// Apply this at the Claude invocation so the pane's shell keeps its own
+/// environment (ManagedClaudeSessionsDisableAgentView in docs/specs/dispatch.allium).
+const CLAUDE_ENV: &str = "env CLAUDE_CODE_DISABLE_AGENT_VIEW=1";
+
 /// The command a prompt-carrying launch sends to the agent's tmux window: read
 /// `.claude-prompt`, delete it, and run `claude` with `launch_flags` and the
 /// prompt.
@@ -586,7 +590,7 @@ pub(super) fn prompt_launch_command_with(claude: &str, flags: &LaunchFlags, extr
     };
     format!(
         "bash -c 'prompt=$(cat .claude-prompt) && rm -f .claude-prompt \
-         && \"$0\" {base}{config_flag} -- \"$prompt\"' {claude}{config_arg}"
+         && {CLAUDE_ENV} \"$0\" {base}{config_flag} -- \"$prompt\"' {claude}{config_arg}"
     )
 }
 
@@ -1171,7 +1175,7 @@ pub(crate) fn resume_agent_for(
             let extra = format!(" --resume {token}");
             match message {
                 Some(_) => prompt_launch_command_with(&claude, &flags, &extra),
-                None => format!("{claude} {}{extra}", flags.inline()),
+                None => format!("{CLAUDE_ENV} {claude} {}{extra}", flags.inline()),
             }
         }
         Harness::Codex => {
