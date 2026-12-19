@@ -95,17 +95,17 @@ jobs:
       # exists to prevent. `spacetime version install`
       # is also what actually pins the version: the CLI this installer
       # fetches is whatever its own bundled updater currently resolves to,
-      # not necessarily 2.12.0, so pinning has to happen as an explicit step
+      # not necessarily 2.19.0, so pinning has to happen as an explicit step
       # rather than an env var read by the installer script. Pinned to the
       # version the rest of the repo is built and checked against (see
-      # Cargo.toml's spacetimedb-sdk = "2.12", spacetime/module/Cargo.toml's
-      # spacetimedb = "2.12", and docs/reference.md) rather than "latest", so
+      # Cargo.toml's spacetimedb-sdk = "2.19", spacetime/module/Cargo.toml's
+      # spacetimedb = "2.19", and docs/reference.md) rather than "latest", so
       # a new SpacetimeDB release can't fail this job out from under an
       # unrelated PR.
       - name: Pin and verify the spacetime CLI version
         run: |
-          spacetime version install 2.12.0 --use -y
-          spacetime --version | tee /dev/stderr | grep -q 'spacetimedb tool version 2\.12\.0;'
+          spacetime version install 2.19.0 --use -y
+          spacetime --version | tee /dev/stderr | grep -q 'spacetimedb tool version 2\.19\.0;'
 
       # The upgrade smoke test starts from the store a test run on the module
       # this branch left `main` at saved in `.test-stores/<module hash>/`
@@ -266,8 +266,8 @@ jobs:
 
       - name: Pin and verify the spacetime CLI version
         run: |
-          spacetime version install 2.12.0 --use -y
-          spacetime --version | tee /dev/stderr | grep -q 'spacetimedb tool version 2\.12\.0;'
+          spacetime version install 2.19.0 --use -y
+          spacetime --version | tee /dev/stderr | grep -q 'spacetimedb tool version 2\.19\.0;'
 
       # The upgrade smoke test starts from the store a test run on the module
       # this branch left `main` at saved in `.test-stores/<module hash>/`
@@ -602,13 +602,6 @@ jobs:
             spacetime/module-tests/target
           key: spacetime-module-v2-${{ runner.os }}-${{ hashFiles('spacetime/module/Cargo.lock', 'spacetime/module-tests/Cargo.lock') }}
           restore-keys: spacetime-module-v2-${{ runner.os }}-
-
-      # The in-memory reducer tests (`spacetime/module-tests`) build V8, which
-      # needs a C++ compiler and the system OpenSSL's headers (the script sets
-      # OPENSSL_NO_VENDOR=1). The Ubuntu image usually ships both; installing
-      # them keeps that from being an accident of the image.
-      - name: Install the C++ toolchain and OpenSSL headers
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++ libssl-dev pkg-config
 
       - name: Build and test the SpacetimeDB module
         run: bash ./scripts/check-spacetime-module.sh

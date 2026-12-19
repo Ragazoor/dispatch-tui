@@ -54,7 +54,7 @@ Put `git`, `tmux` and your chosen agent tools on `PATH`. Sign in to the CLI you 
 | --- | --- |
 | Claude models | [Claude Code](https://claude.ai/code) (`claude`) |
 | GPT-6.3-Astra and GPT-6.2-Astra | `codex` and `codex-code-mode-host`. Install both with `npm i -g @openai/codex`, then run `codex login` |
-| A local board | The [SpacetimeDB CLI](https://spacetimedb.com/install) (`spacetime`), `ps` and either `ss` or `lsof` |
+| A local board | The [SpacetimeDB CLI](https://spacetimedb.com/install) 2.19.0 (`spacetime`), `ps` and either `ss` or `lsof` |
 | GitHub pull requests | [GitHub CLI](https://cli.github.com) (`gh`) |
 | Building from source | [Rust via rustup](https://rustup.rs) |
 
@@ -78,7 +78,7 @@ The Linux binary needs glibc 2.35 or newer and OpenSSL 3. Each archive has a `.s
 ```bash
 git clone https://github.com/Ragazoor/dispatch-tui
 cd dispatch-tui
-cargo install --path . --no-default-features
+cargo install --path . --locked --no-default-features
 ```
 
 </details>

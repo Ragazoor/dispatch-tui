@@ -20,11 +20,9 @@
 #      harness to link against, which is why the crate is `cdylib` + `rlib`.
 #
 #   3. `cargo test` in `spacetime/module-tests/` - the module's reducers run
-#      against SpacetimeDB 2.12's in-memory store (feature `test-utils`), so a
+#      against SpacetimeDB's in-memory store (feature `test-utils`), so a
 #      reducer's table writes, transaction and scheduled backstop are covered
-#      without a server. It is a separate crate because V8, which `test-utils`
-#      links, cannot link into the module's `cdylib`; it compiles the module's
-#      own `src/lib.rs` as a plain rlib. See `docs/testing.md`.
+#      without a server. See `docs/testing.md`.
 #
 # Not covered here: publishing against a live SpacetimeDB instance. That needs
 # the `spacetime` binary and a running server, and lives in
@@ -70,18 +68,5 @@ fi
 echo "spacetime module: cargo test"
 (cd "$MODULE_DIR" && cargo test)
 
-# V8 (via `test-utils`) needs a C++ compiler, and its build wants the system
-# OpenSSL rather than a vendored build (`OPENSSL_NO_VENDOR=1`, which needs
-# `openssl-devel`). A missing compiler is reported, not skipped, for the same
-# reason as the wasm target above.
-if ! command -v c++ >/dev/null; then
-  cat >&2 <<'MSG'
-error: no C++ compiler on PATH; the in-memory reducer tests build V8.
-  Fedora:  sudo dnf install gcc-c++ openssl-devel
-  Debian:  sudo apt-get install g++ libssl-dev pkg-config
-MSG
-  exit 1
-fi
-
 echo "spacetime module: in-memory reducer tests"
-(cd "$TESTS_DIR" && OPENSSL_NO_VENDOR=1 cargo test)
+(cd "$TESTS_DIR" && cargo test)

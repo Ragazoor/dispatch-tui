@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "spacetime/module"
 PRODUCTION_WASM = ROOT / "src/spacetime/module.wasm"
 NUMERIC_COMMIT = "1a8abf7d"
-SPACETIME_VERSION = "2.12."
+SPACETIME_VERSION = "2.19."
 CLI_TIMEOUT = 300
 BUILD_TIMEOUT = 3600
 START_TIMEOUT = 120
@@ -131,6 +131,8 @@ def upgrade_rows(rows):
     """Apply changes since numeric rules 113. The fresh loader already stamped current rules."""
     for task in rows.get("tasks", []):
         task["code_mode_off"] = False
+    for agent in rows.get("agents", []):
+        agent["waiting_on_approval"] = False
     for switch in rows.get("host_orchestrations", []):
         switch.update(last_closed_at="", closing_pending=False)
     for table in ("orchestrators", "board_orchestrators"):

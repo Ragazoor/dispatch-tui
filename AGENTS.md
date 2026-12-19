@@ -43,8 +43,7 @@ rule and coverage (always `--engine llvm` with CI exclusions).
 changes run `./scripts/build-managed-module.sh` and
 `./scripts/regenerate-spacetime-bindings.sh`. See
 [module checks and CI](docs/testing.md#spacetimedb-module-and-ci-details)
-for the committed wasm and the separate reducer tests in `spacetime/module-tests/`
-(requires `gcc-c++` and `openssl-devel`).
+for the committed wasm and the separate reducer tests in `spacetime/module-tests/`.
 
 ### First-time setup
 

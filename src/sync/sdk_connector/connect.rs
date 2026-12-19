@@ -54,12 +54,14 @@ impl SpacetimeSdkConnector {
                 .with_database_name(database)
                 .with_token(token)
                 .on_connect(move |_conn, identity, token| answer(Ok((identity, token.to_string()))))
-                .on_connect_error(move |_ctx, error| on_error(Err(error.to_string())))
+                .on_connect_error(move |_ctx, error, _next_reconnect| {
+                    on_error(Err(error.to_string()))
+                })
                 // THE ONLY PLACE A LOST CONNECTION IS EVER NOTICED. Without
                 // it the board sits in `connected` through a closed lid, a
                 // tunnel or a restarted server: never retrying, never saying
                 // anything, and still drawing rows nothing refreshes.
-                .on_disconnect(move |_ctx, error| {
+                .on_disconnect(move |_ctx, error, _next_reconnect| {
                     let reason = error.map_or_else(
                         || "the store closed the connection".to_string(),
                         |e| e.to_string(),

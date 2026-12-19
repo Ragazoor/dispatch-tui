@@ -244,22 +244,13 @@ fn ci_workflow_pins_actions_by_sha_and_tarpaulin_by_version() {
     );
 }
 
-/// The in-memory reducer tests (`spacetime/module-tests`) build V8, which needs
-/// a C++ compiler and the system OpenSSL headers. The gate script is what runs
-/// them in the hook and in CI, so both the script and the CI job must carry the
-/// environment, or the step fails on a clean runner and nowhere else.
 #[test]
-fn ci_builds_the_in_memory_reducer_tests_with_their_toolchain() {
+fn ci_runs_and_caches_the_in_memory_reducer_tests() {
     let ci = repo_file(".github/workflows/ci.yml");
     let script = repo_file("scripts/check-spacetime-module.sh");
-    assert!(
-        script.contains("spacetime/module-tests") && script.contains("OPENSSL_NO_VENDOR=1"),
-        "check-spacetime-module.sh must run spacetime/module-tests with OPENSSL_NO_VENDOR=1"
-    );
-    assert!(
-        ci.contains("g++ libssl-dev"),
-        "CI must install a C++ compiler and the OpenSSL headers before the module gate"
-    );
+    assert!(ci.contains("bash ./scripts/check-spacetime-module.sh"));
+    assert!(script.contains("TESTS_DIR=\"spacetime/module-tests\""));
+    assert!(script.contains("(cd \"$TESTS_DIR\" && cargo test)"));
     assert!(
         ci.contains("spacetime/module-tests/target"),
         "CI must cache the test crate's own target dir: it is large and minutes to build cold"

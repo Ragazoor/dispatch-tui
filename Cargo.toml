@@ -64,7 +64,7 @@ fastembed = { version = "8", default-features = false, features = [
     "onig",
     "hf-hub-rustls-tls",
 ] }
-spacetimedb-sdk = "=2.12.0"
+spacetimedb-sdk = "=2.19.0"
 # The generated client bindings, a crate of their own so a change to the main
 # crate does not recompile them. Excluded from the workspace above, like
 # spacetime/module, so cargo fmt and clippy-driver leave the generated code alone.

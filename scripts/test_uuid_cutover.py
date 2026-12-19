@@ -41,6 +41,7 @@ class Cutover(unittest.TestCase):
         self.assertEqual(task["migrated_worktree"], task["worktree"])
         self.assertEqual(rows["orchestrators"][0]["migrated_directory"], "epic-2")
         self.assertEqual(rows["agents"][0]["tmux_window"], "old-window")
+        self.assertIs(rows["agents"][0]["waiting_on_approval"], False)
         self.assertEqual(rows["session_requests"][0]["task_id"], task["id"])
         self.assertEqual(rows["dispatch_requests"][0]["task_id"], task["id"])
         self.assertEqual(rows["work_package_links"][0]["id"], f'6/task/{task["id"]}')
@@ -316,7 +317,7 @@ class Preflight(unittest.TestCase):
             config=str(root / "cli.toml"), home=str(root / "home"),
             source_port=free_port(), destination_port=free_port(), store_port=free_port(),
             board_port=free_port())
-        tools = {"spacetime": "spacetimedb tool version 2.12.0;", "cargo": "cargo 1",
+        tools = {"spacetime": "spacetimedb tool version 2.19.0;", "cargo": "cargo 1",
                  "rustc": str(root)}
         self.procs = []
         for patch in (
