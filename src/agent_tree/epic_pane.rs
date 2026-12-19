@@ -231,6 +231,7 @@ pub(crate) fn run_orchestrator_pane<B, D, S>(
 ) -> Result<()>
 where
     B: Backend,
+    B::Error: Send + Sync + 'static,
     D: FnMut(&mut RenderState, &dyn ProcessRunner) -> bool,
     S: FnMut(crate::models::TaskId, &mut RenderState),
 {

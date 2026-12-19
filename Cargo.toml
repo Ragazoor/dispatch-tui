@@ -23,8 +23,8 @@ thiserror = "2"
 uuid = { version = "1", features = ["v7"] }
 shlex = "2"
 libc = "0.2"
-ratatui = { version = "0.29", features = ["unstable-rendered-line-info"] }
-crossterm = "0.28"
+ratatui = { version = "0.30", features = ["unstable-rendered-line-info"] }
+crossterm = "0.29"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "fs", "io-util", "signal"] }
 regex = "1"
 async-trait = "0.1.92"
@@ -54,7 +54,7 @@ hmac-sha256 = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 tempfile = "3"
-tui-tree-widget = "0.23"
+tui-tree-widget = "0.24"
 # Task #4447: `default-features = false` drops two-thirds of the build tree, so
 # keep it off when bumping the major — re-enabling defaults silently restores both:
 #   - `image-models`: we only ever construct a `TextEmbedding`

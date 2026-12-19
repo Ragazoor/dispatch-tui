@@ -546,7 +546,10 @@ fn run_loop<B: Backend>(
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
     editor_took_over: &std::sync::atomic::AtomicBool,
-) -> Result<()> {
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     let root = context.root;
     // Retires the diff pane on every way out, an error from a draw or a poll
     // included (`KillAgentTreeDiffPaneWithItsTree`).

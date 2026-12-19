@@ -769,7 +769,10 @@ fn run_loop<B: Backend>(
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
     key_table: &'static [crate::keybindings::KeyBinding],
-) -> Result<()> {
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     let mut state = DiffState::new(key_table);
     let mut lines: Vec<DiffLine> = Vec::new();
     let mut last = LastSeen::default();

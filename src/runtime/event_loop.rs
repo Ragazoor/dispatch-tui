@@ -160,7 +160,10 @@ pub(super) async fn run_loop<B: Backend>(
     mcp_notify_rx: &mut mpsc::UnboundedReceiver<crate::board_event::BoardEvent>,
     tick_interval: &mut tokio::time::Interval,
     rt: &mut TuiRuntime,
-) -> Result<()> {
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
     // Here (not in TuiRuntime::new) so tests that construct TuiRuntime directly
     // don't accidentally spawn background tasks. The invalidation sender is held
     // on `rt.feed_invalidate_tx` (cloned at construction), so it survives the
