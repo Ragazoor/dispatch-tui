@@ -37,12 +37,22 @@ impl CodexSession {
     }
 }
 
+/// The two approval reads that can precede a ready Codex session.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ApprovalStartupError {
+    #[error("missing harness for session {0}")]
+    MissingHarness(DispatchSessionId),
+    #[error("unavailable Codex thread status: \"notLoaded\"")]
+    ThreadNotLoaded,
+}
+
 /// Only a request routed to a person sets this flag. PermissionRequest
 /// itself runs before routing, including for automatic reviews.
 pub(crate) fn waiting_on_approval(session: &CodexSession) -> Result<bool> {
     let mut server = Server::connect(&session.socket)?;
     let status = server.thread_status(session)?;
     match status["type"].as_str() {
+        Some("notLoaded") => Err(ApprovalStartupError::ThreadNotLoaded.into()),
         Some("idle") => Ok(false),
         Some("active") => {
             let flags = status["activeFlags"]

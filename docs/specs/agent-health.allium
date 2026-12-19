@@ -18,6 +18,8 @@ use "./settings.allium" as settings
 ------------------------------------------------------------
 
 config {
+    codex_approval_startup_grace: Duration = 15.seconds
+
     -- How long after the last PreToolUse hook a running task still reads
     -- as active (ClassifyAgentActivity).
     active_threshold: Duration = 10.minutes
@@ -1484,6 +1486,12 @@ surface HookDelivery {
         -- silently. On an unreadable status, including missing active flags
         -- on an active thread, log a warning naming the task UUID and error,
         -- leave the last confirmed state alone and retry while live.
+        -- A missing harness record or a thread reporting notLoaded can be
+        -- expected at startup. Log these reads at DEBUG until the first
+        -- successful status read or config.codex_approval_startup_grace
+        -- after the first poll of this window launch, whichever comes first.
+        -- An already confirmed approval wait always warrants a warning on
+        -- a failed read. Both levels identify the task UUID and error.
         -- This observer never handles orchestrators or Claude Code.
         -- Stop reports idle then applies HookStop with no background work.
         -- A child cannot replace the session id or end the parent's turn.

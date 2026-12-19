@@ -359,6 +359,8 @@ threaded down like `--data-dir` and `--port`.
 
 ## Timing Constants
 
+Codex approval polling allows up to 15 seconds from the first poll of each window launch for the harness record and thread to appear. The first successful status read ends this grace period. See `src/runtime/codex_approvals.rs::STARTUP_GRACE`.
+
 - **Tick interval** (2s): `TICK_INTERVAL` in `src/runtime/mod.rs` — captures tmux output, checks staleness.
 - **DB refresh** (event-driven + 10s fallback): `dirty_since_refresh` / `ticks_since_last_refresh` on `App` — `RefreshFromDb` emitted only when a `Persist`/`BatchPatchSubStatus` write has occurred since the last refresh, or every 5 ticks (10 s) as a fallback catch-all.
 - **Status TTL** (5s): `STATUS_MESSAGE_TTL` in `src/tui/mod.rs` — transient status bar messages auto-clear.

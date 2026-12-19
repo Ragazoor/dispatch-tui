@@ -197,7 +197,7 @@ pub(super) async fn run_loop<B: Backend>(
             continue;
         };
         if matches!(event, LoopEvent::Tick) {
-            rt.poll_codex_approvals(app.tasks(), &mut approvals);
+            rt.poll_codex_approvals(app.tasks(), &mut approvals).await;
         }
         let commands = apply_loop_event(app, event, rt);
 

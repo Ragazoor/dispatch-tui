@@ -1956,19 +1956,50 @@ async fn codex_approval_retries_after_bad_reads_and_only_changes_on_confirmed_ed
     std::fs::create_dir_all(&bindings).unwrap();
     std::fs::write(bindings.join(key.to_string()), "test-thread").unwrap();
     let harness = bindings.join(format!("{key}.harness"));
-    std::fs::write(&harness, "codex").unwrap();
     let server = fake::serve(&socket(home.path(), key), fake::Turn::Running, &[]);
     let active = |flags| json!({"type":"active","activeFlags":flags});
     let waiting = active(json!(["waitingOnApproval"]));
-    let poll = |status| async {
+    let mut pending = std::collections::HashMap::new();
+    let mut poll = async |status| {
         server.lock().unwrap().status = Some(status);
-        let task = read().await;
-        let mut pending = std::collections::HashMap::new();
-        rt.poll_codex_approvals(&[task], &mut pending);
-        pending.remove(&id).unwrap().await.unwrap();
+        let mut task = read().await;
+        task.model = Some(models::TaskModel::Gpt63Astra);
+        rt.poll_codex_approvals(&[task], &mut pending).await;
+        while !pending[&id].check.is_finished() {
+            tokio::task::yield_now().await;
+        }
         read().await.sub_status
     };
+    let startup = crate::test_log::logged_during(|| async {
+        assert_eq!(poll(waiting.clone()).await, SubStatus::Active);
+        std::fs::write(&harness, "codex").unwrap();
+        assert_eq!(poll(json!({"type":"notLoaded"})).await, SubStatus::Active);
+    })
+    .await;
+    assert!(
+        startup.lines().any(|line| line.contains("DEBUG")
+            && line.contains(&id.to_string())
+            && line.contains("missing harness")),
+        "{startup}"
+    );
+    assert!(
+        startup.lines().any(|line| line.contains("DEBUG")
+            && line.contains(&id.to_string())
+            && line.contains("notLoaded")),
+        "{startup}"
+    );
     assert_eq!(poll(active(json!([]))).await, SubStatus::Active);
+    let after_success = crate::test_log::logged_during(|| async {
+        assert_eq!(poll(json!({"type":"notLoaded"})).await, SubStatus::Active);
+    })
+    .await;
+    assert!(
+        after_success.lines().any(|line| line.contains("WARN")
+            && line.contains(&id.to_string())
+            && line.contains("notLoaded")),
+        "{after_success}"
+    );
+
     assert_eq!(
         poll(active(json!(["waitingOnUserInput"]))).await,
         SubStatus::Active
