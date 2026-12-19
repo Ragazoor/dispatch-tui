@@ -38,7 +38,7 @@ axum = "0.8"
 # dependency graph — the same argument `hmac-sha256` above is here on.
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-tungstenite = { version = "0.27", default-features = false, features = ["handshake"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 # Blocking GET of the store database identity, http:// and https:// alike
 # (store_pin.rs). Already in the build through hf-hub, with rustls.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
