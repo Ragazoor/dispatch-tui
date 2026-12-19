@@ -7,7 +7,7 @@
 --        board, then a graph of the same data), plus a plain-text walkthrough
 --        of the same tour.
 -- Includes: The page and where it lives (docs/guide/index.html, served by
---           GitHub Pages); its two steps and the Next/Back buttons and step
+--           GitHub Pages); its guided lessons, free play, Next/Back buttons and step
 --           tabs between them; what the example board holds; which keys the
 --           page answers to and the rule that every one of them is a real binding
 --           (key parity), with the test that holds the page to it; the
@@ -110,6 +110,7 @@ contract GuideKeyParityGate {
 
 -- The guide's two steps, in tour order.
 enum GuideStep { explore_board | graph }
+enum GuideLesson { navigate | dispatch | agent | epic | package }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -152,6 +153,9 @@ entity GuideBinding {
 entity GuideVisit {
     visitor: Visitor
     step:    GuideStep
+    lesson: GuideLesson
+    free_play: Boolean
+    completed: Set<GuideLesson>
 
     transitions step {
         explore_board -> graph
@@ -163,15 +167,15 @@ entity GuideVisit {
 -- Rules
 ------------------------------------------------------------
 
--- GuideActionImitated and GuideKeyIgnored are observable output; no rule
--- listens.
+-- The lesson listens to actions from the same imitation used for free play.
 
 -- == The two steps ==
 
 rule GuideOpensOnTheBoard {
     when: GuideOpened(visitor)
 
-    ensures: GuideVisit.created(visitor: visitor, step: explore_board)
+    ensures: GuideVisit.created(visitor: visitor, step: explore_board,
+                                lesson: navigate, free_play: false, completed: [])
 
     @guidance
         -- Opening the page from GitHub Pages or straight from disk is the
@@ -210,6 +214,62 @@ rule StepTabChoosesTheStep {
     requires: visit.step != step
 
     ensures: visit.step = step
+}
+
+-- == Lessons within the board ==
+
+rule ChooseGuideLesson {
+    when: GuideLessonChosen(visit, lesson)
+    requires: visit.step = explore_board
+    ensures: visit.lesson = lesson
+    ensures: visit.free_play = false
+    ensures: GuideExamplePrepared(visit: visit, lesson: lesson)
+
+    @guidance
+        -- Skip, revisit and retry all prepare the example at
+        -- the right card, clearing overlays, folds and transient agent work.
+        -- Choosing a lesson never awards or erases credit.
+}
+
+rule CompleteGuideLesson {
+    when: GuideActionImitated(visit, namespace, action, key)
+    requires: not visit.free_play
+    requires: achieves_goal(visit, action, visit.lesson)
+    let finished = visit.lesson
+    ensures: visit.completed = visit.completed + [finished]
+    ensures: GuideSuccessShown(visit: visit, lesson: finished)
+    ensures:
+        if finished = package:
+            visit.step = graph
+        else:
+            visit.lesson = following_lesson(finished)
+            GuideExamplePrepared(visit: visit, lesson: following_lesson(finished))
+
+    @guidance
+        -- In order, move onto the duplicate email bug, dispatch it, visit
+        -- its running agent and return, enter Payments v2, open Release 2.4.
+        -- Only the requested action on its target counts. The agent goal
+        -- needs both halves in the same attempt. Each success carries one
+        -- sentence about its outcome into the next prompt immediately.
+        -- Opening the release ends on the graph with Release 2.4 selected.
+}
+
+rule ExploreFreely {
+    when: GuideFreePlayChosen(visit)
+    requires: visit.step = explore_board
+    ensures: visit.free_play = true
+
+    @guidance
+        -- Keep the live example and progress. Resume by choosing a lesson.
+}
+
+rule RestartGuide {
+    when: GuideRestartPressed(visit)
+    requires: visit.step = explore_board
+    ensures: visit.lesson = navigate
+    ensures: visit.free_play = false
+    ensures: visit.completed = []
+    ensures: GuideExamplePrepared(visit: visit, lesson: navigate)
 }
 
 -- == Keys ==
@@ -320,6 +380,9 @@ surface OnboardingGuidePage {
 
     exposes:
         visit.step
+        visit.lesson
+        visit.completed
+        visit.free_play
         for binding in GuideBindings:
             binding.namespace
             binding.action
@@ -334,6 +397,23 @@ surface OnboardingGuidePage {
         GuideBackPressed(visit) when visit.step = graph
         GuideStepTabPressed(visit, step)
         GuideKeyPressed(visit, pressed_in, key)
+
+        GuideLessonChosen(visit, lesson) when visit.step = explore_board
+        GuideFreePlayChosen(visit) when visit.step = explore_board
+        GuideRestartPressed(visit) when visit.step = explore_board
+
+    @guarantee GuidedPractice
+        -- Show one goal at a time with the default key and a touch control
+        -- invoking the same declared action. Keep the board playable off
+        -- script and offer a way back to the target. Show completed lessons
+        -- separately from the current attempt. Progress lasts only for this
+        -- page and survives switching to Graph and back along with the board.
+        -- Keep the practice control in a consistent place. At a normal laptop
+        -- viewport the action, result and lesson text are readable without
+        -- scrolling. Following all five lessons takes six clicks or seven
+        -- keyboard gestures (the tmux prefix counts as one chord), without a
+        -- separate Next. Graph links to the README's first task. The
+        -- walkthrough also teaches the sequence without JS.
 
     @guarantee OnePageNoBuildNoNetwork
         -- The guide is one HTML file, docs/guide/index.html, served by

@@ -7,7 +7,12 @@ Dispatch is a hobby project. I built it to learn how I want to work with agents,
 <!-- The images below come from a made-up demo project. Regenerate them with scripts/readme-demo/run.sh after a visible TUI change. Never screenshot a real board: it shows real task titles. -->
 ![A tour of the board: into an epic, into a nested epic, back out, and into a work package](docs/images/tour.gif)
 
-**[Try it in your browser →](https://ragazoor.github.io/dispatch-tui/guide/)** A playable tour of the board, epics and work packages. Nothing to install.
+**[Take the interactive tour →](https://ragazoor.github.io/dispatch-tui/guide/)**
+
+<!-- The tour preview is the offline guide at 1360 × 820 in light mode. -->
+[![Practice moving to the duplicate email bug in the interactive Dispatch tour](docs/images/guide.png)](https://ragazoor.github.io/dispatch-tui/guide/)
+
+One order, two receipts. Follow the bug from Backlog to an agent’s terminal, then trace a release on the graph. Use the default keys or play all five lessons in six clicks. Each action takes you straight to the next prompt. The board runs entirely in your browser with invented data.
 
 ## Why
 
