@@ -75,11 +75,13 @@ impl EmbeddingService {
     /// Call at startup before the TUI opens.
     #[cfg(not(test))]
     pub fn new() -> Result<Arc<Self>> {
-        use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
+        use fastembed::{EmbeddingModel, TextEmbedding, TextInitOptions};
         let mut model = TextEmbedding::try_new(
-            InitOptions::new(EmbeddingModel::BGESmallENV15).with_show_download_progress(true),
+            TextInitOptions::new(EmbeddingModel::BGESmallENV15).with_show_download_progress(true),
         )?;
-        Ok(Self::serving(move |texts| model.embed(texts, None)))
+        Ok(Self::serving(move |texts| {
+            model.embed(texts, None).map_err(Into::into)
+        }))
     }
 
     /// A service whose own thread answers every request with `embed_texts`.
