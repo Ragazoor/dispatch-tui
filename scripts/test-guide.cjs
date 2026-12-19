@@ -33,11 +33,14 @@ test("keyboard lessons follow the bug, then explore both groupings", async t => 
   await p.keyboard.press("j");
   assert.match(await p.innerText(".sel"), /Order emails/);
   assert.equal(await count(), 1);
-  await p.click("#advance");
+  const current = () => p.locator('[aria-current="step"]').getAttribute("data-lesson");
+  assert.equal(await current(), "dispatch");
+  assert.match(await p.innerText("#result"), /Backlog/i);
   await p.keyboard.press("Space");
   assert.match(await p.innerText(".t-heads .cur"), /RUNNING/);
   assert.equal(await count(), 2);
-  await p.click("#advance");
+  assert.equal(await current(), "agent");
+  assert.match(await p.innerText("#result"), /Running/i);
   await p.keyboard.press("Space");
   assert.equal(await count(), 2);
   assert.ok(await p.isVisible("#t-agent"));
@@ -47,14 +50,17 @@ test("keyboard lessons follow the bug, then explore both groupings", async t => 
   await p.keyboard.press("Control+b");
   await p.keyboard.press("Space");
   assert.equal(await count(), 3);
-  for (const [title, n] of [["Payments v2", 4], ["Release 2.4", 5]]) {
-    await p.click("#advance");
-    await p.keyboard.press("Space");
-    assert.ok((await p.innerText("#t-trail")).includes(title));
-    assert.equal(await count(), n);
-  }
-  await p.click("#advance");
+  assert.equal(await current(), "epic");
+  assert.match(await p.innerText("#result"), /agent/i);
+  await p.keyboard.press("Space");
+  assert.equal(await count(), 4);
+  assert.equal(await current(), "package");
+  assert.match(await p.innerText("#result"), /Refunds/);
+  await p.keyboard.press("Space");
+  assert.equal(await count(), 5);
   assert.ok(await p.isVisible("#graph"));
+  assert.match(await p.innerText("#mini-title"), /Release 2.4/);
+  assert.match(await p.innerText("#graph-result"), /Refunds/);
   assert.ok(await p.isVisible('#step-2 a[href$="#your-first-task"]'));
 });
 
@@ -98,9 +104,28 @@ test("touch can finish every lesson without a keyboard", async t => {
     if (n === 3) await p.tap("#try-key");
     assert.equal(await p.locator("[data-lesson].done").count(), n);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await p.tap("#advance");
   }
   assert.ok(await p.isVisible("#graph"));
+});
+
+// A mouse user can play all six actions from the same spot at laptop size.
+test("laptop tour needs six clicks and zero lesson-text scroll", async t => {
+  const p = await visit(t, { viewport: { width: 1366, height: 768 } });
+  const button = await p.locator("#try-key").boundingBox();
+  const x = button.x + button.width / 2, y = button.y + button.height / 2;
+  for (let action = 0; action < 6; action++) {
+    assert.ok(await p.evaluate(({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest("#try-key") &&
+      window.scrollY === 0 &&
+      [...document.querySelectorAll("aside p, aside h2, aside button")].every(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      }), { x, y }));
+    await p.mouse.click(x, y);
+  }
+  assert.equal(await p.locator("[data-lesson].done").count(), 5);
+  assert.ok(await p.isVisible("#graph"));
+  assert.equal(await p.locator(":focus").getAttribute("id"), "btn-back");
 });
 
 test("the walkthrough works offline with scripting disabled", async t => {

@@ -226,7 +226,7 @@ rule ChooseGuideLesson {
     ensures: GuideExamplePrepared(visit: visit, lesson: lesson)
 
     @guidance
-        -- Next lesson, skip, revisit and retry all prepare the example at
+        -- Skip, revisit and retry all prepare the example at
         -- the right card, clearing overlays, folds and transient agent work.
         -- Choosing a lesson never awards or erases credit.
 }
@@ -235,15 +235,23 @@ rule CompleteGuideLesson {
     when: GuideActionImitated(visit, namespace, action, key)
     requires: not visit.free_play
     requires: achieves_goal(visit, action, visit.lesson)
-    ensures: visit.completed = visit.completed + [visit.lesson]
-    ensures: GuideSuccessShown(visit: visit, lesson: visit.lesson)
+    let finished = visit.lesson
+    ensures: visit.completed = visit.completed + [finished]
+    ensures: GuideSuccessShown(visit: visit, lesson: finished)
+    ensures:
+        if finished = package:
+            visit.step = graph
+        else:
+            visit.lesson = following_lesson(finished)
+            GuideExamplePrepared(visit: visit, lesson: following_lesson(finished))
 
     @guidance
         -- In order, move onto the duplicate email bug, dispatch it, visit
         -- its running agent and return, enter Payments v2, open Release 2.4.
         -- Only the requested action on its target counts. The agent goal
-        -- needs both halves in the same attempt. Each success explains the
-        -- result and waits for the visitor to advance.
+        -- needs both halves in the same attempt. Each success carries one
+        -- sentence about its outcome into the next prompt immediately.
+        -- Opening the release ends on the graph with Release 2.4 selected.
 }
 
 rule ExploreFreely {
@@ -400,8 +408,12 @@ surface OnboardingGuidePage {
         -- script and offer a way back to the target. Show completed lessons
         -- separately from the current attempt. Progress lasts only for this
         -- page and survives switching to Graph and back along with the board.
-        -- Lead from the last lesson to Graph and from Graph to the README's
-        -- first task. The walkthrough also teaches the sequence without JS.
+        -- Keep the practice control in a consistent place. At a normal laptop
+        -- viewport the action, result and lesson text are readable without
+        -- scrolling. Following all five lessons takes six clicks or seven
+        -- keyboard gestures (the tmux prefix counts as one chord), without a
+        -- separate Next. Graph links to the README's first task. The
+        -- walkthrough also teaches the sequence without JS.
 
     @guarantee OnePageNoBuildNoNetwork
         -- The guide is one HTML file, docs/guide/index.html, served by

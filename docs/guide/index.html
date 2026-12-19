@@ -82,14 +82,17 @@ header a { color: inherit; text-decoration: none; }
 #lessons button[aria-current=step], #lessons button:hover { color: var(--accent); border-color: var(--accent); }
 #lessons .done span { color: var(--accent); }
 .workshop { display: grid; grid-template-columns: clamp(270px,24vw,365px) minmax(0,1fr); gap: 3%; }
-aside { padding-top: clamp(8px,3vh,36px); }
+aside { display: flex; flex-direction: column; padding: 12px 0 0; }
+aside > div:first-child { flex: 1; }
 .eyebrow { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); }
 h2 { font-size: clamp(36px,3.35vw,55px); margin: 16px 0; text-wrap: balance; }
 aside p { font-size: clamp(16px,1.22vw,19px); line-height: 1.55; }
+#result { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--accent); }
+#result:empty { display: none; }
 #hint { color: var(--page-muted); font-size: 15px; }
-#try-key, #advance.success, .primary { background: var(--accent); color: var(--page-bg); padding: 12px 16px; border-radius: 8px; }
+#try-key, .primary { background: var(--accent); color: var(--page-bg); padding: 12px 16px; border-radius: 8px; }
 #try-key { width: 100%; gap: 10px; justify-content: space-between; font-size: 15px; }
-#try-key:hover, #advance.success:hover { filter: brightness(1.12); }
+#try-key:hover { filter: brightness(1.12); }
 kbd { font-size: .88em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--page-line); background: var(--page-card); color: var(--page-fg); box-shadow: 0 2px var(--page-line); }
 #try-key kbd { color: var(--page-fg); background: var(--page-card); }
 .actions { justify-content: space-between; margin-top: 16px; color: var(--page-muted); }
@@ -393,6 +396,7 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
         <div aria-live="polite" aria-atomic="true">
           <div class="eyebrow" id="progress"></div>
           <h2 id="title"></h2>
+          <p id="result"></p>
           <p id="story"></p>
           <p id="hint"></p>
         </div>
@@ -436,7 +440,7 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
       <a href="https://github.com/Ragazoor/dispatch-tui#your-first-task">Your first real task ↗</a>
     </div>
     <h2>One task, two ways to find it.</h2>
-    <p>Trace Release 2.4 to Refunds, then switch packages to see which branches light up.</p>
+    <p id="graph-result">Trace Release 2.4 to Refunds, then switch packages to see which branches light up.</p>
     <div class="why">
       <div class="ep"><b>Epics: what the work is</b>Payments v2 contains Refunds. Each task has one home in the tree, even if it appears in several releases.</div>
       <div class="wpk"><b>Work packages: what you are doing now</b>Release 2.4 links to the whole Refunds epic and four individual tasks. Open a package to track them together.</div>
@@ -458,8 +462,8 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
       <li>Move down with <kbd>j</kbd> to <b>Order emails go out twice on retry</b> in Backlog.</li>
       <li>Press <kbd>Space</kbd> to dispatch the bug. Follow the card into Running.</li>
       <li>Press <kbd>Space</kbd> again to visit the agent. Press <kbd>Ctrl+b</kbd>, then <kbd>Space</kbd> to return with the default tmux prefix.</li>
-      <li>Open <b>Payments v2</b> with <kbd>Space</kbd>. Find Refunds inside it. Press <kbd>q</kbd> to return.</li>
-      <li>Open <b>Release 2.4</b> with <kbd>Space</kbd>. The same Refunds epic appears alongside tasks from other projects. The graph traces those links.</li>
+      <li>Open <b>Payments v2</b> with <kbd>Space</kbd>. Refunds lives inside this epic. The tour selects a release that includes Refunds next.</li>
+      <li>Open <b>Release 2.4</b> with <kbd>Space</kbd>. The same Refunds epic appears alongside tasks from other projects. The tour opens the graph with the release highlighted.</li>
     </ol>
     <h3>One board for all your work</h3>
     <p>Each task sits in one of four columns, <b>Backlog</b>, <b>Running</b>, <b>Review</b> and <b>Done</b>. You move with <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> or the arrow keys. <kbd>Enter</kbd> opens a task's details. <kbd>?</kbd> lists every key.</p>
@@ -477,8 +481,8 @@ footer { color: var(--page-muted); font-size: 13px; padding: 24px 0 40px; border
     <p><kbd>z</kbd> folds a section away when you do not want to see it.</p>
 
     <h3>Epics keep a huge backlog in order</h3>
-    <p>An epic groups tasks, and it can hold other epics. By default its card stays in Backlog until you or an agent close it. Turn on <code>EPHEMERAL</code> in the epic editor to close it automatically when its last task or sub-epic finishes. Repository groups start with this setting on. Use <kbd>L</kbd> to move it to Done and <kbd>H</kbd> to bring it back. New or reopened work brings it back too. <kbd>Space</kbd> steps into it, <kbd>q</kbd> steps out, <kbd>Q</kbd> goes straight back to the top.</p>
-    <p>An epic can have an orchestrator. This agent starts ready tasks, answers other agents’ questions and asks you for decisions when needed. <kbd>R</kbd> on a backlog card marks it ready. In the real TUI, <kbd>O</kbd> opens the orchestrator's window (or offers to switch one on), the epic view's header shows what it did and what waits for you, and pressing <kbd>d</kbd> on an epic or orchestrator card opens its Decisions pane so you can read and answer the question. <kbd>Tab</kbd> cycles through flat, active and global orchestrator cards, even inside an epic. <kbd>I</kbd> opens the inbox in the board orchestrator’s Decisions pane. The status bar counts the items waiting for you.</p>
+    <p>An epic gives related tasks a home. Payments v2 contains smaller epics such as Refunds. Press <kbd>Space</kbd> on an epic card to step inside, <kbd>q</kbd> to step out, or <kbd>Q</kbd> to return to the main board.</p>
+    <p>An epic can have an orchestrator. This agent starts ready tasks, answers other agents’ questions and asks you for decisions when needed. Press <kbd>R</kbd> on a backlog task to mark it ready. The epic header shows what its orchestrator did and what needs your attention.</p>
 
     <h3>Work packages cut across epics</h3>
     <p>An epic says what the work <i>is</i>. A work package says what you are working on <i>now</i>, such as this week's release or an on-call week. It links to tasks and epics wherever they live in the tree. It has no status of its own: an item is done when the item is done. <kbd>Space</kbd> on a package card opens it as its own board.</p>
@@ -1186,17 +1190,18 @@ function press(key) {
   const b = lookup(ns, key);
   if (!b) { render(); return false; }
   const expected = lesson.id === "agent" ? "jump_to_dispatch" : lesson.action;
-  const matches = !freePlay && !success && expected === b.action && onTarget();
+  const matches = !freePlay && !packageOpened && expected === b.action && onTarget();
   ACTIONS[b.action](key);
   if (matches) {
     completed.add(lesson.id);
-    success = true;
+    advanceLesson(lesson.result);
+  } else {
+    render();
   }
-  render();
   return true;
 }
 
-function focusSink() { $("keysink").focus({ preventScroll: true }); }
+function focusSink() { if (step === 1) $("keysink").focus({ preventScroll: true }); }
 
 let handledAt = 0, mouseAt = 0;
 $("keysink").addEventListener("keydown", e => {
@@ -1204,7 +1209,7 @@ $("keysink").addEventListener("keydown", e => {
   const key = e.ctrlKey ? (e.key.toLowerCase() === "b" ? "Ctrl+b" : null) : keyName(e);
   if (!key) return;
   handledAt = Date.now();
-  press(key);
+  if (!e.repeat || freePlay) press(key);
   // Never let a key type into the hidden box, scroll the page or reach the browser.
   if (key !== "Tab") e.preventDefault();
 });
@@ -1245,56 +1250,60 @@ const lessons = [
   {
     id: "navigate", action: "navigate_row_down", label: "Move down",
     title: "One order, two emails.",
-    story: "Dispatch is a terminal board for coding agents. Your first job at the shop is to find a bug in Backlog: <b>Order emails go out twice on retry</b>.",
-    hint: "Move down one card with <kbd>j</kbd> or <kbd>↓</kbd>. You can also tap the button below.",
-    result: "You found the bug. Backlog holds work that hasn’t started. Use the arrow keys to explore all four columns, or send this task to an agent next."
+    story: "A customer retries an order and gets a second receipt. Find <b>Order emails go out twice on retry</b> in Backlog.",
+    hint: "Press <kbd>j</kbd> or <kbd>↓</kbd> to move down one card, or use the button below.",
+    result: "You selected the email bug in Backlog."
   },
   {
     id: "dispatch", action: "dispatch_task", label: "Dispatch task",
     title: "Give the bug to an agent.",
-    story: "The email bug is selected. Press <kbd>Space</kbd> to send it to a coding agent. Watch which column the card lands in.",
-    hint: "Dispatch starts Claude Code or Codex in a separate git worktree. You can keep editing your own checkout.",
-    result: "The card moved to <b>Running</b>. Its agent has a tmux window of its own. You can start another task while this one runs."
+    story: "Send the selected task to a coding agent. Watch where the card lands.",
+    hint: "Press <kbd>Space</kbd> on a Backlog task to start Claude Code or Codex in its own git worktree.",
+    result: "The bug moved to Running, where its agent has a worktree and a tmux window."
   },
   {
     id: "agent", action: "jump_to_tmux", label: "Visit agent",
     title: "Check in on the fix.",
-    story: "On the running email task, press <kbd>Space</kbd> again. This time you’ll step into the agent’s terminal.",
-    hint: "The same key does different jobs. The bar at the bottom tells you what it does on the selected card.",
-    result: "You’re back on the board. The agent keeps working. Watch <b>needs input</b> for questions and <b>Review</b> for work you can check."
+    story: "Visit the agent to see how it reproduces the duplicate receipt.",
+    hint: "On a running task, <kbd>Space</kbd> opens the agent’s terminal.",
+    result: "You returned to the board while the agent kept working."
   },
   {
     id: "epic", action: "enter_epic", label: "Open epic",
     title: "Follow a project.",
-    story: "The shop is rebuilding payments. Press <kbd>Space</kbd> on <b>Payments v2</b> to see what’s still in flight.",
-    hint: "A purple diamond marks an epic. Its card appears in each column where it has work.",
-    result: "Refunds and Stripe Billing migration are epics inside Payments v2. Follow the breadcrumb as you go deeper. Press <kbd>q</kbd> to step back."
+    story: "The shop groups its payments work in the <b>Payments v2</b> epic. Open it to find the smaller projects inside.",
+    hint: "Press <kbd>Space</kbd> on the purple diamond to enter an epic.",
+    result: "Payments v2 contains Refunds and Stripe Billing migration."
   },
   {
-    id: "package", action: "enter_work_package", label: "Open package",
+    id: "package", action: "enter_work_package", label: "Open release",
     title: "What ships Thursday?",
-    story: "Refunds is only part of the release. Press <kbd>Space</kbd> on the gold <b>Release 2.4</b> work package to see what else ships.",
-    hint: "A package brings work from different projects onto one board. Each card keeps its home.",
-    result: "There’s Refunds again, alongside individual tasks. Open the graph to trace those links back to their epics."
+    story: "The <b>Release 2.4</b> work package brings work from several projects together. Open it to trace those links on the graph.",
+    hint: "Press <kbd>Space</kbd> on the gold release card.",
+    result: "Release 2.4 links to the Refunds epic and four tasks from across the board."
   }
 ];
 const originalTasks = Array.from(tasks.values(), t => ({ ...t }));
 const completed = new Set();
-let lesson, success, freePlay;
+let lesson, result, freePlay;
+let packageOpened = false;
 
-function prepare(next) {
+function prepare(next, outcome = "") {
   lesson = next;
-  success = freePlay = false;
+  result = outcome;
+  packageOpened = freePlay = false;
   clearInterval(openAgent.timer);
   $("t-toast").classList.remove("show");
   READY.clear();
-  for (const t of originalTasks) tasks.set(t.id, { ...t });
+  if (!outcome) {
+    for (const t of originalTasks) tasks.set(t.id, { ...t });
+  }
   Object.assign(state, { stack: [], col: 0, row: [0,0,0,0], overlay: null, agent: null, prefix: false, zoom: false });
   state.folded.clear();
   if (lesson.id === "navigate") followTask(4193);
   if (lesson.id === "dispatch") followTask(bug);
   if (lesson.id === "agent") {
-    Object.assign(tasks.get(bug), { status: "running", sub: "active", window: true, worktree: true, age: "now" });
+    Object.assign(tasks.get(bug), { status: "running", sub: "active", window: true, worktree: true, age: "now", dispatched: null });
     followTask(bug);
   }
   if (lesson.id === "epic") state.row[0] = columnRows(0).findIndex(r => r.epic?.id === 3101);
@@ -1304,7 +1313,7 @@ function prepare(next) {
 }
 
 function target(r) {
-  if (freePlay || success || viewTop()) return false;
+  if (freePlay || packageOpened || viewTop()) return false;
   switch (lesson.id) {
     case "navigate":
     case "dispatch": return r?.task?.id === bug && r.task.status === "backlog";
@@ -1342,7 +1351,7 @@ function renderLesson() {
     title = "Explore the shop.";
     story = "Try <kbd>Enter</kbd> on a task for details or <kbd>?</kbd> for help. Tap a card to select it and use the keys along the bottom to act.";
     hint = "Choose any lesson to return to the tour.";
-  } else if (success) {
+  } else if (packageOpened) {
     story = lesson.result;
     hint = "";
   } else if (returning) {
@@ -1352,15 +1361,15 @@ function renderLesson() {
   } else if (!ready) {
     hint = "You’re off the lesson path. Keep exploring or retry to return to the starting card.";
   }
-  $("progress").textContent = freePlay ? "Free play" : success ? "✓ Lesson complete" : "Lesson 0" + (index + 1) + " / 05";
+  $("progress").textContent = freePlay ? "Free play" : packageOpened ? "✓ Lesson complete" : "Lesson 0" + (index + 1) + " / 05";
   $("title").textContent = title;
+  $("result").textContent = freePlay || packageOpened ? "" : result;
   $("story").innerHTML = story;
   $("hint").innerHTML = hint;
-  $("try-key").hidden = freePlay || success || !ready;
+  $("try-key").hidden = freePlay || packageOpened || !ready;
   $("try-key").innerHTML = returning ? 'Return to board <kbd>Ctrl+b → Space</kbd>' : lesson.label + " <kbd>" + practiceKey() + "</kbd>";
   $("retry").hidden = freePlay;
-  $("advance").classList.toggle("success", success && !freePlay);
-  $("advance").textContent = freePlay ? "Resume lesson →" : index === lessons.length - 1 ? "See graph →" : success ? "Next lesson →" : "Skip lesson →";
+  $("advance").textContent = freePlay ? "Resume lesson →" : index === lessons.length - 1 ? "See graph →" : "Skip lesson →";
   $("free").textContent = freePlay ? "Resume tour" : "Free play";
 }
 for (const button of document.querySelectorAll("[data-lesson]")) {
@@ -1380,11 +1389,17 @@ $("try-key").onclick = () => {
 };
 $("advance").onclick = () => {
   if (freePlay) return prepare(lesson);
+  advanceLesson();
+};
+
+function advanceLesson(outcome = "") {
   const next = lessons[lessons.indexOf(lesson) + 1];
-  if (next) return prepare(next);
+  if (next) return prepare(next, outcome);
+  packageOpened = packageOpened || Boolean(outcome);
+  renderLesson();
   picked = 61;
   showStep(2);
-};
+}
 
 let step = 1;
 function showStep(n) {
@@ -1397,7 +1412,11 @@ function showStep(n) {
   $("btn-back").disabled = n === 1;
   $("btn-next").disabled = n === 2;
   $("btn-next").hidden = n === 2;
-  if (n === 2) { drawGraph(); $("btn-back").focus({ preventScroll: true }); }
+  if (n === 2) {
+    $("graph-result").textContent = packageOpened ? lesson.result : "Choose a package to trace its links through the epic tree.";
+    drawGraph();
+    $("btn-back").focus({ preventScroll: true });
+  }
   else focusSink();
   window.scrollTo(0, 0);
   try { history.replaceState(null, "", n === 2 ? "#whole-picture" : location.pathname); } catch (_) {}

@@ -7,7 +7,7 @@ Run **Claude Code and Codex** side by side from a terminal kanban board. Each ta
 <!-- The tour preview is the offline guide at 1360 × 820 in light mode. -->
 [![Practice moving to the duplicate email bug in the interactive Dispatch tour](docs/images/guide.png)](https://ragazoor.github.io/dispatch-tui/guide/)
 
-One order, two receipts. In five short lessons you’ll find the bug, dispatch it, visit the agent and see how a shop team plans a release. Try the real default keys or tap the controls. The board runs entirely in your browser with invented data.
+One order, two receipts. Follow the bug from Backlog to an agent’s terminal, then trace a release on the graph. Use the default keys or play all five lessons in six clicks. Each action takes you straight to the next prompt. The board runs entirely in your browser with invented data.
 
 ## A look around
 
