@@ -204,10 +204,12 @@ pub fn check_base_branch_write(prior: Option<&Task>, row: &Task) -> Result<(), S
     ))
 }
 
-/// Task and epic orchestrator models (`tasks.allium:
+/// Task, epic default and orchestrator models (`tasks.allium:
 /// ModelIsAKnownAlias`). The board's `TaskModel` spellings; a change here
 /// moves [`RULES_VERSION`].
-pub const MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"];
+pub const MODEL_ALIASES: &[&str] = &[
+    "haiku", "sonnet", "opus", "fable", "gpt-6.3-astra", "gpt-6.2-astra",
+];
 
 /// Refuse a `column` value outside `valid` when it is new or changed
 /// (`prior` is the stored value, `None` for an insert), so a row stored

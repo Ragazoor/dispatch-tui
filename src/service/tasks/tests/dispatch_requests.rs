@@ -298,7 +298,14 @@ async fn serve_claims_provisions_and_reports_dispatched() {
 /// `dispatch.allium: CodexSessionSkills`: the runner a dispatch provisions
 /// through still knows the board's Codex home.
 #[tokio::test]
-async fn serve_gives_a_codex_window_the_boards_codex_home() {
+async fn serve_launches_codex_with_the_task_model_and_the_boards_codex_home() {
+    // obligation: invariant.ModelPicksTheHarness
+    for alias in ["gpt-6.3-astra", "gpt-6.2-astra"] {
+        check_codex_dispatch(alias).await;
+    }
+}
+
+async fn check_codex_dispatch(alias: &str) {
     let fx = fx();
     let (task, _repo) = fx.backlog_task(None).await;
     let home = tempfile::tempdir().unwrap();
@@ -310,7 +317,8 @@ async fn serve_gives_a_codex_window_the_boards_codex_home() {
     );
     let svc = fx.svc(runner.clone());
     svc.update_task(
-        UpdateTaskParams::for_task(task.id).model(Some(crate::models::TaskModel::Gpt63Astra)),
+        UpdateTaskParams::for_task(task.id)
+            .model(Some(crate::models::TaskModel::parse(alias).unwrap())),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -339,6 +347,16 @@ async fn serve_gives_a_codex_window_the_boards_codex_home() {
         .expect("the dispatch opens a window");
     let want = format!("CODEX_HOME={}", home.path().display());
     assert!(window.contains(&want), "missing {want}: {window:?}");
+    let launch = calls
+        .iter()
+        .flat_map(|(_, args)| args)
+        .find(|arg| arg.contains("codex-session codex "))
+        .expect("Codex launch");
+    assert!(launch.contains(&format!(" -m {alias} ")), "{launch}");
+    assert!(
+        launch.contains(&format!(r#"-c 'model="{alias}"'"#)),
+        "{launch}"
+    );
 }
 
 /// D3: the mode is read from the row, never re-derived. A plain task whose row

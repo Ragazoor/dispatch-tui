@@ -774,7 +774,7 @@ entity KeyBinding {
     --                               _pr_review, _research, _fix
     --   board.picker.wrap_up_mode   wrap_up_mode_picker_select_rebase, _pr, _done
     --   board.picker.model          model_picker_select_haiku, _sonnet, _opus, _fable,
-    --                               _gpt_6_3_astra
+    --                               _gpt_6_3_astra, _gpt_6_2_astra
     --   board.picker.move_to_epic   move_to_epic_picker_down, _up, _expand, _collapse
     --   board.picker.reparent_epic  reparent_picker_down, _up, _expand, _collapse
     --   board.picker.work_package   work_package_picker_down, work_package_picker_up

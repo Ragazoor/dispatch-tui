@@ -89,8 +89,9 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         };
 
         // -- a grouped root, and a task created in it ---------------------------
+        // obligation: rule-success.DefaultTaskModelIsAKnownAlias
         let grouped = bindings::Epic {
-            default_task_model: "gpt-6.3-astra".into(),
+            default_task_model: "gpt-6.2-astra".into(),
             group_by_repo: true,
             created_by: identity.clone(),
             ..blank_epic()
@@ -154,7 +155,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         let sub = rows_real.task(task).unwrap().epic_id.unwrap().0;
         assert_eq!(
             rows_real.task(task).unwrap().model,
-            Some(dispatch_tui::models::TaskModel::Gpt63Astra)
+            Some(dispatch_tui::models::TaskModel::Gpt62Astra)
         );
         assert_ne!(sub, root, "the task was routed into a repo sub-epic");
         wait_for!(rows_real.epic(EpicId(sub)).is_some());

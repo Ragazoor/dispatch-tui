@@ -68,6 +68,7 @@ fn bad_keys(text: &str) -> Vec<String> {
 /// An action whose id stays while its behaviour changes passes, and so does
 /// README prose edited without a matching change here.
 const README_KEY_ACTIONS: &[(&str, &[&str])] = &[
+    ("2", &["model_picker_select_gpt_6_2_astra"]),
     ("?", &["toggle_help"]),
     ("D", &["quick_dispatch"]),
     ("Enter", &["tag_picker_default"]),

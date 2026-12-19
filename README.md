@@ -53,7 +53,7 @@ Put `git`, `tmux` and your chosen agent tools on `PATH`. Sign in to the CLI you 
 | For | You’ll need |
 | --- | --- |
 | Claude models | [Claude Code](https://claude.ai/code) (`claude`) |
-| GPT-6.3-Astra | `codex` and `codex-code-mode-host`. Install both with `npm i -g @openai/codex`, then run `codex login` |
+| GPT-6.3-Astra and GPT-6.2-Astra | `codex` and `codex-code-mode-host`. Install both with `npm i -g @openai/codex`, then run `codex login` |
 | A local board | The [SpacetimeDB CLI](https://spacetimedb.com/install) (`spacetime`), `ps` and either `ss` or `lsof` |
 | GitHub pull requests | [GitHub CLI](https://cli.github.com) (`gh`) |
 | Building from source | [Rust via rustup](https://rustup.rs) |
@@ -99,7 +99,7 @@ Start with a trusted Git repository and a change you can check quickly. A worktr
 
 1. Press `n` and enter a title such as **Document the test command**. Pick a tag or press `Enter` to skip it.
 2. In your editor, write “Find the command this project uses to run its tests. Add it to the README with a one-line explanation.” Save and close the editor.
-3. Choose the repository path, base branch and wrap-up mode. Pick a model to create the card, for example `s` for Sonnet in Claude Code or `g` for GPT-6.3-Astra in Codex.
+3. Choose the repository path, base branch and wrap-up mode. Pick a model to create the card. Press `s` for Sonnet in Claude Code, `g` for GPT-6.3-Astra in Codex, or `2` for GPT-6.2-Astra in Codex.
 4. Select the card in Backlog and press `Space`. Find it in Running and press `Space` to visit the agent. To watch from the board instead, toggle split view with `s`.
 5. Check the change. In the agent window, press `Prefix+e` to see changed files. Select the README and press `Space` for its diff or `v` to open it in your editor. Ask the agent to use the wrap-up skill when you’re ready. Depending on the mode, it can rebase onto the base branch, open a draft PR or mark the task done.
 

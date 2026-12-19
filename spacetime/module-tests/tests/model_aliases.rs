@@ -13,25 +13,28 @@ fn refusal(store: &Store, call: impl FnOnce(&spacetimedb::ReducerContext) -> Res
 }
 
 #[test]
-fn the_list_is_the_claude_aliases_and_the_codex_model() {
+fn the_list_is_the_claude_aliases_and_the_codex_models() {
     assert_eq!(
         MODEL_ALIASES,
-        &["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"]
+        &["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra", "gpt-6.2-astra"]
     );
 }
 
+// obligation: rule-success.ModelIsAKnownAlias
 #[test]
 fn a_task_on_a_codex_model_is_accepted() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    let id = store.create(
-        "alice",
-        Task {
-            model: "gpt-6.3-astra".into(),
-            ..epic_task("t", epic, "backlog")
-        },
-    );
-    assert_eq!(store.task(id).model, "gpt-6.3-astra");
+    for alias in ["gpt-6.3-astra", "gpt-6.2-astra"] {
+        let id = store.create(
+            "alice",
+            Task {
+                model: alias.into(),
+                ..epic_task("t", epic, "backlog")
+            },
+        );
+        assert_eq!(store.task(id).model, alias);
+    }
 }
 
 #[test]
@@ -50,7 +53,7 @@ fn a_task_created_with_an_unknown_model_is_refused() {
     });
     assert_eq!(
         why,
-        "task 00000000-0000-0000-0000-000000000000: unknown model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
+        "task 00000000-0000-0000-0000-000000000000: unknown model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra, gpt-6.2-astra)"
     );
     assert_eq!(store.max_task_id(), 0);
 }
@@ -159,7 +162,7 @@ fn an_epic_created_with_an_unknown_orchestrator_model_is_refused() {
     });
     assert_eq!(
         why,
-        "epic 00000000-0000-0000-0000-000000000000: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra)"
+        "epic 00000000-0000-0000-0000-000000000000: unknown orchestrator_model 'gpt-9' (valid: haiku, sonnet, opus, fable, gpt-6.3-astra, gpt-6.2-astra)"
     );
     assert_eq!(store.db().epics().iter().count(), 0);
 }
@@ -175,10 +178,10 @@ fn an_epic_orchestrator_accepts_astra_on_create_and_patch() {
     })).unwrap();
     let epic = store.create_epic("alice", "E2");
     store.call("alice", |ctx| update_epic(ctx, epic, EpicPatch {
-        orchestrator_model: Some("gpt-6.3-astra".into()),
+        orchestrator_model: Some("gpt-6.2-astra".into()),
         ..EpicPatch::default()
     })).unwrap();
-    assert_eq!(store.epic(epic).orchestrator_model, "gpt-6.3-astra");
+    assert_eq!(store.epic(epic).orchestrator_model, "gpt-6.2-astra");
 }
 
 // obligation: rule-failure.OrchestratorModelIsAKnownAlias.1

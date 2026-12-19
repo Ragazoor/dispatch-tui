@@ -1024,6 +1024,8 @@ pub enum TaskModel {
     Fable,
     #[serde(rename = "gpt-6.3-astra")]
     Gpt63Astra,
+    #[serde(rename = "gpt-6.2-astra")]
+    Gpt62Astra,
 }
 
 /// The program that runs a task's agent (`core.allium: Harness`).
@@ -1050,6 +1052,7 @@ impl TaskModel {
         TaskModel::Opus,
         TaskModel::Fable,
         TaskModel::Gpt63Astra,
+        TaskModel::Gpt62Astra,
     ];
 
     /// The harness that runs this model (`core.allium: ModelPicksTheHarness`).
@@ -1058,7 +1061,7 @@ impl TaskModel {
             TaskModel::Haiku | TaskModel::Sonnet | TaskModel::Opus | TaskModel::Fable => {
                 Harness::ClaudeCode
             }
-            TaskModel::Gpt63Astra => Harness::Codex,
+            TaskModel::Gpt63Astra | TaskModel::Gpt62Astra => Harness::Codex,
         }
     }
 
@@ -1082,6 +1085,7 @@ define_str_enum!(TaskModel, "model" {
     Opus => "opus",
     Fable => "fable",
     Gpt63Astra => "gpt-6.3-astra",
+    Gpt62Astra => "gpt-6.2-astra",
 });
 
 /// The task's settings a launch or resume of its agent reads.

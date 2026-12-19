@@ -2181,19 +2181,32 @@ fn orchestrator_restart_advertises_confirm() {
 // GetEpicViaMcp; orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel) ---
 
 #[test]
-fn epic_create_and_epic_update_advertise_the_orchestrator_model() {
-    for (name, values) in [
-        (
-            "epic_create",
-            json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"]),
-        ),
-        (
-            "epic_update",
-            json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra", null]),
-        ),
-    ] {
-        let props = &tool_def(name)["inputSchema"]["properties"];
-        assert_eq!(props["orchestrator_model"]["enum"], values, "{name}");
+fn task_and_epic_tools_advertise_the_same_models() {
+    // obligation: enum-comparable.TaskModel
+    let mut aliases = json!([
+        "haiku",
+        "sonnet",
+        "opus",
+        "fable",
+        "gpt-6.3-astra",
+        "gpt-6.2-astra"
+    ]);
+    for verb in ["create", "update"] {
+        if verb == "update" {
+            aliases.as_array_mut().unwrap().push(json!(null));
+        }
+        let task = tool_def(&format!("task_{verb}"));
+        let epic = tool_def(&format!("epic_{verb}"));
+        assert_eq!(
+            task["inputSchema"]["properties"]["model"]["enum"], aliases,
+            "{verb}"
+        );
+        for field in ["orchestrator_model", "default_task_model"] {
+            assert_eq!(
+                epic["inputSchema"]["properties"][field]["enum"], aliases,
+                "{verb} {field}"
+            );
+        }
     }
 }
 
@@ -2204,7 +2217,7 @@ async fn epic_create_sets_the_orchestrator_model() {
         &tool(
             &state,
             "epic_create",
-            json!({ "title": "E", "orchestrator_model": "gpt-6.3-astra" }),
+            json!({ "title": "E", "orchestrator_model": "gpt-6.2-astra" }),
         )
         .await,
     );
@@ -2215,7 +2228,7 @@ async fn epic_create_sets_the_orchestrator_model() {
         .into_iter()
         .max_by_key(|e| e.id)
         .unwrap();
-    assert_eq!(created.orchestrator_model, Some(TaskModel::Gpt63Astra));
+    assert_eq!(created.orchestrator_model, Some(TaskModel::Gpt62Astra));
 
     ok_text(&tool(&state, "epic_create", json!({ "title": "F" })).await);
     let plain = state
@@ -3226,20 +3239,6 @@ async fn explicit_close_by_board_respects_descendant_items() {
     state.db.resolve_waiting_item(id).await.unwrap();
     ok_text(&close().await);
 }
-#[test]
-fn epic_tools_advertise_the_default_task_model() {
-    let aliases =
-        |name| tool_def(name)["inputSchema"]["properties"]["default_task_model"]["enum"].clone();
-    assert_eq!(
-        aliases("epic_create"),
-        json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra"])
-    );
-    assert_eq!(
-        aliases("epic_update"),
-        json!(["haiku", "sonnet", "opus", "fable", "gpt-6.3-astra", null])
-    );
-}
-
 // obligation: entity-optional.Epic.default_task_model
 #[tokio::test]
 async fn default_task_model_is_independent_and_clearable() {

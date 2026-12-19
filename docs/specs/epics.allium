@@ -598,7 +598,7 @@ rule OrchestratorModelIsAKnownAlias {
     @guidance
         -- Refused, not repaired: the write leaves the epic as it was and
         -- reads "epic <id>: unknown orchestrator_model '<alias>' (valid:
-        -- haiku, sonnet, opus, fable, gpt-6.3-astra)".
+        -- haiku, sonnet, opus, fable, gpt-6.3-astra, gpt-6.2-astra)".
 }
 
 -- One epic is read through epic_search with epic_id: there is no separate

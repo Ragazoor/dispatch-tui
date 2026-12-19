@@ -688,8 +688,11 @@ use super::*;
 /// Bumped for window-scoped Codex approval observations and their priority
 /// over concurrent activity.
 ///
+/// Bumped for `gpt-6.2-astra` in `MODEL_ALIASES`. Older stores reject it
+/// and older boards cannot read it.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 127;
+pub const RULES_VERSION: i64 = 128;
 
 pub(crate) const EXPLICIT_CLOSE_RULES_VERSION: i64 = 120;
 

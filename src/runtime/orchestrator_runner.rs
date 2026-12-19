@@ -2368,16 +2368,15 @@ mod tests {
     #[tokio::test]
     async fn the_session_starts_on_the_epics_orchestrator_model() {
         // obligation: rule-success.StartOrchestratorSession
-        for model in [
-            crate::models::TaskModel::Sonnet,
-            crate::models::TaskModel::Gpt63Astra,
-        ] {
-            check_model_launch(model).await;
+        for alias in ["sonnet", "gpt-6.3-astra", "gpt-6.2-astra"] {
+            check_model_launch(alias).await;
         }
     }
 
-    async fn check_model_launch(model: crate::models::TaskModel) {
+    async fn check_model_launch(alias: &str) {
+        let model = crate::models::TaskModel::parse(alias).unwrap();
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.update_epic(
             epic.id,
@@ -2405,7 +2404,8 @@ mod tests {
                 listing(""),
                 listing(""),
                 listing(""),
-                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
                 MockProcessRunner::ok(),
                 MockProcessRunner::ok_with_stdout(b"%9\n"),
                 MockProcessRunner::ok(),
@@ -2424,13 +2424,14 @@ mod tests {
         );
 
         host.tick().await;
-        host.tick().await;
+        assert!(db.list_orchestrators().await[0].is_live());
         let opened = runner.flattened_calls();
-        if model == crate::models::TaskModel::Gpt63Astra {
+        if alias != "sonnet" {
             let cmd = opened.iter().find(|c| c.contains("new-window")).unwrap();
             assert!(
                 cmd.contains("codex")
-                    && cmd.contains("gpt-6.3-astra")
+                    && cmd.contains(&format!(" -m {alias} "))
+                    && cmd.contains(&format!(r#"model="{alias}""#))
                     && cmd.contains("mcp_servers.dispatch.http_headers"),
                 "{cmd}"
             );

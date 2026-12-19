@@ -200,13 +200,14 @@ fn wrap_up_mode_enter_keeps_prefilled_value_from_copy_task() {
 
 #[test]
 fn model_keys_pick_the_model_and_create_the_task() {
-    use crate::models::TaskModel;
+    // obligation: rule-success.CreateTask
     for (key, model) in [
-        ('h', TaskModel::Haiku),
-        ('s', TaskModel::Sonnet),
-        ('o', TaskModel::Opus),
-        ('f', TaskModel::Fable),
-        ('g', TaskModel::Gpt63Astra),
+        ('h', "haiku"),
+        ('s', "sonnet"),
+        ('o', "opus"),
+        ('f', "fable"),
+        ('g', "gpt-6.3-astra"),
+        ('2', "gpt-6.2-astra"),
     ] {
         let mut app = app_at_model_step();
 
@@ -214,7 +215,7 @@ fn model_keys_pick_the_model_and_create_the_task() {
 
         assert_eq!(app.input.mode, InputMode::Normal, "{key}");
         let draft = insert_draft(&cmds).expect("expected Insert command");
-        assert_eq!(draft.model, Some(model), "{key}");
+        assert_eq!(draft.model.unwrap().as_str(), model, "{key}");
     }
 }
 
@@ -261,7 +262,7 @@ fn model_prompt_names_what_enter_picks() {
     use crate::models::TaskModel;
     assert_eq!(
         crate::tui::ui::model_prompt(&app),
-        "Model: [h]aiku  [s]onnet  [o]pus  [f]able  [g]pt-6.3-astra  [Enter] opus"
+        "Model: [h]aiku  [s]onnet  [o]pus  [f]able  [g]pt-6.3-astra  gpt-6.[2]-astra  [Enter] opus"
     );
     app.input.task_draft.as_mut().unwrap().model = Some(TaskModel::Fable);
     assert!(crate::tui::ui::model_prompt(&app).ends_with("[Enter] fable"));

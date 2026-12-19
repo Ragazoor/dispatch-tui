@@ -482,8 +482,9 @@ rule CreateTask {
         -- ModelPicker. model is set at the InputModel step, the form's last
         -- step, or via the MCP task_create tool. InputModel is a
         -- single-keypress picker like InputTag: h -> haiku, s -> sonnet,
-        -- o -> opus, f -> fable, g -> gpt-6.3-astra (EveryKeyInItsName: each
-        -- key is the first letter of the model it picks). Picking a Codex
+        -- o -> opus, f -> fable, g -> gpt-6.3-astra, 2 -> gpt-6.2-astra.
+        -- EveryKeyInItsName highlights the default key within the name,
+        -- as in "[g]pt-6.3-astra" and "gpt-6.[2]-astra". Picking a Codex
         -- model is how the operator runs the task on Codex CLI
         -- (core/ModelPicksTheHarness); the picker shows the model, never the
         -- harness. Enter means "no explicit pick" and
@@ -530,7 +531,7 @@ rule SetModel {
     @guidance
         -- Sets or clears the model an existing task's agent launches on.
         -- Raised by the task editor's MODEL section (EditTask) and by MCP
-        -- task_update(model: "haiku"|"sonnet"|"opus"|"fable"|"gpt-6.3-astra"|null).
+        -- task_update(model: "haiku"|"sonnet"|"opus"|"fable"|"gpt-6.3-astra"|"gpt-6.2-astra"|null).
         -- model = null clears it, and the task launches on opus again
         -- (core/TaskModel).
         -- No status precondition, like SetWrapUpMode. The change reaches the
@@ -2793,7 +2794,8 @@ rule ModelIsAKnownAlias {
         --
         -- Refused, not repaired: the write leaves the task as it was and
         -- reads "task <id>: unknown model '<alias>' (valid: haiku, sonnet,
-        -- opus, fable, gpt-6.3-astra)", which reaches an MCP caller as invalid params. The
+        -- opus, fable, gpt-6.3-astra, gpt-6.2-astra)", which reaches an MCP
+        -- caller as invalid params. The
         -- empty value is null, and always passes. An unchanged stored value
         -- is not re-judged, so a row stored before the rule stays writable;
         -- a phoenix successor copies its predecessor's model, so a

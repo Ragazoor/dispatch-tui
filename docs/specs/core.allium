@@ -459,10 +459,9 @@ enum WrapUpMode { rebase | pr | done }
 -- never a harness (docs/adr/0008-codex-is-the-second-harness.md).
 -- haiku, sonnet, opus and fable are Claude Code model aliases, passed
 -- verbatim as `claude --model <alias>`, so each always names the latest model
--- of that family rather than a pinned version. gpt_6_3_astra is OpenAI's
--- Codex model, spelled `gpt-6.3-astra` everywhere outside this file (the
--- store, the board, MCP, `codex -m`); it was Codex CLI's default model when
--- it was added (the first model of Codex's own model list, 2026-12-14).
+-- of that family rather than a pinned version. The Codex models
+-- gpt_6_3_astra and gpt_6_2_astra are spelled `gpt-6.3-astra` and
+-- `gpt-6.2-astra` in the store, on the board, in MCP and in `codex -m`.
 -- A new task with no model copies its nearest epic default at creation
 -- (tasks.allium: NewTaskCopiesItsEpicModel). A model supplied by a feed
 -- wins too (feeds.allium: ReviewTaskModelIsSetByRole). If the stored model
@@ -470,7 +469,7 @@ enum WrapUpMode { rebase | pr | done }
 -- An epic's orchestrator takes the same models as a task
 -- (Epic.orchestrator_model, epics.allium: OrchestratorModelIsAKnownAlias),
 -- and with none set it passes no model at all rather than opus.
-enum TaskModel { haiku | sonnet | opus | fable | gpt_6_3_astra }
+enum TaskModel { haiku | sonnet | opus | fable | gpt_6_3_astra | gpt_6_2_astra }
 
 -- The program that runs a task's agent in its tmux window. Used only as
 -- harness_of's result, through its values, so allium check reports it unused
@@ -487,6 +486,7 @@ invariant ModelPicksTheHarness {
         and harness_of(opus) = claude_code
         and harness_of(fable) = claude_code
         and harness_of(gpt_6_3_astra) = codex
+        and harness_of(gpt_6_2_astra) = codex
 }
 
 -- == Agents (agents.allium) ==

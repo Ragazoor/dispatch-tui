@@ -708,6 +708,9 @@ impl App {
             "model_picker_select_gpt_6_3_astra" => {
                 InputMessage::SubmitModel(Some(TaskModel::Gpt63Astra))
             }
+            "model_picker_select_gpt_6_2_astra" => {
+                InputMessage::SubmitModel(Some(TaskModel::Gpt62Astra))
+            }
             "model_picker_default" => InputMessage::SubmitModel(None),
             "model_picker_cancel" => InputMessage::CancelInput,
             _ => return vec![],

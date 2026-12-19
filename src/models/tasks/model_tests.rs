@@ -803,18 +803,26 @@ fn slugify_caps_length_on_a_char_boundary_without_trailing_dash() {
 
 // --- TaskModel and its harness (core.allium: ModelPicksTheHarness) ---
 
+// obligation: enum-comparable.TaskModel
 #[test]
-fn the_codex_model_is_spelled_as_codex_names_it() {
-    assert_eq!(
-        TaskModel::parse("gpt-6.3-astra"),
-        Some(TaskModel::Gpt63Astra)
-    );
-    assert_eq!(TaskModel::Gpt63Astra.as_str(), "gpt-6.3-astra");
+fn codex_model_names_round_trip() {
+    for alias in ["gpt-6.3-astra", "gpt-6.2-astra"] {
+        let model = TaskModel::parse(alias).unwrap();
+        assert_eq!(model.as_str(), alias);
+        assert_eq!(serde_json::to_value(model).unwrap(), alias);
+        assert_eq!(
+            serde_json::from_value::<TaskModel>(serde_json::json!(alias)).unwrap(),
+            model
+        );
+    }
 }
 
+// obligation: invariant.ModelPicksTheHarness
 #[test]
 fn every_model_runs_on_the_harness_the_spec_names() {
-    assert_eq!(TaskModel::Gpt63Astra.harness(), Harness::Codex);
+    for alias in ["gpt-6.3-astra", "gpt-6.2-astra"] {
+        assert_eq!(TaskModel::parse(alias).unwrap().harness(), Harness::Codex);
+    }
     for model in [
         TaskModel::Haiku,
         TaskModel::Sonnet,
