@@ -48,6 +48,9 @@ pub enum StartupAbort {
     /// The embedded module would be accepted only by deleting data.
     /// `AbortWhenTheModuleCannotMigrateAutomatically`.
     ModuleNeedsManualMigration { reason: String },
+    /// The managed store rejected the CLI's login token during publish.
+    /// `AbortWhenThePublishLoginTokenIsRejected`.
+    PublishLoginTokenRejected { reason: String },
     /// Publishing the embedded module failed for any other reason.
     /// `AbortWhenTheModulePublishFails`.
     ModulePublishFailed { reason: String },

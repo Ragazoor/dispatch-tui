@@ -955,6 +955,9 @@ fn any_outcome() -> impl Strategy<Value = ModulePublishOutcome> {
         Just(ModulePublishOutcome::NeedsManualMigration {
             error: "manual".into()
         }),
+        Just(ModulePublishOutcome::LoginTokenRejected {
+            error: "401 Unauthorized".into()
+        }),
         Just(ModulePublishOutcome::PublishFailed {
             error: "failed".into()
         }),
@@ -1194,13 +1197,63 @@ fn a_refused_automigration_is_needs_manual_migration() {
     }
 }
 
+// obligation: rule-success.AbortWhenThePublishLoginTokenIsRejected
+#[test]
+fn rejected_publish_login_explains_how_to_keep_database_ownership() {
+    for diagnostic in [
+        "Error: Pre-publish check failed with status 401 Unauthorized: Invalid token: InvalidSignature",
+        "Error: Pre-publish check failed with status 401",
+        "401 Unauthorized",
+        "HTTP 401",
+        "HTTP/1.1 401",
+        "Status code: 401",
+        "401",
+        "Invalid token: InvalidSignature",
+    ] {
+        let (outcome, _) = publish_with(MockProcessRunner::fail(diagnostic));
+        let abort = after_publish(&outcome).unwrap_err();
+        assert_eq!(
+            abort,
+            StartupAbort::PublishLoginTokenRejected {
+                reason: diagnostic.into()
+            }
+        );
+        let message = abort.message();
+        for detail in [
+            diagnostic,
+            "login token",
+            "rejected",
+            "stale",
+            "signing keys",
+            "Back up",
+            "~/.config/spacetime/cli.toml",
+            "spacetime login",
+            "same account",
+            "ownership check",
+            "different account",
+            "dispatch tui",
+        ] {
+            assert!(message.contains(detail), "missing {detail:?} in {message}");
+        }
+    }
+}
+
+// obligation: rule-failure.AbortWhenThePublishLoginTokenIsRejected.1
 #[test]
 fn any_other_publish_error_is_publish_failed_with_the_error() {
-    match publish_with(MockProcessRunner::fail("error: connection refused")).0 {
-        ModulePublishOutcome::PublishFailed { error } => {
-            assert!(error.contains("connection refused"), "{error}")
-        }
-        other => panic!("classified as {other:?}"),
+    for diagnostic in [
+        "error: connection refused",
+        "403 Forbidden",
+        "error at line 401",
+        "HTTP 4012",
+        "port 30401 Unauthorized",
+    ] {
+        assert_eq!(
+            publish_with(MockProcessRunner::fail(diagnostic)).0,
+            ModulePublishOutcome::PublishFailed {
+                error: diagnostic.into()
+            }
+        );
     }
 }
 

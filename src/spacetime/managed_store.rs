@@ -43,7 +43,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
@@ -93,6 +93,7 @@ pub enum ManagedAddressState {
 pub enum ModulePublishOutcome {
     Published,
     NeedsManualMigration { error: String },
+    LoginTokenRejected { error: String },
     PublishFailed { error: String },
 }
 
@@ -192,12 +193,17 @@ pub fn module_action(
     }
 }
 
-/// The three `ModulePublishFinished` rules: `Ok` means connect.
+/// The `ModulePublishFinished` rules: `Ok` means connect.
 pub fn after_publish(outcome: &ModulePublishOutcome) -> Result<(), StartupAbort> {
     match outcome {
         ModulePublishOutcome::Published => Ok(()),
         ModulePublishOutcome::NeedsManualMigration { error } => {
             Err(StartupAbort::ModuleNeedsManualMigration {
+                reason: error.clone(),
+            })
+        }
+        ModulePublishOutcome::LoginTokenRejected { error } => {
+            Err(StartupAbort::PublishLoginTokenRejected {
                 reason: error.clone(),
             })
         }
@@ -487,6 +493,18 @@ pub struct SpacetimeCliPublisher {
     config_path: Option<PathBuf>,
 }
 
+// A 401 needs HTTP context unless it is the entire response. A line number
+// or a port in a different publish error can also contain those digits.
+static LOGIN_TOKEN_REJECTED: LazyLock<regex::Regex> = LazyLock::new(|| {
+    crate::patterns::hardcoded_regex(
+        r"(?ix)
+            \bInvalidSignature\b
+          | ^401$
+          | \b401\s+Unauthorized\b
+          | \b(?:HTTP(?:/[0-9.]+)?|status(?:\s+code)?)[\s:=]+401\b",
+    )
+});
+
 impl SpacetimeCliPublisher {
     pub fn new(runner: Arc<dyn ProcessRunner>, wasm_path: impl Into<PathBuf>) -> Self {
         Self {
@@ -554,6 +572,8 @@ impl SpacetimeCliPublisher {
                 };
                 if error.to_lowercase().contains("manual migration") {
                     ModulePublishOutcome::NeedsManualMigration { error }
+                } else if LOGIN_TOKEN_REJECTED.is_match(&error) {
+                    ModulePublishOutcome::LoginTokenRejected { error }
                 } else {
                     ModulePublishOutcome::PublishFailed { error }
                 }

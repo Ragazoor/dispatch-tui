@@ -827,6 +827,7 @@ enum ManagedAddressState {
 enum ModulePublishOutcome {
     published                -- the store accepted it, migrating automatically where needed
     | needs_manual_migration -- the store would only accept it by deleting data
+    | login_token_rejected   -- the store rejected the CLI's login token during publish
     | publish_failed         -- the publish failed for any other reason
 }
 
@@ -846,6 +847,7 @@ enum StartupAbortReason {
     | managed_store_port_taken    -- no store is named, and the managed store's address is held by something that is not a store
     | managed_store_did_not_start -- no store is named, nothing answered on the managed address, and the store started there exited, did not serve HTTP within config.managed_store_start_timeout, or answered from a listener the board could not place
     | module_needs_manual_migration -- the embedded module differs from the managed store's, and the store would accept it only by deleting data
+    | publish_login_token_rejected -- the managed store rejected the CLI's login token during publish
     | module_publish_failed       -- the embedded module differs from the managed store's, and publishing it failed for any other reason; or the module hash record could not be read, or the publish lock could not be taken
     | managed_database_not_owned  -- the `spacetime` CLI is logged in as someone other than the identity that owns the managed database, so it could not publish
     | store_unavailable           -- the first connection to the store failed: unreachable, refused, timed out, not subscribable, or it identified this install as somebody else
@@ -870,14 +872,16 @@ enum BoardExitCause {
 -- reasons that stand in its place are the ways the managed store itself can
 -- fail to come up.
 --
--- Why the managed store's failures are six values and not one. Each is
+-- Why the managed store's failures have separate values. Each is
 -- repaired by a different act, and the operator reads this enum as a list of
 -- distinct things to go and fix. spacetime_cli_missing: install the CLI (the
 -- message says how). managed_store_port_taken: stop whatever holds the port,
 -- or name a store explicitly. managed_store_did_not_start: read the store's
 -- own error, which is attached. module_needs_manual_migration: decide what
 -- to do about data the new schema cannot keep, which dispatch will not decide
--- for them (AbortWhenTheModuleCannotMigrateAutomatically). module_publish_failed:
+-- for them (AbortWhenTheModuleCannotMigrateAutomatically).
+-- publish_login_token_rejected calls for a fresh login with the same account.
+-- module_publish_failed:
 -- read the publish error, which is attached. managed_database_not_owned: log
 -- back in as the database's owner or restore the old CLI config (the message
 -- names both identities). The two start failures — the
@@ -1703,8 +1707,8 @@ rule AbortWhenTheCliDoesNotOwnTheManagedDatabase {
         --
         -- A missing owner (no database yet: the first publish creates it as
         -- the CLI's identity) or a CLI that cannot say who it is does not
-        -- abort: nothing shows a mismatch, so the launch goes on and a publish
-        -- that then fails reaches AbortWhenTheModulePublishFails as before.
+        -- abort: nothing shows a mismatch, so the launch goes on and any
+        -- publish failure is reported by the ModulePublishFinished rules.
         --
         -- Nothing is published and nothing is connected to, so the abort
         -- stops only a store this launch started and leaves an adopted one
@@ -1855,6 +1859,26 @@ rule AbortWhenTheModuleCannotMigrateAutomatically {
         --
         -- The store is left running the module it had. Nothing more is started
         -- and nothing is connected to.
+}
+
+rule AbortWhenThePublishLoginTokenIsRejected {
+    when: ModulePublishFinished(operator, outcome)
+    requires: outcome = login_token_rejected
+
+    ensures: StartupAborted(reason: publish_login_token_rejected)
+
+    @guidance
+        -- A failed publish reports HTTP 401 (including a bare 401 response)
+        -- or InvalidSignature. An unrelated number such as "line 401" does
+        -- not count. The CLI may still name the database's owner even though
+        -- the store no longer accepts the token.
+        --
+        -- Keep the CLI error and explain that the store rejected the
+        -- spacetime CLI's login token. The login may be stale or the issuer
+        -- may have rotated its signing keys. Tell the operator to back up
+        -- ~/.config/spacetime/cli.toml, run `spacetime login` with the same
+        -- account and retry `dispatch tui`. Dispatch's ownership check refuses
+        -- a different account. Dispatch never logs in for the operator.
 }
 
 rule AbortWhenTheModulePublishFails {
@@ -2105,7 +2129,7 @@ rule StopTheManagedStoreWhenStartupAborts {
         -- The abort is an exit like any other, so the same rule applies: a
         -- store this launch started or adopted is stopped before the launch
         -- reports, save the early aborts below. It covers every abort that can follow the managed store
-        -- coming up — the start timing out, either publish failure, the
+        -- coming up — the start timing out, any publish failure, the
         -- first connection failing (AbortWhenTheStoreCannotBeReached) — so a
         -- failed launch never leaves a detached store behind it.
         --

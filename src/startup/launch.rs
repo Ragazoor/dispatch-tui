@@ -326,6 +326,13 @@ impl StartupAbort {
                  or migrate offline (numeric IDs require scripts/uuid_cutover.py), then run `dispatch \
                  tui` again."
             ),
+            Self::PublishLoginTokenRejected { reason } => format!(
+                "The local store rejected the `spacetime` CLI's login token during publish. \
+                 The login may be stale, or the issuer may have rotated its signing keys. \
+                 Back up `~/.config/spacetime/cli.toml`, then run `spacetime login` with the \
+                 same account. Dispatch's ownership check refuses a different account. \
+                 Retry your command (`dispatch tui` for the board).\n{reason}"
+            ),
             Self::ModulePublishFailed { reason } => format!(
                 "dispatch could not publish its database module to the local store: {reason}. \
                  The board has not started. A local store this launch started, or had \

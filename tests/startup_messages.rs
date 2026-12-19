@@ -41,6 +41,9 @@ fn every_startup_abort_message_reads_as_prose() {
         ModuleNeedsManualMigration {
             reason: "column removed".to_string(),
         },
+        PublishLoginTokenRejected {
+            reason: "401 Unauthorized".to_string(),
+        },
         ModulePublishFailed {
             reason: "upload refused".to_string(),
         },
