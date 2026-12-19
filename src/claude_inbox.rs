@@ -30,6 +30,7 @@ const PEER_PROTOCOL: u64 = 1;
 #[serde(rename_all = "camelCase")]
 struct Registered {
     session_id: Option<String>,
+    parked_job_id: Option<String>,
     // Unknown location formats must not hide a matching conversation.
     #[serde(default)]
     tmux: serde_json::Value,
@@ -52,6 +53,15 @@ pub(crate) fn send_bound(
 }
 
 fn deliver(session: Registered, name: &str, text: &str) -> Result<()> {
+    // A parked session can still accept a line and close silently without
+    // waking the window. Its background copy is a different conversation.
+    if let Some(job) = session.parked_job_id {
+        bail!(
+            "Claude session {name} is parked for background job {job}. Retry once the operator \
+             brings the original conversation back to the foreground. If that window shows \
+             Claude's agent view after a switch, press Esc there to undo it."
+        );
+    }
     match session.peer_protocol {
         Some(PEER_PROTOCOL) => {}
         other => bail!("session {name} speaks peer protocol {other:?}, not {PEER_PROTOCOL}"),
@@ -305,6 +315,14 @@ pub(crate) mod fake {
     /// A live session named `name` whose inbox accepts every message.
     pub(crate) fn session(sessions: &Path, name: &str) -> Inbox {
         serve(sessions, name, Some(""))
+    }
+
+    /// Change the live session's registry entry without closing its socket.
+    pub(crate) fn set_parked_job(sessions: &Path, job: Option<&str>) {
+        let mut entry: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(sessions.join("1.json")).unwrap()).unwrap();
+        entry["parkedJobId"] = serde_json::json!(job);
+        register(sessions, 1, entry);
     }
 
     /// A live session named `name` whose inbox holds every message: it

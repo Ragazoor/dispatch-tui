@@ -203,6 +203,42 @@ async fn a_message_reaches_a_claude_agents_inbox_with_its_sender_first() {
     );
 }
 
+// obligation: rule-success.MessageReachesAClaudeSessionThroughItsInbox
+#[tokio::test]
+async fn a_parked_claude_session_refuses_messages_even_with_a_listening_inbox() {
+    let (state, home) = state_at_home(Arc::new(MockProcessRunner::new(vec![])));
+    let from = create_running_task_with_window(&state).await;
+    let to = create_running_task_with_window(&state).await;
+    let recipient = address(&state, to).await;
+    let dir = sessions(&home);
+    let fork = fake::session(&dir, "fork");
+    fake::register(
+        &dir,
+        2,
+        json!({
+            "name": recipient, "sessionId": "fork", "kind": "bg", "jobId": "01e14da5",
+            "messagingSocketPath": dir.join("fork.sock"), "peerProtocol": 1,
+        }),
+    );
+    let original = fake::session(&dir, &recipient);
+    fake::set_parked_job(&dir, Some("01e14da5"));
+
+    let why = refused(&send(&state, CallerIdentity::Task(from), &recipient, "hello").await);
+    for detail in [
+        &recipient,
+        "did not get",
+        "parked",
+        "01e14da5",
+        "foreground",
+    ] {
+        assert!(why.contains(detail), "{why}");
+    }
+    assert!(original.lock().unwrap().is_empty());
+    assert!(fork.lock().unwrap().is_empty());
+    let task = state.db.get_task(to).await.unwrap().unwrap();
+    assert!(task.last_peer_message_received_at.is_none());
+}
+
 async fn shared_conversation(listing: &str) -> (JsonRpcResponse, fake::Inbox) {
     let runner =
         MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(listing.as_bytes())]);

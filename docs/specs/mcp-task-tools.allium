@@ -186,6 +186,12 @@ rule MessageReachesAClaudeSessionThroughItsInbox {
         -- On ambiguity, fail without sending and report every competing
         -- PID and its window and pane, marking unknown locations. A missing
         -- binding fails, and orchestrators still reject duplicate matches.
+        -- Check the selected entry on every send. If parkedJobId identifies
+        -- a background job, refuse before connecting to any socket, even
+        -- if the job is gone. Name the parked session and job and tell the
+        -- sender to have the operator bring the original conversation back
+        -- to the foreground in its window before resending. Never redirect
+        -- to the background copy. Once restored, normal delivery resumes.
         -- No registered session, no socket,
         -- another peer protocol, a "held" or "dropped" answer, or no answer
         -- within the listen time is a failed push: Claude Code may deliver a

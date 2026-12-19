@@ -46,6 +46,14 @@ pane can move after Claude records its window. Only one process in the
 task's recorded window may receive the message. An ambiguity error lists
 the competing PIDs and locations so the operator can identify the copies.
 
+Claude Code can leave an idle session's inbox open while the conversation
+is parked for a background job. If the selected registry entry reports a
+`parkedJobId`, Dispatch refuses the send before connecting to either inbox.
+Bring the original conversation back to the foreground in its window.
+If the window shows Claude's agent view after a switch, press `Esc` there
+to undo the switch. Resend the message after restoring the session. The
+board retries pending orchestrator wakes automatically.
+
 The flash can appear while a message is still queued. For a busy Codex
 recipient, `src/mcp/handlers/message.rs::watch_handoff` watches for the exact
 message as user input in the session rollout. If the watch fails,

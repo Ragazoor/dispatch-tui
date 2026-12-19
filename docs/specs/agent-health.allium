@@ -1922,7 +1922,13 @@ rule WakeGoesToTheInbox {
         -- the unique registry sessionId bound by SessionStart to the
         -- orchestrator's Dispatch session UUID. This includes the board
         -- orchestrator. Unknown or ambiguous bindings fail the wake, even
-        -- if a newer session has the same name. On success the board
+        -- if a newer session has the same name. If the bound session is
+        -- parked for a background job, refuse before connecting, just as
+        -- for message_send (mcp-task-tools.allium:
+        -- MessageReachesAClaudeSessionThroughItsInbox). Report the session,
+        -- job and how to restore the original conversation. This is a
+        -- failed wake, so pending events survive for the next tick
+        -- (WakeTheOrchestrator). On success the board
         -- writes one line to its socket:
         -- {"type":"user","message":{"role":"user","content":<the line>}}.
         -- Claude Code reads it between tool calls, and an idle session

@@ -4407,6 +4407,37 @@ mod tests {
         assert!(!prompt.contains("board only"), "{prompt}");
     }
 
+    // obligation: rule-success.WakeGoesToTheInbox
+    // obligation: rule-success.WakeTheOrchestrator
+    #[tokio::test]
+    async fn a_parked_orchestrators_wake_remains_due_until_restored() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, _, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
+        let inbox = inbox(tmp.path(), &row);
+        let sessions = tmp.path().join("sessions");
+        fake::set_parked_job(&sessions, Some("ab123456"));
+        let reads = snapshot(&db).await;
+        let due = chrono::Utc::now() + chrono::Duration::hours(25);
+
+        host.wake_live(&[&row], &reads, due).await;
+        assert!(received(&inbox).is_empty());
+        let errors = errors(&mut heard);
+        assert!(
+            errors.iter().any(|e| e.contains(&row.name)
+                && e.contains("ab123456")
+                && e.contains("foreground")),
+            "{errors:?}"
+        );
+
+        fake::set_parked_job(&sessions, None);
+        host.wake_live(&[&row], &reads, due).await;
+        let lines = received(&inbox);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("has waited in review"));
+        host.wake_live(&[&row], &reads, due).await;
+        assert!(received(&inbox).is_empty());
+    }
+
     /// agent-health.allium: WakeTheOrchestrator — a wake the session holds is
     /// not sent again every tick, only once the retry wait has passed.
     #[tokio::test]
